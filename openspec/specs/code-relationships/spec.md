@@ -32,7 +32,7 @@ Evidence: src/graph/edges.rs `Engine::import_graph_execution` · tests/core.rs::
 ### Requirement: Bundle vocabulary and size limits
 The import SHALL refuse with `invalid_argument`, storing nothing, a bundle that uses an edge kind or evidence class outside the fixed lists, contains a field the format does not define, or exceeds a size limit.
 
-Evidence: src/graph/edges.rs `Engine::import_graph_execution`, `GraphBundle`; src/cli.rs `Command::ImportGraph` · no test found
+Evidence: src/graph/edges.rs `Engine::import_graph_execution`, `GraphBundle`; src/cli.rs `Command::ImportGraph` · tests/cli.rs::cli_import_graph_refuses_malformed_bundle
 
 #### Scenario: An unknown edge kind is refused
 - **WHEN** a bundle has an edge whose `kind` is not one of `calls`, `references`, `imports`, `contains` or `depends_on`

@@ -224,6 +224,94 @@ fn cli_exit_codes_and_bounded_errors() {
 }
 
 #[test]
+fn cli_import_graph_refuses_malformed_bundle() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("workspace");
+    let store = fixture.path().join("store");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("a.rs"), "fn one() {}\n").unwrap();
+    std::fs::write(root.join("b.rs"), "fn two() {}\n").unwrap();
+    ok(&store, &["index", root.to_str().unwrap()]);
+
+    // A valid bundle outside the workspace imports one edge.
+    let endpoint = |path: &str, symbol: &str, body: &str| {
+        serde_json::json!({
+            "path": path,
+            "line": 1,
+            "symbol": symbol,
+            "hash": context_foundry::digest(body.as_bytes()),
+        })
+    };
+    let valid = serde_json::json!({
+        "provider": "p",
+        "revision": "fixture-1",
+        "edges": [{
+            "from": endpoint("a.rs", "one", "fn one() {}\n"),
+            "to": endpoint("b.rs", "two", "fn two() {}\n"),
+            "kind": "calls",
+            "evidence": "manual",
+        }],
+    });
+    let bundle_path = fixture.path().join("bundle.json");
+    std::fs::write(&bundle_path, serde_json::to_string(&valid).unwrap()).unwrap();
+    let out = ok(&store, &["import-graph", bundle_path.to_str().unwrap()]);
+    let imported: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(imported["imported_edges"], 1);
+
+    let saved = ok(&store, &["graph", "a.rs"]).stdout;
+    let listed: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(listed["edges"].as_array().map(Vec::len), Some(1));
+
+    // A bundle that is not the format is an invalid argument; the provider's
+    // earlier edges stay exactly as they were.
+    let mut unknown_top_level = valid.clone();
+    unknown_top_level["unexpected"] = true.into();
+    let mut unknown_in_edge = valid.clone();
+    unknown_in_edge["edges"][0]["unexpected"] = true.into();
+    let mut unknown_in_endpoint = valid.clone();
+    unknown_in_endpoint["edges"][0]["from"]["unexpected"] = true.into();
+    let malformed: Vec<(&str, String)> = vec![
+        ("broken JSON", "{\"provider\":".into()),
+        (
+            "missing revision",
+            serde_json::json!({"provider": "p", "edges": []}).to_string(),
+        ),
+        (
+            "edges is a string",
+            serde_json::json!({"provider": "p", "revision": "r", "edges": "no"}).to_string(),
+        ),
+        ("unknown top-level field", unknown_top_level.to_string()),
+        ("unknown field in an edge", unknown_in_edge.to_string()),
+        (
+            "unknown field in an endpoint",
+            unknown_in_endpoint.to_string(),
+        ),
+    ];
+    for (label, content) in malformed {
+        std::fs::write(&bundle_path, content).unwrap();
+        let out = expect_code(&store, &["import-graph", bundle_path.to_str().unwrap()], 2);
+        let error = error_json(&out);
+        assert_eq!(error["code"], "invalid_argument", "{label}");
+        assert!(
+            error["message"].as_str().unwrap().contains("graph bundle"),
+            "{label}: {error}"
+        );
+        assert!(out.stdout.is_empty(), "{label}");
+        assert_eq!(ok(&store, &["graph", "a.rs"]).stdout, saved, "{label}");
+    }
+
+    // A file that cannot be read keeps today's runtime failure, not a
+    // bundle refusal.
+    let absent = fixture.path().join("absent.json");
+    let out = expect_code(&store, &["import-graph", absent.to_str().unwrap()], 1);
+    let error = error_json(&out);
+    assert_eq!(error["code"], "internal");
+    assert!(!error["message"].as_str().unwrap().contains("graph bundle"));
+    assert!(out.stdout.is_empty());
+    assert_eq!(ok(&store, &["graph", "a.rs"]).stdout, saved);
+}
+
+#[test]
 fn cli_store_busy_exits_three_for_competing_owner() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().join("workspace");

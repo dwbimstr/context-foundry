@@ -1963,7 +1963,8 @@ fn run() -> AResult<()> {
                     FoundryError::InvalidArgument("graph bundle exceeds 64 MiB".into()).into(),
                 );
             }
-            let bundle: GraphBundle = serde_json::from_slice(&bytes)?;
+            let bundle: GraphBundle = serde_json::from_slice(&bytes)
+                .map_err(|e| FoundryError::InvalidArgument(format!("invalid graph bundle: {e}")))?;
             println!(
                 "{}",
                 serde_json::json!({"imported_edges": engine.import_graph(&bundle)?})
