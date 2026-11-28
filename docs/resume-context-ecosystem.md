@@ -104,14 +104,15 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   [Operator workflow](experimental-context.md#close-a-review-after-a-shared-decision-changes)
   and [desktop receipt](validation.md#closing-a-shared-decision-review-in-two-chats--2026-11-28).
 
-  **Proposed next milestone.** Take one real project change from the original
-  meeting note and edited spec through at least two features that rely on
-  the changed rule. Deliver one review list that quotes why each feature is
-  affected and points to the code where a saved link exists. Resolve the
-  approved changes and leave any pending choice visible with its reason.
-  Ask the operator about ambiguous links before treating them as dependencies.
-  Finish when another chat can use the saved evidence to say what can proceed,
-  what still needs a decision, and why.
+  **Release planning from a real spec edit, 2026-11-28.** The November 6
+  owner note and the T004 edit now support both core CLI/MCP distribution
+  and the meter-only gateway in project notebook `release-scope-nov06`.
+  A second desktop chat recovered the split and the open funding question.
+  Core packaging can proceed without advertising the gateway. Core release
+  still requires active-spec acceptance and signing. The gateway requires a
+  new passing live proof and has no spend authorization. Each feature's
+  source review is current.
+  [Source passages and desktop result](validation.md#release-scope-from-a-real-owner-note-and-spec-edit--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in

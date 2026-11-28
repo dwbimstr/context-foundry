@@ -1,5 +1,59 @@
 # Validation
 
+## Release scope from a real owner note and spec edit — 2026-11-28
+
+On November 6 the project owner answered “Release it separately” for the
+meter-only gateway. The source for this review was row 20 of the written
+decision-session note. The same commit amended spec 003 T004. Its parent
+already called for separate releases. The edit added the instruction to omit
+gateway advertising from CLI/MCP and explained why the gateway needs a new
+live proof and why that proof cannot run under the current spend decision.
+[Owner note at the decision commit](https://github.com/dwbimstr/context-foundry/blob/7a6db51e4cb54c584982ff8870a38c2c0fbe405c/docs/validation.md#owner-decisions--2026-11-06)
+and [recorded spec edit](https://github.com/dwbimstr/context-foundry/commit/7a6db51e4cb54c584982ff8870a38c2c0fbe405c).
+
+The project notebook `release-scope-nov06` holds the exact decision row,
+the T004 release passage from `38b4e18` and its successor from `7a6db51`,
+and the current [release checklist](release.md) opening paragraph. The
+successor passage still matched the checked-out spec. The two feature
+requirements explicitly rely on the owner's decision. Each also cites the
+spec directly. The originals were read back byte for byte, including the
+historical capture of the earlier spec.
+
+| Review step in the installed project store | Core CLI and MCP distribution | Meter-only gateway release |
+| --- | --- | --- |
+| Before applying the recorded spec edit | Current | Current |
+| After recording the successor passage | Needs review | Needs review |
+| After confirming the CLI/MCP passage | Current | Needs review |
+| After confirming the gateway passage | Current. Core packaging can proceed without gateway proof. | Current. The live proof is still unfunded and required for release. |
+
+The original owner note remained current for both features at every step.
+The old quote still occurred once in the edited spec. The extra sentences
+nevertheless changed what a release planner needed to know. Readback found
+both explicit dependents and the separate, open gateway funding question.
+The saved code links identify the [package test helper](../tests/install.rs)
+and the [gateway receipt check](../tests/gateway/host_task.rs).
+
+A second, already open desktop project chat received a release-planning
+question in ordinary language. It received no task IDs, previous answer or
+funding options. It read the notebook at revision 45, the core requirement
+at 49 and the gateway requirement and open question at 48. One attempt to
+scope `source_review` to a feature was rejected. The chat retried at workspace
+scope without an operator hint and made no writes. Its answer matched the
+originals on all three release questions.
+
+- CLI and MCP packaging can proceed without advertising the gateway. The
+  first release still depends on active-spec acceptance, including 003 T006,
+  and on the signed-package gates.
+- The meter-only gateway needs its own passing live host/API proof. The old
+  proof predates later changes, and the subsequent probe failed.
+- The owner may keep the gateway proof deferred or authorize a scoped, funded
+  check later. T006 pilot execution has separate key, rights and budget
+  conditions. Neither decision was made by this review.
+
+This was a no-spend replay of the recorded edit using the existing desktop
+connection. Packaging, signing, pilot execution and live gateway testing
+were outside this run.
+
 ## Closing a shared decision review in two chats — 2026-11-28
 
 Two open ChatGPT project chats used the installed Foundry connection and

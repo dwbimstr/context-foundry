@@ -878,6 +878,17 @@ The [two-chat example](validation.md#closing-a-shared-decision-review-in-two-cha
 follows this through a policy edit, the dependent feature review and the
 publication question.
 
+When a specification changes for several features, keep one notebook copy
+of the revised passage and confirm the relevant words on each affected
+requirement. After the first confirmation, repeat the review question to
+see which features still rely on the older passage. Send `source_review`
+with the workspace ID alone, then use the returned task ID to open a feature.
+If a requirement calls for a future owner decision, keep that question on
+the feature even after
+its citation is current. A second chat can then explain both the release
+scope and the outstanding authorization from the same project records.
+[Worked release review](validation.md#release-scope-from-a-real-owner-note-and-spec-edit--2026-11-28).
+
 ## Source-bound derived briefs
 
 010 T001 adds explicit imported repository knowledge through the CLI and library.
