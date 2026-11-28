@@ -149,10 +149,19 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   and current operator choices in one bounded result. A fresh desktop chat
   read the real release-scope handoff in one brief, then used a single
   refresh to recognize the owner's decision and stop asking about the gateway
-  proof. The next product slice follows an affected claim to its actual guard
-  and consumer in explicitly admitted repositories.
+  proof.
   [Desktop acceptance](validation.md#one-change-brief-from-the-release-meeting-and-spec-edit--2026-11-28) ·
   [Operator workflow](experimental-context.md#recoverable-task-context).
+
+  **Trace a brief to code, 2026-11-28.** A fresh desktop chat followed a
+  saved grammar requirement to Tree-sitter's ABI guard and found Foundry's
+  production caller in the second admitted repository. After an isolated
+  one-character edit, it flagged the old guard, explained the changed upper
+  bound and reopened the same caller. The gateway decision still held.
+  The next planned trial is recovery of a saved decision in unfamiliar
+  wording, with billing and payroll as controls.
+  [Two-repository receipt](validation.md#a-change-brief-traces-its-guard-and-caller-across-repositories--2026-11-28) ·
+  [Product plan](context-ecosystem-plan.md#project-memory-after-a-handoff).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in

@@ -2746,7 +2746,28 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
     assert_eq!(replay["capture_revision"], spec["capture_revision"]);
     assert_eq!(replay["outcome"], "existing");
     let feature = create("cleanup");
-    let feature=send(&engine,Some("cleanup"),json!({"op":"apply","expected_revision":feature["revision"],"edits":[add("keep","decision","Retain a separately edited child when deleting its original.")]})).unwrap();
+    let body = "fn guard() {}";
+    engine.replace_source("guard.rs", body).unwrap();
+    let guard = context_foundry::SourceHandle {
+        workspace_id: e.wid.clone(),
+        path: "guard.rs".into(),
+        sha256: context_foundry::digest(body.as_bytes()),
+        start: 0,
+        end: body.len() as u64,
+    }
+    .to_v2();
+    let mut keep = add(
+        "keep",
+        "decision",
+        "Retain a separately edited child when deleting its original.",
+    );
+    keep["entry"]["source_links"] = json!([guard]);
+    let feature = send(
+        &engine,
+        Some("cleanup"),
+        json!({"op":"apply","expected_revision":feature["revision"],"edits":[keep]}),
+    )
+    .unwrap();
     let cite = |entry: &str, revision: &Value, receipt: &Value, quote: &str| json!({"op":"cite_source","entry_id":entry,"expected_revision":revision,"origin_task_id":"notebook","origin_entry_id":receipt["entry_id"],"capture_revision":receipt["capture_revision"],"quote":quote,"author":"Ari","wording":"Can we retire the parent?"});
     let request = cite("keep", &feature["revision"], &spec, old);
     let accepted = send(&engine, Some("cleanup"), request.clone()).unwrap();
@@ -2784,6 +2805,34 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         ),
     )
     .unwrap();
+    let check_code = |state: &str| {
+        let result = send(
+            &engine,
+            Some("notebook"),
+            json!({"op":"change_brief","include_code":true}),
+        )
+        .unwrap();
+        assert_eq!(result["complete"], true);
+        let rows = result["features"].as_array().unwrap();
+        let claim =
+            |name: &str| &rows.iter().find(|row| row["task_id"] == name).unwrap()["claims"][0];
+        let links = json!([{"handle":guard,"status":state}]);
+        assert_eq!(claim("cleanup")["source_links"], links);
+        assert_eq!(claim("handoff")["dependency"]["source_links"], links);
+        let review = if state == "fresh" {
+            "current"
+        } else {
+            "needs_review"
+        };
+        assert_eq!(claim("cleanup")["status"], review);
+        assert_eq!(claim("handoff")["status"], review);
+    };
+    check_code("fresh");
+    engine
+        .replace_source("guard.rs", "fn changed_guard() {}")
+        .unwrap();
+    check_code("stale");
+    engine.replace_source("guard.rs", body).unwrap();
     let bill = create("billing");
     send(&engine,Some("billing"),json!({"op":"apply","expected_revision":bill["revision"],"edits":[add("bill","requirement","Retire a parent account after billing closes.")]})).unwrap();
     engine.replace_source("spec.md", new).unwrap();

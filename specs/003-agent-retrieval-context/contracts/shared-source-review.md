@@ -48,6 +48,19 @@ meeting, both versions of spec 003 and two affected features. First verify
 the outstanding choice as of the handoff, then read again after its recorded
 answer. Billing wording alone must produce no additional dependency.
 
+### Trace a claim to code in an admitted repository
+
+For a code question, request the notebook's `change_brief` with
+`include_code: true`. A linked claim and its governing decision expose their
+saved source handles with current index status. Retrieve the guard. Use its
+identifier to search the other explicitly admitted root and retrieve the
+production call site. A search hit is a lead until the retrieved caller
+shows the call and how it handles the result. Keep the two root identities.
+After an indexed edit, report a stale or missing saved handle, any surviving
+evidence and what the new bytes show. A newly found handle can support the
+current explanation. Replacing the saved citation requires an explicit edit.
+Spec 007 owns admission and routes each retrieval to the handle's workspace.
+
 ## Implementation plan
 
 1. Extend 008's existing task record with optional, attributed citation

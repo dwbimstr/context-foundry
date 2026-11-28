@@ -594,6 +594,20 @@ it, only the decision appears in the brief. Use the returned task, entry
 and byte offset with `peek` for saved evidence, or `retrieve` for a live
 indexed handle. An incomplete result directs you to paginated review.
 
+When someone asks “Where is this enforced, and who calls it?”, add
+`"include_code":true` to the `change_brief` command. Open the saved
+`source_links` on the claim or its governing decision with `retrieve`.
+Use `status` to identify the other admitted repository. Search it for
+the symbol (for example, `"roots":["ref1"]`) and retrieve the call site
+to see what the caller does with the result. Keep both exact handles.
+
+After an indexed edit, reopen the brief and retrieve the same handles.
+A `stale_handle` identifies a citation that needs review. Search its
+original root for the current code, quote the difference and report any
+evidence that still holds. Reading replacement code leaves the saved
+citation intact. A caller found by search is evidence for this trace;
+saving a dependency is a separate decision.
+
 To save a meeting and specification once and ask which features need review
 after an edit, follow the [shared-source workflow and commands](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#commands-and-output).
 

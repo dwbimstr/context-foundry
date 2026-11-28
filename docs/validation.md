@@ -1,5 +1,43 @@
 # Validation
 
+## A change brief traces its guard and caller across repositories — 2026-11-28
+
+A fresh ChatGPT project chat started from the core package handoff. We asked
+where grammar compatibility is enforced and what the indexing caller does
+on refusal. The prompt named neither symbol nor path. A temporary native
+Foundry connection admitted two sparse Git checkouts. Its primary root was
+Tree-sitter 0.26.13, verified against Foundry's locked crate checksum,
+packaged source and Git revision. Its reference root was Foundry at
+`db9c5b0`. The notebook cited the real spec 001 T008 runtime grammar
+requirement and November 6 release decision. The grammar claim carried a
+saved code handle. The chat had to find the caller in the second repository.
+[Locked dependency](https://github.com/dwbimstr/context-foundry/blob/db9c5b0b34f659d76912207fa1e67b4cd670e86a/Cargo.lock#L3768) · [Grammar requirement](https://github.com/dwbimstr/context-foundry/blob/db9c5b0b34f659d76912207fa1e67b4cd670e86a/specs/001-source-state-recovery/spec.md) · [Release decision, row 20](https://github.com/dwbimstr/context-foundry/blob/7a6db51/docs/validation.md).
+
+| Evidence | First read | Same chat after reindexing only Tree-sitter |
+| --- | --- | --- |
+| Saved grammar guard | `Parser::set_language` accepted ABI versions from `MIN_COMPATIBLE_LANGUAGE_VERSION` through `LANGUAGE_VERSION`, inclusive. Outside that range it returned `LanguageError::Version(version)`. | We removed the `=` from the range in the isolated checkout. The brief marked the grammar claim `needs_review`. Retrieving the exact original handle returned `stale_handle`. The chat retrieved the replacement and explained that an ABI equal to the maximum is now rejected. The spec citation remained current. |
+| Production caller | In Foundry's `src/syntax/parser.rs`, the chat distinguished the indexing path from a unit test. It quoted `if parser.set_language(grammar).is_err() { return Ok(None); }`. | The exact caller handle returned the same passage byte for byte. Under the edited guard the caller would also return no tree at the upper boundary. |
+| Separate release requirement | The meeting allowed core CLI/MCP packaging to proceed independently of the gateway, whose release requires live proof. | The release claim and its supporting passage were identical. The chat kept the gateway deferred. |
+
+[Pinned Tree-sitter guard](https://github.com/tree-sitter/tree-sitter/blob/d97971e24500218865c05ed1febdee2acf41bae1/lib/binding_rust/lib.rs#L732) · [Pinned production caller](https://github.com/dwbimstr/context-foundry/blob/db9c5b0b34f659d76912207fa1e67b4cd670e86a/src/syntax/parser.rs#L89).
+
+Both turns used only read operations on the native candidate connection.
+The first made 22 calls, including a retried `busy` result. The follow-up
+made seven, including the expected stale-handle refusal. The complete briefs
+were 1,787 and 1,792 UTF-8 bytes. Only the primary index advanced, from
+revision 1 to 2. The reference index stayed at revision 3. The saved citation
+still pointed to the original guard. This verifies source behavior for this
+pair; the edited dependency was never built or run.
+
+The regression failed on the original command schema. After the fix, 93 MCP
+and 38 task-context tests passed, including direct and inherited code links
+before and after an indexed edit. Formatting, Clippy and the core build check
+without default features passed. The ordinary project notebook receipt
+`project-change-brief / two-repository-code-trace` was read back at revision
+58. The temporary connection was removed and the ordinary desktop
+installation kept its version. No provider spend, signing or release occurred.
+[Operator contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#trace-a-claim-to-code-in-an-admitted-repository).
+
 ## One change brief from the release meeting and spec edit — 2026-11-28
 
 A fresh ChatGPT desktop project chat answered the release handoff from one

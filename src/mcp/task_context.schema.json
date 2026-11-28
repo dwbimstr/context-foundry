@@ -33,6 +33,7 @@
         "lines": {"type": "string", "description": "Optional one-based line range of the indexed source, e.g. 319-335."},
         "supersedes": {"type": "string", "description": "For an explicit correction, the earlier captured entry ID."},
         "title": {"type": "string"},
+        "include_code": {"type":"boolean","description":"Include saved handles and freshness on linked claims and their governing decisions, for retrieval across explicitly admitted roots."},
         "feature_title": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "Operator-supplied saved feature title or remembered consecutive title words. Keep the original question in text. If feature_title_options are returned, ask which exact title to use, even for one option."},
         "expected_revision": {"type": "integer", "minimum": 0},
         "edits": {
@@ -148,7 +149,7 @@
         }
       },
       "allOf": [
-        {"if":{"properties":{"op":{"const":"change_brief"}}},"then":{"required":["op"],"additionalProperties":false,"properties":{"op":{}}}},
+        {"if":{"properties":{"op":{"const":"change_brief"}}},"then":{"required":["op"],"additionalProperties":false,"properties":{"op":{},"include_code":{}}}},
         {"if":{"properties":{"op":{"const":"source_review"}}},"then":{"required":["op","text"],"additionalProperties":false,"properties":{"op":{},"text":{},"after_id":{}}}},
         {"if":{"properties":{"op":{"const":"cite_source"}}},"then":{"required":["op","expected_revision","entry_id","origin_task_id","origin_entry_id","capture_revision","quote","author"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"entry_id":{},"origin_task_id":{},"origin_entry_id":{},"capture_revision":{},"quote":{},"author":{},"offset":{},"wording":{}}}},
         {"if":{"properties":{"op":{"const":"withdraw_citation"}}},"then":{"required":["op","expected_revision","citation_revision","author"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"citation_revision":{},"author":{}}}},

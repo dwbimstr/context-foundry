@@ -174,6 +174,7 @@ impl Task {
     pub(in crate::task_context) fn change_brief(
         &self,
         tx: &redb::ReadTransaction,
+        include_code: bool,
         control: &Control,
     ) -> FResult<Value> {
         let partial = |reason: &str| {
@@ -241,14 +242,22 @@ impl Task {
                     continue;
                 }
                 let mut row = entry_quote(item);
-                let mut changed = source_links(tx, &item.entry)?
-                    .iter()
-                    .any(|l| l["status"] != "fresh");
+                let links = source_links(tx, &item.entry)?;
+                let mut changed = links.iter().any(|link| link["status"] != "fresh");
+                if include_code && !links.is_empty() {
+                    row["source_links"] = json!(links);
+                }
                 if let Some(r) = reference {
                     changed |= dependency["status"] != "current";
                     let mut via = json!({"task_id":r.task_id,"entry_id":r.entry_id,"status":dependency["status"]});
                     if let Some(rule) = dependency.get("decision") {
                         via["original"] = json!(passage_id(&mut originals, rule));
+                        if include_code
+                            && let Some(links) =
+                                rule["source_links"].as_array().filter(|v| !v.is_empty())
+                        {
+                            via["source_links"] = json!(links);
+                        }
                     } else if let Some(history) = retired {
                         via["history"] = history;
                     }
