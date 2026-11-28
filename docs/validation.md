@@ -1,5 +1,50 @@
 # Validation
 
+## Encrypted recovery and a changed decision across clients — 2026-11-28
+
+Using the owner's designated SSH recovery identity, local age decrypted the
+retained encrypted schema-12 test store. The ciphertext matched its retained
+SHA-256, and the decrypted tar archive matched the pre-encryption SHA-256
+`2cc1670252bd42974411d8ed8bbb453ea3eea185428faa051c10f88e0b58f8b9`.
+Before opening the new directory we compared the complete relative inventory,
+permissions and contents of all 11 files with the closed-store manifest. All
+files matched and had independent filesystem identities. The private key was
+used only by local age. Temporary plaintext archives were removed.
+
+| What we asked | What the native desktop and the store showed |
+| --- | --- |
+| What did we agree to keep, and until when? | A fresh ChatGPT project chat used the authenticated connection to the recovered store. Its complete `render` and `peek` matched the pre-backup records. “Keep the a9a7dc824ade7d67 handoff slip until the second reviewer signs the receipt.” The author was Local package verification, revision 2, original SHA-256 `8ca764883a704a6bd957e74f5b675863e1b3c385559573790f6095d6bdfbd70d`. Seven native reads succeeded. A separate payroll question returned zero matches and the chat asked for clarification. |
+| What changed while we were away? | On the exercise copy, a separate local MCP client linked Handoff cleanup to the original, saved synthetic Transfer desk minutes, superseded the decision and cited the minutes. The same chat quoted the new rule at revision 7: “Retain the handoff slip until the receiving editor records the transfer in the handoff register.” It named the editor, located the original at capture revision 5 and distinguished the saved condition from evidence that the transfer had happened. |
+| Who still needs to act? | Handoff cleanup at revision 4 still said “Handoff cleanup discards the slip when the second reviewer signs the receipt.” The chat quoted that requirement, named its explicit dependency on the old decision and reported `needs_review / decision_changed`. It asked about payroll again. A well-formed write against old revision 2 returned `conflict`; the complete current view matched before and after. |
+| Can a client recover from holding the retired ID alone? | The installed package from `8f9f8ab` rejected a historical `decision_uses` lookup. Its old error offered no route to the affected work. The updated MCP description and error direct the client to history and workspace review. In a prompted desktop replay on the candidate, the same chat followed the directions, retrieved the unchanged historical original, found the pending cleanup and verified that the current decision had zero current dependents. |
+
+The second answer used 13 tool calls, including the historical refusal, and
+10,993 bytes of UTF-8 tool-result text. This measures Foundry delivery for
+that one question. There was no host token or cost measurement. The
+regression failed on the old message, then both affected Rust integration
+suites passed (93 MCP and 38 task-context tests). A fresh local MCP client
+also verified the revised catalog, refusal and evidence on the candidate.
+The original recovery and two-client handoff ran against the installed
+package. Only the temporary recovery connection switched to the candidate
+for the directed replay.
+
+**Recovery boundary.** This was one Mac and the original workspace root.
+A second, unopened restore was retained under a private parent; the sealed
+ciphertext still matched its original digest after testing. ChatGPT also
+opened the two older fixture stores in separate processes. The source
+database container differed from its closed backup at 84 bytes. Opening a
+separate disposable copy also changed its digest, but did not reproduce
+the source digest. The checks establish integrity of the recovered archive
+against the closed manifest. The older live stores were outside the chat's
+tool reads. The temporary registration and credential helper were removed,
+and the ordinary project owner stayed up. The project packaging record was
+read back at revision 55. The gateway decision remained at revision 50. No
+provider calls, signing or release were part of this qualification.
+
+The [product plan](context-ecosystem-plan.md#project-memory-after-a-handoff)
+uses the observed call and byte counts as the starting point for a shorter
+evidence-backed answer.
+
 ## A fresh desktop chat recovers a decision from a restored store — 2026-11-28
 
 The [package lifecycle store](#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28)

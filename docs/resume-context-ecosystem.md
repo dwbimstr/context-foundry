@@ -133,6 +133,18 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   revision-2 handoff decision from that copy.
   [Backup and restore receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
 
+  **Owner-key recovery and cross-client follow-up, 2026-11-28.** A fresh
+  desktop chat recovered the exact decision from the encrypted archive.
+  After a second local MCP client changed the rule in the exercise copy,
+  the chat cited the replacement and identified the requirement still
+  relying on the retired decision. It asked about unsupported payroll
+  policy. The candidate now explains how to find this outstanding work
+  from the retired ID. A separate unopened restore retains the original
+  state. The next product milestone is a short answer to “What changed
+  while I was away?” across meeting, spec and code.
+  [Recovery and handoff receipt](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28) ·
+  [Ordered product plan and acceptance questions](context-ecosystem-plan.md#project-memory-after-a-handoff).
+
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
   the team's terms which claims need review. Each feature can cite a passage

@@ -135,7 +135,16 @@ Read with workspace_id alone and the following command.
 {"op":"source_review","text":"Can we retire the parent?"}
 ```
 
-When the operator starts with one recovered decision, `decision_uses`
+When an operator returns after someone else changes a decision, open the
+current feature with `render`. Trace the new rule to its original, and use
+`peek` on the superseded entry for the previous words. Ask `source_review`
+at workspace scope and follow its pages. A claim with
+`declared_dependency.status = decision_changed` still relies on a retired
+decision. Quote that claim and identify the old entry it references. A
+replacement can have zero current dependents while an older rule still has
+work awaiting review. The operator decides whether to revise that work.
+
+When the operator starts with one current decision, `decision_uses`
 shows its directly cited originals' status and one changed source when
 available. Each confirmed dependent quotes its own requirement. If the
 requirement directly cites a current original, show one `current_support`

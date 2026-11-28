@@ -21,6 +21,60 @@ necessary evidence, keep the current task coherent, recover details when needed,
 and make useful knowledge available in later work. Smaller prompts alone do not
 establish success.
 
+## Project memory after a handoff
+
+**Next product milestone, November 28, 2026.** A returning operator asks,
+“What changed while I was away, what does that affect, and what do you need
+from me?” Their new chat should give a short, checkable answer even if a
+colleague used a different client. Encrypted recovery is one way a user
+comes back to a project. The outcome is being able to act on the right
+decision with its source and see where an older decision still governs work.
+
+The October DeepSeek editions raised three practical questions. Can the user
+take memory to another client? Does a conclusion lose authority when its
+support changes? Can the agent show enough evidence without replaying the
+whole conversation? The November reports added vocabulary mismatch and
+conflicting accounts arriving through different sources. The prior study
+pinned 47 repositories and ran two upstream functions locally. The
+comparisons below use individual mechanisms from those reviews. Scores
+reported for other products do not measure Foundry. [Shared roundup](https://chat.deepseek.com/share/slfambvxsmdvzub4b7) · [Foundry source and dependency contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#design-references-and-compatibility).
+
+**Build the change brief first.** On the recovered two-feature fixture the
+desktop gave the right answer in 13 tool calls, with 10,993 UTF-8 bytes of
+tool-result text and one refused historical lookup. A current decision
+can have zero current dependents while a feature still relies on the old
+one. The operator needs both facts together. The improved historical
+lookup supplies the recovery path today. The single brief below is proposed.
+[Encrypted handoff receipt](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28).
+
+| Order | What the operator should be able to do | Smallest trial and decision to continue |
+| --- | --- | --- |
+| 1. Resume and act | Give Foundry one real meeting and an edited spec. A colleague confirms a change. Ask what can proceed, which of two features needs review and exactly which choice is open. | Extend the existing workspace review read to return the old and current rules, quoted requirement, surviving support and original handles together. Try it in ChatGPT with unseen wording, two affected features and a similarly worded bystander. For this case target one response within 4,096 UTF-8 bytes plus optional original reads. Preserve both accounts of a disagreement and ask one actionable question. Drop the shorter view if it loses either account or invents a dependency. |
+| 2. Follow impact to code | From that brief, open the actual guard or call site in each affected component, including a consumer in a second explicitly admitted repository. | Change one source after the first read. Retrieve the live definition and use site under their own root identities. Show the stale or unavailable route, the surviving evidence and the unrelated consumer separately. An inferred edge may suggest a check. Only a retrieved passage or declared dependency supports an affirmative claim. Use the existing [graph](../specs/005-graph-evidence-lifecycle/spec.md) and [multi-workspace](../specs/007-multi-workspace-context/spec.md) contracts. |
+| 3. Learn the team's wording | Find the right rule from a previously unseen paraphrase. Ask when similar billing or payroll language names a different action or object. | On the first observed miss, inspect the candidate list before changing a model. Try a bounded alternate source of candidates only for absent evidence. Compare local judging only where the correct evidence was offered. Count correct decisions, incorrect confident answers and unnecessary questions separately. An extra correct decision with a new wrong recommendation fails the trial. [Local reader comparison](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). |
+| 4. Carry only what belongs | Reopen an operator-selected body of work in another MCP host and see the same authority, original wording and open question. Keep a private neighboring project out of the result. | Use one admitted scope, one excluded scope and one withdrawn source. Read both clients after the withdrawal. Distinguish a closed backup's date from live state and show what it can restore. Check what each client actually receives in bytes and calls. Provider tokens and cache charges require their own usage evidence. [Scoped memory](../specs/008-scoped-durable-memory/spec.md) · [Delivery accounting](../specs/003-agent-retrieval-context/contracts/adapter-economics.md). |
+
+For the first slice, reuse the current [review reader](../src/task_context/connections/source_review.rs)
+and [decision dependency reader](../src/task_context/connections/dependents.rs).
+WikiTrace's original-turn read and Graphiti's historical edges inform the
+first row. Foundry uses explicit attribution and operator-confirmed links.
+Graphify's merge retains several evidence locations for one edge, useful
+for the second row. For the third, Hindsight caps candidate sources and
+Jetriever tests whether a passage can answer the actual question. Foundry
+can evaluate that question on a bounded local shortlist. The local Inkling
+trial with linked evidence found five of seven applicable decisions through
+the native lookup and abstained on eight of eight unrelated questions. That
+leaves a reason to diagnose the two misses before selecting another judge.
+[WikiTrace, Graphiti and Hindsight code and tests](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#design-references-and-compatibility) · [Graphify merge](https://github.com/Graphify-Labs/graphify/blob/14f35e381cab8d0ae10824a336114a907c288146/graphify/build.py#L297) and [evidence test](https://github.com/Graphify-Labs/graphify/blob/14f35e381cab8d0ae10824a336114a907c288146/tests/test_evidence_binding.py) · [Jetriever selection](https://github.com/imlrz/Jetriever/blob/13efd943d48b52f26b25531cb9378a029dd4acf5/app/retriever.py#L22) and [API test](https://github.com/imlrz/Jetriever/blob/13efd943d48b52f26b25531cb9378a029dd4acf5/tests/test_api.py).
+
+Start each slice with the operator's question on the existing project. Make
+one change for the first reproducible miss and repeat the question with new
+wording. Keep the raw originals available on demand. Stop when the scoped
+outcome works or the evidence identifies a missing operator decision. A
+general retrieval-quality claim still needs the frozen G2. Paid model
+comparisons, the gateway proof, training, signing and release retain their
+separate authorizations.
+
 Execution update: [2026-10-09 validation](validation.md#retrieval-execution--2026-10-09-partial-milestone)
 records implemented bounded traces and an opt-in mixed-intent packing candidate,
 with unchanged defaults. The preserved G1/G2/Gemma apparatus and live host runs are

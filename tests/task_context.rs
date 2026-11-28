@@ -454,6 +454,14 @@ fn another_feature_requires_a_decision_only_with_current_evidence() {
     let after = uses(&new).unwrap();
     assert_ne!(after["decision_ref"], reference);
     assert_eq!(after["dependents"], json!([]));
+
+    let mut successor = add("successor", "decision", "Keep both copies.");
+    successor["entry"]["supersedes"] = json!("policy");
+    let revised = apply_one("correction", &new["revision"], successor).unwrap();
+    let error = uses(&revised).unwrap_err();
+    assert!(matches!(error, FoundryError::InvalidArgument(_)));
+    assert!(error.to_string().contains("source_review"));
+    assert!(error.to_string().contains("peek"));
 }
 
 #[test]

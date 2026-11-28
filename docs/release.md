@@ -216,6 +216,14 @@ profiles, model files, datasets, checkpoints and host configuration files.
   Start the compatible binary with `--store NEW_DIRECTORY` and the original
   workspace root. In a fresh chat, open the saved decision and compare its
   revision, attribution and original digest. [Desktop recovery receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
+- **Owner-encrypted backup.** Check the retained ciphertext against its
+  recorded digest. Decrypt on the owner's machine with the matching identity
+  into a private temporary directory. For an age archive, the local command is
+  `age --decrypt --identity IDENTITY --output PRIVATE_DIR/store.tar.gz ARCHIVE.age`.
+  Verify the decrypted archive against its original checksum before following
+  the new-directory restore above. Remove the temporary plaintext archive
+  after verification and keep the restored store under a private parent.
+  The desktop receives only the restored Foundry connection. [Owner-key recovery and handoff](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28).
 - **Search index.** `repair-index` is the recovery for a damaged or outdated index. An
   interrupted repair leaves a marker in the store, `status` keeps reporting
   `repair_required`, and running `repair-index` again continues it.
