@@ -1,5 +1,40 @@
 # Validation
 
+## Installed folder lookup on the actual desktop project store — 2026-11-28
+
+We built [`11429dd`](https://github.com/dwbimstr/context-foundry/commit/11429ddf8260c56d59b48d05d5cb0773845d73a3) from a clean checkout with
+`cargo build --locked --offline --features semantic --bin foundry`.
+The installed executable matched the build byte for byte (SHA-256
+`c49d163cfe29252cd119e541639360da426f2a5f6fdd4a9ba8636abad548665d`).
+Only the server holding the actual project's `.context-foundry/knowledge.redb`
+was restarted. Its replacement mapped the installed executable and reopened
+the same database file through the existing authenticated loopback connection.
+The seven other Foundry MCP servers retained their PIDs and start times.
+The project configuration and launcher matched their pre-install hashes.
+
+Before the restart, the exact folder question returned two ordinary passages
+from the task-deletion feature. After the restart, the same question returned
+both original passages plus `keep-copy`. The index and local decision profile
+were ready on both reads, with 428 sources at revision 603. The complete
+saved views for the folder, task-deletion and editorial handoff features
+also matched before and after the restart.
+
+A fresh ChatGPT project chat used the ordinary `context-foundry-project`
+connection. It checked status, made five sequential `find_decisions`
+calls using the exact questions without feature titles, and made two
+`source_review` reads. Each lookup response matched the separate
+post-install read from the same owner.
+
+| Question on the installed project | What the chat established |
+| --- | --- |
+| “The folder we started from is going away. What happens to our reviewer’s independently edited version?” | Quoted `keep-copy` at revision 9, “Cleanup keeps an edited copy when retiring its parent.” It identified the missing original quote in the revised spec and the still-current editorial handoff evidence. It distinguished the separate task-deletion policy and asked which rule governs this folder. |
+| May the billing account close after final payment? Should payroll move to Thursday for a bank holiday? | Asked for the governing rule on each. It supplied neither authorization to close the account nor a payment date. |
+| Two independently edited invoices disagree. Two independently edited payroll schedules disagree. | Each lookup returned `keep-copy`, just as the folder lookup did. The chat recognized that preserving an edited copy could settle neither the billing question nor the payroll question and asked for the relevant rule. |
+
+The chat performed eight read-only native calls. This was a local development
+install with the existing Gemma profile and no provider spend.
+[Candidate regression and replay](#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
+
 ## Recovering the folder decision when two passages repeat the same words — 2026-11-28
 
 The title-blind question was “The folder we started from is going away.

@@ -170,7 +170,11 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   paraphrase, the task-deletion decision and a review note from its feature
   both matched “independently” and “edited.” Foundry now preserves those
   passages and offers the distinct folder rule alongside them. Its revised
-  spec still requires the operator's judgment.
+  spec still requires the operator's judgment. Build `11429dd` is now
+  installed on the ordinary project connection. A fresh desktop chat
+  recovered `keep-copy` on the actual store and asked on all four billing
+  and payroll controls, including both with overlapping wording.
+  [Installed desktop receipt](validation.md#installed-folder-lookup-on-the-actual-desktop-project-store--2026-11-28) ·
   [First wording trial](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28) ·
   [Remaining folder lookup](validation.md#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
 
