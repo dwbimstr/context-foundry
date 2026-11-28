@@ -1,5 +1,35 @@
 # Validation
 
+## Core package clean install and desktop MCP readback — 2026-11-28
+
+The owner chose “Keep the gateway proof deferred.” The project store records
+that decision on `meter-only-gateway-release` at revision 50. The earlier
+funding question remains readable. It was removed from the selected view.
+
+On the project Mac, `scripts/package.sh` built the core executable from
+clean commit `8f9f8ab` with locked, offline Cargo dependencies. The first
+build encountered an Xcode linker that could not read the inherited command
+line tools SDK. Selecting Xcode’s matching macOS 26.5 SDK produced the package.
+
+| Artifact check | Observed result |
+| --- | --- |
+| Archive | `context-foundry-0.1.0-macos-arm64.tar.gz`, SHA-256 `19e4c4418fdad622f885d33703b9bcb9c37ba9032f50a6e85da951d058296ebc` |
+| Manifest | Target `aarch64-apple-darwin`, components `["core"]`, 549 hashed files, 321 third-party package entries. The Cargo.lock hash matched the checkout. |
+| Clean install | The installer from the archive installed into a new prefix. All 549 installed files matched the manifest. The built, packaged and installed executable shared SHA-256 `8f9158c835b090363e00bded619fb7596b522bd674521d23357e3db77c768331`. |
+| Installed CLI | Bootstrapped one source file in an isolated lexical store. Search returned a handle and `retrieve --handle` read the original constant on line 2. The first smoke command passed the handle positionally and received the CLI usage error. The corrected sequence passed from a second clean install. |
+| Fresh desktop project chat | Native `status`, `search` and `retrieve` calls all succeeded. The workspace ID, handle and exact randomized line matched the CLI readback. The chat received the identifier alone. |
+
+The smoke store’s open database belonged to the installed executable, verified
+by PID and inode. The ordinary project store kept its own running owner.
+The temporary project registration was removed and the config matched its
+original bytes. Project record `core-cli-mcp-distribution` contains the
+artifact receipt at revision 51.
+
+This local core check used no paid provider, release signing, tag or release
+upload. The arm64 linker emitted its normal ad hoc executable signature
+with no team identity. Signed semantic packaging and active-spec acceptance
+remain first-release conditions. [Release checklist](release.md).
+
 ## Release scope from a real owner note and spec edit — 2026-11-28
 
 On November 6 the project owner answered “Release it separately” for the

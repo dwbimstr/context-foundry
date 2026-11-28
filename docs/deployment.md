@@ -577,6 +577,19 @@ real bundles is measured separately.
   LibTorch 2.13.0 with the build's LibTorch directory and verified `build-version`.
   A missing or mismatched build version refuses learning packaging. Weights, datasets, profiles and
   credentials are never packaged.
+  If the selected Xcode linker rejects the inherited SDK with
+  `unknown architecture` for `arm64e.x1`, select Xcode’s own SDK and
+  set the output directory for this build.
+
+  ```sh
+  out_dir=runs/core-package-local
+  SDKROOT="$(env -u SDKROOT xcrun --sdk macosx --show-sdk-path)" \
+    sh scripts/package.sh --out "$out_dir"
+  ```
+
+  The [core clean-install check](validation.md#core-package-clean-install-and-desktop-mcp-readback--2026-11-28)
+  used the packaged installer, a new prefix and a separate store to verify
+  the installed binary from a fresh desktop project chat.
 - **Layout.** Under a prefix P: `P/bin/foundry` → `../lib/context-foundry/current/bin/foundry`,
   `current` → `<version>`, one `P/lib/context-foundry/<version>/` per installed version,
   and `installed.json` recording every owned file with its SHA-256, the directories the

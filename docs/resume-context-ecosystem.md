@@ -110,9 +110,15 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   A second desktop chat recovered the split and the open funding question.
   Core packaging can proceed without advertising the gateway. Core release
   still requires active-spec acceptance and signing. The gateway requires a
-  new passing live proof and has no spend authorization. Each feature's
-  source review is current.
+  new passing live proof. The owner subsequently chose to keep that proof
+  deferred. Each feature's source review is current.
   [Source passages and desktop result](validation.md#release-scope-from-a-real-owner-note-and-spec-edit--2026-11-28).
+
+  **Core package, 2026-11-28.** The local macOS arm64 core build from
+  `8f9f8ab` passed a clean install. The installed CLI and a fresh desktop
+  project chat retrieved the same source line from the clean store. Signing,
+  release and the gateway proof remain gated.
+  [Manifest, install and desktop receipt](validation.md#core-package-clean-install-and-desktop-mcp-readback--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
