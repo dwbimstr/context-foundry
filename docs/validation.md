@@ -1,5 +1,33 @@
 # Validation
 
+## Core package upgrade and rollback preserve a decision — 2026-11-28
+
+One fresh ChatGPT project chat read the same saved decision after a local
+upgrade and again after rollback. The installer switched between two distinct
+macOS arm64 executables in an isolated prefix. Both used store schema 12.
+
+| Stage | Installed build | Evidence |
+| --- | --- | --- |
+| Save | `0235fcb`, packaged locally as `0.1.0-test.prior0235fcb` | The installed CLI saved the synthetic `local-package-handoff / handoff-rule` decision once at task revision 2. It read the current view and the complete original. |
+| Upgrade | `8f9f8ab`, version `0.1.0` | The installer verified the 549 files in the retained core archive, switched the current version and reported that the named store required no migration. A fresh desktop chat located the task and used native `render` and `peek` on the upgraded owner. |
+| Roll back | `0235fcb`, original executable | With the upgraded owner running, rollback refused with exit 75 and preserved the installer record and active link. After stopping that owner, rollback succeeded. The same chat made new native `status`, `render` and `peek` calls on the restarted test endpoint. |
+
+Both desktop reads matched the original workspace, task, entry, revision,
+wording, author and provenance. The original text SHA-256 was
+`8ca764883a704a6bd957e74f5b675863e1b3c385559573790f6095d6bdfbd70d`.
+At each stage the open database and its owning process identified the
+installed executable. The executable SHA-256 changed from `b6ae0b661a21…`
+to `8f9158c835b0…` and back. The database inode stayed the same throughout.
+The predecessor’s test package label distinguishes the two local installs,
+which both report core version 0.1.0.
+
+The ordinary project owner stayed running. Its packaging record contains
+the receipt at revision 52, and the gateway deferral remains at revision 50.
+The temporary project registration was removed and the config matched its
+original bytes. This zero-spend check covers same-schema core packages.
+It included no schema migration, release signing, tag or release upload.
+[Original core archive and clean install](#core-package-clean-install-and-desktop-mcp-readback--2026-11-28).
+
 ## Core package clean install and desktop MCP readback — 2026-11-28
 
 The owner chose “Keep the gateway proof deferred.” The project store records

@@ -616,6 +616,11 @@ real bundles is measured separately.
 - **Rollback.** `rollback --prefix P` switches to the previous version after checking
   its files; repeating it switches back. A store already upgraded to a newer schema is
   refused by the older binary itself (`unsupported_schema`).
+  To check a saved decision across a switch, record its revision and exact
+  original first. Stop the owner for that prefix, switch versions and start
+  the owner through the prefix’s active link with the same store and endpoint.
+  Reopen the decision from the chat. Compare its attribution and original
+  digest at both versions. [Desktop upgrade and rollback receipt](validation.md#core-package-upgrade-and-rollback-preserve-a-decision--2026-11-28).
 - **Disable.** `disable-semantic` and `disable-learning` remove only that component's
   owned files, from every installed version. Later upgrades keep it disabled until a
   profile option enables it again.
