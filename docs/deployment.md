@@ -637,6 +637,10 @@ real bundles is measured separately.
   installer created, deepest first, with `rmdir`, so a non-empty one stays. Stores,
   caches, memories, datasets, checkpoints, scratch roots and supplied profiles are
   never touched, even inside P.
+  To resume after reinstalling the archive, launch the installed executable
+  with the original `--store` and project root. A fresh chat can check the
+  workspace ID with `status`, then recover a saved decision with `render`
+  and `peek`. [Verified with a separate store](validation.md#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28).
 - **Refusals before any change.**
   - A path argument that is empty, ends in `/` or holds any byte outside printable
     ASCII (0x20–0x7E), a newline or a UTF-8 letter included, is exit 64. Such a path

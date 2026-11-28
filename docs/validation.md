@@ -1,5 +1,26 @@
 # Validation
 
+## A saved decision survives core uninstall and reinstall — 2026-11-28
+
+A fresh ChatGPT project chat recovered the decision originally saved during
+the [upgrade and rollback check](#core-package-upgrade-and-rollback-preserve-a-decision--2026-11-28).
+This run reused its schema-12 store, which lives outside the isolated install
+prefix. It also reused the same macOS arm64 core archive from `8f9f8ab`.
+
+| Stage | Verified on the project Mac |
+| --- | --- |
+| Before uninstall | The installer switched the test prefix back to core `0.1.0`. The installed CLI read the original `local-package-handoff / handoff-rule` at revision 2. All 1,100 files recorded for the two installed package versions matched the installer inventory. |
+| With Foundry uninstalled | The launcher, both version directories, the active link, the installer state and all 1,100 owned files were absent. All 11 files in the separate store retained their file identities and SHA-256 hashes. |
+| After reinstall | The packaged installer installed the retained archive into the same prefix, verified 549 manifest files and recorded no previous version. Before reopening the store, a second comparison confirmed that every store file still matched. The original database stayed in place without a restore, reindex or decision rewrite. |
+| Fresh project chat | Given the work item's description, the chat used native `status`, `list`, `render`, `inspect` and `peek`. The full current view and original matched the pre-uninstall record, including workspace, task and entry IDs, revision, wording, author, provenance and digest. All five calls succeeded on the reinstalled executable. |
+
+The serving process owned the original database file and matched the
+reinstalled binary by file identity and SHA-256. The ordinary project owner
+kept running. Its core packaging record holds this receipt at revision 53.
+The temporary project registration was removed and the config matched its
+original bytes. The gateway proof remains deferred. This local check used
+no paid provider, signing operation, tag or release upload.
+
 ## Core package upgrade and rollback preserve a decision — 2026-11-28
 
 One fresh ChatGPT project chat read the same saved decision after a local

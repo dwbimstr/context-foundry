@@ -124,6 +124,10 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   the retained core package and a rollback to the predecessor. One fresh
   project chat read the original decision from both installed versions.
   [Upgrade and rollback receipt](validation.md#core-package-upgrade-and-rollback-preserve-a-decision--2026-11-28).
+  A subsequent uninstall removed both installed versions. After a clean
+  reinstall into the same prefix, a fresh project chat recovered the same
+  revision-2 decision from the preserved store.
+  [Uninstall and reinstall receipt](validation.md#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
