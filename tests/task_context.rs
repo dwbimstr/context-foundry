@@ -2799,6 +2799,23 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         )
         .unwrap()
     };
+    let brief = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(brief["complete"], true);
+    assert!(serde_json::to_vec(&brief).unwrap().len() <= 4096);
+    let features = brief["features"].as_array().unwrap();
+    assert_eq!(features.len(), 2);
+    for row in features {
+        assert_ne!(row["task_id"], "billing");
+        assert_eq!(row["claims"][0]["status"], "needs_review");
+    }
+    assert!(brief.to_string().contains("position_preview"));
+    assert!(brief.to_string().contains(old));
+    assert!(brief.to_string().contains(new));
+    assert!(
+        brief
+            .to_string()
+            .contains("Keep the separately edited copy.")
+    );
     let impact = uses(&accepted["revision"]);
     assert_eq!(
         impact["decision"]["directly_cited_originals"],
@@ -3040,6 +3057,23 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
     assert_eq!(
         recreated_use["dependents"][0]["current_support"]["same_capture_lineage_as_decision"],
         false
+    );
+    let work = send(&engine, Some("handoff"), json!({"op":"inspect"})).unwrap();
+    send(
+        &engine,
+        Some("handoff"),
+        json!({"op":"apply","expected_revision":work["revision"],
+        "edits":[add("pending","question",&"é".repeat(2300))]}),
+    )
+    .unwrap();
+    let too_large = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(too_large["complete"], false);
+    assert!(too_large.get("features").is_none());
+    assert!(
+        too_large["next"]
+            .as_str()
+            .unwrap()
+            .contains("source_review")
     );
 }
 

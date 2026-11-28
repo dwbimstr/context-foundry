@@ -1,5 +1,42 @@
 # Validation
 
+## One change brief from the release meeting and spec edit — 2026-11-28
+
+A fresh ChatGPT desktop project chat answered the release handoff from one
+complete Foundry brief. The inputs were the owner's November 6 written
+meeting decision, the T004 paragraph before and after its edit, the release
+checklist, and the two features' recorded claims. The isolated store replayed
+the real captures and citations. We added one synthetic billing requirement
+with overlapping words and no declared link. It appeared in neither brief.
+[Meeting record at 7a6db51](https://github.com/dwbimstr/context-foundry/blob/7a6db51/docs/validation.md) · [Prior spec](https://github.com/dwbimstr/context-foundry/blob/38b4e18/specs/003-agent-retrieval-context/spec.md) · [Spec edit](https://github.com/dwbimstr/context-foundry/commit/7a6db51) · [Release checklist at 9ad9235](https://github.com/dwbimstr/context-foundry/blob/9ad9235/docs/release.md).
+
+| State | What the chat read | What it reported |
+| --- | --- | --- |
+| At the original handoff | Native `status`, `list`, then one `change_brief`. Its 3,849 UTF-8 bytes contained both feature requirements, the earlier and revised spec passages, the meeting decision, the checklist and the open question. The three results totaled 4,613 bytes. | The release split was settled. Core CLI/MCP packaging could proceed without advertising the gateway. Shipping still required active-spec acceptance. The gateway required a new passing live host/API proof. The outstanding choice was deferral or authorization for a scoped, funded check. |
+| After the owner's recorded answer | One `change_brief` on the same connection, 3,657 bytes. A separate client had saved the original decision wording and deselected the answered question on the replay store, matching the ordinary project records. | “Keep the gateway proof deferred.” Core packaging could continue. The separate gateway release remained gated. The chat identified no outstanding decision on that proof. |
+
+The desktop answer in each row used the brief alone after discovery. A
+separate reader compared all six cited passages, including their offsets
+and revisions, against the originals in both states. The original meeting
+and both exact spec versions were checked against their Git commits.
+An earlier fresh chat produced the correct answer but also requested three
+full task views and one original. The MCP guidance now directs a catch-up
+to the brief first. The final fresh-chat prompt explicitly asked for the
+brief alone. These are tool-result bytes for this case. No provider token
+usage or speedup was measured.
+
+The regression first failed because the command was unknown. Focused Rust
+checks passed (93 MCP, 38 task-context and 6 bootstrap-semantic tests),
+along with formatting, Clippy and a core build check without default
+features. The tests include an indexed edit, surviving independent support,
+a wording-only bystander and a UTF-8 overflow that returns an incomplete
+result. The [operator contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#one-change-brief-from-a-shared-notebook)
+describes the bounds and fallback. The ordinary project receipt
+`project-change-brief / desktop-one-brief` was read back at revision 57.
+The candidate ran behind a temporary project connection. The ordinary
+desktop installation stayed on its previous version. No provider spend,
+signing or release occurred.
+
 ## Encrypted recovery and a changed decision across clients — 2026-11-28
 
 Using the owner's designated SSH recovery identity, local age decrypted the

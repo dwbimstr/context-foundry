@@ -140,10 +140,19 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   relying on the retired decision. It asked about unsupported payroll
   policy. The candidate now explains how to find this outstanding work
   from the retired ID. A separate unopened restore retains the original
-  state. The next product milestone is a short answer to “What changed
-  while I was away?” across meeting, spec and code.
+  state. The change-brief increment below follows that handoff.
   [Recovery and handoff receipt](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28) ·
   [Ordered product plan and acceptance questions](context-ecosystem-plan.md#project-memory-after-a-handoff).
+
+  **Meeting and spec change brief, 2026-11-28.** A notebook-scoped MCP read
+  now returns the two affected features, quoted reasons, previous evidence
+  and current operator choices in one bounded result. A fresh desktop chat
+  read the real release-scope handoff in one brief, then used a single
+  refresh to recognize the owner's decision and stop asking about the gateway
+  proof. The next product slice follows an affected claim to its actual guard
+  and consumer in explicitly admitted repositories.
+  [Desktop acceptance](validation.md#one-change-brief-from-the-release-meeting-and-spec-edit--2026-11-28) ·
+  [Operator workflow](experimental-context.md#recoverable-task-context).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in

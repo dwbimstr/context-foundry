@@ -654,6 +654,7 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
     if enabled {
         instructions.push_str(
             r#"
+- For a meeting or spec catch-up across features, start with the shared notebook’s change_brief. Use its complete answer and open originals for missing detail or on request.
 - When resuming a saved work item, including after chat compaction, reopen its current Foundry view before drafting an answer or running code. Use its workspace_id and task_id with task_context and {"op":"render","max_bytes":8192}. If you need the task ID, list the workspace's tasks first. If the view is unavailable, say which decisions you could not verify."#,
         );
         instructions.push_str(concat!(

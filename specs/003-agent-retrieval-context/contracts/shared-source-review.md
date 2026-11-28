@@ -26,6 +26,28 @@ choice can create or replace a citation. The workspace review queue remains
 available when the question uses entirely new vocabulary. A matching billing
 term supplies no evidence that a billing feature depends on the same decision.
 
+### One change brief from a shared notebook
+
+A returning operator can ask for a single brief from a named meeting and
+spec notebook. The read takes the notebook's task ID and one consistent
+workspace snapshot. Include a feature through its recorded citation or
+declared decision dependency. Nearby wording alone never includes a feature.
+Return the quoted claims, changed and surviving support, earlier adopted
+passages after a correction, and the current questions and decisions saved on
+each included feature. Identify the original behind each quote so the operator
+can open it. Label previews and stale dependencies. A question deselected after an answer drops out of the open questions.
+Its original remains available.
+
+The brief gives the client evidence to distinguish local work from release
+permission. A current citation alone cannot authorize either. The compact
+read permits 4,096 UTF-8 result bytes, scans up to 32 task records and
+examines up to 128 active claims outside the selected notebook. If the evidence or workspace exceeds
+the bounds, say the brief is incomplete and direct the client to paginated
+source review and the feature originals. Acceptance uses the recorded release
+meeting, both versions of spec 003 and two affected features. First verify
+the outstanding choice as of the handoff, then read again after its recorded
+answer. Billing wording alone must produce no additional dependency.
+
 ## Implementation plan
 
 1. Extend 008's existing task record with optional, attributed citation

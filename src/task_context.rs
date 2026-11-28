@@ -67,6 +67,7 @@ pub enum Command {
         author: String,
     },
     ProposalImpact {},
+    ChangeBrief {},
     SourceReview {
         text: String,
         #[serde(default)]
@@ -1072,6 +1073,7 @@ impl Engine {
                         }
                     }
                     Command::ProposalImpact {} => return task.proposal_impact(&tx, control),
+                    Command::ChangeBrief {} => return task.change_brief(&tx, control),
                     Command::DecisionUses {
                         expected_revision,
                         entry_id,

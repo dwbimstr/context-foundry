@@ -577,6 +577,23 @@ and can return two leads. An ordinary decision, explicit promise or indexed pass
 mutually exclusive source-retrieval mode. ChatGPT reads the decision passages.
 The Laya, Mapika and Inkling trials ran outside the product. [Desktop setup](deployment.md#desktop-decision-lookup) · [Reader trials](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). [Scope and limits](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
 
+For a catch-up after a meeting and spec edit, ask “What changed, what can
+proceed, and what still needs my decision?” Select the shared notebook from
+the task list. Use this request to read the linked features and their reasons.
+
+```json
+{"workspace_id":"<workspace ID from status>","task_id":"<shared notebook ID>","command":{"op":"change_brief"}}
+```
+
+Read each claim alongside its cited passages. Numeric references select
+zero-based entries in `originals`. A previous original is the passage
+previously adopted on that citation lineage. A position preview shows where
+to investigate. The operator still decides whether it replaces the old rule.
+Questions and decisions attached to a feature give its local context. When the operator records the answer and closes the question by deselecting
+it, only the decision appears in the brief. Use the returned task, entry
+and byte offset with `peek` for saved evidence, or `retrieve` for a live
+indexed handle. An incomplete result directs you to paginated review.
+
 To save a meeting and specification once and ask which features need review
 after an edit, follow the [shared-source workflow and commands](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#commands-and-output).
 

@@ -20,6 +20,10 @@ boundaries and existing authorization; do not ask again for already selected wor
   ChatGPT desktop sessions. At first connection or after a host restart, check
   `status` when the bound workspace is uncertain. The synthetic desktop demo has
   its own store; its results only answer questions about the demo.
+- For a catch-up across features after a meeting or spec edit, read the shared
+  notebook once with `task_context` and `{"op":"change_brief"}`. List tasks to
+  locate the notebook if needed. Answer from a complete brief. Expand an
+  original when the operator asks or when a material detail is missing.
 - When resuming a saved work item, including after chat compaction, reopen its
   current Foundry view before drafting an answer or running code. Use its
   `workspace_id` and `task_id` with `task_context` and
