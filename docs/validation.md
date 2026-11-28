@@ -1,5 +1,35 @@
 # Validation
 
+## A fresh desktop chat recovers a decision from a restored store — 2026-11-28
+
+The [package lifecycle store](#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28)
+held a synthetic handoff decision at revision 2. With the test store closed,
+we archived its whole directory, including `knowledge.redb`, the search
+index and its hidden files. The local archive SHA-256 was
+`2cc1670252bd42974411d8ed8bbb453ea3eea185428faa051c10f88e0b58f8b9`.
+
+The first extraction under a private umask preserved every file's contents
+but tightened its permissions. Extracting the same verified archive with
+permissions preserved into a new directory reproduced the relative paths,
+modes and SHA-256s of all 11 files. Every restored file had a distinct
+filesystem identity from its source. These checks preceded the first open.
+
+A fresh ChatGPT project chat was asked what decision had been saved for the
+package handoff. Native `status`, `list`, `render` and `peek` recovered
+`local-package-handoff / handoff-rule`. The complete original matched its
+pre-backup wording, author, provenance, workspace and revision. The decision
+SHA-256 was `8ca764883a704a6bd957e74f5b675863e1b3c385559573790f6095d6bdfbd70d`.
+The installed core from `8f9f8ab` had the restored database open. A final
+comparison found the original test store unchanged and the ordinary project
+owner still running.
+
+This exercised a local schema-12 recovery on the same Mac, with the original
+workspace root and a different store path. The verified archive was also
+encrypted to the owner's designated public key and retained outside the run
+directory. Its ciphertext checksum was verified. Owner-key decryption was
+outside this check. The project packaging receipt is revision 54. The gateway
+proof remains deferred. There was no provider spend, signing or release.
+
 ## A saved decision survives core uninstall and reinstall — 2026-11-28
 
 A fresh ChatGPT project chat recovered the decision originally saved during

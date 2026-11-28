@@ -208,6 +208,14 @@ profiles, model files, datasets, checkpoints and host configuration files.
   was made before the upgrade, while no owner had the store open, and using it with the
   earlier binary. Foundry has no backup command and the upgrade makes no copy; making
   and keeping one is the operator's step.
+- **Restore to a new location.** Close the store owner before archiving the
+  whole directory, including hidden search-index files. Verify the archive's
+  checksum, then extract it into a new directory under a private parent.
+  On macOS, `tar -xpzf ARCHIVE -C NEW_DIRECTORY` preserves the archived
+  permissions. Compare file paths, modes and hashes before opening the copy.
+  Start the compatible binary with `--store NEW_DIRECTORY` and the original
+  workspace root. In a fresh chat, open the saved decision and compare its
+  revision, attribution and original digest. [Desktop recovery receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
 - **Search index.** `repair-index` is the recovery for a damaged or outdated index. An
   interrupted repair leaves a marker in the store, `status` keeps reporting
   `repair_required`, and running `repair-index` again continues it.

@@ -128,6 +128,10 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   reinstall into the same prefix, a fresh project chat recovered the same
   revision-2 decision from the preserved store.
   [Uninstall and reinstall receipt](validation.md#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28).
+  A closed-store backup also restored to a separate directory on the Mac.
+  With the original test store closed, a fresh desktop chat recovered the
+  revision-2 handoff decision from that copy.
+  [Backup and restore receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
