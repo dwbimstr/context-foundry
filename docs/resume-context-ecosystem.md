@@ -169,14 +169,21 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   decision and asked on billing and payroll. For the remaining older
   paraphrase, the task-deletion decision and a review note from its feature
   both matched “independently” and “edited.” Foundry now preserves those
-  passages and offers the distinct folder rule alongside them. Its revised
-  spec still requires the operator's judgment. Build `11429dd` is now
+  passages and offers the distinct folder rule alongside them. Build `11429dd` is now
   installed on the ordinary project connection. A fresh desktop chat
   recovered `keep-copy` on the actual store and asked on all four billing
   and payroll controls, including both with overlapping wording.
   [Installed desktop receipt](validation.md#installed-folder-lookup-on-the-actual-desktop-project-store--2026-11-28) ·
   [First wording trial](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28) ·
   [Remaining folder lookup](validation.md#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
+
+  **Folder review closed, 2026-11-28.** The owner chose to keep the
+  reviewer's edited copy when its original folder goes away. Archiving that
+  copy requires the reviewer's approval. The Cleanup decision at revision
+  62 and the editorial handoff requirement at revision 64 both have current
+  support. Their former entries remain available in history. A particular
+  copy still needs its own approval before archiving.
+  [Folder review receipt](validation.md#closing-the-folder-review-and-its-editorial-handoff--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in

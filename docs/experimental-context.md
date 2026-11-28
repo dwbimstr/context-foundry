@@ -904,6 +904,9 @@ The operator chooses the replacement requirement before the feature is edited.
    Give the replacement a new ID and keep its kind as `requirement`. Put
    the operator’s rule and reason in `text`, attribute it, set `supersedes`
    to the old requirement ID and set `relies_on` to the returned reference.
+   If the feature also had its own meeting or spec citation, check that
+   passage against the new requirement. Use `cite_source` on the new entry
+   to keep the independent evidence that still applies.
    If a revision check fails, reopen both records before retrying.
 3. Repeat the review question. Check the replacement’s `review_status`
    and its dependency status separately. If another cited source still needs

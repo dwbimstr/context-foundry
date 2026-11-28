@@ -1,5 +1,40 @@
 # Validation
 
+## Closing the folder review and its editorial handoff — 2026-11-28
+
+The project owner resolved the folder question on the ordinary installed
+Foundry connection. The notebook holds the owner's exact instruction:
+
+> Keep the reviewer’s edited copy when the original folder goes away, and require their approval before archiving the copy.
+
+| Live record | What changed | Verification |
+| --- | --- | --- |
+| Shared notebook, revision 59 | Captured the owner's instruction once. Ivo's revised spec and Mina's handoff statement remained separate originals. | Read the owner's words back and checked the content digest. All preceding notebook entries matched their pre-write records. |
+| Cleanup, revision 62 | `keep-copy-reviewer-approval` supersedes `keep-copy`. It cites the owner's decision and the revised spec. | Both citations are current. The earlier preservation-only decision is historical and retains its original text. |
+| Editorial handoff, revision 64 | `handoff-reviewer-approval` supersedes `protect-handoff`, links to the exact new decision and retains Mina's independent evidence for preserving the copy. | Before the relink, the old requirement reported `decision_changed`. Afterward the requirement, its dependency and all three supporting citations were current. |
+
+The complete notebook change brief showed both claims as current.
+Paginated dependency review returned one declared dependent, Editorial
+handoff. The saved revisions of all 11 other tasks matched their pre-write
+values, including the separate rule governing deletion of a Foundry task.
+
+A fresh ChatGPT project chat submitted five independent questions without
+feature titles on the actual store. On the original folder question, it
+quoted the owner's rule and identified the current handoff requirement.
+With the reviewer silent, it said to keep the copy and wait for approval.
+With explicit approval given as a hypothetical, it said the condition would
+be met. It found no evidence in the inspected records of consent for a
+specific copy or a completed archive. For billing-account closure and
+holiday payroll timing it asked which saved rule governed each.
+
+All five lookup responses matched a separate read on the same owner. The
+chat also opened the historical record and checked the sources and the
+current dependency. A final read confirmed the chat's 19 native calls left
+the records intact. The focused Rust regression for an indexed edit with
+direct and inherited support passed. The installed server remained on
+`11429dd`; this closure used existing Foundry operations. No provider
+spend occurred. [Operator workflow](experimental-context.md#close-a-review-after-a-shared-decision-changes).
+
 ## Installed folder lookup on the actual desktop project store — 2026-11-28
 
 We built [`11429dd`](https://github.com/dwbimstr/context-foundry/commit/11429ddf8260c56d59b48d05d5cb0773845d73a3) from a clean checkout with
