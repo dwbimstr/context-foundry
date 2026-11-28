@@ -1,5 +1,47 @@
 # Validation
 
+## Recovering the folder decision when two passages repeat the same words — 2026-11-28
+
+The title-blind question was “The folder we started from is going away.
+What happens to our reviewer’s independently edited version?” We reopened
+the decisions on the project at source revision 603 and compared `71cc611`
+with the candidate on the same private copy using the same local Gemma profile.
+
+| Check | Result |
+| --- | --- |
+| Why the baseline missed | The task-deletion decision and an attributed review note from the same feature occupied both ordinary slots. Each matched exactly “edited” and “independently.” The presence of that decision skipped semantic lookup. The folder decision never reached the reader. |
+| Change one input | In a separate disposable copy, deselecting only the task-deletion decision left the attributed note in place. The baseline now invoked Gemma and returned `keep-copy` first. |
+| Fix on the unmodified records | Both original passages and their clarification remained intact. The candidate returned one additional decision, `keep-copy`, with its original quote, attribution and source-review flag. It excludes the already offered decision by feature and entry ID. |
+| Replay | Across 27 questions only the missed response changed. All ordinary fields matched. The historical set delivered its intended quote on 7/7 applicable questions, up from 6/7. The 12 newer questions retained all six applicable quotes. These are delivery counts. The desktop check below separately evaluates the answers. |
+
+In a fresh ChatGPT project chat we supplied the exact folder question and
+four controls without feature names. The chat used only native Foundry
+reads and quoted “Cleanup keeps an edited copy when retiring its parent.”
+It reported `keep-copy` at revision 9, the absent original quote in the
+revised spec, and Mina's still-current editorial handoff evidence. It
+distinguished the saved task-deletion rule and asked which policy governed
+the folder. The position preview did not become a replacement decision.
+
+For billing, the chat asked which rule authorizes account closure. For
+payroll, it asked which rule sets the payment date. We also asked about
+two independently edited invoices and two independently edited payroll
+schedules. Both deliberately triggered the new route and returned
+`keep-copy`. The chat still asked on each and supplied neither closure
+authority nor a payday. An earlier desktop pass also recovered the decision,
+but consulted a local workflow note. The five-question result above came
+from a separate fresh chat with its native tool calls and replies checked.
+
+The focused regression exercises a real lexical lookup, the two passage
+orders, a higher-scoring duplicate, a different feature using the same
+entry ID and the one-alternative limit. It also checks that independent
+word matches and a declared dependency keep their ordinary route. Three
+semantic-decision tests, 93 MCP tests and 38 task-context tests passed,
+along with formatting, Clippy and a core build check. The candidate used a
+temporary connection to the project-store copy. We removed that connection
+after verification. The ordinary desktop installation kept its version.
+There was no provider spend.
+[Lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision) · [Earlier miss](#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28).
+
 ## Finding the folder and freight decisions in unfamiliar wording — 2026-11-28
 
 A new ChatGPT project chat asked about a final load sheet and a reviewer's

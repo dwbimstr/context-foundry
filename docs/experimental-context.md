@@ -577,8 +577,12 @@ and can return two leads. If an operator previously supplied team wording
 when citing a source, the owner can rank that wording alongside the saved
 decision. The chat receives the original decision and its current source
 status. A changed source still calls for review. Removing the citation
-also removes its wording from the lookup. An ordinary decision, explicit
-promise or indexed passage keeps its existing route. `--semantic-profile` is the
+also removes its wording from the lookup. If a direct decision and an
+account from one feature match the very same words, the owner can offer
+one different decision alongside them. Compare what each quotation actually
+governs. A rule about deleting a task may share language with a rule about
+retiring a folder. Declared dependencies, explicit promises and indexed
+passages keep their existing route. `--semantic-profile` is the
 mutually exclusive source-retrieval mode. ChatGPT reads the decision passages.
 The Laya, Mapika and Inkling trials ran outside the product. [Desktop setup](deployment.md#desktop-decision-lookup) · [Reader trials](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). [Scope and limits](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
 

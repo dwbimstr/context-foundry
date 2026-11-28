@@ -78,10 +78,15 @@ to that host. The desktop request path is shown above. [Connection profiles](../
    saved records and can ask for a feature title. A partial title offers up to three
    titles for the operator to choose from. With the decision profile enabled, a
    title-blind lookup with no candidates and a clarification or recovery question,
-   or with only attributed accounts, can rank original quotations
-   locally. The owner checks revision, selection, identity and source links again.
+   or with only attributed accounts, can rank saved decisions locally using
+   the original quotation and any eligible operator-confirmed wording. If
+   both lexical passages belong to one feature and match identical words,
+   a direct decision paired with an account can receive one different
+   decision for comparison. The owner checks revision, selection, identity
+   and source links again.
    ChatGPT reads the returned evidence, including changed support, and asks if
-   nothing governs the request. Existing promises, indexed passages and decision candidates keep their ordinary route.
+   nothing governs the request. Explicit promises, indexed passages and
+   decisions reached through a declared requirement keep their ordinary route.
    [Discovery](../src/task_context/connections/discovery.rs) · [Semantic fallback](../src/task_context/connections/semantic_decisions.rs).
 5. **Plan a change.** `propose_change` saves the request, `proposal_impact` reopens
    its evidence, and task-aware `context` can connect it to cited implementation.

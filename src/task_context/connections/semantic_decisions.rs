@@ -13,6 +13,29 @@ struct Passage {
     wording: Option<String>,
 }
 
+// Both lexical slots can come from the same feature and repeat the same
+// words. Preserve those passages and use one slot for a different decision.
+fn repeated_match_decision(candidates: &[Value]) -> Option<(&str, &str)> {
+    let [a, b] = candidates else { return None };
+    let (decision, account) = match (a["kind"].as_str()?, b["kind"].as_str()?) {
+        ("decision", "attributed_account") => (a, b),
+        ("attributed_account", "decision") => (b, a),
+        _ => return None,
+    };
+    let words = decision["shared_words"].as_array()?;
+    if words.is_empty()
+        || account["shared_words"].as_array() != Some(words)
+        || decision["task_id"] != account["task_id"]
+        || decision.get("via_requirement").is_some()
+    {
+        return None;
+    }
+    Some((
+        decision["task_id"].as_str()?,
+        decision["entry_id"].as_str()?,
+    ))
+}
+
 impl Engine {
     pub(crate) fn semantic_decision_leads(
         &self,
@@ -29,9 +52,15 @@ impl Engine {
         } else {
             candidates.iter().all(|c| c["kind"] == "attributed_account")
         };
-        if !needs_decision {
+        let already_offered = repeated_match_decision(candidates);
+        if !needs_decision && already_offered.is_none() {
             return Ok(lookup);
         }
+        let lead_limit = if already_offered.is_some() {
+            1
+        } else {
+            LEAD_LIMIT
+        };
         let mut passages = Vec::new();
         {
             let tx = self.db.begin_read()?;
@@ -118,6 +147,9 @@ impl Engine {
         for (_, ranked_by_wording, passage) in ranked {
             control.check()?;
             let reference = &passage.reference;
+            if already_offered == Some((reference.task_id.as_str(), reference.entry_id.as_str())) {
+                continue;
+            }
             let Some(raw) = table.get(reference.task_id.as_str())? else {
                 continue;
             };
@@ -151,7 +183,7 @@ impl Engine {
                 control,
             )?;
             leads.push(lead);
-            if leads.len() == LEAD_LIMIT {
+            if leads.len() == lead_limit {
                 break;
             }
         }
@@ -237,6 +269,106 @@ mod tests {
                 Ok(vec![0.1])
             })
             .unwrap();
+    }
+
+    #[test]
+    fn repeated_words_offer_one_different_decision() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir(&root).unwrap();
+        let engine = Engine::initialize(&dir.path().join("store"), &root).unwrap();
+        let workspace = engine.workspace_id().unwrap();
+        let ctl = Control::unbounded();
+        let cmd = |task, command| {
+            let request = crate::task_context::parse(
+                json!({"workspace_id":workspace,"task_id":task,"command":command}),
+            )
+            .unwrap();
+            engine.task_context(&request, &ctl).unwrap()
+        };
+        let add = |id, text| {
+            json!({"op":"add","entry":{
+                "id":id,"kind":"decision","text":text,"author":"Mo","provenance":"review","source_links":[]
+            }})
+        };
+        let owner = cmd("reports", json!({"op":"create","title":"Reports"}));
+        let owner = cmd(
+            "reports",
+            json!({"op":"apply","expected_revision":owner["revision"],"edits":[add("keep","Send a weekly report.")]}),
+        );
+        cmd(
+            "reports",
+            json!({"op":"capture","expected_revision":owner["revision"],"author":"Li","source":"minutes","text":"A weekly report is under discussion."}),
+        );
+        let other = cmd("archives", json!({"op":"create","title":"Archives"}));
+        cmd(
+            "archives",
+            json!({"op":"apply","expected_revision":other["revision"],"edits":[add("keep","Preserve the circular."),add("unused","Deliver a parcel.")]}),
+        );
+        let ordinary = engine
+            .find_decisions(
+                &workspace,
+                "Which weekly report may we discard?",
+                None,
+                &ctl,
+            )
+            .unwrap();
+        let candidates = ordinary["candidates"].as_array().unwrap();
+        assert_eq!(candidates.len(), 2);
+        let decision = candidates
+            .iter()
+            .find(|c| c["kind"] == "decision")
+            .unwrap()
+            .clone();
+        let account = candidates
+            .iter()
+            .find(|c| c["kind"] == "attributed_account")
+            .unwrap()
+            .clone();
+        // The highest score repeats the ordinary decision. Another feature
+        // uses the same entry ID. It should occupy the only additional slot.
+        for pair in [json!([decision, account]), json!([account, decision])] {
+            let mut lookup = ordinary.clone();
+            lookup["candidates"] = pair;
+            let result = engine
+                .semantic_decision_leads(&workspace, lookup.clone(), &ctl, |texts| {
+                    assert_eq!(
+                        texts,
+                        &[
+                            "Preserve the circular.",
+                            "Deliver a parcel.",
+                            "Send a weekly report."
+                        ]
+                    );
+                    Ok(vec![0.8, 0.4, 1.0])
+                })
+                .unwrap();
+            let leads = result["semantic_leads"].as_array().unwrap();
+            assert_eq!(leads.len(), 1);
+            assert_eq!(leads[0]["task_id"], "archives");
+            assert_eq!(leads[0]["entry_id"], "keep");
+            assert_eq!(result["candidates"], lookup["candidates"]);
+            assert_eq!(result["clarification"], lookup["clarification"]);
+        }
+        let mut other_words = account.clone();
+        other_words["shared_words"] = json!(["delivery", "route"]);
+        let mut other_feature = account.clone();
+        other_feature["task_id"] = json!("another");
+        let mut declared = decision.clone();
+        declared["via_requirement"] = json!({"entry_id":"handoff"});
+        for pair in [
+            json!([decision, other_words]),
+            json!([decision, other_feature]),
+            json!([declared, account]),
+        ] {
+            let ordinary = json!({"candidates":pair,"clarification":"Which passage?"});
+            let kept = engine
+                .semantic_decision_leads(&workspace, ordinary.clone(), &ctl, |_| {
+                    panic!("independent or declared evidence keeps the ordinary route")
+                })
+                .unwrap();
+            assert_eq!(kept, ordinary);
+        }
     }
 
     #[test]

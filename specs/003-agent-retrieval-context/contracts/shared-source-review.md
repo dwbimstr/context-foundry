@@ -105,8 +105,12 @@ For a title-blind workspace `find_decisions`, an MCP owner launched with
 `--experimental-task-context` and `--decision-semantic-profile FILE` may add
 up to two `semantic_leads` when ordinary lookup asks for more information
 with zero candidates, or when every candidate is an attributed account.
-Keep the ordinary candidates and clarification intact. A returned decision,
-explicit promise or indexed passage keeps the ordinary route.
+Keep the ordinary candidates and clarification intact. When a direct
+decision and an attributed account from the same feature fill both slots
+using exactly the same matched words, they can repeat the same scope error.
+Offer at most one different saved decision for comparison. A decision
+reached through a declared requirement, independently matched candidates,
+an explicit promise or an indexed passage keeps the ordinary route.
 The owner ranks only selected, current decisions with valid indexed links.
 It compares the operator’s unchanged question to the first 512 UTF-8 bytes
 of each decision, ending at a character boundary. A decision may offer one

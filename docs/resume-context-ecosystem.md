@@ -166,9 +166,13 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   hang on to reworked material. The optional Gemma lookup now also scores
   the operator's saved wording on an active citation. A fresh desktop chat
   recovered the rule, flagged its changed source, quoted the freight
-  decision and asked on billing and payroll. One older folder paraphrase
-  still falls outside the two returned leads.
-  [Desktop and replay evidence](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28).
+  decision and asked on billing and payroll. For the remaining older
+  paraphrase, the task-deletion decision and a review note from its feature
+  both matched “independently” and “edited.” Foundry now preserves those
+  passages and offers the distinct folder rule alongside them. Its revised
+  spec still requires the operator's judgment.
+  [First wording trial](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28) ·
+  [Remaining folder lookup](validation.md#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
