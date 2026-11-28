@@ -96,6 +96,23 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   decision. [Two-chat receipt](validation.md#two-open-desktop-chats-on-the-project-store--2026-11-28)
   and [connection setup](deployment.md#use-the-same-store-from-two-desktop-chats).
 
+  **Closing a feature review, 2026-11-28.** After B changed a shared decision,
+  A found the affected release button, corrected its saved requirement and
+  linked it to the new decision. The review cleared. B then answered an
+  operator’s readiness question from the corrected requirement. The previous
+  policy and requirement remain available as history.
+  [Operator workflow](experimental-context.md#close-a-review-after-a-shared-decision-changes)
+  and [desktop receipt](validation.md#closing-a-shared-decision-review-in-two-chats--2026-11-28).
+
+  **Proposed next milestone.** Take one real project change from the original
+  meeting note and edited spec through at least two features that rely on
+  the changed rule. Deliver one review list that quotes why each feature is
+  affected and points to the code where a saved link exists. Resolve the
+  approved changes and leave any pending choice visible with its reason.
+  Ask the operator about ambiguous links before treating them as dependencies.
+  Finish when another chat can use the saved evidence to say what can proceed,
+  what still needs a decision, and why.
+
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
   the team's terms which claims need review. Each feature can cite a passage

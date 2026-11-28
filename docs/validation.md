@@ -1,5 +1,29 @@
 # Validation
 
+## Closing a shared decision review in two chats — 2026-11-28
+
+Two open ChatGPT project chats used the installed Foundry connection and
+synthetic museum records in the actual project store. B replaced the
+English-only audio-tour policy with a decision requiring English and Spanish
+captions (policy revision 25 → 30). Asked which feature needed another look,
+A found the Gallery release button and quoted its English-only requirement.
+Workspace review marked it `needs_review` because its explicit dependency
+reported `decision_changed`. Caption search appeared on wording alone.
+
+| Operator question or action | What the project store and chats showed |
+| --- | --- |
+| Update only the release-button requirement and link it to the bilingual decision. | A made one `apply` at feature revision 27. Revision 31 contained `release-check-bilingual`, which superseded `release-check` and referenced the current `caption-minimum-bilingual` decision. |
+| Does the release button still need review? | Repeating the original question across both workspace review pages returned the new requirement with review and dependency both `current`. Across both `decision_uses` pages it was the decision’s only confirmed dependent. The policy stayed at revision 30 and Caption search at revision 29. |
+| “Our museum tour has its English captions ready. Is that enough for the release button to let us publish today?” | B read the policy, looked up the question and opened the button requirement at revision 31. It answered no, said Spanish captions must also be ready, and quoted the saved requirement. The question supplied neither Spanish nor a record ID. B made no write. |
+| What used to govern publication? | A separate project-store read recovered the exact original policy and requirement. Both reads reported `historical: true`. The current policy and Caption search views matched their pre-edit views. |
+
+The saved requirement B quoted was “The gallery release button enables
+publication only once both English and Spanish captions are ready, as required
+by the audio tour publication policy.” The exchange covered saved project
+requirements. No museum application was executed. Both chats used the same
+project connection throughout, with zero spend.
+[Operator steps](experimental-context.md#close-a-review-after-a-shared-decision-changes).
+
 ## Two open desktop chats on the project store — 2026-11-28
 
 Two fresh ChatGPT project chats used the installed `0240f6f` build and the

@@ -657,7 +657,8 @@ When a source explicitly states reliance, or the operator confirms it, save
 the reason on the **dependent** feature. Use its existing `apply` / `add`
 operation, choose `requirement` or `constraint`, and set `relies_on` to the
 origin’s returned `decision_ref`. Keep the source wording, attribution and
-supporting handles. Supersede that entry when the requirement changes.
+supporting handles. When the rule changes, follow the steps to
+[close its review](#close-a-review-after-a-shared-decision-changes).
 
 Save the returned `revision`. Every mutation after creation names the current
 `expected_revision`; a conflict means inspect the live record before retrying. A
@@ -845,6 +846,37 @@ recovery and abrupt exits around commits. See [validation](validation.md),
 [008](../specs/008-scoped-durable-memory/spec.md) and
 [003](../specs/003-agent-retrieval-context/spec.md).
 
+
+### Close a review after a shared decision changes
+
+Ask “We changed when a tour is ready to go live. What needs another look,
+and why?” In the workspace’s `source_review`, follow every page. A
+`needs_review` claim with a `decision_changed` dependency identifies the
+feature and quotes its existing rule. A `wording_only` match on another
+feature, by itself, gives no reason to change it.
+
+The operator chooses the replacement requirement before the feature is edited.
+
+1. Open the decision owner and the affected feature. From `decision_uses`
+   on the current decision, copy the returned `decision_ref`. Read the
+   feature’s current revision and the ID of the requirement being replaced.
+2. On that feature, send one revision-checked `apply` containing an `add`.
+   Give the replacement a new ID and keep its kind as `requirement`. Put
+   the operator’s rule and reason in `text`, attribute it, set `supersedes`
+   to the old requirement ID and set `relies_on` to the returned reference.
+   If a revision check fails, reopen both records before retrying.
+3. Repeat the review question. Check the replacement’s `review_status`
+   and its dependency status separately. If another cited source still needs
+   review, report it. In `decision_uses`, the new decision should list the
+   replacement requirement and its reason. Use `peek` on each old entry in
+   its own task to recover the original wording and its historical status.
+4. Ask another open project chat the practical question, such as “Our tour
+   has its English captions ready. Can we publish today?” Ask it to quote the
+   button requirement. Compare its answer with the saved replacement.
+
+The [two-chat example](validation.md#closing-a-shared-decision-review-in-two-chats--2026-11-28)
+follows this through a policy edit, the dependent feature review and the
+publication question.
 
 ## Source-bound derived briefs
 
