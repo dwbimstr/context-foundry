@@ -1,5 +1,52 @@
 # Validation
 
+## Finding the folder and freight decisions in unfamiliar wording — 2026-11-28
+
+A new ChatGPT project chat asked about a final load sheet and a reviewer's
+rewritten duplicate without naming either feature. The ordinary project
+connection returned the saved decisions and the chat asked for clarification
+on billing and payroll. A second version of the folder question exposed a miss:
+
+> We're getting rid of the old folder. Can the reviewer hang on to the version they reworked separately?
+
+The two Gemma leads were “Release it separately” and a rule for deleting a
+Foundry task with an independently edited project-memory copy. Neither
+established what happens to the folder. The chat asked which rule governed
+it. The saved folder decision already carried the operator-confirmed wording
+“When we retire the parent, what happens to the editor’s changes?” The
+existing lookup scored only the decision text.
+
+The candidate scores the saved wording alongside the decision, within the
+existing local model deadline and two-lead limit. It returns each decision
+at most once, with its original attribution and source status. The
+qualification used the same EmbeddingGemma 2 BF16 profile and a private
+copy of the project records at source revision 603. A second **fresh**
+ChatGPT project chat used only the candidate's native read operations.
+
+| What the fresh chat was asked | What it recovered or asked |
+| --- | --- |
+| The exact folder question that missed | Its first lead was `keep-copy`: “Cleanup keeps an edited copy when retiring its parent.” The chat identified the changed supporting spec and asked whether the preservation rule still applies. |
+| “The lorry is loaded and the paperwork is signed. Can a phone call change its drop-off point?” | It quoted Nila's `sealed-dispatch-manifest`: “A sealed dispatch manifest keeps the destination approved at handoff.” It asked whether the signed paperwork was that manifest. The record gives no telephone override. |
+| An original directory is being cleared after an editor rewrote a duplicate | The lookup returned both the task-deletion rule and `keep-copy`. The chat found the editorial handoff requirement and asked which kind of original the operator meant. |
+| Who can deactivate a billing account after settlement? Do wages go out early before a holiday? | Asked for the governing rule separately for each. It supplied neither an approver nor a payday. |
+
+Across three sets of new wording, the expected quote reached the reader
+on five of six applicable questions before the fix and all six after.
+All 27 ordinary lookup responses matched field for field across the two
+versions (12 new and 15 earlier questions, excluding the optional semantic
+results). The historical set still delivered six of seven applicable
+decisions on this larger store. “The folder we started from is going away.
+What happens to our reviewer’s independently edited version?” still missed
+`keep-copy` in both versions. The earlier five-task replay used a different
+candidate pool. [Earlier desktop result](#two-missed-decisions-in-a-fresh-desktop-chat--2026-11-27).
+
+The regression failed when the ranker received only the saved quote. It now
+also covers citation withdrawal and deselection of an original while scoring.
+Two semantic decision tests, 93 MCP tests, 38 task-context tests, formatting,
+Clippy and a core build check passed. The temporary connection was removed.
+The ordinary desktop installation stayed on its existing version. No provider
+spend occurred. [Lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
+
 ## A change brief traces its guard and caller across repositories — 2026-11-28
 
 A fresh ChatGPT project chat started from the core package handoff. We asked

@@ -109,7 +109,13 @@ Keep the ordinary candidates and clarification intact. A returned decision,
 explicit promise or indexed passage keeps the ordinary route.
 The owner ranks only selected, current decisions with valid indexed links.
 It compares the operator’s unchanged question to the first 512 UTF-8 bytes
-of each decision, ending at a character boundary. The local profile supplies
+of each decision, ending at a character boundary. A decision may offer one
+additional passage for ranking. Use the newest active citation bearing the
+operator's wording, provided its original is identifiable and its source
+is current or explicitly revised. The
+higher score belongs to the same decision. Return its saved quotation and
+current source status. Withdrawal removes the wording from subsequent
+lookups. Never use a position preview as team wording. The local profile supplies
 the tokenizer, query and document templates, and a single resident worker.
 This mode leaves source retrieval on its ordinary path and needs no prepared
 source vectors, task vector store, network request or write to project memory.

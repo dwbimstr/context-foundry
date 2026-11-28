@@ -47,7 +47,9 @@ one. The operator needs both facts together. The improved historical
 lookup supplies the recovery path today. The meeting and spec slice returns
 the single brief in row 1. Row 2 has a verified example linking the packaged
 grammar requirement to the Tree-sitter guard and Foundry's production caller.
-Row 3 is the next trial.
+Row 3 recovered a missing folder decision using the operator's own saved
+wording. One older phrasing remains outside the two-lead limit on the current
+project snapshot. [Wording trial](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28).
 [Encrypted handoff receipt](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28) · [One-brief acceptance](validation.md#one-change-brief-from-the-release-meeting-and-spec-edit--2026-11-28) · [Two-repository trace](validation.md#a-change-brief-traces-its-guard-and-caller-across-repositories--2026-11-28).
 
 | Order | What the operator should be able to do | Smallest trial and decision to continue |

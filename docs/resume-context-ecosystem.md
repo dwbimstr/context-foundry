@@ -158,10 +158,17 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   production caller in the second admitted repository. After an isolated
   one-character edit, it flagged the old guard, explained the changed upper
   bound and reopened the same caller. The gateway decision still held.
-  The next planned trial is recovery of a saved decision in unfamiliar
-  wording, with billing and payroll as controls.
   [Two-repository receipt](validation.md#a-change-brief-traces-its-guard-and-caller-across-repositories--2026-11-28) ·
   [Product plan](context-ecosystem-plan.md#project-memory-after-a-handoff).
+
+  **Decision lookup in unfamiliar wording, 2026-11-28.** On the expanded
+  project store, a chat missed the folder rule when a reviewer asked to
+  hang on to reworked material. The optional Gemma lookup now also scores
+  the operator's saved wording on an active citation. A fresh desktop chat
+  recovered the rule, flagged its changed source, quoted the freight
+  decision and asked on billing and payroll. One older folder paraphrase
+  still falls outside the two returned leads.
+  [Desktop and replay evidence](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in

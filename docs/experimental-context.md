@@ -573,7 +573,12 @@ Use the ordinary `find_decisions` command without a title. When ordinary lookup 
 addresses the question. For example, a decision about keeping edited copies
 cannot establish a payroll date. Ask for the relevant rule when none fits.
 The owner ranks up to eight eligible decisions across at most 32 task records
-and can return two leads. An ordinary decision, explicit promise or indexed passage keeps its existing route. `--semantic-profile` is the
+and can return two leads. If an operator previously supplied team wording
+when citing a source, the owner can rank that wording alongside the saved
+decision. The chat receives the original decision and its current source
+status. A changed source still calls for review. Removing the citation
+also removes its wording from the lookup. An ordinary decision, explicit
+promise or indexed passage keeps its existing route. `--semantic-profile` is the
 mutually exclusive source-retrieval mode. ChatGPT reads the decision passages.
 The Laya, Mapika and Inkling trials ran outside the product. [Desktop setup](deployment.md#desktop-decision-lookup) · [Reader trials](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). [Scope and limits](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
 
