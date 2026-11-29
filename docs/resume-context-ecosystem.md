@@ -185,6 +185,15 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   copy still needs its own approval before archiving.
   [Folder review receipt](validation.md#closing-the-folder-review-and-its-editorial-handoff--2026-11-28).
 
+  **Cross-client folder handoff, 2026-11-28.** The experimental branch
+  supports an optional digest for a complete change brief. The desktop
+  app-server and MCP Inspector both recognized an unchanged brief, retrieved
+  the revision after a citation withdrawal and refused a neighboring
+  workspace. Restoring the preceding closed backup recovered the earlier
+  support. This ran on a replay of the closed folder review. The ordinary
+  project owner continues to serve the approved policy on `11429dd`.
+  [Scope, backup and byte counts](validation.md#refreshing-a-scoped-folder-handoff-across-two-mcp-clients--2026-11-28).
+
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
   the team's terms which claims need review. Each feature can cite a passage

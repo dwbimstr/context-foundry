@@ -2828,10 +2828,39 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         assert_eq!(claim("handoff")["status"], review);
     };
     check_code("fresh");
+    let tracked = |command| send(&engine, Some("notebook"), command).unwrap();
+    let first = tracked(json!({"op":"change_brief","include_code":true,"include_sha256":true}));
+    let token = first["sha256"].as_str().unwrap();
+    let plain = tracked(json!({"op":"change_brief","include_code":true}));
+    assert!(plain.get("sha256").is_none());
+    assert_eq!(
+        token,
+        context_foundry::digest(&serde_json::to_vec(&plain).unwrap())
+    );
+    let refresh = json!({"op":"change_brief","include_code":true,"if_sha256":token});
+    let same = tracked(refresh.clone());
+    assert_eq!(same["unchanged"], true);
+    assert!(same.get("features").is_none());
+    assert_eq!(same["sha256"], token);
+    let other_view = tracked(json!({"op":"change_brief","if_sha256":token}));
+    assert_eq!(other_view["complete"], true);
+    assert_ne!(other_view["sha256"], token);
+    assert!(
+        send(
+            &engine,
+            Some("notebook"),
+            json!({"op":"change_brief","if_sha256":"invalid"})
+        )
+        .is_err()
+    );
     engine
         .replace_source("guard.rs", "fn changed_guard() {}")
         .unwrap();
     check_code("stale");
+    let changed = tracked(refresh);
+    assert_eq!(changed["revision"], first["revision"]);
+    assert_eq!(changed["complete"], true);
+    assert_ne!(changed["sha256"], token);
     engine.replace_source("guard.rs", body).unwrap();
     let bill = create("billing");
     send(&engine,Some("billing"),json!({"op":"apply","expected_revision":bill["revision"],"edits":[add("bill","requirement","Retire a parent account after billing closes.")]})).unwrap();
@@ -3108,15 +3137,54 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         false
     );
     let work = send(&engine, Some("handoff"), json!({"op":"inspect"})).unwrap();
+    let with_sample = send(
+        &engine,
+        Some("handoff"),
+        json!({
+            "op":"apply","expected_revision":work["revision"],
+            "edits":[add("sample","question","x")]
+        }),
+    )
+    .unwrap();
+    let sample = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(sample["complete"], true);
+    let padding = "x".repeat(4060 - serde_json::to_vec(&sample).unwrap().len() + 1);
+    let near_cap = send(&engine, Some("handoff"), json!({
+        "op":"apply","expected_revision":with_sample["revision"],
+        "edits":[{"op":"select","entry_id":"sample","selected":false},add("padded","question",&padding)]
+    })).unwrap();
+    let full = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(full["complete"], true);
+    assert!((4059..=4061).contains(&serde_json::to_vec(&full).unwrap().len()));
+    let tagged = send(
+        &engine,
+        Some("notebook"),
+        json!({"op":"change_brief","include_sha256":true}),
+    )
+    .unwrap();
+    assert_eq!(
+        tagged, full,
+        "an optional digest must not displace evidence"
+    );
     send(
         &engine,
         Some("handoff"),
-        json!({"op":"apply","expected_revision":work["revision"],
+        json!({"op":"apply","expected_revision":near_cap["revision"],
         "edits":[add("pending","question",&"é".repeat(2300))]}),
     )
     .unwrap();
     let too_large = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
     assert_eq!(too_large["complete"], false);
+    let incomplete_digest = context_foundry::digest(&serde_json::to_vec(&too_large).unwrap());
+    let still_incomplete = send(
+        &engine,
+        Some("notebook"),
+        json!({
+            "op":"change_brief","if_sha256":incomplete_digest
+        }),
+    )
+    .unwrap();
+    assert_eq!(still_incomplete, too_large);
     assert!(too_large.get("features").is_none());
     assert!(
         too_large["next"]

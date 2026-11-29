@@ -603,6 +603,17 @@ it, only the decision appears in the brief. Use the returned task, entry
 and byte offset with `peek` for saved evidence, or `retrieve` for a live
 indexed handle. An incomplete result directs you to paginated review.
 
+When handing the brief to another client, request
+`{"op":"change_brief","include_sha256":true}` and keep the complete reply
+with its `sha256`. On return, send `{"op":"change_brief","if_sha256":"<saved digest>"}`
+with the same workspace, notebook and code option. Reuse the saved brief
+when the response says `unchanged: true`. Otherwise read the new result.
+If either result is incomplete, follow its review route. A complete brief
+near the size cap can omit the optional digest. Read it again in full in that case.
+Withdrawing a citation on a linked feature can change what the notebook
+shows even when its own revision is identical. A backup shows the evidence
+as of its capture time. [Two-client verification](validation.md#refreshing-a-scoped-folder-handoff-across-two-mcp-clients--2026-11-28).
+
 When someone asks “Where is this enforced, and who calls it?”, add
 `"include_code":true` to the `change_brief` command. Open the saved
 `source_links` on the claim or its governing decision with `retrieve`.

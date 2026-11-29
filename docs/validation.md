@@ -1,5 +1,50 @@
 # Validation
 
+## Refreshing a scoped folder handoff across two MCP clients — 2026-11-28
+
+We replayed the owner's folder rule, Ivo's revised spec, Mina's meeting
+statement and the dependent editorial handoff in an isolated editorial
+workspace. An illustrative question asked whether the reviewer had approved
+archiving this particular copy. A separate, excluded workspace contained
+a synthetic private decision using the same task and entry IDs. The two
+clients were the app-server shipped with the ChatGPT desktop app
+(`0.171.0-alpha.13.2`, direct tool calls in an isolated ephemeral session)
+and MCP Inspector CLI 2.3.0. Both connected to the same authenticated
+loopback owner. No model turn was started.
+
+On the installed baseline, the notebook reported revision 6 before and
+after Inspector withdrew the feature's spec citation. The plain brief shrank
+from 2,538 to 2,184 bytes. The notebook revision alone could not establish
+whether a client still had the current evidence.
+
+| Read with the candidate | What both clients received |
+| --- | --- |
+| First read, digest requested | One 2,614-byte complete brief per client with the owner's decision, its supporting originals, the handoff requirement and the open question. |
+| Refresh with the saved digest | One 204-byte `unchanged` reply per client. |
+| Refresh after Inspector withdrew Ivo's citation on the exercise copy | One 2,260-byte replacement brief per client, with a different digest. Ivo's passage was absent. The owner's policy, Mina's evidence and the unanswered approval question remained. Both claims were current. The next refresh was 204 bytes. |
+| Supply the excluded workspace ID with a valid digest | Both returned `wrong_workspace` (96 bytes each). No response contained the synthetic private text. |
+
+The two clients' corresponding tool-result texts matched byte for byte.
+Withdrawing a citation removes that source from current support. The
+admitted notebook still retained the original, which both clients could
+read explicitly in 520 bytes. These counts measure UTF-8 tool-result text.
+
+A closed backup taken at 7:06 p.m. Central on November 28 preceded the
+withdrawal. We verified its SHA-256 and restored it to a separate directory.
+Reading the restore with the later digest returned the earlier brief with
+Ivo's citation. Reading it with the earlier digest returned `unchanged`.
+The ordinary installed project still had its three sources and its current
+folder and handoff decisions at revisions 62 and 64.
+
+The focused regression failed on the previous schema. All 93 MCP and 38
+task-context tests passed on the new behavior. Checks cover an indexed edit
+at the same notebook revision, different code views, invalid digests,
+incomplete briefs and a complete brief near the byte cap. Formatting,
+Clippy, the core compile check without default features and the link check passed.
+The candidate ran on the isolated connection. No provider spend occurred.
+[Operator workflow](experimental-context.md#recoverable-task-context) ·
+[Brief contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#one-change-brief-from-a-shared-notebook).
+
 ## Closing the folder review and its editorial handoff — 2026-11-28
 
 The project owner resolved the folder question on the ordinary installed

@@ -175,8 +175,13 @@ impl Task {
         &self,
         tx: &redb::ReadTransaction,
         include_code: bool,
+        include_sha256: bool,
+        if_sha256: Option<&str>,
         control: &Control,
     ) -> FResult<Value> {
+        if if_sha256.is_some_and(|s| !crate::is_lower_hex(s, 64)) {
+            return Err(invalid("if_sha256 must be a lowercase SHA-256 digest"));
+        }
         let partial = |reason: &str| {
             json!({
                 "task_id": self.task_id, "complete":false, "reason":reason,
@@ -300,6 +305,21 @@ impl Task {
         }
         if crate::json_len(&brief)? + 1 > BRIEF_BYTES {
             return Ok(partial("linked evidence exceeds 4096 bytes"));
+        }
+        if include_sha256 || if_sha256.is_some() {
+            let digest = crate::digest(&serde_json::to_vec(&brief)?);
+            if if_sha256 == Some(digest.as_str()) {
+                return Ok(
+                    json!({"workspace_id":self.workspace_id,"notebook":self.task_id,"unchanged":true,"sha256":digest}),
+                );
+            }
+            brief["sha256"] = json!(digest);
+            if crate::json_len(&brief)? + 1 > BRIEF_BYTES {
+                brief
+                    .as_object_mut()
+                    .expect("constructed brief")
+                    .remove("sha256");
+            }
         }
         Ok(brief)
     }

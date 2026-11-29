@@ -48,6 +48,17 @@ meeting, both versions of spec 003 and two affected features. First verify
 the outstanding choice as of the handoff, then read again after its recorded
 answer. Billing wording alone must produce no additional dependency.
 
+Across clients, a notebook revision identifies edits to that task. A linked
+feature can withdraw a citation while the notebook revision stays the same.
+Request `include_sha256: true` to get a content digest with a complete
+brief, then pass it as `if_sha256` on a subsequent read. Equal content
+returns a small `unchanged: true` response. Changed content returns the
+current brief. Compare the complete serialized view, including scope, code
+links when requested, current source status and feature questions. An
+incomplete scan cannot establish equality. Evidence takes precedence if
+adding the digest would exceed the existing byte cap. A matching restored
+backup establishes equality with that saved view at the time of the read.
+
 ### Trace a claim to code in an admitted repository
 
 For a code question, request the notebook's `change_brief` with

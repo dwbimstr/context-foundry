@@ -70,6 +70,9 @@ pub enum Command {
     ChangeBrief {
         #[serde(default)]
         include_code: bool,
+        #[serde(default)]
+        include_sha256: bool,
+        if_sha256: Option<String>,
     },
     SourceReview {
         text: String,
@@ -1076,8 +1079,18 @@ impl Engine {
                         }
                     }
                     Command::ProposalImpact {} => return task.proposal_impact(&tx, control),
-                    Command::ChangeBrief { include_code } => {
-                        return task.change_brief(&tx, *include_code, control);
+                    Command::ChangeBrief {
+                        include_code,
+                        include_sha256,
+                        if_sha256,
+                    } => {
+                        return task.change_brief(
+                            &tx,
+                            *include_code,
+                            *include_sha256,
+                            if_sha256.as_deref(),
+                            control,
+                        );
                     }
                     Command::DecisionUses {
                         expected_revision,
