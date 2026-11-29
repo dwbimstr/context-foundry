@@ -55,6 +55,8 @@ pub enum Command {
     List {
         #[serde(default)]
         after_id: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recent: bool,
     },
     FindDecisions {
         text: String,
@@ -838,9 +840,17 @@ impl Engine {
                 control,
             );
         }
-        if let Command::List { after_id } = &request.command {
+        if let Command::List { after_id, recent } = &request.command {
             if !request.task_id.is_empty() {
                 return Err(invalid("list uses workspace_id without a task_id"));
+            }
+            if *recent {
+                if after_id.is_some() {
+                    return Err(invalid(
+                        "recent task discovery does not take an alphabetical cursor",
+                    ));
+                }
+                return self.recent_tasks(&request.workspace_id, control);
             }
             return self.list_tasks(&request.workspace_id, after_id.as_deref(), control);
         }

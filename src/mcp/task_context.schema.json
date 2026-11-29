@@ -18,6 +18,7 @@
         "op": {
           "enum": ["list", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "search"]
         },
+        "recent": {"type":"boolean","description":"With list, return the five most recently edited live task records, newest first. Omit after_id. Open the latest relevant work before giving a catch-up."},
         "origin_task_id": {"type": "string", "description": "Task that holds the original, such as the project notebook."},
         "origin_entry_id": {"type": "string", "description": "Original entry_id from capture."},
         "capture_revision": {"type": "integer", "description": "Stable capture_revision from capture or inspect. Legacy captures use zero."},
@@ -164,7 +165,9 @@
         {"if": {"properties": {"op": {"const": "review_connection"}}}, "then": {"required": ["op", "expected_revision", "entry_id", "prior_id", "prior_span", "disposition", "author"], "maxProperties": 7}},
         {
           "if": {"properties": {"op": {"const": "list"}}},
-          "then": {"additionalProperties": false, "properties": {"op": {}, "after_id": {}}}
+          "then": {"additionalProperties": false, "properties": {"op": {}, "after_id": {}, "recent": {}},
+            "if":{"required":["recent"],"properties":{"recent":{"const":true}}},"then":{"not":{"required":["after_id"]}}},
+          "else": {"not":{"required":["recent"]}}
         },
         {
           "if": {"properties": {"op": {"const": "capture"}}},

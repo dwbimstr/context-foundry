@@ -586,7 +586,13 @@ passages keep their existing route. `--semantic-profile` is the
 mutually exclusive source-retrieval mode. ChatGPT reads the decision passages.
 The Laya, Mapika and Inkling trials ran outside the product. [Desktop setup](deployment.md#desktop-decision-lookup) · [Reader trials](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). [Scope and limits](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
 
-For a catch-up after a meeting and spec edit, ask “What changed, what can
+For “I missed the discussion”, start with workspace `task_context` and
+`{"op":"list","recent":true}`. It returns the five most recently edited
+live tasks and the count of older tasks. Open the relevant records with
+`render` to see completed work and open questions. Follow their citations
+into the source notebooks. The order reflects saved task edits.
+
+For a catch-up after a particular meeting and spec edit, ask “What changed, what can
 proceed, and what still needs my decision?” Select the shared notebook from
 the task list. Use this request to read the linked features and their reasons.
 

@@ -2616,6 +2616,46 @@ fn task_and_checkpoint_capacity_refusals_preserve_all_committed_state() {
 }
 
 #[test]
+fn recent_task_discovery_follows_edits_across_alphabetical_pages() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let send = |task_id: Option<&str>, command: Value| {
+        let mut request = json!({"workspace_id":e.wid,"command":command});
+        if let Some(id) = task_id {
+            request["task_id"] = json!(id);
+        }
+        engine.task_context(&task_context::parse(request)?, &Control::unbounded())
+    };
+    let recent = || send(None, json!({"op":"list","recent":true})).unwrap();
+    assert_eq!(recent()["tasks"], json!([]));
+    for id in ["z", "a", "b", "c", "d", "e", "f", "g", "h"] {
+        send(Some(id), json!({"op":"create","title":id})).unwrap();
+    }
+    let original = send(Some("z"), json!({"op":"inspect"})).unwrap();
+    let edit = send(
+        Some("z"),
+        json!({"op":"apply","expected_revision":original["revision"],
+        "edits":[add("pending","question","Which revision did the reviewer see?")]}),
+    )
+    .unwrap();
+    let result = recent();
+    let ids: Vec<_> = result["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["task_id"])
+        .collect();
+    assert_eq!(json!(ids), json!(["z", "h", "g", "f", "e"]));
+    assert_eq!(result["tasks"][0]["revision"], edit["revision"]);
+    assert_eq!(result["older_tasks"], 4);
+    assert_eq!(
+        send(None, json!({"op":"list"})).unwrap()["tasks"][0]["task_id"],
+        "a"
+    );
+    assert!(send(None, json!({"op":"list","recent":true,"after_id":"b"})).is_err());
+}
+
+#[test]
 fn deleted_promotions_keep_their_lineage_and_cannot_be_reassigned() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();

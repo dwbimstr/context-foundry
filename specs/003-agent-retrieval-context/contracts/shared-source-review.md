@@ -28,6 +28,14 @@ term supplies no evidence that a billing feature depends on the same decision.
 
 ### One change brief from a shared notebook
 
+When a returning operator gives no notebook or feature name, workspace
+`list` with `recent: true` returns the five most recently edited live tasks
+in descending task revision, with the count of older tasks. Read the current
+records for implementation evidence, questions and cited notebook identities.
+The revision orders saved task edits. It says nothing about the operator's
+last visit, source-index changes or a task that was forgotten. The ordinary
+alphabetical list and its cursor remain available for browsing the workspace.
+
 A returning operator can ask for a single brief from a named meeting and
 spec notebook. The read takes the notebook's task ID and one consistent
 workspace snapshot. Include a feature through its recorded citation or
