@@ -875,6 +875,11 @@ Forgetting the original task deletes copies still at their promoted revision.
 The receipt lists them in `forgotten_memory_ids`. If someone has edited a copy
 or recreated the record under the same ID, its ID appears in `retained_memory_ids`
 and the record remains available through `memory get` and `memory search`.
+For each retained ID, the deletion receipt gives its memory revision in
+`retained_memory_revisions`. Open the ID with `memory get` in the same
+workspace and compare its revision. A later revision means someone edited
+or recreated the record after deletion. The receipt records what survived.
+Reviewer approval to archive a copy comes from the reviewer.
 Superseding a task decision still requires explicitly resolving and forgetting its
 live promoted copy. Deletion is logical: prior exports,
 backups, transcripts and provider caches are outside this store's control.

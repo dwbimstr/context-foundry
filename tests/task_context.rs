@@ -2284,6 +2284,7 @@ fn promotion_is_explicit_indexed_and_forget_removes_derived_retrieval() {
     assert_eq!(hits.hits.len(), 1);
     let result = call(&engine, json!({"op":"forget","expected_revision":r})).unwrap();
     assert_eq!(result["forgotten_memory_ids"], json!(["backoff-policy"]));
+    assert_eq!(result["retained_memory_revisions"], json!({}));
     // Intentionally leave the old Tantivy document behind: authoritative
     // validation must exclude it before the derived deletion is drained.
     assert!(matches!(
@@ -2544,6 +2545,10 @@ fn cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit() {
             let result = cli(&e, json!({"op":"forget","expected_revision":r}));
             assert_eq!(result["forgotten_memory_ids"], json!(["backoff-policy"]));
             assert_eq!(result["retained_memory_ids"], json!(["handoff-copy"]));
+            assert_eq!(
+                result["retained_memory_revisions"],
+                json!({"handoff-copy": edited["revision"]})
+            );
         }
         let mut engine = Engine::open_existing(&e.store).unwrap();
         assert!(matches!(
@@ -2669,6 +2674,10 @@ fn deleted_promotions_keep_their_lineage_and_cannot_be_reassigned() {
     let deleted = call(&engine, json!({"op":"forget","expected_revision":r})).unwrap();
     assert_eq!(deleted["forgotten_memory_ids"], json!([]));
     assert_eq!(deleted["retained_memory_ids"], json!([original.id]));
+    assert_eq!(
+        deleted["retained_memory_revisions"],
+        json!({"backoff-policy": recreated.revision})
+    );
     assert_eq!(
         engine
             .memory_get("backoff-policy", &e.wid)

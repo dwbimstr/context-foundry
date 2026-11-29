@@ -368,9 +368,12 @@ promoted copies, queuing index deletions for those copies. The owner chose on
 Forget compares the live memory revision with the revision recorded at promotion.
 It deletes an exact match and leaves a newer revision intact, including its author,
 provenance, source links and index work. Recreating a record under the same ID also
-gives it a newer revision. The receipt lists removed and retained live IDs in
-`forgotten_memory_ids` and `retained_memory_ids`. An already absent copy appears
-in neither list. Superseding a task decision still requires first resolving and
+gives it a newer revision. The deletion receipt keeps both ID lists,
+`forgotten_memory_ids` and `retained_memory_ids`. Each retained ID maps to
+its memory revision at deletion in `retained_memory_revisions`. Compare that
+revision with a later `memory get` in the same workspace to check whether the
+editor is reviewing the version that survived. An absent copy appears in
+neither list nor the map. Superseding a task decision still requires first resolving and
 forgetting its live promotion. Export includes promotion identities/revisions;
 project-memory export provides the exact promoted records. Logical deletion cannot
 erase prior exports, backups or host/provider copies.
