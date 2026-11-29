@@ -416,6 +416,15 @@ enum LearningAction {
 
 #[derive(Subcommand)]
 enum MemoryAction {
+    /// Record the named reviewer's explicit approval for one exact revision (JSON on stdin).
+    ApproveArchive,
+    /// Check whether the current copy has reviewer approval.
+    ArchiveStatus {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        workspace_id: String,
+    },
     /// Create a record from one JSON object on stdin (<=64 KiB, strict).
     Put,
     /// Replace a record (with expected_revision) from one JSON object on stdin.
@@ -544,7 +553,7 @@ fn memory_run(store: &std::path::Path, action: MemoryAction) -> AResult<()> {
     use crate::memory::MemoryRequest;
     use serde_json::Value;
     let object = match &action {
-        MemoryAction::Put | MemoryAction::Update => {
+        MemoryAction::Put | MemoryAction::Update | MemoryAction::ApproveArchive => {
             let mut bytes = Vec::new();
             io::stdin()
                 .lock()
@@ -570,6 +579,7 @@ fn memory_run(store: &std::path::Path, action: MemoryAction) -> AResult<()> {
                 .into());
             };
             let op = match &action {
+                MemoryAction::ApproveArchive => "approve_archive",
                 MemoryAction::Put => "put",
                 _ => "update",
             };
@@ -590,9 +600,15 @@ fn memory_run(store: &std::path::Path, action: MemoryAction) -> AResult<()> {
             }
             object
         }
-        MemoryAction::Get { id, workspace_id } => {
+        MemoryAction::Get { id, workspace_id }
+        | MemoryAction::ArchiveStatus { id, workspace_id } => {
             let mut object = serde_json::Map::new();
-            object.insert("op".into(), Value::String("get".into()));
+            let op = if matches!(action, MemoryAction::ArchiveStatus { .. }) {
+                "archive_status"
+            } else {
+                "get"
+            };
+            object.insert("op".into(), Value::String(op.into()));
             object.insert("id".into(), Value::String(id.clone()));
             object.insert("workspace_id".into(), Value::String(workspace_id.clone()));
             object
@@ -650,6 +666,29 @@ fn memory_run(store: &std::path::Path, action: MemoryAction) -> AResult<()> {
         }
     };
     match crate::memory::parse_request(&object)? {
+        MemoryRequest::ApproveArchive {
+            workspace_id,
+            id,
+            expected_revision,
+            reviewer,
+            provenance,
+        } => {
+            let engine = Engine::open_authoritative(store)?;
+            println!(
+                "{}",
+                engine.memory_approve_archive(
+                    &workspace_id,
+                    &id,
+                    expected_revision,
+                    &reviewer,
+                    &provenance
+                )?
+            );
+        }
+        MemoryRequest::ArchiveStatus { workspace_id, id } => {
+            let engine = Engine::open_authoritative(store)?;
+            println!("{}", engine.memory_archive_status(&workspace_id, &id)?);
+        }
         MemoryRequest::Put(input) => {
             // The healthy-index open lets the mutation apply its own pending
             // key afterwards; a broken index still opens and leaves it queued.

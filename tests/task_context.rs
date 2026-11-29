@@ -1360,7 +1360,16 @@ fn task_fault_child() {
         0,
         Action::Abort,
     );
-    if mode.starts_with("promote") {
+    if mode.starts_with("archive") {
+        let revision = engine
+            .memory_get("backoff-policy", &engine.workspace_id().unwrap())
+            .unwrap()
+            .revision;
+        let _ = call(
+            &engine,
+            json!({"op":"archive_copy","expected_revision":r,"memory_id":"backoff-policy","memory_revision":revision}),
+        );
+    } else if mode.starts_with("promote") {
         let _ = call(&engine, promotion(r));
     } else if mode.starts_with("forget") {
         let _ = call(&engine, json!({"op":"forget","expected_revision":r}));
@@ -3345,4 +3354,71 @@ fn source_review_pages_all_claims_and_rejects_changed_snapshot_or_question() {
         page(query, Some(cursor)),
         Err(FoundryError::Conflict(_))
     ));
+}
+
+#[test]
+fn archive_move_is_atomic_across_abrupt_exit() {
+    for mode in ["archive-before", "archive-after"] {
+        let e = env();
+        let engine = Engine::open_existing(&e.store).unwrap();
+        let r = create(&engine);
+        let edit = apply(
+            &engine,
+            r,
+            json!([add("decision", "decision", "The original wording.")]),
+        )
+        .unwrap();
+        let promoted = call(&engine, promotion(edit["revision"].as_u64().unwrap())).unwrap();
+        let revision = promoted["memory_revision"].as_u64().unwrap();
+        engine
+            .memory_approve_archive(
+                &e.wid,
+                "backoff-policy",
+                revision,
+                "Reviewer",
+                "Explicit test approval",
+            )
+            .unwrap();
+        drop(engine);
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "task_fault_child"])
+            .env("CF_TASK_FAULT_DIR", &e.store)
+            .env("CF_TASK_FAULT_MODE", mode)
+            .output()
+            .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(out.status.signal(), Some(libc::SIGABRT), "{mode}");
+        }
+        #[cfg(not(unix))]
+        assert!(!out.status.success());
+        let engine = Engine::open_existing(&e.store).unwrap();
+        let archive = call(
+            &engine,
+            json!({"op":"peek","entry_id":format!("archived-copy-{revision}"),"offset":0,"bytes":4096}),
+        );
+        if mode == "archive-before" {
+            assert!(archive.is_err());
+            assert_eq!(
+                engine
+                    .memory_archive_status(&e.wid, "backoff-policy")
+                    .unwrap()["status"],
+                "approved"
+            );
+            assert_eq!(
+                engine.memory_get("backoff-policy", &e.wid).unwrap().text,
+                "The original wording."
+            );
+        } else {
+            let snapshot: Value =
+                serde_json::from_str(archive.unwrap()["text"].as_str().unwrap()).unwrap();
+            assert_eq!(snapshot["copy"]["text"], "The original wording.");
+            assert_eq!(snapshot["approval"]["revision"], revision);
+            assert!(matches!(
+                engine.memory_get("backoff-policy", &e.wid),
+                Err(FoundryError::NotFound)
+            ));
+        }
+    }
 }

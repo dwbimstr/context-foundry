@@ -18,6 +18,7 @@
 //! root's ID or any other value is `wrong_workspace`, and `include_memory`
 //! reads only the primary. This limit is deliberate: reference stores are
 //! read-only for this owner.
+pub(crate) mod archive;
 use crate::Engine;
 use crate::error::{FResult, FoundryError};
 use crate::response::Freshness;
@@ -119,9 +120,23 @@ pub struct SearchInput {
 /// One parsed `memory` request, shared by the CLI subcommands and the MCP
 /// tool (the CLI injects `op` from the subcommand name).
 pub enum MemoryRequest {
+    ApproveArchive {
+        workspace_id: String,
+        id: String,
+        expected_revision: u64,
+        reviewer: String,
+        provenance: String,
+    },
+    ArchiveStatus {
+        workspace_id: String,
+        id: String,
+    },
     Put(PutInput),
     Update(UpdateInput),
-    Get { id: String, workspace_id: String },
+    Get {
+        id: String,
+        workspace_id: String,
+    },
     Forget(ForgetInput),
     Search(SearchInput),
 }
@@ -253,7 +268,15 @@ pub struct ExportPage {
     pub next_after_id: Option<String>,
 }
 
-const OPS: [&str; 5] = ["put", "update", "get", "forget", "search"];
+const OPS: [&str; 7] = [
+    "put",
+    "update",
+    "get",
+    "forget",
+    "search",
+    "approve_archive",
+    "archive_status",
+];
 
 fn invalid(detail: impl Into<String>) -> FoundryError {
     FoundryError::InvalidArgument(detail.into())
@@ -387,6 +410,33 @@ pub fn parse_request(map: &Map<String, Value>) -> FResult<MemoryRequest> {
     }
     let workspace_id = parse_workspace_id(map)?;
     match op.as_str() {
+        "approve_archive" => {
+            reject_fields(
+                map,
+                &[
+                    "op",
+                    "id",
+                    "workspace_id",
+                    "expected_revision",
+                    "author",
+                    "provenance",
+                ],
+            )?;
+            Ok(MemoryRequest::ApproveArchive {
+                workspace_id,
+                id: parse_id(map)?,
+                expected_revision: require_u64(map, "expected_revision")?,
+                reviewer: require_str(map, "author")?,
+                provenance: require_str(map, "provenance")?,
+            })
+        }
+        "archive_status" => {
+            reject_fields(map, &["op", "id", "workspace_id"])?;
+            Ok(MemoryRequest::ArchiveStatus {
+                workspace_id,
+                id: parse_id(map)?,
+            })
+        }
         "put" => {
             reject_fields(
                 map,
@@ -602,6 +652,9 @@ pub(crate) fn write_revision(
     let next = store::read_counter(&*meta, "memory_revision")?
         .checked_add(1)
         .ok_or(FoundryError::RevisionExhausted)?;
+    if memory.get(fields.id.as_str())?.is_none() {
+        archive::clear_approval(tx, &fields.id)?;
+    }
     let record = MemoryRecord {
         id: fields.id,
         workspace_id,
@@ -618,6 +671,19 @@ pub(crate) fn write_revision(
         next.to_string().as_str(),
     )?;
     Ok(record)
+}
+
+/// Delete a checked live row and invalidate both its approval and derived search entry.
+pub(crate) fn remove_live_copy(
+    tx: &redb::WriteTransaction,
+    memory: &mut redb::Table<'_, &'static str, &'static str>,
+    id: &str,
+) -> FResult<()> {
+    memory.remove(id)?;
+    archive::clear_approval(tx, id)?;
+    tx.open_table(store::PENDING)?
+        .insert(memory_pending_key(id).as_str(), "deleted")?;
+    Ok(())
 }
 
 impl Engine {
@@ -799,7 +865,6 @@ impl Engine {
         let tx = self.db.begin_write()?;
         let (removed_revision, memory_revision, live_records) = {
             let mut memory = tx.open_table(MEMORY)?;
-            let mut pending = tx.open_table(store::PENDING)?;
             let current = match memory.get(input.id.as_str())? {
                 Some(raw) => decode_row(&input.id, raw.value())?,
                 None => return Err(FoundryError::AlreadyAbsent(input.id.clone())),
@@ -810,8 +875,7 @@ impl Engine {
                     input.id, current.revision
                 )));
             }
-            memory.remove(input.id.as_str())?;
-            pending.insert(memory_pending_key(&input.id).as_str(), "deleted")?;
+            remove_live_copy(&tx, &mut memory, &input.id)?;
             // A failure here drops the transaction: the row stays intact.
             fault!(
                 MEMORY_FORGET_BEFORE_COMMIT,

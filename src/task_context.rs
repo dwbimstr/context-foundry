@@ -133,6 +133,11 @@ pub enum Command {
         assertions: Vec<Assertion>,
         max_bytes: usize,
     },
+    ArchiveCopy {
+        expected_revision: u64,
+        memory_id: String,
+        memory_revision: u64,
+    },
     Promote {
         expected_revision: u64,
         entry_id: String,
@@ -864,6 +869,7 @@ impl Engine {
             | Command::WithdrawCitation { .. }
             | Command::ReviewConnection(_)
             | Command::Forget { .. }
+            | Command::ArchiveCopy { .. }
             | Command::Promote { .. } => self.task_mutate(request, control),
             _ => {
                 let tx = self.db.begin_read()?;
@@ -1316,6 +1322,9 @@ impl Engine {
                     | Command::ClarifyProposal {
                         expected_revision, ..
                     }
+                    | Command::ArchiveCopy {
+                        expected_revision, ..
+                    }
                     | Command::Forget { expected_revision }
                     | Command::Promote {
                         expected_revision, ..
@@ -1416,6 +1425,35 @@ impl Engine {
                     }
                     task.edit(edit)?;
                 }
+            }
+            let mut archived = None;
+            if let Command::ArchiveCopy {
+                memory_id,
+                memory_revision,
+                ..
+            } = &request.command
+            {
+                let snapshot = crate::memory::archive::take_approved_copy(
+                    &tx,
+                    &task.workspace_id,
+                    memory_id,
+                    *memory_revision,
+                )?;
+                let entry_id = format!("archived-copy-{memory_revision}");
+                let entry = Entry {
+                    id: entry_id.clone(),
+                    kind: Kind::Artifact,
+                    text: snapshot,
+                    author: "Context Foundry".into(),
+                    provenance: "Revision-approved project memory archive".into(),
+                    source_links: Vec::new(),
+                    supersedes: None,
+                    action_key: None,
+                    assertions: Vec::new(),
+                    relies_on: None,
+                };
+                task.edit(&Edit::Add { entry })?;
+                archived = Some((entry_id, memory_id, memory_revision));
             }
             let mut promoted = None;
             if let Command::Promote {
@@ -1526,11 +1564,7 @@ impl Engine {
                                 "memory {memory_id} predates its promotion"
                             )));
                         }
-                        memory.remove(memory_id.as_str())?;
-                        tx.open_table(store::PENDING)?.insert(
-                            crate::memory::memory_pending_key(memory_id).as_str(),
-                            "deleted",
-                        )?;
+                        crate::memory::remove_live_copy(&tx, &mut memory, memory_id)?;
                         removed.push(memory_id.clone());
                     }
                 }
@@ -1556,6 +1590,12 @@ impl Engine {
                 table.insert(request.task_id.as_str(), encoded.as_str())?;
                 result =
                     json!({"task_id":request.task_id,"revision":revision,"outcome":"committed"});
+            }
+            if let Some((entry_id, memory_id, memory_revision)) = archived {
+                result["entry_id"] = json!(entry_id);
+                result["memory_id"] = json!(memory_id);
+                result["memory_revision"] = json!(memory_revision);
+                result["outcome"] = json!("archived");
             }
             if let Some((memory_id, memory_revision)) = promoted {
                 result["memory_id"] = json!(memory_id);

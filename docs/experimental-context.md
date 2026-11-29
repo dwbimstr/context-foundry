@@ -885,7 +885,25 @@ For each retained ID, the deletion receipt gives its memory revision in
 `retained_memory_revisions`. Open the ID with `memory get` in the same
 workspace and compare its revision. A later revision means someone edited
 or recreated the record after deletion. The receipt records what survived.
-Reviewer approval to archive a copy comes from the reviewer.
+Reviewer approval to archive a copy comes from the reviewer and applies to one
+revision. To check a copy, call `memory` with `op: "archive_status"`, `workspace_id`
+and `id`. The result includes the live revision and any recorded approval. When
+they differ, keep the copy active and ask its reviewer about the new version.
+
+After the reviewer explicitly agrees, record `op: "approve_archive"` with the same
+workspace and ID, `expected_revision` from the copy they reviewed, their name in
+`author` and the source of their consent in `provenance`. For the CLI, pass the
+same JSON on stdin to `foundry memory approve-archive`. To archive, select the
+destination notebook and submit this `task_context` command with its current
+revision and the approved memory revision:
+
+```json
+{"op":"archive_copy","expected_revision":12,"memory_id":"review-copy","memory_revision":7}
+```
+
+Use the returned entry ID with `peek` to reopen the full copy and approval. A
+refused move preserves the live copy. The local client records the reviewer's
+attestation under the workspace's existing trust model.
 Superseding a task decision still requires explicitly resolving and forgetting its
 live promoted copy. Deletion is logical: prior exports,
 backups, transcripts and provider caches are outside this store's control.

@@ -132,6 +132,10 @@ impl FoundryMcp {
         if !state.experimental_task_context {
             tool_router.remove_route("task_context");
         }
+        if state.experimental_task_context && !state.no_memory {
+            let route = tool_router.map.get_mut("memory").expect("memory route");
+            route.attr.description = Some("Explicit project memory records. Use archive_status with id and workspace_id to check the current copy. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());
+        }
         if state.experimental_task_context {
             let route = tool_router
                 .map
@@ -1339,6 +1343,7 @@ impl FoundryMcp {
         description = r#"Project task memory. To save a decision, use the workspace_id from status and the feature's task_id. For a new feature choose a task_id and send {"op":"create","title":"Retry policy"} as command. Use the revision returned by create or inspect as expected_revision. Put each add inside command.edits and its decision fields inside entry. Example request:
 {"workspace_id":"<workspace_id from status>","task_id":"retry-policy","command":{"op":"apply","expected_revision":1,"edits":[{"op":"add","entry":{"id":"retry-limit","kind":"decision","text":"Keep the retry limit at three.","author":"Project owner","provenance":"Planning meeting","source_links":[]}}]}}
 Replace the example values with the actual revision, entry ID, decision and attribution. Use an empty source_links array when there are no indexed handles.
+To archive a project memory copy into this notebook, use archive_copy with expected_revision (notebook), memory_id and memory_revision (copy). The move requires recorded reviewer approval for that copy revision. Use memory archive_status for read-only checks.
 To resume a work item, locate its task_id with list or find_decisions, then send {"op":"render","max_bytes":8192}. Answer the handoff from the selected decisions and notes, citing their entry IDs. Earlier versions named by supersedes are historical. Use inspect and targeted peek when a needed detail is missing, the view exceeds budget, or the operator asks for history.
 For an open-ended project catch-up use {"op":"list","recent":true} without task_id. Render the recently edited work, check the implementation evidence and open questions, then follow its original sources. For a single change brief from a meeting and spec, select their notebook task_id (list if needed) and send {"op":"change_brief"}. To refresh a saved handoff, request "include_sha256":true on the first read. Pass its digest as if_sha256 on the next read. Reuse your saved brief only on unchanged:true. For an implementation trace add "include_code":true. Retrieve the claim or decision source_links, then search the other admitted root for the symbol and retrieve the actual caller. On a stale link report which evidence changed and which still holds. Start with this read for a catch-up across features. If complete, answer from the brief. Expand an original only for missing detail or on request. Use the recorded claims, current feature decisions and open questions. Numbers in supports index originals from zero. Report what changed, what can proceed and which choice remains. An incomplete brief gives a follow-up route. For a meeting and spec used by several features, capture each original once in a project notebook. Use cite_source on a feature claim with an exact source quote and any explicitly clarified team wording. Ask source_review with workspace_id and the operator’s question in text, omitting task_id. Show changed and surviving evidence, follow next_after_id, and ask about wording-only leads. For an edited source, a unique quote_match identifies the exact current passage. If absent or repeated, current_excerpt is a position preview. To assess a new change request, send propose_change with workspace_id, verbatim text, source and author; omit task_id. Reopen with the returned task_id and proposal_impact. Show the cited dependent feature, use implementation_context then retrieve the code, and ask the clarification. Only on an explicit answer use clarify_proposal with expected_revision, disposition, author and answer text; accept needs the offered scope_token, dismiss omits it. Find earlier decisions for a new note with {"op":"find_decisions","text":"<original note>"} and workspace_id alone. If a lead has via_requirement, quote both the requirement and its referenced decision. If semantic_leads are present, read their decision quotes alongside any ordinary candidates. Offer a saved decision only if it addresses the action AND object; ask whether it applies. An attributed account supplies context, not a decision. If no decision fits, ask the returned clarification or recovery_question, or ask which rule governs the request. Omit unrelated leads. Rank is never confirmation. Retry find_decisions with the original text and the title or partial title the operator supplies in feature_title. If feature_title_options are returned, ask the operator to choose an exact title, even for one option. When matching_feature_titles exceeds the options shown, they can supply more words. Retry only with their choice or added words. Present returned decisions as options and ask which applies. For needs_review show the changed_support example and label any position preview. Use source_review for all supporting originals. List saved features with {"op":"list"}. With capture, give expected_revision and a source label plus original text, or an indexed file path as source with optional lines. Use decision_uses with a current decision’s entry_id and expected_revision. After a replacement, use workspace source_review for requirements still linked to the old decision (declared_dependency.status = decision_changed). Use peek for its historical words. Quote the dependent requirement and the current_support original if present. If needs_source_review, explain which citation changed. A shared capture lineage is the same source. Follow next_after_id when present. For wording_matches ask the returned clarification. Save a documented or confirmed dependency with apply/add on the other feature: use a requirement or constraint with relies_on set to the returned decision_ref. After capture, use connections with its entry_id. Show the attributions and earlier promises. If two readings fit, use the passages to ask one focused question about the choice. Only on an explicit choice, call review_connection with expected_revision, entry_id, prior_id, prior_span [offset,end] from the candidate, disposition (accept or dismiss) and author. Add supersedes for an explicit correction. To assess impact, call context with task_id, the receipt revision as task_revision, and compose_evidence:true. To inspect a task, send exactly {"op":"inspect"} as command. To peek at an original, send {"op":"peek","entry_id":"<id from inspect>","offset":0,"bytes":4096}. Continue at next_offset until null. Review compares explicit structured assertions; export uses CLI."#,
         input_schema = schema(include_str!("task_context.schema.json")),
@@ -1357,6 +1362,7 @@ For an open-ended project catch-up use {"op":"list","recent":true} without task_
             && matches!(
                 request.command,
                 crate::task_context::Command::Promote { .. }
+                    | crate::task_context::Command::ArchiveCopy { .. }
             )
         {
             return Ok(foundry_error_result(&FoundryError::UnsupportedMode(
@@ -1457,6 +1463,30 @@ For an open-ended project catch-up use {"op":"list","recent":true} without task_
         // operation runs on engine 0, and a reference root's workspace ID is
         // `wrong_workspace` at the engine's scope check.
         Ok(match request {
+            MemoryRequest::ApproveArchive {
+                workspace_id,
+                id,
+                expected_revision,
+                reviewer,
+                provenance,
+            } => {
+                self.memory_op(&ctx, false, move |engine, _| {
+                    engine.memory_approve_archive(
+                        &workspace_id,
+                        &id,
+                        expected_revision,
+                        &reviewer,
+                        &provenance,
+                    )
+                })
+                .await
+            }
+            MemoryRequest::ArchiveStatus { workspace_id, id } => {
+                self.memory_op(&ctx, true, move |engine, _| {
+                    engine.memory_archive_status(&workspace_id, &id)
+                })
+                .await
+            }
             MemoryRequest::Put(input) => {
                 self.memory_op(&ctx, false, move |engine, _| {
                     let report = engine.memory_put(&input)?;

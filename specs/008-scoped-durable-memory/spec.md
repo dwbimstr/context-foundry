@@ -378,6 +378,29 @@ forgetting its live promotion. Export includes promotion identities/revisions;
 project-memory export provides the exact promoted records. Logical deletion cannot
 erase prior exports, backups or host/provider copies.
 
+**Reviewer approval for an archive (owner decision, 2026-11-29).** A reviewer
+approves one live project-memory ID and revision in one workspace. The trusted
+local client records explicit consent using `memory approve_archive`, naming the
+reviewer and the source of consent. Foundry records that attribution. The local
+workspace has no per-person authentication. A policy about approval, a note asking
+for approval, and a task-deletion receipt are insufficient to authorize an archive.
+
+`memory archive_status` compares the current memory revision with its recorded
+approval. Identical retried puts keep their revision. An update, including an edit
+by a different author, requires fresh approval from the original reviewer. Forget
+and recreation start a new copy. Approval metadata belongs to the active copy in
+the same redb store, outside its content revision. Older stores need no migration.
+
+`task_context archive_copy` names the destination notebook, its expected revision,
+the memory ID and the revision to move. In one write transaction the owner checks
+both revisions and the recorded consent, adds the full original record and consent
+to a notebook artifact, removes the active copy and approval, and queues its search
+deletion. Any refusal leaves both sides intact. After a lost reply, inspect the
+notebook for `archived-copy-<memory revision>` and peek its original. A later
+explicit forget of that notebook removes its archived artifacts. Keeping an
+active copy, exporting a backup and deleting an original task retain their existing
+contracts.
+
 Tests must exercise silence, exact-match advice, persistent dismissal, promotion and
 indexed retrieval, revision collision, stale source refusal, supersession conflicts,
 and abrupt exit before and after promotion or mixed-copy deletion commits. Broader contradiction or

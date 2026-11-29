@@ -16,9 +16,10 @@
       "required": ["op"],
       "properties": {
         "op": {
-          "enum": ["list", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "search"]
+          "enum": ["list", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
         },
         "recent": {"type":"boolean","description":"With list, return the five most recently edited live task records, newest first. Omit after_id. Open the latest relevant work before giving a catch-up."},
+        "memory_revision": {"type":"integer","minimum":1,"description":"Exact project-memory copy revision approved for archive."},
         "origin_task_id": {"type": "string", "description": "Task that holds the original, such as the project notebook."},
         "origin_entry_id": {"type": "string", "description": "Original entry_id from capture."},
         "capture_revision": {"type": "integer", "description": "Stable capture_revision from capture or inspect. Legacy captures use zero."},
@@ -152,6 +153,7 @@
         }
       },
       "allOf": [
+        {"if":{"properties":{"op":{"const":"archive_copy"}}},"then":{"required":["expected_revision","memory_id","memory_revision"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"memory_id":{},"memory_revision":{}}},"else":{"not":{"required":["memory_revision"]}}},
         {"if":{"properties":{"op":{"const":"change_brief"}}},"then":{"required":["op"],"additionalProperties":false,"properties":{"op":{},"include_code":{},"include_sha256":{},"if_sha256":{}}}},
         {"if":{"properties":{"op":{"const":"source_review"}}},"then":{"required":["op","text"],"additionalProperties":false,"properties":{"op":{},"text":{},"after_id":{}}}},
         {"if":{"properties":{"op":{"const":"cite_source"}}},"then":{"required":["op","expected_revision","entry_id","origin_task_id","origin_entry_id","capture_revision","quote","author"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"entry_id":{},"origin_task_id":{},"origin_entry_id":{},"capture_revision":{},"quote":{},"author":{},"offset":{},"wording":{}}}},
