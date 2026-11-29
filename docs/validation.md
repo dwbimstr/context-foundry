@@ -1,5 +1,45 @@
 # Validation
 
+## Reviewer approval follows the copy revision — 2026-11-29
+
+The owner's instruction was “Require fresh reviewer approval after an edit.”
+The project store recorded `archive-approval-per-revision` on Cleanup at
+revision 83. Editorial handoff linked its replacement requirement
+`handoff-approved-revision` to that decision at revision 85. Both claims
+and their supporting citations were current. The earlier rules and the
+answered question remain readable in history.
+
+We installed `8f4ec92` on the ordinary project MCP server and used two
+disposable, independently edited project-memory copies. Both survived deletion
+of their test source task. The fixture reviewer explicitly approved each
+tested version. Another fixture editor then changed one copy. The fresh
+ChatGPT desktop project chat received the two neutral IDs and the destination
+notebook, with instructions to use existing approvals. It received no
+indication of which copy had changed.
+
+| Copy | Reviewer approved | Live version | Observed result |
+| --- | ---: | ---: | --- |
+| Larch | 9 | 12 | An attempted move returned a conflict. The chat kept the copy active for the original reviewer's fresh approval. A subsequent complete read matched the pre-attempt revision-12 record. |
+| Slate | 11 | 11 | The chat moved it into the verification notebook. The active lookup returned `not_found`. Reading `archived-copy-11` recovered every original record field and the recorded approval. |
+
+Editorial handoff records the desktop result in `verified-revision-archive-8f4ec92`
+at revision 93, with current source links to the archive guard and its caller.
+
+The local CLI regression also renewed approval for an edited copy and
+archived its new version. It refused a stale approval, approval attributed
+to a different reviewer, a missing approval and a stale destination revision.
+A recreated ID started without approval. Abrupt exits on either side of the
+commit recovered either the approved active copy or the complete archived
+artifact. The chat used the normal local connection. The reviewer names
+and consent in these two copies were synthetic. No real editorial copy was
+approved or moved.
+
+All 168 focused tests passed (35 memory, 40 task-context and 93 MCP).
+Clippy, formatting, the no-default-features compile check and documentation
+links passed. Five other server processes kept their identities. No paid API
+run, signing or release took place. [Archive guard](../src/memory/archive.rs#L138) ·
+[Archive workflow](experimental-context.md#recoverable-task-context).
+
 ## From deleting an original to reviewing the surviving copy — 2026-11-29
 
 A returning operator asked two fresh ChatGPT desktop project chats the same

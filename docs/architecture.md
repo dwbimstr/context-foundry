@@ -311,6 +311,12 @@ flowchart LR
 Explicit memory and decision records also live in redb. A saved-decision lookup
 can read them without a prepared source-vector index. [Desktop decision workflow](#from-an-original-to-a-feature-review).
 
+A reviewer attestation is stored alongside the live project-memory copy. It
+names the approved revision and keeps the source of consent. A notebook archive
+move checks the attestation and copy, saves both in a notebook artifact and
+retires the active copy in one transaction. Ordinary reads can inspect approval
+without moving the copy. [Archive contract](../specs/008-scoped-durable-memory/spec.md#t004--experimental-grounded-reminders-and-explicit-promotion).
+
 ## Module boundaries
 
 One crate builds the `foundry` CLI and MCP owner. Feature-gated binaries provide

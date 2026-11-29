@@ -17,9 +17,14 @@ The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).
 
-**Installed project handoff, November 29.** The ordinary project server runs
-`1ffd0fc`. A fresh chat recovered the version that survived task deletion,
-the subsequent edit, and Editorial handoff's unanswered question about
+**Revision-specific archive approval, November 29.** The ordinary project server
+runs `8f4ec92`. The owner decided that the reviewer must approve the exact
+revision to archive. A fresh project chat archived the unchanged approved
+copy and kept the later edit active for fresh reviewer approval.
+[Decision, installed check and atomic move](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29).
+
+**Earlier project handoff, November 29.** On `1ffd0fc`, a fresh chat recovered
+the version that survived task deletion, the subsequent edit, and Editorial handoff's then-open question about
 approval after a further edit. Broad catch-ups can now start from recently
 edited work. The indexed checkout was refreshed after the chat.
 [Two-notebook handoff and remaining choice](validation.md#from-deleting-an-original-to-reviewing-the-surviving-copy--2026-11-29).
