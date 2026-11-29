@@ -5,7 +5,7 @@
 
 ## Current status
 
-**Updated 2026-11-28.** This section owns current status. Dated entries below
+**Updated 2026-11-29.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
@@ -16,6 +16,13 @@ the ordinary task workspace and its optional decision profile.
 The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).
+
+**Installed project handoff, November 29.** The ordinary project server runs
+`1ffd0fc`. A fresh chat recovered the version that survived task deletion,
+the subsequent edit, and Editorial handoff's unanswered question about
+approval after a further edit. Broad catch-ups can now start from recently
+edited work. The indexed checkout was refreshed after the chat.
+[Two-notebook handoff and remaining choice](validation.md#from-deleting-an-original-to-reviewing-the-surviving-copy--2026-11-29).
 
 - **Product goal, 2026-11-23.** An operator can give Foundry project context
   from any source they choose, in the form they already have it. Foundry saves
@@ -191,7 +198,7 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   the revision after a citation withdrawal and refused a neighboring
   workspace. Restoring the preceding closed backup recovered the earlier
   support. This ran on a replay of the closed folder review. The ordinary
-  project owner continues to serve the approved policy on `11429dd`.
+  project owner served the approved policy on `11429dd` during that replay.
   [Scope, backup and byte counts](validation.md#refreshing-a-scoped-folder-handoff-across-two-mcp-clients--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting

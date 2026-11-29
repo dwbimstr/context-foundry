@@ -1,5 +1,50 @@
 # Validation
 
+## From deleting an original to reviewing the surviving copy — 2026-11-29
+
+A returning operator asked two fresh ChatGPT desktop project chats the same
+question on the ordinary project connection: “I missed the discussion. What
+changed, what can move, and what’s still waiting on me?” Neither prompt named a
+feature, notebook, tool, or expected answer.
+
+The change crossed task deletion, project-memory readback and Editorial
+handoff. The copied-decision notebook supplied the owner's November 27 decision
+and the spec 008 deletion contract. The editorial notebook supplied Mina's
+meeting note and the separate Cleanup decision requiring reviewer approval
+before archiving a copy. Editorial handoff already depended on that decision.
+The readback requirement linked to the task owner's decision and cited both
+the spec and Mina's original note. No meeting text was re-imported.
+
+| Observation | Result |
+| --- | --- |
+| Installed task deletion | A disposable task promoted a copy at memory revision 5. An editor changed it to revision 6. Deleting the task returned its retained ID and revision 6 in the same transaction. The full memory read matched before and after deletion. Another edit to that ID returned revision 7. |
+| First fresh chat | It read an older release notebook and answered about core packaging and deferred gateway proof. It missed the latest implementation and editorial question. The larger editorial brief exceeded its 4,096-byte limit. |
+| Spec correction | Replacing the saved spec passage reopened the readback claim. Its spec support reported `source_revised` while Mina's meeting evidence, Cleanup and the editorial requirement stayed current. Confirming the exact revised passage cleared the review and retained the former passage in history. |
+| Second fresh chat | It requested recently edited tasks, found the two notebooks, and reported the installed receipt, revisions 6 and 7, and the open policy question. It said preservation and readback can proceed. It found no recorded approval for a particular copy. |
+
+The outstanding choice is whether approval given for an earlier version also
+covers a later edit. We saved the question on Editorial handoff and left it
+unanswered. The disposable copy remained available at revision 7. No copy
+was archived. The other twelve existing task records retained their revisions.
+
+The receipt regression failed on the earlier build. The discovery regression
+failed before `list` supported `recent: true`. Both are implemented under
+the existing task owner. The second installed build was `1ffd0fc`, with 39
+task-context, 93 MCP and 6 bootstrap tests passing. Clippy, formatting, the
+core compile check without default features and documentation links passed.
+Five other server processes retained their identities across the project
+server updates.
+
+The first chat made 12 native Foundry calls and the second made 25. The
+successful chat also checked the known local code because the source index
+still held the older checkout. Afterward, a primary-root refresh completed at
+source revision 624 with zero failures. Native retrieval verified both the
+revision comparison and its caller and saved their fresh handles on the
+readback feature. This verifies the handoff for this case. No paid API run,
+signing or release took place. [Deletion guard](../src/task_context.rs#L1520) ·
+[Task dispatcher](../src/task_context.rs#L867) ·
+[Readback contract](../specs/008-scoped-durable-memory/spec.md#t004--experimental-grounded-reminders-and-explicit-promotion).
+
 ## Refreshing a scoped folder handoff across two MCP clients — 2026-11-28
 
 We replayed the owner's folder rule, Ivo's revised spec, Mina's meeting

@@ -23,6 +23,11 @@ establish success.
 
 ## Project memory after a handoff
 
+The November 29 continuation took one actual change across task deletion,
+project memory and Editorial handoff. A fresh project chat found the work
+and the remaining operator choice without names or tool hints.
+[Implementation, first miss and verified retry](validation.md#from-deleting-an-original-to-reviewing-the-surviving-copy--2026-11-29).
+
 **Next product milestone, November 28, 2026.** A returning operator asks,
 “What changed while I was away, what does that affect, and what do you need
 from me?” Their new chat should give a short, checkable answer even if a
