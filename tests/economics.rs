@@ -168,7 +168,7 @@ fn bootstrap_apply(store: &Path, root: &Path) {
 /// A real `foundry mcp` child spoken to over raw JSON-RPC lines, so tests
 /// see the exact result bytes the server emitted.
 struct RawStdio {
-    _child: tokio::process::Child,
+    child: tokio::process::Child,
     stdin: tokio::process::ChildStdin,
     lines: tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
     next_id: u64,
@@ -206,14 +206,14 @@ impl RawStdio {
             .args(flags)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .kill_on_drop(true);
         let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take().unwrap();
         let stdout = child.stdout.take().unwrap();
         use tokio::io::AsyncBufReadExt as _;
         let mut raw = Self {
-            _child: child,
+            child,
             stdin,
             lines: tokio::io::BufReader::new(stdout).lines(),
             next_id: 2,
@@ -589,6 +589,13 @@ async fn question_contexts_surface_their_expected_units() {
                 );
             }
         }
+        // The next mode opens this same store. EOF lets the owner exit cleanly.
+        drop(server.stdin);
+        let status = tokio::time::timeout(Duration::from_secs(30), server.child.wait())
+            .await
+            .expect("the store owner exits after EOF")
+            .expect("wait for the store owner");
+        assert!(status.success(), "the store owner exited with {status}");
     }
 }
 

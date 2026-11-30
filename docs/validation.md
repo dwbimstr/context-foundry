@@ -29,6 +29,17 @@ Shipping it today is a no, on these excerpts alone.” It still mistook the
 source notebook ID for a separate acceptance requirement. This check used
 two turns and incurred no separate API charge.
 
+The first Linux tag run stopped in the economics test when its MCP child's
+stdout closed. The test launched two owners in succession on one store.
+Keeping the first owner alive locally reproduced the same early EOF and
+revealed the child's `store_busy` diagnostic. The original job discarded
+stderr, so its precise cause cannot be confirmed. The test now closes
+stdin and waits for a successful exit before reopening the store. Both
+retrieval modes still check the same six questions and byte ranges. The
+economics suite passed locally and its two-owner test passed five more runs.
+[Original tag run](https://github.com/dwbimstr/context-foundry/actions/runs/46467019116/attempts/1)
+· [Post-publication checks](https://github.com/dwbimstr/context-foundry/pull/62).
+
 ## Governing clauses and client-selected readers — 2026-11-30
 
 **Original project.** Before the change, the first ordinary match for the
