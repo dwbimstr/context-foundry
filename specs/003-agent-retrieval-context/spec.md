@@ -757,6 +757,8 @@ economics gate (FOLLOWUP F3) to T006 and pilot v2, retired the local 30B compari
 See the [decision record](../../docs/validation.md#owner-decisions--2026-11-06).
 Owner decision, 2026-11-20, "Drop retrieval arms": pilot v2 tests task context only,
 and T006's acceptance below is amended so that v2 carries no retrieval contrast.
+On 2026-11-30 the owner selected the bundled ordinary/passive/selective design
+and left the sample size open. [Development check and remaining scope](../../docs/validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30).
 
 **Bounded pilot v1 run, 2026-11-06:** gates 2, 3 and 5 were met with the owner's
 credential, workspace identity, rights approval and scoped probe and coding

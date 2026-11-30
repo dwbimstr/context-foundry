@@ -1,5 +1,46 @@
 # Validation
 
+## Pre-edit reminder and silence on the pilot host — 2026-11-30
+
+The owner selected the bundled T006 design and left the sample size open.
+The development check used the archived pilot OMP 18.13.2 executable
+(`38c3645283ceba06f66462830ae15f27270cc7f84575e40a4c6bd68452a63d0f`).
+Each case ran in a fresh network-denied host with its ordinary `read` and
+`edit` tools. The Rust parent supplied scripted responses over the private
+bridge. The check constructed no HTTP transport, used no provider credential
+and incurred no spend.
+
+The same saved constraint, attributed to the Queue owner, read “Background
+jobs must keep three retries.” Both initial requests included the passive
+task view. At the native read of the explicit proposal the parent asked
+Foundry to review its structured assertion at the saved revision.
+
+| Proposed retries | Evidence before the edit | Native edit and readback |
+| --- | --- | --- |
+| 9 | The host acknowledged the steering RPC for that read. The next serialized request contained one additional review with `constraint_violation`, the current revision, the attributed original and the proposed assertion. The source still held `pub const RETRIES: u8 = 1;` at capture. | The scripted response requested the permitted value 3. The host ran `edit` and the resulting source matched the expected bytes. |
+| 3 | The review was silent. No steering command was sent. The next request contained the ordinary read result and zero additional reviews. The file still held 1. | The host applied the proposed value 3 and the resulting source matched the expected bytes. |
+
+Both hosts exited normally and their process groups were reaped. A negative
+control kept the steering command and acknowledgment but withheld the review
+text. The captured-request assertion failed with zero reminders where one was
+required, before the edit reply. Restoring the review passed both cases.
+The qualification exercises a scripted proposal-read checkpoint. Agent choice,
+other triggers, a complete three-arm run and outcome improvement still need
+their own evidence. The gateway proof remains deferred.
+[Host integration](../src/pilot_capture/host.rs) · [Reproducible cases](../tests/pilot_capture/pre_edit.rs) · [Pilot design](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30).
+
+On macOS, set `CF_PILOT_TEST_OMP` to the archived executable matching the
+digest above, then run:
+
+```sh
+cargo test --locked --offline --features pilot-capture --test pilot_capture \
+  pre_edit::actual_host_pre_edit_reminder_and_silence -- --exact
+```
+
+The two cases passed in 4.71 seconds after restoring the control. The
+43 task-context integration tests, the existing forbidden-edit and tool
+follow-up checks, formatting and pilot-target Clippy also passed.
+
 ## T006 pilot design and local power check — 2026-11-30
 
 The three-arm bundle and the six individual comparisons were sized with

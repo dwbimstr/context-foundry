@@ -109,9 +109,8 @@ Pilot v1 repeated one repair four times. Both arms passed 4/4, with zero paired
 difference. The owner selected a task-context comparison for v2 and fixed
 retrieval to the same configuration in every arm. [T006 acceptance](../specs/003-agent-retrieval-context/spec.md#t006--validate-retrieval-repairs-in-real-coding-tasks).
 
-1. **Freeze the comparison and its pass criteria.** Choose the bundled design or
-   the six individual capability comparisons, identify at least one confirmatory
-   comparison, and bind it to working host configurations. Seal harder, unused
+1. **Freeze the comparison and its pass criteria.** The owner chose the bundled
+   design. Bind its two comparisons to working host configurations. Seal harder, unused
    tasks with independent patch/test oracles. Freeze the randomized paired
    schedule, sample size and power, allowed loss in verified task success,
    required evidence/discovery gain, stop rules, and total cost and latency limits.

@@ -13,12 +13,13 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
-**T006 pilot design, November 30.** The recommendation is to test ordinary,
-passive and selective context on the same held-out coding tasks. The owner
-still needs to choose the claim, acceptable loss and overhead, task-data
-rights and execution limits. The host's selective-review hook needs
-qualification before freezing the design. V2 is unfunded and the gateway
-proof stays deferred. [Design and decisions](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30)
+**T006 pilot design, November 30.** The owner chose the bundled comparison
+of ordinary, passive and selective context. The pinned pilot host delivered
+one grounded reminder before a scripted edit and stayed silent on the
+matching safe proposal. Sample size, acceptable loss and overhead, task
+rights, execution limits and full host qualification remain open. V2 is
+unfunded and the gateway proof stays deferred. [Development check](validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30)
+· [Design and decisions](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30)
 · [Local calculation](validation.md#t006-pilot-design-and-local-power-check--2026-11-30).
 
 **Core package preparation, November 30.** The macOS arm64 core archive built

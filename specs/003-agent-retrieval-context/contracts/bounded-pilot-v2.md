@@ -1,7 +1,7 @@
 # Bounded pilot v2 — unfunded draft
 
 Draft date: **2026-11-11**. **Not frozen; execution locked.**
-`execution_authorized=false`; `execution_ready=false`.
+`execution_authorized=false`; `execution_ready=false`. The owner selected [Design A](#recommended-pilot-for-the-freeze-decision--2026-11-30) on November 30. Sample size remains open.
 
 This is the draft selected by owner decision 1 on 2026-11-06. It owns the v2
 design; [T006](../spec.md#t006--validate-retrieval-repairs-in-real-coding-tasks)
@@ -1642,7 +1642,7 @@ What this table shows:
 2. **Confirmatory scope.** Choose Design A (task-context bundle, k = 2), Design B
    (bundle plus T010, k = 3) or Design C (six capabilities, k = 6, or 7 with T010).
    Under A and B the six capabilities stay open. After decision 18 the choice is
-   between Design A and Design C with k = 6; it remains open.
+   between Design A and Design C with k = 6. **Answered, 2026-11-30:** Design A.
 3. **Success margin.** 0.20 accepts a treatment that loses up to 20 points of verified
    success; under the variance-based method a true 10-point loss passes 29–40 % of the
    time. 0.10 needs about 2.9 times the tasks, and the tool method cannot reach it.
@@ -4000,6 +4000,12 @@ task-context outcome tasks remain unaccepted, with no spend authorized.
 
 ## Recommended pilot for the freeze decision — 2026-11-30
 
+**Owner decision, 2026-11-30.** “Go with the bundled design.” Design A is
+selected. Sample size is open, including the illustrative 264 below. The
+authorized next check is one timely reminder and one matched silence case
+on the actual pilot host, using development data and local scripted responses.
+The gateway proof stays deferred. The freeze and provider execution are gated.
+
 **Recommend Design A, the bundled comparison.** The product decision is whether
 an agent with the same starting facts finds the governing evidence and makes the
 right change more often when Foundry retains context, then whether a timely
@@ -4014,7 +4020,7 @@ slot interfaces. [Capability matrix](#capability-to-contrast-preparation).
 | --- | --- | --- |
 | O, ordinary | The issue, all initial task facts in plain text, and current Foundry source context. | The existing A1 slot supplies the control. |
 | P, passive | The same instructions and facts, plus one revision-bound task and source view. | A3 supplies the joint view. Compare P with O to measure finding complete supporting evidence before editing. |
-| S, selective | P plus grounded review of an explicit proposed assertion at a specified point before the edit. | Compare S with P to measure handling current conflicts and staying silent on controls. The pinned pilot host still needs a qualified review hook. |
+| S, selective | P plus grounded review of an explicit proposed assertion at a specified point before the edit. | Compare S with P to measure handling current conflicts and staying silent on controls. One scripted proposal-read checkpoint passed on the pinned pilot host. |
 
 Keep retrieval, host/model, tool authority, ordinary prompt, initial facts and
 resource limits fixed except for the named treatment. Retain the settled
@@ -4026,8 +4032,13 @@ before the write, and a matched silence control. Verify the same event and
 tools are available to P and S. Qualify any scripted restart, startup ownership
 and durable acknowledgment on the pinned host before freeze. An instruction to
 check memory or a successful ChatGPT desktop lookup cannot establish this
-integration. If the hook is infeasible, return to the owner for a revised
-comparison and power calculation. [Arm bindings](#proposed-arm-and-interface-bindings--2026-11-20).
+integration. The November 30 development check delivered a revision-bound
+Foundry review through the host's native steering command at the read of an
+explicit proposal. The conflict and satisfying control both completed a real
+edit. Full O/P/S parity, other triggers and admission on the eventual v2
+launch pin still need qualification.
+[Host receipt](../../../docs/validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30) ·
+[Arm bindings](#proposed-arm-and-interface-bindings--2026-11-20).
 
 ### Held-out work and independent checks
 
@@ -4132,9 +4143,8 @@ sample.
 
 ### Decisions needed from the owner before freeze
 
-1. **What claim matters first?** Approve A's two comparisons and the work to
-   qualify selective review, or choose C if all six individual decisions are
-   required. A keeps all six individual outcomes open.
+1. **Claim selected.** The owner chose A's two comparisons on November 30.
+   All six individual capability outcomes remain open.
 2. **What loss and overhead are acceptable?** Approve or replace the success
    margin, improvement threshold, multiplicity and power targets, cost/latency
    ratios, and descriptive reporting by intent. Recalculate if these choices
