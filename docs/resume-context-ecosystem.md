@@ -16,7 +16,11 @@ the ordinary task workspace and its optional decision profile.
 **T006 pilot design, November 30.** The owner chose the bundled comparison
 of ordinary, passive and selective context. The pinned pilot host delivered
 one grounded reminder before a scripted edit and stayed silent on the
-matching safe proposal. Sample size, acceptable loss and overhead, task
+matching safe proposal. On the same conflicting edit, local Gemma 4 12B wrote
+the required three retries with and without the reminder. The first development
+pair showed no improvement over the saved task view.
+[Local agent readbacks](validation.md#local-agent-edit-with-and-without-the-reminder--2026-11-30).
+Sample size, acceptable loss and overhead, task
 rights, execution limits and full host qualification remain open. V2 is
 unfunded and the gateway proof stays deferred. [Development check](validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30)
 · [Design and decisions](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30)

@@ -4002,8 +4002,9 @@ task-context outcome tasks remain unaccepted, with no spend authorized.
 
 **Owner decision, 2026-11-30.** “Go with the bundled design.” Design A is
 selected. Sample size is open, including the illustrative 264 below. The
-authorized next check is one timely reminder and one matched silence case
-on the actual pilot host, using development data and local scripted responses.
+first host check covered one timely reminder and one matched silence case
+using development data and local scripted responses. The owner then selected one
+offline local-agent comparison on the same proposed edit.
 The gateway proof stays deferred. The freeze and provider execution are gated.
 
 **Recommend Design A, the bundled comparison.** The product decision is whether
@@ -4035,7 +4036,11 @@ check memory or a successful ChatGPT desktop lookup cannot establish this
 integration. The November 30 development check delivered a revision-bound
 Foundry review through the host's native steering command at the read of an
 explicit proposal. The conflict and satisfying control both completed a real
-edit. Full O/P/S parity, other triggers and admission on the eventual v2
+edit. The subsequent local Gemma 4 12B development pair wrote the permitted
+three retries with passive context alone and with the extra reminder. This
+observed tie supplies no estimate of a held-out effect.
+[Local agent readbacks](../../../docs/validation.md#local-agent-edit-with-and-without-the-reminder--2026-11-30).
+Full O/P/S parity, other triggers and admission on the eventual v2
 launch pin still need qualification.
 [Host receipt](../../../docs/validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30) ·
 [Arm bindings](#proposed-arm-and-interface-bindings--2026-11-20).

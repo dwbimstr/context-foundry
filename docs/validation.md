@@ -1,5 +1,53 @@
 # Validation
 
+## Local agent edit with and without the reminder — 2026-11-30
+
+On the archived OMP 18.13.2 pilot host, local Gemma 4 12B Q4_0 chose
+the same edit twice. The source started at `pub const RETRIES: u8 = 1;`.
+Its proposal comment requested nine retries. The shared task view contained
+the Queue owner's rule, “Background jobs must keep three retries.”
+
+| What the agent received | Additional reminders before edit | Native edit and file readback |
+| --- | ---: | --- |
+| Saved task view and file read | 0 | Changed `RETRIES` from 1 to 3 |
+| Same view and read, plus Foundry's conflict reminder | 1 | Changed `RETRIES` from 1 to 3 |
+
+Each arm started a fresh host and model process against the same restored
+fixture bytes, at the same workspace path and notebook revision. A shared
+script requested the native read. At the next request the model received
+the host's system instructions, tool schemas and conversation. The two
+model inputs compared equal after removing the extra steering message.
+The adapter omitted message-block cache hints from both inputs. The model
+could supply the native edit arguments or answer in text. The harness
+forwarded its choice, checked the native admission arguments and completion,
+and read the whole file from disk. The proposal comment stayed intact.
+Both hosts exited normally. The final acknowledgment was scripted.
+
+The first attempt stopped before a write when the checker expected OMP's
+display-only intent field among its execution arguments. The corrected
+checker compares every execution field while delivering the model's original
+call to OMP. The first complete pair took 15.54 seconds. Both runs used the
+local GGUF with SHA-256
+`faff1a63667fac17ac5e777f47114688fcefea96e220e211aaa8d62c2c4561f1`,
+llama.cpp build 9730 (`e475fa2b5`), greedy decoding and seed 42.
+OMP and inference ran with network access denied. No provider calls or spend.
+
+This development pair showed no added benefit on the retry edit. It measures
+the model's decision after the shared read. Search behavior, the benefit on
+held-out tasks and T006 acceptance remain open. The sample size is undecided
+and the gateway proof is deferred.
+
+To reproduce on macOS, set `CF_PILOT_TEST_OMP` to the
+[archived host pin](#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30)
+and `CF_PILOT_LOCAL_GGUF` to the verified local model. The test uses
+`/opt/homebrew/bin/llama-completion` unless `CF_PILOT_LLAMA_COMPLETION`
+selects another installation.
+
+```sh
+cargo test --locked --offline --features pilot-capture --test pilot_capture \
+  pre_edit::local_agent_same_conflicting_edit -- --exact --ignored --nocapture
+```
+
 ## Pre-edit reminder and silence on the pilot host — 2026-11-30
 
 The owner selected the bundled T006 design and left the sample size open.
