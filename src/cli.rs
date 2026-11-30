@@ -235,6 +235,11 @@ enum Command {
         #[command(subcommand)]
         action: KnowledgeAction,
     },
+    /// Verify a restored decision against an original task render on stdin and print its desktop manifest.
+    VerifyRestore {
+        #[arg(long)]
+        entry_id: String,
+    },
     /// Experimental task state: one scoped JSON request on stdin.
     TaskContext,
     /// Experimental source brief: one bounded JSON request on stdin.
@@ -846,6 +851,26 @@ fn run() -> AResult<()> {
                 engine.drain_brief_key(id);
             }
             println!("{}", serde_json::to_string(&result)?);
+        }
+        Command::VerifyRestore { entry_id } => {
+            let mut bytes = Vec::new();
+            io::stdin()
+                .lock()
+                .take(crate::task_context::MAX_REQUEST_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() > crate::task_context::MAX_REQUEST_BYTES {
+                return Err(FoundryError::InvalidArgument(
+                    "original task view exceeds 1 MiB".into(),
+                )
+                .into());
+            }
+            let engine = Engine::open_existing(&cli.store)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&crate::mcp::verified_manifest(
+                    &engine, entry_id, &bytes
+                )?)?
+            );
         }
         Command::TaskContext => {
             let mut bytes = Vec::new();

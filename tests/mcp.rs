@@ -1378,10 +1378,13 @@ struct HttpServer {
 }
 
 async fn start_http(store: &Path, root: &Path) -> HttpServer {
+    start_http_with_restore(store, root, None).await
+}
+async fn start_http_with_restore(store: &Path, root: &Path, restore: Option<&Path>) -> HttpServer {
     bootstrap_apply(store, root);
     set_token_env();
     let shutdown = tokio_util::sync::CancellationToken::new();
-    let serve = context_foundry::mcp::serve_http(
+    let serve = context_foundry::mcp::serve_desktop_http(
         context_foundry::mcp::ServerOptions {
             model_resources: None,
             knowledge: None,
@@ -1391,7 +1394,7 @@ async fn start_http(store: &Path, root: &Path) -> HttpServer {
             root: root.to_path_buf(),
             references: Vec::new(),
             no_memory: false,
-            experimental_task_context: false,
+            experimental_task_context: restore.is_some(),
             watch: false,
             semantic: None,
             policy: None,
@@ -1403,6 +1406,7 @@ async fn start_http(store: &Path, root: &Path) -> HttpServer {
             keep_alive: Duration::from_secs(300),
             shutdown: shutdown.clone(),
         },
+        restore,
     )
     .await
     .unwrap();
@@ -7405,5 +7409,176 @@ async fn a_zero_allowance_references_refusal_advertises_the_conservative_floor()
     .await;
     assert_eq!(bounded_error(&malformed).0, "invalid_argument");
     assert_single_text_success(&holder.await.unwrap());
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection() {
+    use context_foundry::{Control, Engine, task_context};
+    use serde_json::{Value, json};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    write_fixture(&root, 1);
+    let original = dir.path().join("original");
+    let restored = dir.path().join("recovery");
+    let manifest = dir.path().join("proof.json");
+    let engine = Engine::initialize(&restored, &root).unwrap();
+    let wid = engine.workspace_id().unwrap();
+    let task = |command| json!({"workspace_id":wid,"task_id":"release","command":command});
+    let run = |command| {
+        engine
+            .task_context(
+                &task_context::parse(task(command)).unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+    let created = run(json!({"op":"create","title":"Release"}));
+    let decision = "Keep the signed handoff.";
+    let saved = run(
+        json!({"op":"apply","expected_revision":created["revision"],"edits":[{"op":"add","entry":{
+        "id":"handoff","kind":"decision","text":decision,"author":"Owner","provenance":"meeting","source_links":[]}}]}),
+    );
+    let target = engine.status().unwrap().store_location_id;
+    let view = run(json!({"op":"render","max_bytes":4096}));
+    drop(engine);
+    let verify = |view: &Value| {
+        use std::io::Write;
+        let mut child = std::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&restored)
+            .args(["verify-restore", "--entry-id", "handoff"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(view.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let mut wrong = view.clone();
+    wrong["entries"][0]["provenance"] = json!("different meeting");
+    assert!(!verify(&wrong).status.success());
+    let verified = verify(&view);
+    assert!(verified.status.success());
+    std::fs::write(&manifest, verified.stdout).unwrap();
+    let server = start_http_with_restore(&original, &root, Some(&manifest)).await;
+    let first = server.sdk_client().await;
+    async fn read(
+        client: &rmcp::service::Peer<rmcp::RoleClient>,
+        tool: &str,
+        args: Value,
+    ) -> Value {
+        serde_json::from_str(&assert_single_text_success(
+            &call_with(client, tool, Some(args)).await,
+        ))
+        .unwrap()
+    }
+    let info = read(&first, "desktop_store", json!({"op":"describe"})).await;
+    let home = &info["original_location_id"];
+    assert_ne!(home, &target);
+    assert_eq!(info["selected_location_id"], *home);
+    let select = |from: &Value, to: &Value| json!({"op":"select","expected_location_id":from,"target_location_id":to});
+    let target = json!(target);
+    let moved = read(&first, "desktop_store", select(home, &target)).await;
+    assert_eq!(moved["session_location_id"], *home);
+    assert_eq!(moved["selected_location_id"], target);
+    assert_eq!(
+        read(&first, "status", json!({})).await["store_location_id"],
+        *home
+    );
+    assert!(
+        call_with(&first, "desktop_store", Some(select(home, &target)))
+            .await
+            .is_error
+            == Some(true)
+    );
+    let second = server.sdk_client().await;
+    assert_eq!(
+        read(&second, "status", json!({})).await["store_location_id"],
+        target
+    );
+    let peek = task(json!({"op":"peek","entry_id":"handoff","offset":0,"bytes":4096}));
+    assert_eq!(
+        read(&second, "task_context", peek.clone()).await["text"],
+        decision
+    );
+    assert_eq!(
+        call_with(&first, "task_context", Some(peek)).await.is_error,
+        Some(true)
+    );
+    // A write on the restored session changes the checked revision. Going
+    // home remains available. The next attempt to select recovery must refuse.
+    read(&second,"task_context",task(json!({"op":"apply","expected_revision":saved["revision"],
+        "edits":[{"op":"add","entry":{"id":"note","kind":"observation","text":"later edit","author":"editor","provenance":"fixture","source_links":[]}}]}))).await;
+    read(&second, "desktop_store", select(&target, home)).await;
+    let third = server.sdk_client().await;
+    assert_eq!(
+        read(&third, "status", json!({})).await["store_location_id"],
+        *home
+    );
+    assert_eq!(
+        read(&second, "status", json!({})).await["store_location_id"],
+        target
+    );
+    assert_eq!(
+        call_with(&third, "desktop_store", Some(select(home, &target)))
+            .await
+            .is_error,
+        Some(true)
+    );
+    assert_eq!(
+        read(&third, "desktop_store", json!({"op":"describe"})).await["selected_location_id"],
+        *home
+    );
+    assert_eq!(
+        call_with(
+            &third,
+            "desktop_store",
+            Some(select(home, &json!("unknown")))
+        )
+        .await
+        .is_error,
+        Some(true)
+    );
+    second.cancel().await.unwrap();
+    third.cancel().await.unwrap();
+    first.cancel().await.unwrap();
+    // Loss of the recovery directory must not disable access to the original.
+    let missing = dir.path().join("missing");
+    let mut unavailable: Value =
+        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    unavailable["store_location_id"] = json!(context_foundry::digest(
+        missing.as_os_str().as_encoded_bytes()
+    ));
+    unavailable["store"] = json!(missing);
+    std::fs::write(&manifest, unavailable.to_string()).unwrap();
+    let other =
+        start_http_with_restore(&dir.path().join("other-original"), &root, Some(&manifest)).await;
+    let client = other.sdk_client().await;
+    let info = read(&client, "desktop_store", json!({"op":"describe"})).await;
+    assert!(info["restore_open_error"].is_string());
+    assert_eq!(
+        read(&client, "status", json!({})).await["store_location_id"],
+        info["original_location_id"]
+    );
+    assert_eq!(
+        call_with(
+            &client,
+            "desktop_store",
+            Some(select(
+                &info["original_location_id"],
+                &info["restored_location_id"]
+            ))
+        )
+        .await
+        .is_error,
+        Some(true)
+    );
     client.cancel().await.unwrap();
 }

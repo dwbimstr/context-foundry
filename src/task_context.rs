@@ -763,6 +763,26 @@ impl Engine {
         }
         Ok(task)
     }
+    pub(crate) fn verify_restored_decision(
+        &self,
+        scope: Scope<'_>,
+        entry_id: &str,
+        author: &str,
+        provenance: &str,
+        sha256: &str,
+    ) -> FResult<()> {
+        let task = self.task_in(&self.db.begin_read()?, scope)?;
+        let item = task.current_decision(entry_id)?;
+        if item.sha256 != sha256
+            || item.entry.author != author
+            || item.entry.provenance != provenance
+        {
+            return Err(FoundryError::Conflict(
+                "restored decision differs from the verified original".into(),
+            ));
+        }
+        Ok(())
+    }
     /// Preflight before optional embedding/route work. Final-read validation
     /// repeats it; this early check cannot authorize a later changed view.
     pub(crate) fn check_task_scope(&self, scope: Scope<'_>) -> FResult<()> {

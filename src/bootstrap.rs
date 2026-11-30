@@ -654,6 +654,9 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
     if enabled {
         instructions.push_str(
             r#"
+- When asked to switch desktop stores, use desktop_store describe and select
+  only the requested location. Open a new chat for the new binding and verify
+  its status and saved decision. Existing chats retain their original binding.
 - For “what changed since my last review?”, start with workspace task_context and
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
   request, using the final review_token with mark_reviewed.

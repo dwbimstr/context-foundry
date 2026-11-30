@@ -257,6 +257,7 @@ your checkout. The tool call and returned lines verify discovery and readback
 in the app. `--experimental-task-context` also enables explicit task revisions,
 recovery and review. Omit it for the ordinary catalog. To disconnect, use
 `foundry connect --remove-config .codex/config.toml`.
+To visit a verified backup from the same project and return, see the [desktop store switch](docs/deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
 To find decisions without naming a feature, see the [decision-profile setup and limits](docs/deployment.md#desktop-decision-lookup).
 See the [ChatGPT desktop MCP guide](https://learn.chatgpt.com/docs/extend/mcp).
 

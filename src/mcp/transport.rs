@@ -130,6 +130,7 @@ struct CappedSessionManager {
     inner: LocalSessionManager,
     create_lock: tokio::sync::Mutex<()>,
     shared: Arc<Shared>,
+    desktop: Option<Arc<desktop::Stores>>,
 }
 
 impl SessionManager for CappedSessionManager {
@@ -161,6 +162,9 @@ impl SessionManager for CappedSessionManager {
 
     async fn close_session(&self, id: &SessionId) -> Result<(), Self::Error> {
         self.shared.drop_session(id.as_ref());
+        if let Some(restored) = self.desktop.as_ref().and_then(|d| d.restored.as_ref().ok()) {
+            restored.drop_session(id.as_ref());
+        }
         self.inner.close_session(id).await.map_err(Into::into)
     }
 
@@ -390,6 +394,14 @@ async fn auth_admission_gate(
 }
 
 pub async fn serve_http(options: ServerOptions, http: HttpOptions) -> AResult<HttpServe> {
+    serve_desktop_http(options, http, None).await
+}
+
+pub async fn serve_desktop_http(
+    options: ServerOptions,
+    http: HttpOptions,
+    manifest: Option<&std::path::Path>,
+) -> AResult<HttpServe> {
     // The delivery-only capability is validated before the secret is read
     // and before any store is opened.
     options.budget.require_delivery()?;
@@ -422,6 +434,9 @@ pub async fn serve_http(options: ServerOptions, http: HttpOptions) -> AResult<Ht
         .map_err(|e| FoundryError::Internal(e.into()))?;
     // 007 launch-time admission (refused before serving) and the one-time
     // open of every root; the owner-level shutdown token is the HTTP one.
+    let desktop = manifest
+        .map(|p| desktop::Stores::open(&options, p, http.shutdown.clone()))
+        .transpose()?;
     let state = open_owner(options, http.shutdown.clone())?;
     let mut inner_manager = LocalSessionManager::default();
     // `SessionConfig` is #[non_exhaustive]: start from the SDK default and
@@ -432,6 +447,7 @@ pub async fn serve_http(options: ServerOptions, http: HttpOptions) -> AResult<Ht
         inner: inner_manager,
         create_lock: tokio::sync::Mutex::new(()),
         shared: Arc::clone(&state),
+        desktop: desktop.clone(),
     });
     let config = StreamableHttpServerConfig::default()
         // Sessions are required: connection-local allowances, the session
@@ -446,8 +462,14 @@ pub async fn serve_http(options: ServerOptions, http: HttpOptions) -> AResult<Ht
         .with_max_request_body_bytes(MAX_INBOUND_BYTES)
         .with_cancellation_token(http.shutdown.clone());
     let factory_state = Arc::clone(&state);
+    let factory_desktop = desktop.clone();
     let service = StreamableHttpService::new(
-        move || Ok(FoundryMcp::new(Arc::clone(&factory_state))),
+        move || {
+            Ok(FoundryMcp::for_session(
+                Arc::clone(&factory_state),
+                factory_desktop.clone(),
+            ))
+        },
         session_manager,
         config,
     );
@@ -476,6 +498,9 @@ pub async fn serve_http(options: ServerOptions, http: HttpOptions) -> AResult<Ht
         // in-flight replies can be lost. `done` fires only after those waits
         // so a foreground owner can exit.
         serve_state.shut_down().await;
+        if let Some(restored) = desktop.as_ref().and_then(|d| d.restored.as_ref().ok()) {
+            restored.shut_down().await;
+        }
         let _ = done_tx.send(());
     });
     Ok(HttpServe {

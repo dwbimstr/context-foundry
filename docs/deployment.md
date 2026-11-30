@@ -136,6 +136,48 @@ stdout pipes. For an explicitly shared HTTP owner, `lsof -nP -a -p PID -iTCP -sT
 shows the loopback listener. A synthetic demo opens a different database file.
 [Observed desktop layout and lifecycle](architecture.md#what-runs-on-the-desktop).
 
+### Switch the desktop to a verified restore and back
+
+The shared project connection can offer one restored copy of the same
+workspace. Say “Switch new chats to my verified restore,” then open a fresh
+project chat. Ask it to identify the store with `status` and reopen the saved
+decision. Say “Switch new chats back to the original” to return. A chat
+already open, including the one that requested a switch, keeps its own store.
+The project owner starts on the original after a restart.
+
+To admit a recovery copy, first follow the [closed-store restore procedure](release.md#recovery-and-rollback).
+Keep the restored directory separate and verify its files before opening it.
+Save the original Foundry notebook's `task_context render` JSON with the
+chosen decision expanded. While the restored directory is closed, run:
+
+```sh
+umask 077
+foundry --store "$RESTORED" verify-restore --entry-id "$DECISION_ID" \
+  < "$ORIGINAL_VIEW" > "$PRIVATE_DIR/restore.json"
+```
+
+On success, add `--desktop-restore /absolute/private/path/restore.json` to
+the existing shared HTTP owner's launch arguments alongside
+`--experimental-task-context`. If the project restricts enabled tools, add
+`desktop_store` to its allowlist. Restart that project owner once for
+admission. Routine switches use the existing connection and require no restart.
+
+`desktop_store` with `{"op":"describe"}` identifies this session, the selection
+for new chats, the two location IDs and the saved decision to check. On an
+explicit request, send `select` with `expected_location_id` set to the returned `selected_location_id`
+and `target_location_id` set to the requested destination.
+A concurrent change to the selection requires a new description. Selecting
+recovery rechecks the workspace, directory, task revision, current decision,
+author, provenance and text digest against the original evidence. A change to
+that notebook can require a new manifest. A failure leaves the selection in
+place. Returning home works even after an edit in the restored copy.
+
+The recovery connection serves the core tools for its primary root, including
+ordinary project-memory writes, under the existing delivery budget. The
+original keeps its configured references, workers and profiles. Edits made
+in the restored store stay there. Switching selects a store for new sessions
+and does not merge their histories.
+
 ### Use the same store from two desktop chats
 
 Run one project owner with `--transport streamable-http --bind 127.0.0.1:PORT

@@ -38,6 +38,9 @@ pub enum AdapterCommand {
             conflicts_with = "semantic_profile"
         )]
         decision_semantic_profile: Option<PathBuf>,
+        /// Admit a verified restored copy for explicit desktop session switching (shared HTTP only).
+        #[arg(long, value_name = "MANIFEST", requires = "experimental_task_context")]
+        desktop_restore: Option<PathBuf>,
         /// Watch the admitted primary repository for source changes.
         #[arg(long)]
         watch: bool,
@@ -272,6 +275,7 @@ fn serve_mcp(
     transport: &str,
     bind: Option<String>,
     auth_token_env: Option<String>,
+    desktop_restore: Option<PathBuf>,
 ) -> AResult<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -279,6 +283,12 @@ fn serve_mcp(
         .map_err(|e| FoundryError::Internal(e.into()))?;
     match transport {
         "stdio" => {
+            if desktop_restore.is_some() {
+                return Err(FoundryError::InvalidArgument(
+                    "--desktop-restore requires shared HTTP".into(),
+                )
+                .into());
+            }
             if bind.is_some() || auth_token_env.is_some() {
                 return Err(FoundryError::InvalidArgument(
                     "--bind and --auth-token-env apply only to --transport streamable-http".into(),
@@ -299,7 +309,7 @@ fn serve_mcp(
             let port = parse_loopback_bind(&bind)?;
             runtime.block_on(async move {
                 let shutdown = tokio_util::sync::CancellationToken::new();
-                let serve = crate::mcp::serve_http(
+                let serve = crate::mcp::serve_desktop_http(
                     options,
                     crate::mcp::HttpOptions {
                         port,
@@ -307,6 +317,7 @@ fn serve_mcp(
                         keep_alive: crate::mcp::SESSION_KEEP_ALIVE,
                         shutdown: shutdown.clone(),
                     },
+                    desktop_restore.as_deref(),
                 )
                 .await?;
                 // One machine-readable line so a launcher can learn a port-0 bind.
@@ -356,6 +367,7 @@ fn serve_mcp(
 pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> AResult<()> {
     match command {
         AdapterCommand::Mcp {
+            desktop_restore,
             retrieval_trace_dir,
             experimental_behavior_context,
             experimental_task_context,
@@ -414,7 +426,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 experimental_task_context,
                 watch,
             };
-            serve_mcp(options, &transport, bind, auth_token_env)?
+            serve_mcp(options, &transport, bind, auth_token_env, desktop_restore)?
         }
         AdapterCommand::Bootstrap {
             root,

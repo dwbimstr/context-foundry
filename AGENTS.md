@@ -20,6 +20,9 @@ boundaries and existing authorization; do not ask again for already selected wor
   ChatGPT desktop sessions. At first connection or after a host restart, check
   `status` when the bound workspace is uncertain. The synthetic desktop demo has
   its own store; its results only answer questions about the demo.
+- When asked to switch desktop stores, use desktop_store describe and select
+  only the requested location. Open a new chat for the new binding and verify
+  its status and saved decision. Existing chats retain their original binding.
 - For “what changed since my last review?”, start with workspace task_context and
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
   request, using the final review_token with mark_reviewed.

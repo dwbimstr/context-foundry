@@ -114,6 +114,7 @@ where
 pub struct FoundryMcp {
     tool_router: ToolRouter<Self>,
     state: Arc<Shared>,
+    desktop: Option<Arc<desktop::Stores>>,
 }
 
 impl Clone for FoundryMcp {
@@ -121,6 +122,7 @@ impl Clone for FoundryMcp {
         Self {
             tool_router: self.tool_router.clone(),
             state: Arc::clone(&self.state),
+            desktop: self.desktop.clone(),
         }
     }
 }
@@ -128,7 +130,23 @@ impl Clone for FoundryMcp {
 #[tool_router]
 impl FoundryMcp {
     pub(crate) fn new(state: Arc<Shared>) -> Self {
+        Self::for_session(state, None)
+    }
+
+    pub(super) fn for_session(
+        original: Arc<Shared>,
+        desktop: Option<Arc<desktop::Stores>>,
+    ) -> Self {
+        let state = desktop
+            .as_ref()
+            .filter(|d| d.restored_selected())
+            .and_then(|d| d.restored.as_ref().ok())
+            .cloned()
+            .unwrap_or(original);
         let mut tool_router = Self::tool_router();
+        if desktop.is_none() {
+            tool_router.remove_route("desktop_store");
+        }
         if !state.experimental_task_context {
             tool_router.remove_route("task_context");
         }
@@ -192,7 +210,11 @@ impl FoundryMcp {
         if state.no_memory {
             tool_router.remove_route("memory");
         }
-        Self { tool_router, state }
+        Self {
+            tool_router,
+            state,
+            desktop,
+        }
     }
 
     /// stdio carries the guard directly in the request extensions; HTTP
@@ -206,6 +228,45 @@ impl FoundryMcp {
                     .and_then(|parts| parts.extensions.get::<Arc<AdmissionGuard>>())
             })
             .cloned()
+    }
+
+    #[tool(
+        name = "desktop_store",
+        description = "Describe this session and the store new chats will open. Only on explicit operator request, select restored or original for new chats using the expected and target location IDs from describe. Existing sessions stay pinned. Selecting restored verifies the admitted saved decision. Open a fresh chat and check status after selecting.",
+        input_schema = schema(r#"{"type":"object","required":["op"],"additionalProperties":false,"properties":{"op":{"enum":["describe","select"]},"expected_location_id":{"type":"string","pattern":"^[0-9a-f]{64}$"},"target_location_id":{"type":"string","pattern":"^[0-9a-f]{64}$"}},"if":{"properties":{"op":{"const":"select"}}},"then":{"required":["expected_location_id","target_location_id"]},"else":{"maxProperties":1}}"#),
+        annotations(read_only_hint = false, open_world_hint = false)
+    )]
+    async fn desktop_store(
+        &self,
+        ctx: RequestContext<RoleServer>,
+        arguments: JsonObject,
+    ) -> Result<CallToolResult, ErrorData> {
+        let Some(stores) = self.desktop.clone() else {
+            return Ok(error_result(
+                "unsupported_mode",
+                "no restored store is admitted",
+                false,
+            ));
+        };
+        let request = match serde_json::from_value::<desktop::Request>(serde_json::Value::Object(
+            arguments,
+        )) {
+            Ok(request) => request,
+            Err(_) => {
+                return Ok(error_result(
+                    "invalid_argument",
+                    "use describe or select with expected_location_id and target_location_id",
+                    false,
+                ));
+            }
+        };
+        let restored_session = stores
+            .restored
+            .as_ref()
+            .is_ok_and(|s| Arc::ptr_eq(&self.state, s));
+        Ok(stores
+            .handle(request, restored_session, &ctx, Self::admission_guard(&ctx))
+            .await)
     }
 
     #[tool(

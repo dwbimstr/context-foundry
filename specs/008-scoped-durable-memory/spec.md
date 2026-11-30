@@ -668,3 +668,19 @@ edit requires a fresh brief. For restore work compare the CLI and desktop
 `status.store_location_id` as well as the workspace ID. The location ID names
 the canonical directory on the local machine. It does not certify the bytes
 in it or grant permission to switch the desktop connection.
+
+#### Explicit desktop store switch
+
+A shared HTTP owner can admit one operator-verified recovery directory for the
+same workspace. Its launch manifest pins the restored location and a current
+saved decision by task, revision, entry, author and digest. Verify the closed
+backup and extracted files before admission. An explicit switch reopens the
+pinned decision on the restored engine before selecting it. A mismatch refuses
+the switch. Returning to the original requires no acknowledgment or mutation
+in the recovery store. An MCP client cannot supply a filesystem path.
+
+A new desktop connection binds to the selected store for its entire session.
+Existing requests and sessions keep their store. Status identifies the actual
+session location. Restarting the owner selects the original. The restored
+connection serves core source and task tools from its own directory, with the
+same delivery limits. The original keeps its own configured runtime.

@@ -100,6 +100,8 @@ use crate::{
     store::{HandleRef, LineSelection},
 };
 
+mod desktop;
+pub(crate) use desktop::verified_manifest;
 mod owners;
 mod semantic;
 mod startup;
@@ -112,6 +114,7 @@ use semantic::semantic_slot_reserved;
 pub use semantic::{SemanticServing, context_primary_with_options, search_primary, semantic_slot};
 use startup::open_owner;
 pub use tools::FoundryMcp;
+pub use transport::serve_desktop_http;
 pub use transport::{HttpOptions, HttpServe, serve_http, serve_stdio, serve_streams};
 
 /// Inbound frame/body bound, enforced before decode/allocation. Not an
