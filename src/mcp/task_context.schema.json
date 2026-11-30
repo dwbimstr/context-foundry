@@ -38,6 +38,7 @@
         "supersedes": {"type": "string", "description": "For an explicit correction, the earlier captured entry ID."},
         "title": {"type": "string"},
         "include_code": {"type":"boolean","description":"Include saved handles and freshness on linked claims and their governing decisions, for retrieval across explicitly admitted roots."},
+        "reader_view": {"type":"boolean","description":"With change_brief, use true for a handoff about what can proceed or ship. Includes a key to source identities, evidence status and release conditions. Passages marked in_notebook use the enclosing notebook ID and revision. same_source_as indexes an earlier source address. A dependency with original takes its address from that passage."},
         "include_sha256": {"type":"boolean","description":"Request a digest for refreshing a complete change brief. Save it with the brief."},
         "if_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Digest of a complete brief you hold. Returns unchanged:true on a match or the current brief and its digest when space permits."},
         "feature_title": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "Operator-supplied saved feature title or remembered consecutive title words. Keep the original question in text. If feature_title_options are returned, ask which exact title to use, even for one option."},

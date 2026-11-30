@@ -171,9 +171,59 @@ impl Task {
         Ok(entries)
     }
 
+    // In a handoff the notebook is an address. Quote a saved constraint beside
+    // its feature, and spend the byte budget on evidence rather than repeated
+    // record addresses. Passage indices, offsets and quoted bytes stay stable.
+    fn reader_brief(&self, features: &mut [Value], originals: &mut [Value]) {
+        for feature in features {
+            if feature["feature_decisions_and_questions"]
+                .as_array()
+                .is_some_and(Vec::is_empty)
+            {
+                feature
+                    .as_object_mut()
+                    .expect("constructed feature")
+                    .remove("feature_decisions_and_questions");
+            }
+            let claims = feature["claims"]
+                .as_array_mut()
+                .expect("constructed claims");
+            for claim in claims {
+                if let Some(dependency) = claim.get_mut("dependency").and_then(Value::as_object_mut)
+                    && dependency.contains_key("original")
+                {
+                    dependency.remove("task_id");
+                    dependency.remove("entry_id");
+                }
+            }
+        }
+        let mut first_passage = BTreeMap::new();
+        for (index, passage) in originals.iter_mut().enumerate() {
+            if passage["task_id"] != self.task_id || passage["task_revision"] != self.revision {
+                continue;
+            }
+            let Some(id) = passage["entry_id"].as_str().map(str::to_owned) else {
+                continue;
+            };
+            let fields = passage.as_object_mut().expect("constructed passage");
+            fields.remove("task_id");
+            fields.remove("task_revision");
+            if let Some(first) = first_passage.get(&id) {
+                fields.remove("author");
+                fields.remove("source");
+                fields.remove("entry_id");
+                fields.insert("same_source_as".into(), json!(first));
+            } else {
+                first_passage.insert(id, index);
+                fields.insert("in_notebook".into(), Value::Bool(true));
+            }
+        }
+    }
+
     pub(in crate::task_context) fn change_brief(
         &self,
         tx: &redb::ReadTransaction,
+        reader_view: bool,
         include_code: bool,
         include_sha256: bool,
         if_sha256: Option<&str>,
@@ -247,6 +297,15 @@ impl Task {
                     continue;
                 }
                 let mut row = entry_quote(item);
+                if reader_view {
+                    for assertion in &item.entry.assertions {
+                        let relation = match assertion.relation {
+                            Relation::Equals => "equals",
+                            Relation::NotEquals => "not_equals",
+                        };
+                        row["asserted"][relation][&assertion.key] = json!(assertion.value);
+                    }
+                }
                 let links = source_links(tx, &item.entry)?;
                 let mut changed = links.iter().any(|link| link["status"] != "fresh");
                 if include_code && !links.is_empty() {
@@ -288,7 +347,14 @@ impl Task {
                     claims.iter().any(|c| c["entry_id"] == id)
                 })?;
                 features.push(json!({"task_id":task.task_id,"feature":task.title,"revision":task.revision,"claims":claims,"feature_decisions_and_questions":feature_context}));
-                if crate::json_len(&features)? + crate::json_len(&originals)? > BRIEF_BYTES {
+                // A reader view coalesces repeated addresses before delivery.
+                // Keep its intermediate allocation bounded as well.
+                let scan_bytes = if reader_view {
+                    BRIEF_BYTES * 2
+                } else {
+                    BRIEF_BYTES
+                };
+                if crate::json_len(&features)? + crate::json_len(&originals)? > scan_bytes {
                     return Ok(partial("linked evidence exceeds 4096 bytes"));
                 }
             }
@@ -298,10 +364,20 @@ impl Task {
                 .iter()
                 .any(|o| o["task_id"] == self.task_id && o["entry_id"] == id)
         })?;
+        if reader_view {
+            self.reader_brief(&mut features, &mut originals);
+        }
         let mut brief = json!({"workspace_id":self.workspace_id,"notebook":self.task_id,"revision":self.revision,
             "complete":true,"features":features,"originals":originals});
         if !notebook_context.is_empty() {
             brief["notebook_decisions_and_questions"] = json!(notebook_context);
+        }
+        if reader_view {
+            brief["evidence_key"] = json!({
+                "in_notebook":"IDs locate records. These passages use the notebook and revision.",
+                "current":"Cited support is current.",
+                "actions":"Distinguish preparation from permission to ship."
+            });
         }
         if crate::json_len(&brief)? + 1 > BRIEF_BYTES {
             return Ok(partial("linked evidence exceeds 4096 bytes"));

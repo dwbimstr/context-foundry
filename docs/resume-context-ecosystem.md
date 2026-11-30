@@ -25,9 +25,10 @@ read the same decision. Each lookup can skip the local embedding model.
 The operator selects the answering model in their client. The two desktop
 answers used GPT-6 Astra. A later GPT-6 Luna session correctly interpreted
 the supplied before-and-after brief and both controls. In Claude Desktop,
-Haiku 5.5 Medium found the same decision and withheld both unrelated approvals.
-It needed a follow-up to distinguish preparing the core package from shipping
-it and still inferred an extra release requirement.
+Haiku 5.5 Medium initially needed a follow-up on shipping. The core feature
+now has a cited stable-shipment hold. Both readers recovered it on their
+first answer to both the direct and the original broader question.
+[First-turn answers and installed-store readback](validation.md#first-turn-release-brief--2026-11-30).
 [Source preview and reader results](validation.md#release-preview-and-economical-readers--2026-11-30).
 [Checks and limits](validation.md#governing-clauses-and-client-selected-readers--2026-11-30) ·
 [Client settings and roundup rationale](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).

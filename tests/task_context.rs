@@ -2926,6 +2926,8 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         "Retain a separately edited child when deleting its original.",
     );
     keep["entry"]["source_links"] = json!([guard]);
+    keep["entry"]["assertions"] =
+        json!([{"key":"copy.retention","relation":"equals","value":"keep"}]);
     let feature = send(
         &engine,
         Some("cleanup"),
@@ -3000,6 +3002,42 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
     let token = first["sha256"].as_str().unwrap();
     let plain = tracked(json!({"op":"change_brief","include_code":true}));
     assert!(plain.get("sha256").is_none());
+    let reader = tracked(
+        json!({"op":"change_brief","include_code":true,"reader_view":true,"if_sha256":token}),
+    );
+    assert_eq!(reader["complete"], true);
+    assert_ne!(reader["sha256"], token);
+    assert!(reader["evidence_key"]["actions"].is_string());
+    let cleanup = reader["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["task_id"] == "cleanup")
+        .unwrap();
+    assert_eq!(
+        cleanup["claims"][0]["asserted"]["equals"]["copy.retention"],
+        "keep"
+    );
+    let originals = reader["originals"].as_array().unwrap();
+    let meeting_quote = originals
+        .iter()
+        .find(|o| o["entry_id"] == meeting["entry_id"])
+        .unwrap();
+    assert_eq!(meeting_quote["in_notebook"], true);
+    assert_eq!(meeting_quote["quote"], "Keep the separately edited copy.");
+    assert_eq!(reader["notebook"], plain["notebook"]);
+    assert_eq!(reader["revision"], plain["revision"]);
+    let handoff = reader["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["task_id"] == "handoff")
+        .unwrap();
+    let rule = &handoff["claims"][0]["dependency"];
+    let source = &originals[rule["original"].as_u64().unwrap() as usize];
+    assert_eq!(source["entry_id"], "keep");
+    assert_eq!(source["task_id"], "cleanup");
+    assert!(serde_json::to_vec(&reader).unwrap().len() < 4096);
     assert_eq!(
         token,
         context_foundry::digest(&serde_json::to_vec(&plain).unwrap())
