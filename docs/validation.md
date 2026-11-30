@@ -1,5 +1,33 @@
 # Validation
 
+## Installed release brief in ChatGPT desktop — 2026-11-30
+
+The Linux and macOS checks passed on `11c0f36` and on its proposed merge.
+[PR #63](https://github.com/dwbimstr/context-foundry/pull/63) merged as
+`030db1e` with the same Git tree. The local offline build of `11c0f36`
+replaced the executable for the shared project MCP server. Both database
+file identities and the launch options were preserved. The five other
+Foundry MCP owners kept their original processes.
+[PR checks](https://github.com/dwbimstr/context-foundry/actions/runs/46491417962).
+
+A fresh ChatGPT desktop project chat (GPT-6 Astra) received the release
+question without feature IDs, notebook IDs or supplied excerpts. Its
+`status` and `desktop_store describe` reads agreed on the original project
+store (`efd20fe6a070…`), with the local decision profile ready. The chat
+found the meeting and requested its reader view. The complete 3,783-byte
+brief at notebook revision 45 matched a separate read through the installed
+server, byte for byte. All six quoted passages matched the saved originals.
+
+On the first answer the chat allowed preparation of core CLI/MCP packaging.
+It held stable shipment because every active task requires acceptance and
+003 T006 is open, citing `stable-core-shipping` at core revision 110.
+It cited the owner's “Keep the gateway proof deferred.” at gateway revision
+50 and distinguished the separate gateway's required live host/API proof
+from core packaging. The notebook ID appeared only as a citation. One
+source search returned `busy` and succeeded on retry within that turn.
+The chat used read-only Foundry operations and the existing ChatGPT
+subscription. The account credit balance matched before and after.
+
 ## First-turn release brief — 2026-11-30
 
 GPT-6 Luna in Codex CLI and Haiku 5.5 Medium in Claude Desktop each read
