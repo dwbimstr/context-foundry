@@ -434,10 +434,13 @@ pub async fn serve_desktop_http(
         .map_err(|e| FoundryError::Internal(e.into()))?;
     // 007 launch-time admission (refused before serving) and the one-time
     // open of every root; the owner-level shutdown token is the HTTP one.
-    let desktop = manifest
-        .map(|p| desktop::Stores::open(&options, p, http.shutdown.clone()))
-        .transpose()?;
-    let state = open_owner(options, http.shutdown.clone())?;
+    let (state, desktop) = match manifest {
+        Some(path) => {
+            let (state, stores) = desktop::Stores::open(options, path, http.shutdown.clone())?;
+            (state, Some(stores))
+        }
+        None => (open_owner(options, http.shutdown.clone())?, None),
+    };
     let mut inner_manager = LocalSessionManager::default();
     // `SessionConfig` is #[non_exhaustive]: start from the SDK default and
     // pin only the documented fields.

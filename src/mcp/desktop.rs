@@ -116,10 +116,10 @@ pub(super) struct Stores {
 }
 impl Stores {
     pub(super) fn open(
-        original: &ServerOptions,
+        original: ServerOptions,
         path: &Path,
         shutdown: CancellationToken,
-    ) -> AResult<Arc<Self>> {
+    ) -> AResult<(Arc<Shared>, Arc<Self>)> {
         let invalid = |s: &str| FoundryError::InvalidArgument(s.to_owned());
         let file = std::fs::File::open(path).map_err(FoundryError::from)?;
         if !file.metadata().map_err(FoundryError::from)?.is_file() {
@@ -152,7 +152,7 @@ impl Stores {
                 invalid("restore manifest must identify a different store location").into(),
             );
         }
-        let restored = (|| -> AResult<Arc<Shared>> {
+        let recovery_options = (|| -> AResult<ServerOptions> {
             let path = proof.store.canonicalize().map_err(FoundryError::from)?;
             if path.starts_with(&primary)
                 || primary.starts_with(&path)
@@ -174,31 +174,36 @@ impl Stores {
                     );
                 }
             }
-            open_owner(
-                ServerOptions {
-                    store: path,
-                    root: original.root.clone(),
-                    budget: original.budget.clone(),
-                    no_memory: original.no_memory,
-                    experimental_behavior_context: original.experimental_behavior_context,
-                    experimental_task_context: true,
-                    retrieval_trace_dir: None,
-                    references: Vec::new(),
-                    watch: false,
-                    semantic: None,
-                    knowledge: None,
-                    model_resources: None,
-                    policy: None,
-                },
-                shutdown,
-            )
+            Ok(ServerOptions {
+                store: path,
+                root: original.root.clone(),
+                budget: original.budget.clone(),
+                no_memory: original.no_memory,
+                experimental_behavior_context: original.experimental_behavior_context,
+                experimental_task_context: true,
+                retrieval_trace_dir: None,
+                references: Vec::new(),
+                watch: false,
+                semantic: None,
+                knowledge: None,
+                model_resources: None,
+                policy: None,
+            })
         })();
-        Ok(Arc::new(Self {
-            restored,
-            proof,
-            original_id,
-            selected: AtomicBool::new(false),
-        }))
+        // The primary and its references acquire their locks first. Even a
+        // recovery directory containing a hard link to a live database cannot
+        // displace a store that the original configuration already owns.
+        let primary = open_owner(original, shutdown.clone())?;
+        let restored = recovery_options.and_then(|o| open_owner(o, shutdown));
+        Ok((
+            primary,
+            Arc::new(Self {
+                restored,
+                proof,
+                original_id,
+                selected: AtomicBool::new(false),
+            }),
+        ))
     }
     pub(super) fn restored_selected(&self) -> bool {
         self.selected.load(Ordering::SeqCst)

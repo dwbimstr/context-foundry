@@ -7581,4 +7581,29 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
         Some(true)
     );
     client.cancel().await.unwrap();
+    let original_with_alias = dir.path().join("aliased-original");
+    bootstrap_apply(&original_with_alias, &root);
+    std::fs::create_dir(&missing).unwrap();
+    unavailable["store_location_id"] = json!(context_foundry::digest(
+        missing
+            .canonicalize()
+            .unwrap()
+            .as_os_str()
+            .as_encoded_bytes()
+    ));
+    std::fs::write(&manifest, unavailable.to_string()).unwrap();
+    std::fs::hard_link(
+        original_with_alias.join("knowledge.redb"),
+        missing.join("knowledge.redb"),
+    )
+    .unwrap();
+    let aliased = start_http_with_restore(&original_with_alias, &root, Some(&manifest)).await;
+    let client = aliased.sdk_client().await;
+    let info = read(&client, "desktop_store", json!({"op":"describe"})).await;
+    assert_eq!(info["restore_open_error"], "store_busy");
+    assert_eq!(
+        read(&client, "status", json!({})).await["store_location_id"],
+        info["original_location_id"]
+    );
+    client.cancel().await.unwrap();
 }
