@@ -551,7 +551,9 @@ impl Task {
                 if let Some(parent) = &entry.supersedes {
                     let old = self.entry_mut(parent)?;
                     if old.entry.kind != entry.kind {
-                        return Err(invalid("supersession kind differs"));
+                        return Err(invalid(
+                            "supersedes requires the same entry kind. To answer a question, add the decision and select the original question with selected:false in the same apply.",
+                        ));
                     }
                 }
                 self.entries.push(StoredEntry {
@@ -667,8 +669,12 @@ pub fn parse(value: Value) -> FResult<Request> {
     {
         return Err(invalid("feature_title must be a string when supplied"));
     }
-    let request: Request =
-        serde_json::from_value(value).map_err(|_| invalid("invalid task request fields"))?;
+    let field_hint = if value["command"]["op"] == "cite_source" {
+        "cite_source requires expected_revision, entry_id, origin_task_id, origin_entry_id, capture_revision, quote and author. Read capture_revision from the original capture receipt or inspect the origin notebook."
+    } else {
+        "invalid task request fields"
+    };
+    let request: Request = serde_json::from_value(value).map_err(|_| invalid(field_hint))?;
     if !matches!(
         request.command,
         Command::ReviewBrief { .. }

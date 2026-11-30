@@ -571,6 +571,23 @@ fn named_feature_recovers_decisions_when_the_operator_remembers_only_the_title()
 }
 
 #[test]
+fn citing_a_filed_reply_explains_the_required_source_coordinates() {
+    let input = json!({"workspace_id":"test","task_id":"feature","command":{
+        "op":"cite_source","expected_revision":4,"entry_id":"reply","origin_task_id":"meeting",
+        "origin_entry_id":"capture","quote":"Keep it deferred.","author":"Owner"
+    }});
+    let error = task_context::parse(input).err().unwrap().to_string();
+    for field in [
+        "origin_task_id",
+        "origin_entry_id",
+        "capture_revision",
+        "inspect",
+    ] {
+        assert!(error.contains(field), "{error}");
+    }
+}
+
+#[test]
 fn ordinary_discovery_delivers_short_conditions_and_marks_long_excerpts() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();
