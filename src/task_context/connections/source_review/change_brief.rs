@@ -239,7 +239,7 @@ impl Task {
                     .iter()
                     .any(|link| link.origin_task_id == self.task_id)
                     && retired.is_none()
-                    && !reference.is_some_and(|r| r.task_id == self.task_id)
+                    && reference.is_none_or(|r| r.task_id != self.task_id)
                     && !inherited
                         .iter()
                         .any(|s| s["origin_task_id"] == self.task_id)
