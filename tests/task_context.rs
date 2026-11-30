@@ -112,7 +112,17 @@ fn proposal_scope_survives_new_wording_but_not_a_replaced_decision() {
     assert!(proposal["clarification"].as_str().unwrap().ends_with('?'));
     let accept = json!({"op":"clarify_proposal","expected_revision":proposal["revision"],
         "disposition":"accept","scope_token":candidate["scope_token"],"author":"Jo","text":"Assess the growers' rule."});
+    let review = |command| run(&engine, None, command).unwrap();
+    let first = review(json!({"op":"review_brief"}));
+    review(json!({"op":"mark_reviewed","review_token":first["review_token"]}));
     let ack = run(&engine, Some(receipt), accept.clone()).unwrap();
+    let accepted_brief = review(json!({"op":"review_brief"}));
+    assert_eq!(
+        accepted_brief["items"][0]["scope_status"],
+        "confirmed_scope"
+    );
+    review(json!({"op":"mark_reviewed","review_token":accepted_brief["review_token"]}));
+    assert_eq!(review(json!({"op":"review_brief"}))["items"], json!([]));
     assert!(run(&engine, Some(receipt), accept.clone()).is_err());
     let newer = run(
         &engine,

@@ -540,6 +540,17 @@ impl Task {
         Ok(())
     }
 
+    pub(super) fn review_proposal_scope(
+        &self,
+        tx: &redb::ReadTransaction,
+        control: &Control,
+    ) -> FResult<Value> {
+        if self.proposal.as_ref().is_some_and(|p| p.answers.is_empty()) {
+            return Ok(json!("needs_clarification"));
+        }
+        Ok(self.proposal_impact(tx, control)?["scope_status"].clone())
+    }
+
     pub(in crate::task_context) fn proposal_impact(
         &self,
         tx: &redb::ReadTransaction,

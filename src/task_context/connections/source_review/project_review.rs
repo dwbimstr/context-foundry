@@ -37,6 +37,10 @@ fn review_row(
     let mut row = json!({"feature":task.title,"task_id":task.task_id,"entry_id":entry.id,
         "kind":entry.kind,"quote":prefix(&entry.text,420),"bytes":entry.text.len(),
         "author":prefix(&entry.author,160),"source":prefix(&entry.provenance,240),"sha256":item.sha256});
+    if task.proposal.is_some() && entry.kind == Kind::Question {
+        row["kind"] = json!("proposal");
+        row["scope_status"] = task.review_proposal_scope(tx, control)?;
+    }
     if let Some(old) = &entry.supersedes {
         row["supersedes"] = json!(old);
     }
@@ -131,7 +135,13 @@ impl Engine {
                     None if first => "current",
                     None => "added",
                     Some(old) if old != &fingerprint => "changed",
-                    Some(_) if entry.kind == Kind::Question => "still_open",
+                    Some(_)
+                        if row["kind"] == "question"
+                            || row["scope_status"] == "needs_clarification"
+                            || row["scope_status"] == "support_changed" =>
+                    {
+                        "still_open"
+                    }
                     _ => "",
                 };
                 seen.insert(key, fingerprint);
