@@ -33,7 +33,9 @@ boundaries and existing authorization; do not ask again for already selected wor
 - For a catch-up about a particular meeting or spec edit, read the shared
   notebook once with `task_context` and `{"op":"change_brief"}`. List tasks to
   locate the notebook if needed. Answer from a complete brief. Expand an
-  original when the operator asks or when a material detail is missing.
+  original when the operator asks or when a material detail is missing. For a handoff
+  about what can proceed or ship, request `reader_view: true` and cite
+  evidence for each action.
 - When resuming a saved work item, including after chat compaction, reopen its
   current Foundry view before drafting an answer or running code. Use its
   `workspace_id` and `task_id` with `task_context` and

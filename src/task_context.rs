@@ -81,6 +81,8 @@ pub enum Command {
     ProposalImpact {},
     ChangeBrief {
         #[serde(default)]
+        reader_view: bool,
+        #[serde(default)]
         include_code: bool,
         #[serde(default)]
         include_sha256: bool,
@@ -1151,12 +1153,14 @@ impl Engine {
                     }
                     Command::ProposalImpact {} => return task.proposal_impact(&tx, control),
                     Command::ChangeBrief {
+                        reader_view,
                         include_code,
                         include_sha256,
                         if_sha256,
                     } => {
                         return task.change_brief(
                             &tx,
+                            *reader_view,
                             *include_code,
                             *include_sha256,
                             if_sha256.as_deref(),

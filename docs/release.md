@@ -5,6 +5,10 @@ prerelease, `v0.2.0-alpha.1`, from the commit merged to `main`. Its
 distribution consists of source and a SHA-256 checksum. This exception
 applies only to this preview. Stable v0.2.0 follows the full policy below.
 
+Prepare the core CLI and MCP package only. The gateway decision defines future
+package contents and grants no shipping clearance. Hold stable shipment until
+all active-spec tasks are implemented and accepted. 003 T006 is still open.
+
 A release declares its version, included behavior and supported environments. It ships
 only when every task of every active spec in the [portfolio](../specs/README.md) is
 implemented and accepted (owner policy 2026-10-04); deferred and superseded specs are

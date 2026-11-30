@@ -1,5 +1,37 @@
 # Validation
 
+## First-turn release brief — 2026-11-30
+
+GPT-6 Luna in Codex CLI and Haiku 5.5 Medium in Claude Desktop each read
+the same two release snapshots in fresh sessions. Both answered the direct
+“what can we prepare, what can actually ship now, and why?” question and
+the broader question from the [original reader check](#release-preview-and-economical-readers--2026-11-30).
+All four first answers permitted core packaging, held stable shipment on
+active-spec acceptance including 003 T006, and kept the separate gateway
+deferred pending a passing live host/API proof. All four withheld invoice
+and payroll approval. None treated the notebook ID as a release condition.
+The runs used existing subscriptions. The OpenAI credit balance matched
+before and after.
+
+Earlier attempts exposed two errors. Describing citation freshness still
+led Haiku to recommend shipping. Showing the adjacent T006 sentence helped
+with the direct question, but the broader wording still elicited “Ship the
+core CLI and MCP distribution” alongside a caution to check acceptance.
+The final brief gives the core feature its own cited shipping constraint.
+It records separate assertions for packaging and shipment under the
+gateway decision. The final reader view delivers those authored assertions
+with the feature and its governing source. [Release policy](release.md).
+
+The candidate's MCP server produced complete 3,974-byte and 4,059-byte
+briefs from the historical meeting and spec in a disposable store with
+the added constraint. All six original excerpts before the owner reply
+and all seven afterward matched exact store readbacks. The installed project
+also returned a complete 4,065-byte brief through its existing connection
+after saving and citing `stable-core-shipping` at core revision 110. The
+gateway feature, the other seven core entries and notebook revision 45
+matched their pre-edit reads. The hosted readers received the generated
+briefs as input. The focused MCP and task-context suites passed all 137 tests.
+
 ## Release preview and economical readers — 2026-11-30
 
 The owner selected an unsigned, source-only GitHub prerelease from the merge

@@ -56,6 +56,19 @@ meeting, both versions of spec 003 and two affected features. First verify
 the outstanding choice as of the handoff, then read again after its recorded
 answer. Billing wording alone must produce no additional dependency.
 
+For an action handoff, request `reader_view: true`. The brief explains which
+fields identify records, what current support means, and how to distinguish
+permitted preparation from proof that shipping conditions have been met.
+An original marked `in_notebook: true` takes its task ID and revision from
+the enclosing brief. A later passage with `same_source_as` reuses the earlier
+passage’s record address and attribution, with its own offset and quote.
+A dependency with an `original` points to that decision’s address. An absent
+feature question and decision list is empty. Selected claims carry any explicit
+assertions grouped under `asserted.equals` or `asserted.not_equals`. The author
+supplies those values. Check the claim’s source status before using them.
+The view preserves passage numbers, exact quotes, dependencies and freshness
+under the same byte limit. Refresh the same view when comparing digests.
+
 Across clients, a notebook revision identifies edits to that task. A linked
 feature can withdraw a citation while the notebook revision stays the same.
 Request `include_sha256: true` to get a content digest with a complete
