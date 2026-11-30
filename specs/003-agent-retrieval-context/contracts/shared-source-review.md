@@ -26,6 +26,60 @@ choice can create or replace a citation. The workspace review queue remains
 available when the question uses entirely new vocabulary. A matching billing
 term supplies no evidence that a billing feature depends on the same decision.
 
+### One change brief from a shared notebook
+
+When a returning operator gives no notebook or feature name, workspace
+`list` with `recent: true` returns the five most recently edited live tasks
+in descending task revision, with the count of older tasks. Read the current
+records for implementation evidence, questions and cited notebook identities.
+The revision orders saved task edits. It says nothing about the operator's
+last visit, source-index changes or a task that was forgotten. The ordinary
+alphabetical list and its cursor remain available for browsing the workspace.
+
+A returning operator can ask for a single brief from a named meeting and
+spec notebook. The read takes the notebook's task ID and one consistent
+workspace snapshot. Include a feature through its recorded citation or
+declared decision dependency. Nearby wording alone never includes a feature.
+Return the quoted claims, changed and surviving support, earlier adopted
+passages after a correction, and the current questions and decisions saved on
+each included feature. Identify the original behind each quote so the operator
+can open it. Label previews and stale dependencies. A question deselected after an answer drops out of the open questions.
+Its original remains available.
+
+The brief gives the client evidence to distinguish local work from release
+permission. A current citation alone cannot authorize either. The compact
+read permits 4,096 UTF-8 result bytes, scans up to 32 task records and
+examines up to 128 active claims outside the selected notebook. If the evidence or workspace exceeds
+the bounds, say the brief is incomplete and direct the client to paginated
+source review and the feature originals. Acceptance uses the recorded release
+meeting, both versions of spec 003 and two affected features. First verify
+the outstanding choice as of the handoff, then read again after its recorded
+answer. Billing wording alone must produce no additional dependency.
+
+Across clients, a notebook revision identifies edits to that task. A linked
+feature can withdraw a citation while the notebook revision stays the same.
+Request `include_sha256: true` to get a content digest with a complete
+brief, then pass it as `if_sha256` on a subsequent read. Equal content
+returns a small `unchanged: true` response. Changed content returns the
+current brief. Compare the complete serialized view, including scope, code
+links when requested, current source status and feature questions. An
+incomplete scan cannot establish equality. Evidence takes precedence if
+adding the digest would exceed the existing byte cap. A matching restored
+backup establishes equality with that saved view at the time of the read.
+
+### Trace a claim to code in an admitted repository
+
+For a code question, request the notebook's `change_brief` with
+`include_code: true`. A linked claim and its governing decision expose their
+saved source handles with current index status. Retrieve the guard. Use its
+identifier to search the other explicitly admitted root and retrieve the
+production call site. A search hit is a lead until the retrieved caller
+shows the call and how it handles the result. Keep the two root identities.
+After an indexed edit, report a stale or missing saved handle, any surviving
+evidence and what the new bytes show. A newly found handle can support the
+current explanation. Replacing the saved citation requires an explicit edit.
+Spec 007 owns admission and routes each retrieval to the handle's workspace.
+
 ## Implementation plan
 
 1. Extend 008's existing task record with optional, attributed citation
@@ -66,23 +120,36 @@ correction. Source text outside those boundaries is unknown.
 
 ### Optional semantic recovery of a saved decision
 
-After an ordinary workspace `find_decisions` returns a recovery question,
-an MCP owner launched with `--experimental-task-context` and
-`--decision-semantic-profile FILE` may offer up to two `semantic_leads`.
+For a title-blind workspace `find_decisions`, an MCP owner launched with
+`--experimental-task-context` and `--decision-semantic-profile FILE` may add
+up to two `semantic_leads` when ordinary lookup asks for more information
+with zero candidates, or when every candidate is an attributed account.
+Keep the ordinary candidates and clarification intact. When a direct
+decision and an attributed account from the same feature fill both slots
+using exactly the same matched words, they can repeat the same scope error.
+Offer at most one different saved decision for comparison. A decision
+reached through a declared requirement, independently matched candidates,
+an explicit promise or an indexed passage keeps the ordinary route.
 The owner ranks only selected, current decisions with valid indexed links.
 It compares the operator’s unchanged question to the first 512 UTF-8 bytes
-of each decision, ending at a character boundary. The local profile supplies
+of each decision, ending at a character boundary. A decision may offer one
+additional passage for ranking. Use the newest active citation bearing the
+operator's wording, provided its original is identifiable and its source
+is current or explicitly revised. The
+higher score belongs to the same decision. Return its saved quotation and
+current source status. Withdrawal removes the wording from subsequent
+lookups. Never use a position preview as team wording. The local profile supplies
 the tokenizer, query and document templates, and a single resident worker.
 This mode leaves source retrieval on its ordinary path and needs no prepared
 source vectors, task vector store, network request or write to project memory.
 
 For this small-project experiment discovery stops at 32 task records or eight
 eligible decisions. Exceeding either bound, a busy worker or an unavailable
-model leaves the ordinary clarification available. Model work shares one
+model leaves the ordinary lookup result available. Model work shares one
 1.5-second ceiling. Before returning a quote, validate its saved identity,
 feature revision, selected state, linked sources and changed support again.
-The reader can reopen it through `peek`. Wording matches, explicit feature
-selections and other existing clarifications take their ordinary paths.
+The reader can reopen it through `peek`. An explicit feature or title fragment
+always uses the ordinary scoped lookup.
 
 A lead is a suggestion for the reader. Show a quote only when it addresses
 both the proposed action and the thing the operator is asking about. Ask the
@@ -132,7 +199,16 @@ Read with workspace_id alone and the following command.
 {"op":"source_review","text":"Can we retire the parent?"}
 ```
 
-When the operator starts with one recovered decision, `decision_uses`
+When an operator returns after someone else changes a decision, open the
+current feature with `render`. Trace the new rule to its original, and use
+`peek` on the superseded entry for the previous words. Ask `source_review`
+at workspace scope and follow its pages. A claim with
+`declared_dependency.status = decision_changed` still relies on a retired
+decision. Quote that claim and identify the old entry it references. A
+replacement can have zero current dependents while an older rule still has
+work awaiting review. The operator decides whether to revise that work.
+
+When the operator starts with one current decision, `decision_uses`
 shows its directly cited originals' status and one changed source when
 available. Each confirmed dependent quotes its own requirement. If the
 requirement directly cites a current original, show one `current_support`
@@ -179,6 +255,26 @@ examples when ordinary discovery leaves an open candidate slot. It returns
 the prior question and answer with attribution and asks whether the decision
 applies to the new proposal. Dismissed examples and changed supporting
 evidence cannot establish that interpretation.
+
+## Delivering the condition that governs an action
+
+A saved decision can match the user's question in one sentence and establish
+the required approval in the next. For `find_decisions`, preserve the existing
+candidate selection and matched words. Deliver the complete original for a
+current decision of at most 512 UTF-8 bytes, including its source and revision.
+For longer decisions, identify a partial quotation, keep its exact byte range
+and give the reader the coordinates to `peek` the original within the usual
+budget. Preserve existing source-review flags and the matched spans used to
+confirm connections. An unrelated quote can never authorize an action.
+
+The client chooses its answer model. A core installation can return the same
+stored evidence with ordinary retrieval alone. On a shared owner that enables
+local decision embeddings, a client can set `core_only:true` on its own
+lookup. Omitting that preference retains the owner's
+configured behavior. The lookup must preserve the user's records on an
+unavailable profile or reader. The
+[delivery plan and acceptance cases](../../../docs/context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action)
+identify the current baseline, client boundaries and real handoff.
 
 ## Design references and compatibility
 

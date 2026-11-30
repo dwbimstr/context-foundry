@@ -1,6 +1,6 @@
 # Context Foundry
 
-[![Checks: local gates](https://img.shields.io/badge/checks-local%20gates%20(CI%20unavailable)-lightgrey.svg)](CONTRIBUTING.md#full-checks)
+[![Checks: local merge gates](https://img.shields.io/badge/checks-local%20merge%20gates-lightgrey.svg)](CONTRIBUTING.md#full-checks)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MSRV 1.90](https://img.shields.io/badge/MSRV-1.90-orange.svg)](Cargo.toml)
 
@@ -14,7 +14,9 @@ Foundry runs locally in Rust. Source search, graph traversal, explicit memory
 and source review work without a model. ChatGPT desktop is the primary client
 for project memory. Codex, OMP and the CLI can also use the engine.
 
-**Pre-release.** A source build includes the ChatGPT desktop adapter. Enable task
+**Source preview.** [v0.2.0-alpha.1](https://github.com/dwbimstr/context-foundry/releases/tag/v0.2.0-alpha.1)
+contains unsigned source and a checksum. Build the core locally with
+`cargo build --locked --no-default-features --bin foundry`. A source build includes the ChatGPT desktop adapter. Enable task
 context to save decisions and review features affected by a source edit. [Architecture and capability map](docs/architecture.md#current-architecture) · [Current status](docs/resume-context-ecosystem.md).
 
 ## The problem
@@ -81,9 +83,11 @@ It is **not**:
 3. **Doors.** A usage question gets door lines for its first anchor: exact ones from an
    imported [SCIP](https://github.com/scip-code/scip) artifact (rust-analyzer today),
    otherwise approximate ones from identifiers and per-file import keys.
-4. **Budgeted packing.** Each candidate takes the first form that fits the remaining
-   budget. The budget is the exact `o200k_base` token count of the bytes emitted (CLI
-   stdout or the MCP text block), and CLI and MCP emit the same text.
+4. **Budgeted packing.** Each retrieval candidate takes the first form that fits
+   the remaining budget. The CLI counts its complete stdout text, including the
+   final newline. MCP counts the returned text block and caps the serialized
+   result at 256 KiB. Task decisions use byte-capped JSON.
+   [Token accounting](docs/architecture.md#token-economics-flow).
 5. **Memory and multiple roots.** Explicit project memory records can be added to
    context. One MCP owner can admit up to 8 other repositories and answer across all
    of them in one budgeted response.
@@ -108,7 +112,7 @@ release conditions have separate records. [Validation](docs/validation.md) ·
 | Project memory | Stable core | `foundry memory …` and the MCP `memory` tool |
 | Compiler references (SCIP) | Stable core | `import-scip` of rust-analyzer artifacts, `references`, exact doors |
 | Multi-root context | Stable core | `mcp --reference ROOT=STORE`, up to 8 |
-| Semantic retrieval | Optional, off by default | Implemented. EmbeddingGemma 2 passed G2 and G1. The first release ships it in the signed package, built with `--with-semantic`; no release happens until that package passes the installed-artifact checks (row 4 of the [measurement handoff](docs/measurement-handoff.md#measurements); [owner decision, 2026-11-06](docs/validation.md#owner-decisions--2026-11-06)) |
+| Semantic retrieval | Optional, off by default | Implemented. EmbeddingGemma 2 passed G2 and G1. Stable v0.2.0 requires a signed package built with `--with-semantic` and a passing installed-artifact check (row 4 of the [measurement handoff](docs/measurement-handoff.md#measurements); [owner decision, 2026-11-06](docs/validation.md#owner-decisions--2026-11-06)) |
 | Owned learning | Frozen off | Implemented commands remain as research tooling; not packaged or advertised |
 | Model gateway | Meter only | One pinned host profile (OMP 18.6.0 with Z.ai `glm-5.3-flash`); no spend cap. Not part of the CLI and MCP release: it gets its own release after a new live proof ([owner decision, 2026-11-06](docs/validation.md#owner-decisions--2026-11-06)) |
 | Task context | Experimental, opt-in | `foundry task-context`: captures, decisions, reversible views, cross-feature dependencies, change proposals and shared-source review ([experimental context](docs/experimental-context.md#recoverable-task-context)) |
@@ -118,12 +122,12 @@ release conditions have separate records. [Validation](docs/validation.md) ·
 | Owned generation | Experimental, opt-in | `foundry knowledge` with a supervised local worker ([experimental context](docs/experimental-context.md#owned-local-generation)). Real-model acceptance deferred; not advertised for release ([owner decision, 2026-11-06](docs/validation.md#owner-decisions--2026-11-06)) |
 | HTTP boundary analysis | Experimental, opt-in | `foundry boundary`: indexed Python Flask/FastAPI routes; executes no repository code ([experimental context](docs/experimental-context.md#boundary-relationships-and-task-evidence)) |
 
-**Not released yet:**
+**Stable distribution status**
 
-- no tagged release, prebuilt binary or crates.io package (`publish = false`);
+- the preview contains source only. The prebuilt binary and crates.io distribution remain unpublished (`publish = false`);
 - macOS development bundles have ad-hoc checks. Developer ID signing and notarization remain pending;
 - the installed-artifact checks of the signed package with semantic retrieval have not
-  run, and the first release waits for them.
+  run, and stable v0.2.0 waits for them.
 
 The withdrawn local `v0.1.0` tag of 2026-10-04 is not a release.
 
@@ -231,9 +235,10 @@ foundry --store /tmp/foundry-demo graph src/main.rs --depth 1
 
 ### ChatGPT desktop on your Mac
 
-The desktop host launches `foundry mcp` over stdio and the child holds the project
-store. Later chats can recover the same records when connected to that store.
-[Desktop process layout](docs/architecture.md#what-runs-on-the-desktop) · [Identify the running owner](docs/deployment.md#identify-the-running-desktop-owner).
+For a single connection, the desktop host launches `foundry mcp` over stdio
+and the child holds the project store. For two open chats, point both at one
+authenticated loopback owner so each can read the other's saved changes.
+[Two-chat setup](docs/deployment.md#use-the-same-store-from-two-desktop-chats) · [Desktop process layout](docs/architecture.md#what-runs-on-the-desktop).
 
 Open the indexed repository as a trusted local project in the ChatGPT desktop
 app. From that repository, use a Foundry executable installed outside Cargo's
@@ -254,6 +259,7 @@ your checkout. The tool call and returned lines verify discovery and readback
 in the app. `--experimental-task-context` also enables explicit task revisions,
 recovery and review. Omit it for the ordinary catalog. To disconnect, use
 `foundry connect --remove-config .codex/config.toml`.
+To visit a verified backup from the same project and return, see the [desktop store switch](docs/deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
 To find decisions without naming a feature, see the [decision-profile setup and limits](docs/deployment.md#desktop-decision-lookup).
 See the [ChatGPT desktop MCP guide](https://learn.chatgpt.com/docs/extend/mcp).
 

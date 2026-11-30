@@ -5,7 +5,7 @@
 
 ## Current status
 
-**Updated 2026-11-27.** This section owns current status. Dated entries below
+**Updated 2026-11-30.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
@@ -16,6 +16,41 @@ the ordinary task workspace and its optional decision profile.
 The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).
+
+**Decision handoff, November 30.** The installed project now returns the
+full short archive decision, including fresh approval after an edit. Two
+desktop chats took the real release-scope meeting through a cited owner
+answer on a disposable store with zero model weights. OMP and OpenCode
+read the same decision. Each lookup can skip the local embedding model.
+The operator selects the answering model in their client. The two desktop
+answers used GPT-6 Astra. A later GPT-6 Luna session correctly interpreted
+the supplied before-and-after brief and both controls. The release PR
+records the final reader checks. [Source preview](validation.md#release-preview-and-economical-readers--2026-11-30).
+[Checks and limits](validation.md#governing-clauses-and-client-selected-readers--2026-11-30) ·
+[Client settings and roundup rationale](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).
+
+**Desktop store selection, November 30.** The shared project owner runs
+`520f828` and admits the verified restore alongside the original. An operator
+can select either for new chats. A fresh project chat opened the restored
+directory and recovered the owner's decision at notebook revision 106. The
+operator returned new sessions to the original.
+[Round trip on the installed owner](validation.md#explicit-desktop-switch-to-a-verified-restore--2026-11-30) ·
+[How to switch and return](deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
+
+**Project review and restore, November 29.** On `ca826db` the project verified
+the explicit cross-chat review mark and matching CLI/MCP location IDs.
+[Evidence and limits](validation.md#what-changed-since-the-last-project-review--2026-11-29).
+
+**Revision-specific archive approval, November 29.** On `8f4ec92`, the project
+verified that the reviewer must approve the exact revision to archive. A fresh project chat archived the unchanged approved
+copy and kept the later edit active for fresh reviewer approval.
+[Decision, installed check and atomic move](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29).
+
+**Earlier project handoff, November 29.** On `1ffd0fc`, a fresh chat recovered
+the version that survived task deletion, the subsequent edit, and Editorial handoff's then-open question about
+approval after a further edit. Broad catch-ups can now start from recently
+edited work. The indexed checkout was refreshed after the chat.
+[Two-notebook handoff and remaining choice](validation.md#from-deleting-an-original-to-reviewing-the-surviving-copy--2026-11-29).
 
 - **Product goal, 2026-11-23.** An operator can give Foundry project context
   from any source they choose, in the form they already have it. Foundry saves
@@ -45,22 +80,20 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   The saved note shows attributed candidate passages. An operator can accept
   or dismiss a connection, revisit the exact words reviewed, and change that
   choice while retaining its history. The copied-decision example located
-  the contract and a separate reviewer's account. Its open product question
-  is whether deleting the original task should succeed while leaving the
-  edited copy in place, or continue to require explicit reconciliation.
+  the contract and a separate reviewer's account. This raised the question
+  of whether deleting the original task should leave the edited copy in place.
   [Walkthrough and limits](validation.md#later-meeting-note-and-earlier-decisions--2026-11-23).
 
   **Change planning from a reviewed note, 2026-11-24.** Asking what would
   change if task deletion kept an edited copy now brings the meeting note,
   the exact earlier promise and a cited deletion guard into the same scoped
-  answer. The code currently refuses deletion when the copy was edited. The
-  operator still owns the decision to change that behavior. Dismissing the
+  answer. At the time, the code refused deletion when the copy was edited. Dismissing the
   connection removes its quotation and search attribution on the next read.
   [Feature walkthrough](validation.md#change-planning-from-a-reviewed-note--2026-11-24).
 
   **Cross-feature decision use delivered, 2026-11-24.** Starting from the
   saved correction decision, Foundry named “Forget a task and its promoted
-  project memory” and quoted why deletion must wait for an independently
+  project memory” and quoted why the earlier rule required an independently
   edited copy to be resolved. Both features adopted the same indexed passage.
   A requirement can also name a decision directly and explain its reliance
   in its own words. Similar wording alone returns a question for the operator.
@@ -70,12 +103,131 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   and author. Foundry saves the original, follows an attributed meeting note
   to a candidate decision, and shows which other feature relies on it and
   why. In the saved case, the cleanup feature's guide and the retrieved Rust
-  guard both require reconciliation before deletion. An explicit scope answer
+  guard both required reconciliation before deletion. An explicit scope answer
   survives a restart. Losing the reviewed evidence reopens the question.
-  The operator still needs to decide whether deleting the task should be
-  allowed while keeping a separately edited copy.
   [Plan and commands](../specs/003-agent-retrieval-context/contracts/indirect-change-impact.md)
   and [walkthrough](validation.md#from-an-indirect-request-to-the-affected-feature--2026-11-24).
+
+  **Pre-edit decision check, 2026-11-27.** A fresh ChatGPT project chat asked
+  to delete the original task found the saved Cleanup rule, Editorial handoff’s
+  reason and the Rust guard. It identified the changed source and asked which
+  deletion policy to implement before editing. An unrelated port request
+  received the launch command.
+  [Desktop cases and focused checks](validation.md#a-deletion-request-surfaces-a-decision-before-editing--2026-11-27).
+
+  **Deletion policy implemented, 2026-11-27.** The owner chose to delete
+  the original task and preserve the independently edited copy. Foundry saved
+  and read back the decision at revision 18 of `correcting-a-copied-decision`.
+  Task forget now reports which copies it deleted and which newer records it
+  kept. The project desktop server now runs `0240f6f`. A fresh project chat
+  deleted a throwaway task, and the normal stdio connection reopened its edited
+  copy intact. [Installed desktop check](validation.md#installed-desktop-deletion-on-the-project-store--2026-11-27)
+  and [decision and restart checks](validation.md#deleting-an-original-task-keeps-the-edited-copy--2026-11-27).
+
+  **Two-chat handoff, 2026-11-28.** The trusted desktop project now uses one
+  authenticated loopback Foundry owner. Chat A found the editor’s note without
+  an ID. B corrected it, and the same A retrieved and quoted the new revision
+  without being told the correction. A billing question returned no applicable
+  decision. [Two-chat receipt](validation.md#two-open-desktop-chats-on-the-project-store--2026-11-28)
+  and [connection setup](deployment.md#use-the-same-store-from-two-desktop-chats).
+
+  **Closing a feature review, 2026-11-28.** After B changed a shared decision,
+  A found the affected release button, corrected its saved requirement and
+  linked it to the new decision. The review cleared. B then answered an
+  operator’s readiness question from the corrected requirement. The previous
+  policy and requirement remain available as history.
+  [Operator workflow](experimental-context.md#close-a-review-after-a-shared-decision-changes)
+  and [desktop receipt](validation.md#closing-a-shared-decision-review-in-two-chats--2026-11-28).
+
+  **Release planning from a real spec edit, 2026-11-28.** The November 6
+  owner note and the T004 edit now support both core CLI/MCP distribution
+  and the meter-only gateway in project notebook `release-scope-nov06`.
+  A second desktop chat recovered the split and the open funding question.
+  Core packaging can proceed without advertising the gateway. Core release
+  still requires active-spec acceptance and signing. The gateway requires a
+  new passing live proof. The owner subsequently chose to keep that proof
+  deferred. Each feature's source review is current.
+  [Source passages and desktop result](validation.md#release-scope-from-a-real-owner-note-and-spec-edit--2026-11-28).
+
+  **Core package, 2026-11-28.** The local macOS arm64 core build from
+  `8f9f8ab` passed a clean install. The installed CLI and a fresh desktop
+  project chat retrieved the same source line from the clean store. Signing,
+  release and the gateway proof remain gated.
+  [Manifest, install and desktop receipt](validation.md#core-package-clean-install-and-desktop-mcp-readback--2026-11-28).
+
+  The same schema-12 store also passed a local upgrade from `0235fcb` to
+  the retained core package and a rollback to the predecessor. One fresh
+  project chat read the original decision from both installed versions.
+  [Upgrade and rollback receipt](validation.md#core-package-upgrade-and-rollback-preserve-a-decision--2026-11-28).
+  A subsequent uninstall removed both installed versions. After a clean
+  reinstall into the same prefix, a fresh project chat recovered the same
+  revision-2 decision from the preserved store.
+  [Uninstall and reinstall receipt](validation.md#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28).
+  A closed-store backup also restored to a separate directory on the Mac.
+  With the original test store closed, a fresh desktop chat recovered the
+  revision-2 handoff decision from that copy.
+  [Backup and restore receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
+
+  **Owner-key recovery and cross-client follow-up, 2026-11-28.** A fresh
+  desktop chat recovered the exact decision from the encrypted archive.
+  After a second local MCP client changed the rule in the exercise copy,
+  the chat cited the replacement and identified the requirement still
+  relying on the retired decision. It asked about unsupported payroll
+  policy. The candidate now explains how to find this outstanding work
+  from the retired ID. A separate unopened restore retains the original
+  state. The change-brief increment below follows that handoff.
+  [Recovery and handoff receipt](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28) ·
+  [Ordered product plan and acceptance questions](context-ecosystem-plan.md#project-memory-after-a-handoff).
+
+  **Meeting and spec change brief, 2026-11-28.** A notebook-scoped MCP read
+  now returns the two affected features, quoted reasons, previous evidence
+  and current operator choices in one bounded result. A fresh desktop chat
+  read the real release-scope handoff in one brief, then used a single
+  refresh to recognize the owner's decision and stop asking about the gateway
+  proof.
+  [Desktop acceptance](validation.md#one-change-brief-from-the-release-meeting-and-spec-edit--2026-11-28) ·
+  [Operator workflow](experimental-context.md#recoverable-task-context).
+
+  **Trace a brief to code, 2026-11-28.** A fresh desktop chat followed a
+  saved grammar requirement to Tree-sitter's ABI guard and found Foundry's
+  production caller in the second admitted repository. After an isolated
+  one-character edit, it flagged the old guard, explained the changed upper
+  bound and reopened the same caller. The gateway decision still held.
+  [Two-repository receipt](validation.md#a-change-brief-traces-its-guard-and-caller-across-repositories--2026-11-28) ·
+  [Product plan](context-ecosystem-plan.md#project-memory-after-a-handoff).
+
+  **Decision lookup in unfamiliar wording, 2026-11-28.** On the expanded
+  project store, a chat missed the folder rule when a reviewer asked to
+  hang on to reworked material. The optional Gemma lookup now also scores
+  the operator's saved wording on an active citation. A fresh desktop chat
+  recovered the rule, flagged its changed source, quoted the freight
+  decision and asked on billing and payroll. For the remaining older
+  paraphrase, the task-deletion decision and a review note from its feature
+  both matched “independently” and “edited.” Foundry now preserves those
+  passages and offers the distinct folder rule alongside them. Build `11429dd` is now
+  installed on the ordinary project connection. A fresh desktop chat
+  recovered `keep-copy` on the actual store and asked on all four billing
+  and payroll controls, including both with overlapping wording.
+  [Installed desktop receipt](validation.md#installed-folder-lookup-on-the-actual-desktop-project-store--2026-11-28) ·
+  [First wording trial](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28) ·
+  [Remaining folder lookup](validation.md#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
+
+  **Folder review closed, 2026-11-28.** The owner chose to keep the
+  reviewer's edited copy when its original folder goes away. Archiving that
+  copy requires the reviewer's approval. The Cleanup decision at revision
+  62 and the editorial handoff requirement at revision 64 both have current
+  support. Their former entries remain available in history. A particular
+  copy still needs its own approval before archiving.
+  [Folder review receipt](validation.md#closing-the-folder-review-and-its-editorial-handoff--2026-11-28).
+
+  **Cross-client folder handoff, 2026-11-28.** The experimental branch
+  supports an optional digest for a complete change brief. The desktop
+  app-server and MCP Inspector both recognized an unchanged brief, retrieved
+  the revision after a citation withdrawal and refused a neighboring
+  workspace. Restoring the preceding closed backup recovered the earlier
+  support. This ran on a replay of the closed folder review. The ordinary
+  project owner served the approved policy on `11429dd` during that replay.
+  [Scope, backup and byte counts](validation.md#refreshing-a-scoped-folder-handoff-across-two-mcp-clients--2026-11-28).
 
   **From shared originals to a feature review, 2026-11-24.** Save a meeting
   and specification once in a project notebook. A fresh client can ask in
@@ -144,6 +296,35 @@ experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-
   Two applicable decisions never appeared in the native shortlist. The
   desktop workflow keeps Gemma retrieval and the ChatGPT reader.
   [Local Inkling results and the two misses](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27).
+
+  The November 27 repair lets Gemma offer saved decisions when ordinary
+  matching finds only a meeting account or asks for clarification without
+  returning a candidate. A fresh desktop chat recovered the edited-copy and
+  sealed-manifest decisions without feature names and asked on billing and
+  payroll. It used the shared loopback transport after concurrent stdio
+  connections contended for the real store. After restoring the usual desktop
+  configuration, all five stdio lookups returned the same results.
+  [Repair and desktop evidence](validation.md#two-missed-decisions-in-a-fresh-desktop-chat--2026-11-27).
+
+  A desktop maintenance review on the indexed Rust checkout retained the
+  operator's test boundary while the fixture decision changed. The first
+  handoff search returned only one of the two decisions. The MCP catalog now
+  explains how to reopen the current work item in one bounded read. A fresh
+  chat used that route to recover both decisions and the coverage finding.
+  [Rust maintenance review and handoff](validation.md#keeping-earlier-decisions-through-a-rust-maintenance-review--2026-11-27).
+
+  The original Rust chat subsequently completed one native desktop compaction.
+  Before reopening Foundry, it reconstructed a passing regression with both
+  current operator decisions. The host carried both decisions verbatim into the
+  replacement history. [Compaction receipt and limits](validation.md#real-desktop-compaction-during-the-rust-review--2026-11-27).
+
+  After a missed notebook-only decision, the task-enabled profile gained
+  guidance to reopen saved work. The original Rust chat subsequently crossed
+  its automatic compaction limit during ordinary source review. On a neutral
+  request to continue, its first tool call reopened the current notebook via
+  the local Foundry CLI. It applied an unseen decision to a passing regression
+  and preserved the earlier constraints.
+  [Automatic compaction and mutation results](validation.md#foundry-decision-recovery-after-automatic-desktop-compaction--2026-11-27).
 
 - **Finite desktop qualification complete, 2026-11-23.** A fresh ChatGPT
   desktop project chat verified the real project store and retrieved

@@ -115,7 +115,7 @@ impl DecisionDiscovery {
             if !self.admits(words, quote, direct.len()) && added.insert(reference.token.clone()) {
                 results.matching += 1;
             }
-            let mut candidate = citation(&task, item, offset, quote, links);
+            let mut candidate = decision_citation(&task, item, offset, quote, links);
             candidate["feature"] = json!(task.title);
             candidate["kind"] = json!(PriorKind::Decision);
             candidate["shared_words"] = json!(direct);
@@ -222,7 +222,7 @@ pub(super) fn in_named_feature(
         let (at, passage, shared) = words
             .passage_with_minimum(&e.text, 1)
             .unwrap_or_else(|| (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()));
-        let mut candidate = citation(&task, item, at, passage, links);
+        let mut candidate = decision_citation(&task, item, at, passage, links);
         candidate["feature"] = json!(task.title);
         candidate["kind"] = json!(PriorKind::Decision);
         candidate["shared_words"] = json!(shared);

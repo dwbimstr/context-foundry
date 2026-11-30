@@ -20,6 +20,36 @@ boundaries and existing authorization; do not ask again for already selected wor
   ChatGPT desktop sessions. At first connection or after a host restart, check
   `status` when the bound workspace is uncertain. The synthetic desktop demo has
   its own store; its results only answer questions about the demo.
+- When asked to switch desktop stores, use desktop_store describe and select
+  only the requested location. Open a new chat for the new binding and verify
+  its status and saved decision. Existing chats retain their original binding.
+- For “what changed since my last review?”, start with workspace task_context and
+  {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
+  request, using the final review_token with mark_reviewed.
+- For an open-ended project catch-up, use workspace `task_context` with
+  `{"op":"list","recent":true}`. Open the recently edited work and its sources
+  to distinguish completed implementation from outstanding choices. Task revisions
+  order saved edits. They do not tell you when the operator last visited.
+- For a catch-up about a particular meeting or spec edit, read the shared
+  notebook once with `task_context` and `{"op":"change_brief"}`. List tasks to
+  locate the notebook if needed. Answer from a complete brief. Expand an
+  original when the operator asks or when a material detail is missing.
+- When resuming a saved work item, including after chat compaction, reopen its
+  current Foundry view before drafting an answer or running code. Use its
+  `workspace_id` and `task_id` with `task_context` and
+  `{"op":"render","max_bytes":8192}`. If you need the task ID, list the workspace's
+  tasks first. If the view is unavailable, say which decisions you could not verify.
+- Before editing product behavior, check the request against relevant saved
+  decisions with `find_decisions`. If a governing choice is open or the
+  request conflicts with a saved rule or its enforcing code, quote the
+  attributed rule, explain any dependent feature, and cite the guard. If
+  lookup finds only accounts or passages, follow `proposal_impact` or a
+  relevant `source_review` claim to the decision. Use its own feature and
+  entry ID for `decision_uses`. Include the existing behavior as a choice,
+  identify changed or uncertain support, and present the requested alternative.
+  Wait for the operator's choice before editing. A proposal
+  or confirmed scope identifies what to review. Once the operator chooses the
+  policy, proceed. For unrelated work, omit unrelated leads and continue.
 - Locate an identifier with Foundry `search`, understand behavior or relationships
   with `context`, and follow a returned handle with `retrieve`. Try the applicable
   Foundry operation before grep, ripgrep, host code search, file listing or

@@ -94,6 +94,29 @@ impl Engine {
         Ok(Some(entry))
     }
 
+    pub(super) fn recent_tasks(&self, workspace_id: &str, control: &Control) -> FResult<Value> {
+        const RECENT: usize = 5;
+        let tx = self.db.begin_read()?;
+        let table = tx.open_table(TASKS)?;
+        let mut summaries = Vec::new();
+        for row in table.iter()? {
+            control.check()?;
+            let (id, value) = row?;
+            let task = decode(value.value(), id.value(), workspace_id)?;
+            summaries.push((task.revision, task.task_id, task.title));
+        }
+        summaries.sort_by_key(|row| std::cmp::Reverse(row.0));
+        let older = summaries.len().saturating_sub(RECENT);
+        let tasks: Vec<_> = summaries
+            .into_iter()
+            .take(RECENT)
+            .map(|(revision, id, title)| json!({"task_id":id,"title":title,"revision":revision}))
+            .collect();
+        Ok(
+            json!({"workspace_id":workspace_id,"tasks":tasks,"older_tasks":older,"order":"last_task_edit"}),
+        )
+    }
+
     pub(super) fn list_tasks(
         &self,
         workspace_id: &str,

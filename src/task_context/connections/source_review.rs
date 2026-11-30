@@ -1,6 +1,8 @@
 //! Explicit feature citations to originals saved once in a project notebook.
 //! Review reads both ends at one store snapshot. Wording never creates an edge.
 use super::*;
+mod change_brief;
+mod project_review;
 use std::ops::Bound;
 
 const SUPPORTS_PER_CLAIM: usize = 4;
@@ -81,6 +83,29 @@ impl Task {
             }
         }
         active
+    }
+
+    #[cfg(feature = "semantic")]
+    pub(super) fn decision_wording(
+        &self,
+        tx: &redb::ReadTransaction,
+        entry_id: &str,
+    ) -> FResult<Option<&str>> {
+        let Some(link) = self
+            .active_citations()
+            .into_values()
+            .filter(|link| link.entry_id == entry_id && link.wording.is_some())
+            .max_by_key(|link| link.revision)
+        else {
+            return Ok(None);
+        };
+        let evidence = link.evidence(tx, &self.workspace_id, false)?;
+        Ok(match evidence["status"].as_str() {
+            Some("current" | "source_revised") => {
+                link.wording.as_deref().map(|s| prefix(s, PASSAGE_BYTES))
+            }
+            _ => None,
+        })
     }
 
     pub(in crate::task_context) fn validate_source_citations(&self) -> FResult<()> {

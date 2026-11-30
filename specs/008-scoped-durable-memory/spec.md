@@ -276,7 +276,14 @@ This adds one migration and one record validator, without another index or queue
   and use the returned `next_offset` for the next UTF-8 page of the original.
   Each page carries the payload digest. `render` returns the selected working view
   within a complete serialized **byte** budget, or refuses without truncating protected
-  entries. It does not claim a provider token allowance or conversation replacement.
+  entries. For a handoff, locate the work item, then use its `task_id` and
+  `{"op":"render","max_bytes":8192}` to read its selected decisions and notes
+  together. An over-budget view can be inspected and individual originals
+  reopened with `peek`. The byte allowance applies to Foundry output.
+  With task context enabled, the printed project instructions and MCP startup
+  instructions ask a chat resuming a saved work item to read its current view
+  before answering or running code, including after chat compaction. An
+  unavailable view leaves the current decisions unverified.
 - Entry kinds distinguish requirement, constraint, observation, hypothesis, decision,
   rejected attempt, question, work and artifact. Author/provenance and optional exact
   source handles accompany each entry. Entries are immutable; a new entry may
@@ -356,18 +363,47 @@ consent. At most one promotion per decision, at most 128 tracked copies per task
 A task never reassigns a memory ID already present in its promotion lineage.
 
 Task forget atomically removes its originals, views, checkpoints and unchanged live
-promoted copies, queuing ordinary index deletions. A promoted record subsequently
-edited or recreated through `memory` makes task forget **refuse** without changing
-anything; explicitly resolve/forget that memory record first. A task decision cannot
-be superseded while its promoted copy remains live: explicitly correct/forget the
-project record first. These restrictions prevent silently leaving a stale derivative
-or deleting a separately edited record. Export includes promotion identities/revisions;
+promoted copies, queuing index deletions for those copies. The owner chose on
+2026-11-27 to keep an independently edited copy when deleting the original task.
+Forget compares the live memory revision with the revision recorded at promotion.
+It deletes an exact match and leaves a newer revision intact, including its author,
+provenance, source links and index work. Recreating a record under the same ID also
+gives it a newer revision. The deletion receipt keeps both ID lists,
+`forgotten_memory_ids` and `retained_memory_ids`. Each retained ID maps to
+its memory revision at deletion in `retained_memory_revisions`. Compare that
+revision with a later `memory get` in the same workspace to check whether the
+editor is reviewing the version that survived. An absent copy appears in
+neither list nor the map. Superseding a task decision still requires first resolving and
+forgetting its live promotion. Export includes promotion identities/revisions;
 project-memory export provides the exact promoted records. Logical deletion cannot
 erase prior exports, backups or host/provider copies.
 
+**Reviewer approval for an archive (owner decision, 2026-11-29).** A reviewer
+approves one live project-memory ID and revision in one workspace. The trusted
+local client records explicit consent using `memory approve_archive`, naming the
+reviewer and the source of consent. Foundry records that attribution. The local
+workspace has no per-person authentication. A policy about approval, a note asking
+for approval, and a task-deletion receipt are insufficient to authorize an archive.
+
+`memory archive_status` compares the current memory revision with its recorded
+approval. Identical retried puts keep their revision. An update, including an edit
+by a different author, requires fresh approval from the original reviewer. Forget
+and recreation start a new copy. Approval metadata belongs to the active copy in
+the same redb store, outside its content revision. Older stores need no migration.
+
+`task_context archive_copy` names the destination notebook, its expected revision,
+the memory ID and the revision to move. In one write transaction the owner checks
+both revisions and the recorded consent, adds the full original record and consent
+to a notebook artifact, removes the active copy and approval, and queues its search
+deletion. Any refusal leaves both sides intact. After a lost reply, inspect the
+notebook for `archived-copy-<memory revision>` and peek its original. A later
+explicit forget of that notebook removes its archived artifacts. Keeping an
+active copy, exporting a backup and deleting an original task retain their existing
+contracts.
+
 Tests must exercise silence, exact-match advice, persistent dismissal, promotion and
-indexed retrieval, revision collision, stale source refusal, correction/forget
-conflicts, and abrupt exit before/after promotion commit. Broader contradiction or
+indexed retrieval, revision collision, stale source refusal, supersession conflicts,
+and abrupt exit before and after promotion or mixed-copy deletion commits. Broader contradiction or
 constraint-violation detection uses the owner-selected structured contract below;
 pilot v2 is to measure real-host benefit (owner, 2026-11-06).
 
@@ -612,3 +648,39 @@ of a shared original. Preserve the original capture, supersession history and
 confirmed wording. Resolve each support separately on read so an operator can
 see both an edited specification and a still-current independent meeting
 record. See the [operator contract and implementation plan](../003-agent-retrieval-context/contracts/shared-source-review.md).
+
+#### What changed since the last project review
+
+An explicit review mark is shared by the trusted clients of one local project
+store. Reading a brief never marks it. Before the first mark, show the current
+material entries as a first review. After a mark, show new or changed decisions,
+requirements, constraints, work, implementation artifacts and outstanding
+questions across live notebooks. A question stays open after acknowledgment.
+A view-only housekeeping edit does not make a completed change new again.
+Fingerprint the selected entries and their current evidence, including the
+decision a requirement relies on. Retain only digests in the mark so forgetting
+a notebook does not leave a second copy of its contents. Identify withdrawals
+as leaving the reviewed view. Do not infer a deletion or a resolution.
+
+The workspace commands are `review_brief` and `mark_reviewed`. Page through
+the same snapshot before explicitly marking its token. A concurrent material
+edit requires a fresh brief. For restore work compare the CLI and desktop
+`status.store_location_id` as well as the workspace ID. The location ID names
+the canonical directory on the local machine. It does not certify the bytes
+in it or grant permission to switch the desktop connection.
+
+#### Explicit desktop store switch
+
+A shared HTTP owner can admit one operator-verified recovery directory for the
+same workspace. Its launch manifest pins the restored location and a current
+saved decision by task, revision, entry, author and digest. Verify the closed
+backup and extracted files before admission. An explicit switch reopens the
+pinned decision on the restored engine before selecting it. A mismatch refuses
+the switch. Returning to the original requires no acknowledgment or mutation
+in the recovery store. An MCP client cannot supply a filesystem path.
+
+A new desktop connection binds to the selected store for its entire session.
+Existing requests and sessions keep their store. Status identifies the actual
+session location. Restarting the owner selects the original. The restored
+connection serves core source and task tools from its own directory, with the
+same delivery limits. The original keeps its own configured runtime.

@@ -112,7 +112,17 @@ fn proposal_scope_survives_new_wording_but_not_a_replaced_decision() {
     assert!(proposal["clarification"].as_str().unwrap().ends_with('?'));
     let accept = json!({"op":"clarify_proposal","expected_revision":proposal["revision"],
         "disposition":"accept","scope_token":candidate["scope_token"],"author":"Jo","text":"Assess the growers' rule."});
+    let review = |command| run(&engine, None, command).unwrap();
+    let first = review(json!({"op":"review_brief"}));
+    review(json!({"op":"mark_reviewed","review_token":first["review_token"]}));
     let ack = run(&engine, Some(receipt), accept.clone()).unwrap();
+    let accepted_brief = review(json!({"op":"review_brief"}));
+    assert_eq!(
+        accepted_brief["items"][0]["scope_status"],
+        "confirmed_scope"
+    );
+    review(json!({"op":"mark_reviewed","review_token":accepted_brief["review_token"]}));
+    assert_eq!(review(json!({"op":"review_brief"}))["items"], json!([]));
     assert!(run(&engine, Some(receipt), accept.clone()).is_err());
     let newer = run(
         &engine,
@@ -197,6 +207,49 @@ fn proposal_scope_survives_new_wording_but_not_a_replaced_decision() {
     assert_eq!(dismissed["scope_status"], "dismissed");
     assert_eq!(dismissed["last_answer"]["text"], "Set this aside.");
     assert!(dismissed["clarification"].is_null());
+}
+
+#[test]
+fn proposal_recovers_a_decision_when_two_closer_accounts_have_no_decision() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = create(&engine);
+    let mut receipt = apply(
+        &engine,
+        revision,
+        json!([add("dispatch", "decision", "Orchard crates need approval.")]),
+    )
+    .unwrap();
+    for text in [
+        "Move the orchard crates and barrels before sunrise.",
+        "Deliver the orchard crates and barrels before sunrise.",
+    ] {
+        receipt = call(
+            &engine,
+            json!({"op":"capture","source":"Field notes","text":text,"expected_revision":receipt["revision"]}),
+        )
+        .unwrap();
+    }
+    let propose = |text: &str| {
+        let request = task_context::parse(json!({"workspace_id":e.wid,"command":{
+            "op":"propose_change","source":"Planning","author":"Alex","text":text}}))
+        .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    let result = propose("Ship the orchard crates and barrels before sunrise.");
+    assert_eq!(
+        result["candidates"][0]["impact"]["decision"]["entry_id"],
+        "dispatch"
+    );
+    assert_eq!(result["candidates"][0]["basis"], "wording_match");
+    assert_eq!(result["scope_status"], "needs_clarification");
+    assert_eq!(result["policy_status"], "proposed");
+    assert_eq!(
+        propose("Reschedule the radio broadcast.")["candidates"],
+        json!([])
+    );
 }
 
 #[test]
@@ -411,6 +464,14 @@ fn another_feature_requires_a_decision_only_with_current_evidence() {
     let after = uses(&new).unwrap();
     assert_ne!(after["decision_ref"], reference);
     assert_eq!(after["dependents"], json!([]));
+
+    let mut successor = add("successor", "decision", "Keep both copies.");
+    successor["entry"]["supersedes"] = json!("policy");
+    let revised = apply_one("correction", &new["revision"], successor).unwrap();
+    let error = uses(&revised).unwrap_err();
+    assert!(matches!(error, FoundryError::InvalidArgument(_)));
+    assert!(error.to_string().contains("source_review"));
+    assert!(error.to_string().contains("peek"));
 }
 
 #[test]
@@ -510,6 +571,76 @@ fn named_feature_recovers_decisions_when_the_operator_remembers_only_the_title()
 }
 
 #[test]
+fn citing_a_filed_reply_explains_the_required_source_coordinates() {
+    let input = json!({"workspace_id":"test","task_id":"feature","command":{
+        "op":"cite_source","expected_revision":4,"entry_id":"reply","origin_task_id":"meeting",
+        "origin_entry_id":"capture","quote":"Keep it deferred.","author":"Owner"
+    }});
+    let error = task_context::parse(input).err().unwrap().to_string();
+    for field in [
+        "origin_task_id",
+        "origin_entry_id",
+        "capture_revision",
+        "inspect",
+    ] {
+        assert!(error.contains(field), "{error}");
+    }
+}
+
+#[test]
+fn ordinary_discovery_delivers_short_conditions_and_marks_long_excerpts() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = create(&engine);
+    let short = "Keep the reviewer’s copy. Obtain fresh approval after an edit.";
+    let long = format!(
+        "{} The glazing ledger survives. {}",
+        "保管。".repeat(70),
+        "変更。".repeat(70)
+    );
+    apply(
+        &engine,
+        revision,
+        json!([
+            add("short", "decision", short),
+            add("long", "decision", &long)
+        ]),
+    )
+    .unwrap();
+    for (query, id, full) in [
+        ("reviewer copy", "short", short),
+        ("glazing ledger", "long", long.as_str()),
+    ] {
+        for named in [false, true] {
+            let mut cmd = json!({"op":"find_decisions","text":query});
+            if named {
+                cmd["feature_title"] = json!("Repair a retry policy");
+            }
+            let request = task_context::parse(json!({"workspace_id":e.wid,"command":cmd})).unwrap();
+            let found = engine
+                .task_context(&request, &Control::unbounded())
+                .unwrap();
+            let lead = found["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["entry_id"] == id)
+                .unwrap();
+            let offset = lead["offset"].as_u64().unwrap() as usize;
+            let end = lead["end"].as_u64().unwrap() as usize;
+            assert_eq!(lead["quote"], &full[offset..end]);
+            if id == "short" {
+                assert_eq!(lead["quote"], short);
+            } else {
+                assert!(offset > 0 && end - offset <= 512);
+                assert_eq!(lead["original_bytes"], full.len());
+                assert_eq!(lead["quote_complete"], false);
+            }
+        }
+    }
+}
+
+#[test]
 fn first_encounter_follows_only_current_declared_reasons_and_separates_loose_wording() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();
@@ -524,7 +655,8 @@ fn first_encounter_follows_only_current_declared_reasons_and_separates_loose_wor
     };
     let ask = |q| run(None, json!({"op":"find_decisions","text":q}));
     let origin = create(&engine);
-    let policy = "The depot retains the register after a transfer.";
+    let policy =
+        "The depot retains the register after a transfer. A new stamp requires two witnesses.";
     let revision = apply(
         &engine,
         origin,
@@ -1309,7 +1441,16 @@ fn task_fault_child() {
         0,
         Action::Abort,
     );
-    if mode.starts_with("promote") {
+    if mode.starts_with("archive") {
+        let revision = engine
+            .memory_get("backoff-policy", &engine.workspace_id().unwrap())
+            .unwrap()
+            .revision;
+        let _ = call(
+            &engine,
+            json!({"op":"archive_copy","expected_revision":r,"memory_id":"backoff-policy","memory_revision":revision}),
+        );
+    } else if mode.starts_with("promote") {
         let _ = call(&engine, promotion(r));
     } else if mode.starts_with("forget") {
         let _ = call(&engine, json!({"op":"forget","expected_revision":r}));
@@ -1468,8 +1609,23 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
         ]);
         if enabled {
             command.arg("--experimental-task-context");
+            #[cfg(feature = "semantic")]
+            command
+                .arg("--decision-semantic-profile")
+                .arg(e.root.join("unavailable-profile.json"));
         }
         let client = ().serve(TokioChildProcess::new(command).unwrap()).await.unwrap();
+        let server_info = client.peer_info().unwrap();
+        let instructions = server_info.instructions.as_deref().unwrap();
+        assert_eq!(instructions.contains("after chat compaction"), enabled);
+        assert_eq!(
+            instructions.contains("wait for the operator's choice before editing"),
+            enabled
+        );
+        assert_eq!(
+            instructions.contains(r#"{"op":"render","max_bytes":8192}"#),
+            enabled
+        );
         let catalog = client.list_tools(None).await.unwrap();
         assert_eq!(
             catalog.tools.iter().any(|t| t.name == "task_context"),
@@ -1482,10 +1638,9 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 .find(|t| t.name == "task_context")
                 .unwrap();
             // Desktop clients can see the description even when arguments render as unknown.
-            let mut example = tool
-                .description
-                .as_deref()
-                .unwrap()
+            let description = tool.description.as_deref().unwrap();
+            assert!(description.contains(r#"{"op":"render","max_bytes":"#));
+            let mut example = description
                 .lines()
                 .filter_map(|line| serde_json::from_str::<Value>(line).ok())
                 .find(|request| request["command"]["op"] == "apply")
@@ -1520,13 +1675,14 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 .find(|rule| rule["if"]["properties"]["op"]["const"] == "find_decisions")
                 .unwrap();
             assert_eq!(lookup["then"]["required"], json!(["op", "text"]));
-            assert_eq!(lookup["then"]["maxProperties"], 3);
+            assert_eq!(lookup["then"]["maxProperties"], 4);
             assert_eq!(lookup["then"]["additionalProperties"], false);
             assert_eq!(
                 lookup["then"]["properties"],
-                json!({"op": {}, "text": {}, "feature_title": {}})
+                json!({"op": {}, "text": {}, "feature_title": {}, "core_only": {}})
             );
             assert_eq!(command["properties"]["feature_title"]["type"], "string");
+            assert_eq!(command["properties"]["core_only"]["type"], "boolean");
             for (op, fields) in [
                 ("propose_change", vec!["op", "text", "source", "author"]),
                 ("proposal_impact", vec!["op"]),
@@ -1544,6 +1700,7 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                     ],
                 ),
                 ("inspect", vec!["op"]),
+                ("render", vec!["op", "max_bytes"]),
                 ("peek", vec!["op", "entry_id", "offset", "bytes"]),
             ] {
                 let rule = rules
@@ -1614,6 +1771,26 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             };
             let found: Value = serde_json::from_str(&text.text).unwrap();
             assert_eq!(found["candidates"][0]["entry_id"], "cap");
+            // Skipping a configured but unavailable model affects only this request.
+            #[cfg(feature = "semantic")]
+            for core_only in [false, true, false] {
+                let request = json!({"workspace_id":e.wid,"command":{"op":"find_decisions",
+                    "text":"Did the observatory postpone a lunar excursion?", "core_only":core_only}});
+                let answer = client
+                    .call_tool(
+                        CallToolRequestParams::new("task_context")
+                            .with_arguments(request.as_object().unwrap().clone()),
+                    )
+                    .await
+                    .unwrap();
+                assert_ne!(answer.is_error, Some(true));
+                let rmcp::model::ContentBlock::Text(text) = &answer.content[0] else {
+                    panic!()
+                };
+                let lookup: Value = serde_json::from_str(&text.text).unwrap();
+                assert!(lookup["candidates"].as_array().unwrap().is_empty());
+                assert_eq!(lookup.get("semantic_fallback").is_some(), !core_only);
+            }
             let arguments = |id| {
                 json!({"workspace_id":e.wid,"task_id":"investigation","command":{"op":"apply","expected_revision":2,"edits":[add(id,"work","race candidate")]}}).as_object().unwrap().clone()
             };
@@ -2222,6 +2399,7 @@ fn promotion_is_explicit_indexed_and_forget_removes_derived_retrieval() {
     assert_eq!(hits.hits.len(), 1);
     let result = call(&engine, json!({"op":"forget","expected_revision":r})).unwrap();
     assert_eq!(result["forgotten_memory_ids"], json!(["backoff-policy"]));
+    assert_eq!(result["retained_memory_revisions"], json!({}));
     // Intentionally leave the old Tantivy document behind: authoritative
     // validation must exclude it before the derived deletion is drained.
     assert!(matches!(
@@ -2241,7 +2419,7 @@ fn promotion_is_explicit_indexed_and_forget_removes_derived_retrieval() {
     engine.refresh(&Control::unbounded()).unwrap();
 }
 #[test]
-fn promoted_copy_correction_blocks_destructive_forget_and_supersession() {
+fn superseding_a_decision_still_requires_resolving_its_live_promotion() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();
     let r = create(&engine);
@@ -2275,7 +2453,11 @@ fn promoted_copy_correction_blocks_destructive_forget_and_supersession() {
         })
         .unwrap();
     assert!(matches!(
-        call(&engine, json!({"op":"forget","expected_revision":r})),
+        apply(&engine, r, json!([replacement.clone()])),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert!(matches!(
+        call(&engine, json!({"op":"forget","expected_revision":r - 1})),
         Err(FoundryError::Conflict(_))
     ));
     assert_eq!(
@@ -2404,7 +2586,10 @@ fn cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit() {
         let r = apply(
             &engine,
             r,
-            json!([add("decision", "decision", "Retained project decision.")]),
+            json!([
+                add("decision", "decision", "Retained project decision."),
+                add("handoff", "decision", "Original handoff.")
+            ]),
         )
         .unwrap()["revision"]
             .as_u64()
@@ -2412,6 +2597,36 @@ fn cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit() {
         let r = call(&engine, promotion(r)).unwrap()["revision"]
             .as_u64()
             .unwrap();
+        let mut second = promotion(r);
+        second["entry_id"] = json!("handoff");
+        second["memory_id"] = json!("handoff-copy");
+        let promoted = call(&engine, second).unwrap();
+        let r = promoted["revision"].as_u64().unwrap();
+        let note = "An independent editorial decision.";
+        engine.replace_source("meeting.md", note).unwrap();
+        let link = context_foundry::SourceHandle {
+            workspace_id: e.wid.clone(),
+            path: "meeting.md".into(),
+            sha256: context_foundry::digest(note.as_bytes()),
+            start: 0,
+            end: note.len() as u64,
+        }
+        .to_v2();
+        engine
+            .memory_update(&context_foundry::memory::UpdateInput {
+                workspace_id: e.wid.clone(),
+                expected_revision: promoted["memory_revision"].as_u64().unwrap(),
+                fields: context_foundry::memory::RecordFields {
+                    id: "handoff-copy".into(),
+                    text: "Keep the quartzleaf amendments.".into(),
+                    author: "Editor".into(),
+                    provenance: "Handoff meeting".into(),
+                    source_links: vec![link],
+                },
+            })
+            .unwrap();
+        let edited =
+            serde_json::to_value(engine.memory_get("handoff-copy", &e.wid).unwrap()).unwrap();
         drop(engine);
         let out = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "task_fault_child"])
@@ -2419,9 +2634,20 @@ fn cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit() {
             .env("CF_TASK_FAULT_MODE", mode)
             .output()
             .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(
+                out.status.signal(),
+                Some(libc::SIGABRT),
+                "{mode}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        #[cfg(not(unix))]
         assert!(!out.status.success());
-        let engine = Engine::open_existing(&e.store).unwrap();
         if mode.ends_with("before") {
+            let engine = Engine::open_existing(&e.store).unwrap();
             assert_eq!(
                 call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
                 r
@@ -2430,16 +2656,41 @@ fn cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit() {
                 engine.memory_get("backoff-policy", &e.wid).unwrap().text,
                 "Retained project decision."
             );
-        } else {
-            assert!(matches!(
-                call(&engine, json!({"op":"inspect"})),
-                Err(FoundryError::NotFound)
-            ));
-            assert!(matches!(
-                engine.memory_get("backoff-policy", &e.wid),
-                Err(FoundryError::NotFound)
-            ));
+            drop(engine);
+            let result = cli(&e, json!({"op":"forget","expected_revision":r}));
+            assert_eq!(result["forgotten_memory_ids"], json!(["backoff-policy"]));
+            assert_eq!(result["retained_memory_ids"], json!(["handoff-copy"]));
+            assert_eq!(
+                result["retained_memory_revisions"],
+                json!({"handoff-copy": edited["revision"]})
+            );
         }
+        let mut engine = Engine::open_existing(&e.store).unwrap();
+        assert!(matches!(
+            call(&engine, json!({"op":"inspect"})),
+            Err(FoundryError::NotFound)
+        ));
+        assert!(matches!(
+            engine.memory_get("backoff-policy", &e.wid),
+            Err(FoundryError::NotFound)
+        ));
+        assert_eq!(
+            serde_json::to_value(engine.memory_get("handoff-copy", &e.wid).unwrap()).unwrap(),
+            edited
+        );
+        engine.refresh(&Control::unbounded()).unwrap();
+        let hits = engine
+            .memory_search(&context_foundry::memory::SearchInput {
+                workspace_id: e.wid.clone(),
+                query: "quartzleaf".into(),
+                limit: 4,
+                tokens: 512,
+            })
+            .unwrap()
+            .hits;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "handoff-copy");
+        assert_eq!(hits[0].revision, edited["revision"].as_u64().unwrap());
     }
 }
 
@@ -2480,6 +2731,46 @@ fn task_and_checkpoint_capacity_refusals_preserve_all_committed_state() {
 }
 
 #[test]
+fn recent_task_discovery_follows_edits_across_alphabetical_pages() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let send = |task_id: Option<&str>, command: Value| {
+        let mut request = json!({"workspace_id":e.wid,"command":command});
+        if let Some(id) = task_id {
+            request["task_id"] = json!(id);
+        }
+        engine.task_context(&task_context::parse(request)?, &Control::unbounded())
+    };
+    let recent = || send(None, json!({"op":"list","recent":true})).unwrap();
+    assert_eq!(recent()["tasks"], json!([]));
+    for id in ["z", "a", "b", "c", "d", "e", "f", "g", "h"] {
+        send(Some(id), json!({"op":"create","title":id})).unwrap();
+    }
+    let original = send(Some("z"), json!({"op":"inspect"})).unwrap();
+    let edit = send(
+        Some("z"),
+        json!({"op":"apply","expected_revision":original["revision"],
+        "edits":[add("pending","question","Which revision did the reviewer see?")]}),
+    )
+    .unwrap();
+    let result = recent();
+    let ids: Vec<_> = result["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["task_id"])
+        .collect();
+    assert_eq!(json!(ids), json!(["z", "h", "g", "f", "e"]));
+    assert_eq!(result["tasks"][0]["revision"], edit["revision"]);
+    assert_eq!(result["older_tasks"], 4);
+    assert_eq!(
+        send(None, json!({"op":"list"})).unwrap()["tasks"][0]["task_id"],
+        "a"
+    );
+    assert!(send(None, json!({"op":"list","recent":true,"after_id":"b"})).is_err());
+}
+
+#[test]
 fn deleted_promotions_keep_their_lineage_and_cannot_be_reassigned() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();
@@ -2497,6 +2788,7 @@ fn deleted_promotions_keep_their_lineage_and_cannot_be_reassigned() {
         .unwrap();
     let result = call(&engine, promotion(r)).unwrap();
     let r = result["revision"].as_u64().unwrap();
+    let original = engine.memory_get("backoff-policy", &e.wid).unwrap();
     engine
         .memory_forget(
             &context_foundry::memory::ForgetInput {
@@ -2520,6 +2812,34 @@ fn deleted_promotions_keep_their_lineage_and_cannot_be_reassigned() {
         engine.memory_get("backoff-policy", &e.wid),
         Err(FoundryError::NotFound)
     ));
+    // Reusing the same ID and contents still creates independently owned memory.
+    let recreated = engine
+        .memory_put(&context_foundry::memory::PutInput {
+            workspace_id: e.wid.clone(),
+            fields: context_foundry::memory::RecordFields {
+                id: original.id.clone(),
+                text: original.text,
+                provenance: original.provenance,
+                author: original.author,
+                source_links: vec![],
+            },
+        })
+        .unwrap();
+    assert!(recreated.revision > original.revision);
+    let deleted = call(&engine, json!({"op":"forget","expected_revision":r})).unwrap();
+    assert_eq!(deleted["forgotten_memory_ids"], json!([]));
+    assert_eq!(deleted["retained_memory_ids"], json!([original.id]));
+    assert_eq!(
+        deleted["retained_memory_revisions"],
+        json!({"backoff-policy": recreated.revision})
+    );
+    assert_eq!(
+        engine
+            .memory_get("backoff-policy", &e.wid)
+            .unwrap()
+            .revision,
+        recreated.revision
+    );
 }
 
 #[test]
@@ -2590,7 +2910,28 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
     assert_eq!(replay["capture_revision"], spec["capture_revision"]);
     assert_eq!(replay["outcome"], "existing");
     let feature = create("cleanup");
-    let feature=send(&engine,Some("cleanup"),json!({"op":"apply","expected_revision":feature["revision"],"edits":[add("keep","decision","Retain a separately edited child when deleting its original.")]})).unwrap();
+    let body = "fn guard() {}";
+    engine.replace_source("guard.rs", body).unwrap();
+    let guard = context_foundry::SourceHandle {
+        workspace_id: e.wid.clone(),
+        path: "guard.rs".into(),
+        sha256: context_foundry::digest(body.as_bytes()),
+        start: 0,
+        end: body.len() as u64,
+    }
+    .to_v2();
+    let mut keep = add(
+        "keep",
+        "decision",
+        "Retain a separately edited child when deleting its original.",
+    );
+    keep["entry"]["source_links"] = json!([guard]);
+    let feature = send(
+        &engine,
+        Some("cleanup"),
+        json!({"op":"apply","expected_revision":feature["revision"],"edits":[keep]}),
+    )
+    .unwrap();
     let cite = |entry: &str, revision: &Value, receipt: &Value, quote: &str| json!({"op":"cite_source","entry_id":entry,"expected_revision":revision,"origin_task_id":"notebook","origin_entry_id":receipt["entry_id"],"capture_revision":receipt["capture_revision"],"quote":quote,"author":"Ari","wording":"Can we retire the parent?"});
     let request = cite("keep", &feature["revision"], &spec, old);
     let accepted = send(&engine, Some("cleanup"), request.clone()).unwrap();
@@ -2628,6 +2969,76 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         ),
     )
     .unwrap();
+    let check_code = |state: &str| {
+        let result = send(
+            &engine,
+            Some("notebook"),
+            json!({"op":"change_brief","include_code":true}),
+        )
+        .unwrap();
+        assert_eq!(result["complete"], true);
+        let rows = result["features"].as_array().unwrap();
+        let claim =
+            |name: &str| &rows.iter().find(|row| row["task_id"] == name).unwrap()["claims"][0];
+        let links = json!([{"handle":guard,"status":state}]);
+        assert_eq!(claim("cleanup")["source_links"], links);
+        assert_eq!(claim("handoff")["dependency"]["source_links"], links);
+        let review = if state == "fresh" {
+            "current"
+        } else {
+            "needs_review"
+        };
+        assert_eq!(claim("cleanup")["status"], review);
+        assert_eq!(claim("handoff")["status"], review);
+    };
+    check_code("fresh");
+    let project = |command| send(&engine, None, command).unwrap();
+    let before_edit = project(json!({"op":"review_brief"}));
+    project(json!({"op":"mark_reviewed","review_token":before_edit["review_token"]}));
+    let tracked = |command| send(&engine, Some("notebook"), command).unwrap();
+    let first = tracked(json!({"op":"change_brief","include_code":true,"include_sha256":true}));
+    let token = first["sha256"].as_str().unwrap();
+    let plain = tracked(json!({"op":"change_brief","include_code":true}));
+    assert!(plain.get("sha256").is_none());
+    assert_eq!(
+        token,
+        context_foundry::digest(&serde_json::to_vec(&plain).unwrap())
+    );
+    let refresh = json!({"op":"change_brief","include_code":true,"if_sha256":token});
+    let same = tracked(refresh.clone());
+    assert_eq!(same["unchanged"], true);
+    assert!(same.get("features").is_none());
+    assert_eq!(same["sha256"], token);
+    let other_view = tracked(json!({"op":"change_brief","if_sha256":token}));
+    assert_eq!(other_view["complete"], true);
+    assert_ne!(other_view["sha256"], token);
+    assert!(
+        send(
+            &engine,
+            Some("notebook"),
+            json!({"op":"change_brief","if_sha256":"invalid"})
+        )
+        .is_err()
+    );
+    engine
+        .replace_source("guard.rs", "fn changed_guard() {}")
+        .unwrap();
+    check_code("stale");
+    let affected = project(json!({"op":"review_brief"}));
+    let rows = affected["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .any(|r| r["task_id"] == "cleanup" && r["source_status"] == "needs_review")
+    );
+    assert!(rows.iter().any(
+        |r| r["task_id"] == "handoff" && r["relies_on"]["status"] == "decision_source_changed"
+    ));
+    let changed = tracked(refresh);
+    assert_eq!(changed["revision"], first["revision"]);
+    assert_eq!(changed["complete"], true);
+    assert_ne!(changed["sha256"], token);
+    engine.replace_source("guard.rs", body).unwrap();
     let bill = create("billing");
     send(&engine,Some("billing"),json!({"op":"apply","expected_revision":bill["revision"],"edits":[add("bill","requirement","Retire a parent account after billing closes.")]})).unwrap();
     engine.replace_source("spec.md", new).unwrap();
@@ -2643,6 +3054,23 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         )
         .unwrap()
     };
+    let brief = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(brief["complete"], true);
+    assert!(serde_json::to_vec(&brief).unwrap().len() <= 4096);
+    let features = brief["features"].as_array().unwrap();
+    assert_eq!(features.len(), 2);
+    for row in features {
+        assert_ne!(row["task_id"], "billing");
+        assert_eq!(row["claims"][0]["status"], "needs_review");
+    }
+    assert!(brief.to_string().contains("position_preview"));
+    assert!(brief.to_string().contains(old));
+    assert!(brief.to_string().contains(new));
+    assert!(
+        brief
+            .to_string()
+            .contains("Keep the separately edited copy.")
+    );
     let impact = uses(&accepted["revision"]);
     assert_eq!(
         impact["decision"]["directly_cited_originals"],
@@ -2885,6 +3313,62 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         recreated_use["dependents"][0]["current_support"]["same_capture_lineage_as_decision"],
         false
     );
+    let work = send(&engine, Some("handoff"), json!({"op":"inspect"})).unwrap();
+    let with_sample = send(
+        &engine,
+        Some("handoff"),
+        json!({
+            "op":"apply","expected_revision":work["revision"],
+            "edits":[add("sample","question","x")]
+        }),
+    )
+    .unwrap();
+    let sample = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(sample["complete"], true);
+    let padding = "x".repeat(4060 - serde_json::to_vec(&sample).unwrap().len() + 1);
+    let near_cap = send(&engine, Some("handoff"), json!({
+        "op":"apply","expected_revision":with_sample["revision"],
+        "edits":[{"op":"select","entry_id":"sample","selected":false},add("padded","question",&padding)]
+    })).unwrap();
+    let full = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(full["complete"], true);
+    assert!((4059..=4061).contains(&serde_json::to_vec(&full).unwrap().len()));
+    let tagged = send(
+        &engine,
+        Some("notebook"),
+        json!({"op":"change_brief","include_sha256":true}),
+    )
+    .unwrap();
+    assert_eq!(
+        tagged, full,
+        "an optional digest must not displace evidence"
+    );
+    send(
+        &engine,
+        Some("handoff"),
+        json!({"op":"apply","expected_revision":near_cap["revision"],
+        "edits":[add("pending","question",&"é".repeat(2300))]}),
+    )
+    .unwrap();
+    let too_large = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(too_large["complete"], false);
+    let incomplete_digest = context_foundry::digest(&serde_json::to_vec(&too_large).unwrap());
+    let still_incomplete = send(
+        &engine,
+        Some("notebook"),
+        json!({
+            "op":"change_brief","if_sha256":incomplete_digest
+        }),
+    )
+    .unwrap();
+    assert_eq!(still_incomplete, too_large);
+    assert!(too_large.get("features").is_none());
+    assert!(
+        too_large["next"]
+            .as_str()
+            .unwrap()
+            .contains("source_review")
+    );
 }
 
 #[test]
@@ -2989,4 +3473,156 @@ fn source_review_pages_all_claims_and_rejects_changed_snapshot_or_question() {
         page(query, Some(cursor)),
         Err(FoundryError::Conflict(_))
     ));
+}
+
+#[test]
+fn archive_move_is_atomic_across_abrupt_exit() {
+    for mode in ["archive-before", "archive-after"] {
+        let e = env();
+        let engine = Engine::open_existing(&e.store).unwrap();
+        let r = create(&engine);
+        let edit = apply(
+            &engine,
+            r,
+            json!([add("decision", "decision", "The original wording.")]),
+        )
+        .unwrap();
+        let promoted = call(&engine, promotion(edit["revision"].as_u64().unwrap())).unwrap();
+        let revision = promoted["memory_revision"].as_u64().unwrap();
+        engine
+            .memory_approve_archive(
+                &e.wid,
+                "backoff-policy",
+                revision,
+                "Reviewer",
+                "Explicit test approval",
+            )
+            .unwrap();
+        drop(engine);
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "task_fault_child"])
+            .env("CF_TASK_FAULT_DIR", &e.store)
+            .env("CF_TASK_FAULT_MODE", mode)
+            .output()
+            .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(out.status.signal(), Some(libc::SIGABRT), "{mode}");
+        }
+        #[cfg(not(unix))]
+        assert!(!out.status.success());
+        let engine = Engine::open_existing(&e.store).unwrap();
+        let archive = call(
+            &engine,
+            json!({"op":"peek","entry_id":format!("archived-copy-{revision}"),"offset":0,"bytes":4096}),
+        );
+        if mode == "archive-before" {
+            assert!(archive.is_err());
+            assert_eq!(
+                engine
+                    .memory_archive_status(&e.wid, "backoff-policy")
+                    .unwrap()["status"],
+                "approved"
+            );
+            assert_eq!(
+                engine.memory_get("backoff-policy", &e.wid).unwrap().text,
+                "The original wording."
+            );
+        } else {
+            let snapshot: Value =
+                serde_json::from_str(archive.unwrap()["text"].as_str().unwrap()).unwrap();
+            assert_eq!(snapshot["copy"]["text"], "The original wording.");
+            assert_eq!(snapshot["approval"]["revision"], revision);
+            assert!(matches!(
+                engine.memory_get("backoff-policy", &e.wid),
+                Err(FoundryError::NotFound)
+            ));
+        }
+    }
+}
+
+#[test]
+fn review_mark_tracks_material_changes_across_reopens_and_keeps_questions_open() {
+    let e = env();
+    let read = |engine: &Engine, command: Value| {
+        engine.task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,"command":command}))?,
+            &Control::unbounded(),
+        )
+    };
+    let brief = json!({"op":"review_brief"});
+    let mark = |token: &Value| json!({"op":"mark_reviewed","review_token":token});
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let rev = create(&engine);
+    let original = apply(
+        &engine,
+        rev,
+        json!([add("open", "question", "Switch desktops?")]),
+    )
+    .unwrap();
+    let first = read(&engine, brief.clone()).unwrap();
+    assert_eq!(first["first_review"], true);
+    assert_eq!(first, read(&engine, brief.clone()).unwrap());
+    read(&engine, mark(&first["review_token"])).unwrap();
+    let edited = apply(
+        &engine,
+        original["revision"].as_u64().unwrap(),
+        json!([
+            add("tested", "artifact", "Restore checked."),
+            add("scratch", "observation", "Unrelated scratch note.")
+        ]),
+    )
+    .unwrap();
+    drop(engine);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let delta = read(&engine, brief.clone()).unwrap();
+    assert_eq!(delta["first_review"], false);
+    assert_eq!(delta["items"].as_array().unwrap().len(), 2);
+    assert!(
+        delta["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["entry_id"] == "open" && i["change"] == "still_open")
+    );
+    assert!(
+        delta["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["entry_id"] == "tested" && i["change"] == "added")
+    );
+    assert!(read(&engine, mark(&first["review_token"])).is_err());
+    read(&engine, mark(&delta["review_token"])).unwrap();
+    let quiet = read(&engine, brief.clone()).unwrap();
+    assert_eq!(quiet["items"].as_array().unwrap().len(), 1);
+    let hidden = apply(
+        &engine,
+        edited["revision"].as_u64().unwrap(),
+        json!([{"op":"select","entry_id":"open","selected":false}]),
+    )
+    .unwrap();
+    let since = read(&engine, brief.clone()).unwrap();
+    assert_eq!(since["left_view"], 1);
+    assert_eq!(since["items"], json!([]));
+    let edits: Vec<_> = (0..18)
+        .map(|i| add(&format!("e{i}"), "work", "Do a thing"))
+        .collect();
+    apply(&engine, hidden["revision"].as_u64().unwrap(), json!(edits)).unwrap();
+    let page = read(&engine, brief.clone()).unwrap();
+    assert!(page.get("review_token").is_none());
+    assert!(
+        read(
+            &engine,
+            json!({"op":"review_brief","offset":page["next_offset"]})
+        )
+        .is_err()
+    );
+    let next = read(
+        &engine,
+        json!({"op":"review_brief","offset":page["next_offset"],"if_sha256":page["sha256"]}),
+    )
+    .unwrap();
+    assert_ne!(page["items"][0]["entry_id"], next["items"][0]["entry_id"]);
 }

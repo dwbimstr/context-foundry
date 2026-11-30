@@ -564,19 +564,85 @@ existing synthetic checks, and network-filesystem event behavior remains unverif
 
 ## Recoverable task context
 
+Ask “What changed since my last review?” to read the workspace `review_brief`.
+It pages through current project decisions, requirements, constraints, work,
+artifacts and open questions across notebooks. The first read supplies a
+baseline to review. To save your place, say “Mark that brief reviewed.”
+The chat sends `mark_reviewed` with the final page’s `review_token`. Future
+chats on this store see changes since that shared mark and questions still
+open. Reading the brief leaves the mark in place. An item leaving the view
+can reflect a correction, a selection change or deletion.
+
+
 For a small project, add `--decision-semantic-profile FILE` to an MCP owner
 already using `--experimental-task-context` to help find saved decisions in
 the operator's own words. A local development worker also requires
 `--development-isolation`. Check `status.decision_semantic` for readiness.
-Use the ordinary `find_decisions` command without a title. When the ordinary lookup returns a `recovery_question`, read any
+Use the ordinary `find_decisions` command without a title. When ordinary lookup asks with zero candidates or returns only attributed accounts, read any
 `semantic_leads` and quote a decision only if it
 addresses the question. For example, a decision about keeping edited copies
 cannot establish a payroll date. Ask for the relevant rule when none fits.
 The owner ranks up to eight eligible decisions across at most 32 task records
-and can return two leads. An ordinary wording match can bypass this lookup,
-including a match on an attributed account. `--semantic-profile` is the
+and can return two leads. If an operator previously supplied team wording
+when citing a source, the owner can rank that wording alongside the saved
+decision. The chat receives the original decision and its current source
+status. A changed source still calls for review. Removing the citation
+also removes its wording from the lookup. If a direct decision and an
+account from one feature match the very same words, the owner can offer
+one different decision alongside them. Compare what each quotation actually
+governs. A rule about deleting a task may share language with a rule about
+retiring a folder. Declared dependencies, explicit promises and indexed
+passages keep their existing route. `--semantic-profile` is the
 mutually exclusive source-retrieval mode. ChatGPT reads the decision passages.
 The Laya, Mapika and Inkling trials ran outside the product. [Desktop setup](deployment.md#desktop-decision-lookup) · [Reader trials](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). [Scope and limits](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
+
+For “I missed the discussion”, start with workspace `task_context` and
+`{"op":"list","recent":true}`. It returns the five most recently edited
+live tasks and the count of older tasks. Open the relevant records with
+`render` to see completed work and open questions. Follow their citations
+into the source notebooks. The order reflects saved task edits.
+
+For a catch-up after a particular meeting and spec edit, ask “What changed, what can
+proceed, and what still needs my decision?” Select the shared notebook from
+the task list. Use this request to read the linked features and their reasons.
+
+```json
+{"workspace_id":"<workspace ID from status>","task_id":"<shared notebook ID>","command":{"op":"change_brief"}}
+```
+
+Read each claim alongside its cited passages. Numeric references select
+zero-based entries in `originals`. A previous original is the passage
+previously adopted on that citation lineage. A position preview shows where
+to investigate. The operator still decides whether it replaces the old rule.
+Questions and decisions attached to a feature give its local context. When the operator records the answer and closes the question by deselecting
+it, only the decision appears in the brief. Use the returned task, entry
+and byte offset with `peek` for saved evidence, or `retrieve` for a live
+indexed handle. An incomplete result directs you to paginated review.
+
+When handing the brief to another client, request
+`{"op":"change_brief","include_sha256":true}` and keep the complete reply
+with its `sha256`. On return, send `{"op":"change_brief","if_sha256":"<saved digest>"}`
+with the same workspace, notebook and code option. Reuse the saved brief
+when the response says `unchanged: true`. Otherwise read the new result.
+If either result is incomplete, follow its review route. A complete brief
+near the size cap can omit the optional digest. Read it again in full in that case.
+Withdrawing a citation on a linked feature can change what the notebook
+shows even when its own revision is identical. A backup shows the evidence
+as of its capture time. [Two-client verification](validation.md#refreshing-a-scoped-folder-handoff-across-two-mcp-clients--2026-11-28).
+
+When someone asks “Where is this enforced, and who calls it?”, add
+`"include_code":true` to the `change_brief` command. Open the saved
+`source_links` on the claim or its governing decision with `retrieve`.
+Use `status` to identify the other admitted repository. Search it for
+the symbol (for example, `"roots":["ref1"]`) and retrieve the call site
+to see what the caller does with the result. Keep both exact handles.
+
+After an indexed edit, reopen the brief and retrieve the same handles.
+A `stale_handle` identifies a citation that needs review. Search its
+original root for the current code, quote the difference and report any
+evidence that still holds. Reading replacement code leaves the saved
+citation intact. A caller found by search is evidence for this trace;
+saving a dependency is a separate decision.
 
 To save a meeting and specification once and ask which features need review
 after an edit, follow the [shared-source workflow and commands](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#commands-and-output).
@@ -658,7 +724,8 @@ When a source explicitly states reliance, or the operator confirms it, save
 the reason on the **dependent** feature. Use its existing `apply` / `add`
 operation, choose `requirement` or `constraint`, and set `relies_on` to the
 origin’s returned `decision_ref`. Keep the source wording, attribution and
-supporting handles. Supersede that entry when the requirement changes.
+supporting handles. When the rule changes, follow the steps to
+[close its review](#close-a-review-after-a-shared-decision-changes).
 
 Save the returned `revision`. Every mutation after creation names the current
 `expected_revision`; a conflict means inspect the live record before retrying. A
@@ -684,6 +751,12 @@ are caller attribution, not verification. Original text is immutable. A new entr
 the same kind may name `supersedes`; older evidence stays available through `peek`
 but is historical and excluded from the current view. Unlinked conflicting claims
 coexist until the caller explicitly resolves them.
+
+For a handoff, find the work item with `list` or `find_decisions`. Once you have
+its task ID, `{"op":"render","max_bytes":8192}` returns the current selected
+decisions and notes together. Check each entry’s representation. If you need
+the original behind a folded summary, or the working view exceeds the budget,
+use `inspect` and `peek` for the specific entries you need.
 
 | Command inside `command` | Effect |
 | --- | --- |
@@ -814,11 +887,35 @@ lineage and revisions together. It retains task/entry/digest provenance and beco
 available to ordinary `memory get/search` and opt-in memory context. No task text
 enters project memory, source search or training automatically.
 
-An unchanged promoted copy is removed with task forget, even if its search document
-has not yet been deleted. If someone independently updates or recreates the project
-record, task forget refuses atomically: resolve/forget that record through `memory`
-first. Likewise, explicitly resolve/forget a live promoted copy before superseding
-its task decision. This makes correction visible. Deletion is logical: prior exports,
+Forgetting the original task deletes copies still at their promoted revision.
+The receipt lists them in `forgotten_memory_ids`. If someone has edited a copy
+or recreated the record under the same ID, its ID appears in `retained_memory_ids`
+and the record remains available through `memory get` and `memory search`.
+For each retained ID, the deletion receipt gives its memory revision in
+`retained_memory_revisions`. Open the ID with `memory get` in the same
+workspace and compare its revision. A later revision means someone edited
+or recreated the record after deletion. The receipt records what survived.
+Reviewer approval to archive a copy comes from the reviewer and applies to one
+revision. To check a copy, call `memory` with `op: "archive_status"`, `workspace_id`
+and `id`. The result includes the live revision and any recorded approval. When
+they differ, keep the copy active and ask its reviewer about the new version.
+
+After the reviewer explicitly agrees, record `op: "approve_archive"` with the same
+workspace and ID, `expected_revision` from the copy they reviewed, their name in
+`author` and the source of their consent in `provenance`. For the CLI, pass the
+same JSON on stdin to `foundry memory approve-archive`. To archive, select the
+destination notebook and submit this `task_context` command with its current
+revision and the approved memory revision:
+
+```json
+{"op":"archive_copy","expected_revision":12,"memory_id":"review-copy","memory_revision":7}
+```
+
+Use the returned entry ID with `peek` to reopen the full copy and approval. A
+refused move preserves the live copy. The local client records the reviewer's
+attestation under the workspace's existing trust model.
+Superseding a task decision still requires explicitly resolving and forgetting its
+live promoted copy. Deletion is logical: prior exports,
 backups, transcripts and provider caches are outside this store's control.
 
 Limits are 128 live tasks, 128 entries per task, 256 KiB text per ordinary entry,
@@ -839,6 +936,51 @@ recovery and abrupt exits around commits. See [validation](validation.md),
 [008](../specs/008-scoped-durable-memory/spec.md) and
 [003](../specs/003-agent-retrieval-context/spec.md).
 
+
+### Close a review after a shared decision changes
+
+Ask “We changed when a tour is ready to go live. What needs another look,
+and why?” In the workspace’s `source_review`, follow every page. A
+`needs_review` claim with a `decision_changed` dependency identifies the
+feature and quotes its existing rule. A `wording_only` match on another
+feature, by itself, gives no reason to change it.
+
+The operator chooses the replacement requirement before the feature is edited.
+
+1. Open the decision owner and the affected feature. From `decision_uses`
+   on the current decision, copy the returned `decision_ref`. Read the
+   feature’s current revision and the ID of the requirement being replaced.
+2. On that feature, send one revision-checked `apply` containing an `add`.
+   Give the replacement a new ID and keep its kind as `requirement`. Put
+   the operator’s rule and reason in `text`, attribute it, set `supersedes`
+   to the old requirement ID and set `relies_on` to the returned reference.
+   If the feature also had its own meeting or spec citation, check that
+   passage against the new requirement. Use `cite_source` on the new entry
+   to keep the independent evidence that still applies.
+   If a revision check fails, reopen both records before retrying.
+3. Repeat the review question. Check the replacement’s `review_status`
+   and its dependency status separately. If another cited source still needs
+   review, report it. In `decision_uses`, the new decision should list the
+   replacement requirement and its reason. Use `peek` on each old entry in
+   its own task to recover the original wording and its historical status.
+4. Ask another open project chat the practical question, such as “Our tour
+   has its English captions ready. Can we publish today?” Ask it to quote the
+   button requirement. Compare its answer with the saved replacement.
+
+The [two-chat example](validation.md#closing-a-shared-decision-review-in-two-chats--2026-11-28)
+follows this through a policy edit, the dependent feature review and the
+publication question.
+
+When a specification changes for several features, keep one notebook copy
+of the revised passage and confirm the relevant words on each affected
+requirement. After the first confirmation, repeat the review question to
+see which features still rely on the older passage. Send `source_review`
+with the workspace ID alone, then use the returned task ID to open a feature.
+If a requirement calls for a future owner decision, keep that question on
+the feature even after
+its citation is current. A second chat can then explain both the release
+scope and the outstanding authorization from the same project records.
+[Worked release review](validation.md#release-scope-from-a-real-owner-note-and-spec-edit--2026-11-28).
 
 ## Source-bound derived briefs
 

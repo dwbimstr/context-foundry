@@ -61,7 +61,12 @@ impl Task {
             .iter()
             .find(|e| e.entry.id == entry_id)
             .ok_or(FoundryError::NotFound)?;
-        if item.entry.kind != Kind::Decision || !item.view.selected || self.superseded(entry_id) {
+        if item.entry.kind == Kind::Decision && self.superseded(entry_id) {
+            return Err(invalid(
+                "decision was superseded. Use peek for its original and workspace source_review with your question to find requirements still linked to it. Use decision_uses on the current decision.",
+            ));
+        }
+        if item.entry.kind != Kind::Decision || !item.view.selected {
             return Err(invalid(
                 "select a current decision in the originating feature",
             ));

@@ -1,12 +1,17 @@
 # Changelog
 
 All notable changes to this project are recorded in this file. The format is based on
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). No version has been released
-yet; acceptance evidence for every item below is in [validation](docs/validation.md).
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
+[validation record](docs/validation.md) describes the evidence for the work below.
 The local tag `v0.1.0` made on 2026-10-04 was withdrawn and deleted the same day; it
 was never published and is not a release.
 
-## [Unreleased]
+## [0.2.0-alpha.1] — 2026-11-30
+
+Unsigned source preview for building locally. The GitHub assets include the
+source archive and its SHA-256 checksum. The version in `Cargo.toml` remains
+the development version. Developer ID signing, signed macOS package checks
+and active-spec acceptance still govern stable v0.2.0. [Release policy](docs/release.md).
 
 ### Changes since November 20, 2026
 
@@ -191,4 +196,4 @@ on the signed release candidate. The fixed bounds of the core are listed in the
   proof. Owned learning (spec 013) is frozen off and is not packaged
   ([release checklist](docs/release.md)).
 
-[Unreleased]: https://github.com/dwbimstr/context-foundry/commits/main
+[0.2.0-alpha.1]: https://github.com/dwbimstr/context-foundry/releases/tag/v0.2.0-alpha.1

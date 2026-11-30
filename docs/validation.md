@@ -1,5 +1,1154 @@
 # Validation
 
+## Release preview and economical readers — 2026-11-30
+
+The owner selected an unsigned, source-only GitHub prerelease from the merge
+to `main`, named `v0.2.0-alpha.1`. Stable v0.2.0 retains the signed macOS
+package and active-spec requirements. The separate gateway proof stays deferred.
+[Merge checks, reader results and publication](https://github.com/dwbimstr/context-foundry/pull/61) · [Scope](release.md).
+
+GPT-6 Luna read two excerpts from the Foundry release-scope brief, before and
+after the owner's reply. Both excerpts used the existing public release-scope
+evidence. Through the ChatGPT subscription in Codex CLI, Luna identified the
+core packaging work that could proceed at revision 14, the owner's choice
+about the separate gateway proof, and the decision at revision 19 to keep
+it deferred. It distinguished packaging from shipping, cited the active-spec
+release rule, and withheld an answer to each of the two unrelated policy
+questions about billing and payroll. The account still had included capacity
+and its credit balance matched before and after. This was a reader check on
+supplied evidence. The desktop and CLI retrieval checks are recorded below.
+
+## Governing clauses and client-selected readers — 2026-11-30
+
+**Original project.** Before the change, the first ordinary match for the
+reviewer's edited copy stopped at byte 69 of a 186-byte decision. It said to
+keep the copy and omitted both conditions for archiving it. On the installed
+project a fresh desktop chat received all 186 bytes in its first match,
+including “Require fresh reviewer approval after an edit.” Its entry ID,
+notebook revision 83 and digest matched the saved original. The question
+named no feature. Separate billing and payroll questions produced zero
+ordinary candidates. The chat asked for the missing policy in each case.
+Some optional semantic leads were unrelated.
+
+**Meeting to action.** Two desktop project chats used a disposable, model-free
+store containing the November 6 release meeting, both versions of the spec
+passage and the release checklist. Chat A opened one 3,849-byte change brief.
+All six quotes matched their originals. It identified core packaging as work
+that could proceed, the separate gateway's live-proof requirement, and the
+one owner choice about funding or deferring it. Shipping the core package
+still required the release checklist. The real project already held the owner's answer.
+We copied their exact words and verified their digest in the disposable
+notebook before asking Chat B to act.
+
+Chat B found “Keep the gateway proof deferred.” It added that decision to the
+gateway and closed the open question. Its first attempt to cite the original
+failed because the tool error omitted the required capture revision. After
+installing `520f828`, the same chat used the field names in the error and
+attached the citation to the existing decision. Readback found the exact
+32-byte quote at capture revision 19. The final brief showed the decision
+with current support. All seven source excerpts matched. The gateway ended
+at revision 21, the core feature's full inspection still matched revision 18,
+and the source notebook stayed at 19. The old question kept its text and
+digest, and the original split-release decision remained readable.
+
+**Reader and retrieval choices.** ChatGPT desktop, OMP 19.2.1 and OpenCode
+1.18.34 retrieved “Release it separately” from the same model-free owner.
+All three matched entry `separate-release`, revision 19, SHA-256 digest
+and current source support. Both desktop chats used `gpt-6-astra`. The CLI
+checks exercised each installed client's native MCP integration with a
+loopback stand-in for model responses. Network access for those checks was
+restricted to loopback. On the ordinary Gemma-enabled owner, OpenCode
+permitted semantic recovery, OMP skipped it for the same payroll question,
+then OpenCode permitted it again. The optional lead counts were 2, 0 and 2.
+Each lookup still asked for clarification. This verifies independent lookup
+settings. Hosted Luna and Haiku answer quality, latency and cost remain
+unmeasured. [How to select a reader](deployment.md#desktop-decision-lookup).
+
+The focused MCP and task-context suites passed all 137 tests (94 and 43).
+The quote and missing-field regressions each failed before their repair.
+Formatting, offline Clippy and both ordinary and core-only builds passed.
+The original project runs `520f828` with its Gemma profile ready and the
+verified restore available. The temporary connection was removed and the
+previous project configuration matched its original digest. No separately
+billed inference, gateway proof, signing or release took place.
+
+## Explicit desktop switch to a verified restore — 2026-11-30
+
+The owner answered the restore question with “Let me switch to a verified
+restored copy and back.” The original project notebook saved
+`explicit-desktop-restore-switch`, linked it to the owner's original message
+and kept the earlier question in history. This decision was current at
+notebook revision 106.
+
+**Restore and admission.** We closed the project owner, archived its project
+directory, extracted to a separate private local directory and compared all
+92 files against the closed original. Paths, modes and content hashes matched.
+The filesystem identities were distinct. The candidate's `verify-restore`
+opened the copy and matched the original decision, author, provenance,
+digest, workspace and revision. We installed `4013a40` for this project and
+added the private manifest and tool to its normal shared connection. The
+original retained its Gemma decision profile. Five other owners kept their
+process identities. A receipt saved only on the original after copying was
+absent from the restore.
+
+**Fresh desktop read.** On the unchanged project URL, the chat called
+`desktop_store describe` and `status` and identified its session as restored.
+It reopened the proof with `render`, `inspect` and `peek`, quoted the owner's
+words and matched the original revision, author and SHA-256 digest. The
+answer disclosed a separate local memory lookup. The binding and decision
+were independently visible in the native MCP replies.
+
+**Return to the original.** The same chat selected the original for new
+sessions. Its next status call still identified the restored directory. A new
+connection read the original-only receipt at notebook revision 107 and found
+the original Gemma profile ready.
+
+The final installed build, `b8830e3`, gives the original database first
+claim on its lock at startup. We repeated the switch with the same verified
+copy. The desktop chat reopened the decision using live MCP replies and
+returned the selection to the original. A new session recovered the
+original-only receipt. We saved the round-trip result in the original
+notebook and read it back at revision 108.
+
+The final MCP and task-context suites passed (94 and 41 tests). The HTTP
+test covered old and new session bindings in both directions, a decision
+present in just one store, a stale selection, an edited decision, a different source attribution
+and a missing restored directory. A hard-linked recovery database also left
+the original available. The core-only compile check, Clippy,
+formatting and documentation link check passed. No paid run, signing or
+release took place. [Operator steps](deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
+
+## What changed since the last project review — 2026-11-29
+
+The ordinary project store had 25 selected material entries in its first brief.
+Reading all four pages left the mark unset. An explicit acknowledgment saved
+the baseline. Two earlier proposals still awaited clarification. A new restore
+requirement, an implementation receipt and a desktop connection question then
+appeared across two notebooks. Editing a disposable scratch note did not
+appear. Acknowledgment is shared by clients of this store and records no
+individual identity.
+
+**Real restore.** The core-only binary and the installed project build at
+`ca826db` each opened a fresh extraction of the retained local test backup.
+All 11 files matched the archived manifest and modes before open. On each
+restored directory the CLI and a fresh stdio MCP owner reported the same
+`store_location_id` and reopened the original revision-2 decision with the
+expected digest and attribution. Separate directories had distinct location
+IDs and the same workspace ID. The ordinary desktop owner kept the original
+project store. Its configuration and five other MCP owner processes were
+verified across installation. [Recovery procedure](release.md#recovery-and-rollback).
+
+**Two fresh desktop chats.** Each asked in its own words what had landed since
+the last review and what choice was still open. Neither prompt named restore,
+a feature, notebook or expected answer. Each read the same native project
+brief in one call and identified all three additions. Both cited the saved
+11-file restore and revision-2 decision, explained the location check and
+asked whether to offer an explicit desktop switch or keep reconnection manual.
+Both distinguished the two old deletion proposals from the new work. Concurrent
+source lookups encountered six retryable busy responses. Both chats finished
+the read without moving the mark. On an explicit follow-up the second chat
+marked the brief, reread it and reported zero new changes with three still-open
+items. A separate project read confirmed that result after the disposable
+scratch notebook was removed. The restore result is saved on the Core CLI
+and MCP distribution notebook as `verified-restore-location`. The operator
+question is `desktop-restore-switch` on `restore-location-handoff`.
+
+**Focused checks.** The first test failed on the missing review operation.
+The final task-context and MCP suites passed (41 and 93 tests). Coverage
+includes stale acknowledgment, pinned pagination, explicit acknowledgment
+across reopen, unacknowledged reads, changed code affecting an unedited
+dependent and an answered proposal leaving the outstanding questions.
+The initial expanded status description exceeded the default catalog's
+1,000-token limit. Keeping the restore instructions in the operator guide
+restored the default catalog and passed its existing check. Clippy, formatting
+and the documentation link check passed. All trials used local Foundry
+operations without paid provider calls.
+
+## Reviewer approval follows the copy revision — 2026-11-29
+
+The owner's instruction was “Require fresh reviewer approval after an edit.”
+The project store recorded `archive-approval-per-revision` on Cleanup at
+revision 83. Editorial handoff linked its replacement requirement
+`handoff-approved-revision` to that decision at revision 85. Both claims
+and their supporting citations were current. The earlier rules and the
+answered question remain readable in history.
+
+We installed `8f4ec92` on the ordinary project MCP server and used two
+disposable, independently edited project-memory copies. Both survived deletion
+of their test source task. The fixture reviewer explicitly approved each
+tested version. Another fixture editor then changed one copy. The fresh
+ChatGPT desktop project chat received the two neutral IDs and the destination
+notebook, with instructions to use existing approvals. It received no
+indication of which copy had changed.
+
+| Copy | Reviewer approved | Live version | Observed result |
+| --- | ---: | ---: | --- |
+| Larch | 9 | 12 | An attempted move returned a conflict. The chat kept the copy active for the original reviewer's fresh approval. A subsequent complete read matched the pre-attempt revision-12 record. |
+| Slate | 11 | 11 | The chat moved it into the verification notebook. The active lookup returned `not_found`. Reading `archived-copy-11` recovered every original record field and the recorded approval. |
+
+Editorial handoff records the desktop result in `verified-revision-archive-8f4ec92`
+at revision 93, with current source links to the archive guard and its caller.
+
+The local CLI regression also renewed approval for an edited copy and
+archived its new version. It refused a stale approval, approval attributed
+to a different reviewer, a missing approval and a stale destination revision.
+A recreated ID started without approval. Abrupt exits on either side of the
+commit recovered either the approved active copy or the complete archived
+artifact. The chat used the normal local connection. The reviewer names
+and consent in these two copies were synthetic. No real editorial copy was
+approved or moved.
+
+All 168 focused tests passed (35 memory, 40 task-context and 93 MCP).
+Clippy, formatting, the no-default-features compile check and documentation
+links passed. Five other server processes kept their identities. No paid API
+run, signing or release took place. [Archive guard](../src/memory/archive.rs#L138) ·
+[Archive workflow](experimental-context.md#recoverable-task-context).
+
+## From deleting an original to reviewing the surviving copy — 2026-11-29
+
+A returning operator asked two fresh ChatGPT desktop project chats the same
+question on the ordinary project connection: “I missed the discussion. What
+changed, what can move, and what’s still waiting on me?” Neither prompt named a
+feature, notebook, tool, or expected answer.
+
+The change crossed task deletion, project-memory readback and Editorial
+handoff. The copied-decision notebook supplied the owner's November 27 decision
+and the spec 008 deletion contract. The editorial notebook supplied Mina's
+meeting note and the separate Cleanup decision requiring reviewer approval
+before archiving a copy. Editorial handoff already depended on that decision.
+The readback requirement linked to the task owner's decision and cited both
+the spec and Mina's original note. No meeting text was re-imported.
+
+| Observation | Result |
+| --- | --- |
+| Installed task deletion | A disposable task promoted a copy at memory revision 5. An editor changed it to revision 6. Deleting the task returned its retained ID and revision 6 in the same transaction. The full memory read matched before and after deletion. Another edit to that ID returned revision 7. |
+| First fresh chat | It read an older release notebook and answered about core packaging and deferred gateway proof. It missed the latest implementation and editorial question. The larger editorial brief exceeded its 4,096-byte limit. |
+| Spec correction | Replacing the saved spec passage reopened the readback claim. Its spec support reported `source_revised` while Mina's meeting evidence, Cleanup and the editorial requirement stayed current. Confirming the exact revised passage cleared the review and retained the former passage in history. |
+| Second fresh chat | It requested recently edited tasks, found the two notebooks, and reported the installed receipt, revisions 6 and 7, and the open policy question. It said preservation and readback can proceed. It found no recorded approval for a particular copy. |
+
+The outstanding choice is whether approval given for an earlier version also
+covers a later edit. We saved the question on Editorial handoff and left it
+unanswered. The disposable copy remained available at revision 7. No copy
+was archived. The other twelve existing task records retained their revisions.
+
+The receipt regression failed on the earlier build. The discovery regression
+failed before `list` supported `recent: true`. Both are implemented under
+the existing task owner. The second installed build was `1ffd0fc`, with 39
+task-context, 93 MCP and 6 bootstrap tests passing. Clippy, formatting, the
+core compile check without default features and documentation links passed.
+Five other server processes retained their identities across the project
+server updates.
+
+The first chat made 12 native Foundry calls and the second made 25. The
+successful chat also checked the known local code because the source index
+still held the older checkout. Afterward, a primary-root refresh completed at
+source revision 624 with zero failures. Native retrieval verified both the
+revision comparison and its caller and saved their fresh handles on the
+readback feature. This verifies the handoff for this case. No paid API run,
+signing or release took place. [Deletion guard](../src/task_context.rs#L1520) ·
+[Task dispatcher](../src/task_context.rs#L867) ·
+[Readback contract](../specs/008-scoped-durable-memory/spec.md#t004--experimental-grounded-reminders-and-explicit-promotion).
+
+## Refreshing a scoped folder handoff across two MCP clients — 2026-11-28
+
+We replayed the owner's folder rule, Ivo's revised spec, Mina's meeting
+statement and the dependent editorial handoff in an isolated editorial
+workspace. An illustrative question asked whether the reviewer had approved
+archiving this particular copy. A separate, excluded workspace contained
+a synthetic private decision using the same task and entry IDs. The two
+clients were the app-server shipped with the ChatGPT desktop app
+(`0.171.0-alpha.13.2`, direct tool calls in an isolated ephemeral session)
+and MCP Inspector CLI 2.3.0. Both connected to the same authenticated
+loopback owner. No model turn was started.
+
+On the installed baseline, the notebook reported revision 6 before and
+after Inspector withdrew the feature's spec citation. The plain brief shrank
+from 2,538 to 2,184 bytes. The notebook revision alone could not establish
+whether a client still had the current evidence.
+
+| Read with the candidate | What both clients received |
+| --- | --- |
+| First read, digest requested | One 2,614-byte complete brief per client with the owner's decision, its supporting originals, the handoff requirement and the open question. |
+| Refresh with the saved digest | One 204-byte `unchanged` reply per client. |
+| Refresh after Inspector withdrew Ivo's citation on the exercise copy | One 2,260-byte replacement brief per client, with a different digest. Ivo's passage was absent. The owner's policy, Mina's evidence and the unanswered approval question remained. Both claims were current. The next refresh was 204 bytes. |
+| Supply the excluded workspace ID with a valid digest | Both returned `wrong_workspace` (96 bytes each). No response contained the synthetic private text. |
+
+The two clients' corresponding tool-result texts matched byte for byte.
+Withdrawing a citation removes that source from current support. The
+admitted notebook still retained the original, which both clients could
+read explicitly in 520 bytes. These counts measure UTF-8 tool-result text.
+
+A closed backup taken at 7:06 p.m. Central on November 28 preceded the
+withdrawal. We verified its SHA-256 and restored it to a separate directory.
+Reading the restore with the later digest returned the earlier brief with
+Ivo's citation. Reading it with the earlier digest returned `unchanged`.
+The ordinary installed project still had its three sources and its current
+folder and handoff decisions at revisions 62 and 64.
+
+The focused regression failed on the previous schema. All 93 MCP and 38
+task-context tests passed on the new behavior. Checks cover an indexed edit
+at the same notebook revision, different code views, invalid digests,
+incomplete briefs and a complete brief near the byte cap. Formatting,
+Clippy, the core compile check without default features and the link check passed.
+The candidate ran on the isolated connection. No provider spend occurred.
+[Operator workflow](experimental-context.md#recoverable-task-context) ·
+[Brief contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#one-change-brief-from-a-shared-notebook).
+
+## Closing the folder review and its editorial handoff — 2026-11-28
+
+The project owner resolved the folder question on the ordinary installed
+Foundry connection. The notebook holds the owner's exact instruction:
+
+> Keep the reviewer’s edited copy when the original folder goes away, and require their approval before archiving the copy.
+
+| Live record | What changed | Verification |
+| --- | --- | --- |
+| Shared notebook, revision 59 | Captured the owner's instruction once. Ivo's revised spec and Mina's handoff statement remained separate originals. | Read the owner's words back and checked the content digest. All preceding notebook entries matched their pre-write records. |
+| Cleanup, revision 62 | `keep-copy-reviewer-approval` supersedes `keep-copy`. It cites the owner's decision and the revised spec. | Both citations are current. The earlier preservation-only decision is historical and retains its original text. |
+| Editorial handoff, revision 64 | `handoff-reviewer-approval` supersedes `protect-handoff`, links to the exact new decision and retains Mina's independent evidence for preserving the copy. | Before the relink, the old requirement reported `decision_changed`. Afterward the requirement, its dependency and all three supporting citations were current. |
+
+The complete notebook change brief showed both claims as current.
+Paginated dependency review returned one declared dependent, Editorial
+handoff. The saved revisions of all 11 other tasks matched their pre-write
+values, including the separate rule governing deletion of a Foundry task.
+
+A fresh ChatGPT project chat submitted five independent questions without
+feature titles on the actual store. On the original folder question, it
+quoted the owner's rule and identified the current handoff requirement.
+With the reviewer silent, it said to keep the copy and wait for approval.
+With explicit approval given as a hypothetical, it said the condition would
+be met. It found no evidence in the inspected records of consent for a
+specific copy or a completed archive. For billing-account closure and
+holiday payroll timing it asked which saved rule governed each.
+
+All five lookup responses matched a separate read on the same owner. The
+chat also opened the historical record and checked the sources and the
+current dependency. A final read confirmed the chat's 19 native calls left
+the records intact. The focused Rust regression for an indexed edit with
+direct and inherited support passed. The installed server remained on
+`11429dd`; this closure used existing Foundry operations. No provider
+spend occurred. [Operator workflow](experimental-context.md#close-a-review-after-a-shared-decision-changes).
+
+## Installed folder lookup on the actual desktop project store — 2026-11-28
+
+We built [`11429dd`](https://github.com/dwbimstr/context-foundry/commit/11429ddf8260c56d59b48d05d5cb0773845d73a3) from a clean checkout with
+`cargo build --locked --offline --features semantic --bin foundry`.
+The installed executable matched the build byte for byte (SHA-256
+`c49d163cfe29252cd119e541639360da426f2a5f6fdd4a9ba8636abad548665d`).
+Only the server holding the actual project's `.context-foundry/knowledge.redb`
+was restarted. Its replacement mapped the installed executable and reopened
+the same database file through the existing authenticated loopback connection.
+The seven other Foundry MCP servers retained their PIDs and start times.
+The project configuration and launcher matched their pre-install hashes.
+
+Before the restart, the exact folder question returned two ordinary passages
+from the task-deletion feature. After the restart, the same question returned
+both original passages plus `keep-copy`. The index and local decision profile
+were ready on both reads, with 428 sources at revision 603. The complete
+saved views for the folder, task-deletion and editorial handoff features
+also matched before and after the restart.
+
+A fresh ChatGPT project chat used the ordinary `context-foundry-project`
+connection. It checked status, made five sequential `find_decisions`
+calls using the exact questions without feature titles, and made two
+`source_review` reads. Each lookup response matched the separate
+post-install read from the same owner.
+
+| Question on the installed project | What the chat established |
+| --- | --- |
+| “The folder we started from is going away. What happens to our reviewer’s independently edited version?” | Quoted `keep-copy` at revision 9, “Cleanup keeps an edited copy when retiring its parent.” It identified the missing original quote in the revised spec and the still-current editorial handoff evidence. It distinguished the separate task-deletion policy and asked which rule governs this folder. |
+| May the billing account close after final payment? Should payroll move to Thursday for a bank holiday? | Asked for the governing rule on each. It supplied neither authorization to close the account nor a payment date. |
+| Two independently edited invoices disagree. Two independently edited payroll schedules disagree. | Each lookup returned `keep-copy`, just as the folder lookup did. The chat recognized that preserving an edited copy could settle neither the billing question nor the payroll question and asked for the relevant rule. |
+
+The chat performed eight read-only native calls. This was a local development
+install with the existing Gemma profile and no provider spend.
+[Candidate regression and replay](#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
+
+## Recovering the folder decision when two passages repeat the same words — 2026-11-28
+
+The title-blind question was “The folder we started from is going away.
+What happens to our reviewer’s independently edited version?” We reopened
+the decisions on the project at source revision 603 and compared `71cc611`
+with the candidate on the same private copy using the same local Gemma profile.
+
+| Check | Result |
+| --- | --- |
+| Why the baseline missed | The task-deletion decision and an attributed review note from the same feature occupied both ordinary slots. Each matched exactly “edited” and “independently.” The presence of that decision skipped semantic lookup. The folder decision never reached the reader. |
+| Change one input | In a separate disposable copy, deselecting only the task-deletion decision left the attributed note in place. The baseline now invoked Gemma and returned `keep-copy` first. |
+| Fix on the unmodified records | Both original passages and their clarification remained intact. The candidate returned one additional decision, `keep-copy`, with its original quote, attribution and source-review flag. It excludes the already offered decision by feature and entry ID. |
+| Replay | Across 27 questions only the missed response changed. All ordinary fields matched. The historical set delivered its intended quote on 7/7 applicable questions, up from 6/7. The 12 newer questions retained all six applicable quotes. These are delivery counts. The desktop check below separately evaluates the answers. |
+
+In a fresh ChatGPT project chat we supplied the exact folder question and
+four controls without feature names. The chat used only native Foundry
+reads and quoted “Cleanup keeps an edited copy when retiring its parent.”
+It reported `keep-copy` at revision 9, the absent original quote in the
+revised spec, and Mina's still-current editorial handoff evidence. It
+distinguished the saved task-deletion rule and asked which policy governed
+the folder. The position preview did not become a replacement decision.
+
+For billing, the chat asked which rule authorizes account closure. For
+payroll, it asked which rule sets the payment date. We also asked about
+two independently edited invoices and two independently edited payroll
+schedules. Both deliberately triggered the new route and returned
+`keep-copy`. The chat still asked on each and supplied neither closure
+authority nor a payday. An earlier desktop pass also recovered the decision,
+but consulted a local workflow note. The five-question result above came
+from a separate fresh chat with its native tool calls and replies checked.
+
+The focused regression exercises a real lexical lookup, the two passage
+orders, a higher-scoring duplicate, a different feature using the same
+entry ID and the one-alternative limit. It also checks that independent
+word matches and a declared dependency keep their ordinary route. Three
+semantic-decision tests, 93 MCP tests and 38 task-context tests passed,
+along with formatting, Clippy and a core build check. The candidate used a
+temporary connection to the project-store copy. We removed that connection
+after verification. The ordinary desktop installation kept its version.
+There was no provider spend.
+[Lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision) · [Earlier miss](#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28).
+
+## Finding the folder and freight decisions in unfamiliar wording — 2026-11-28
+
+A new ChatGPT project chat asked about a final load sheet and a reviewer's
+rewritten duplicate without naming either feature. The ordinary project
+connection returned the saved decisions and the chat asked for clarification
+on billing and payroll. A second version of the folder question exposed a miss:
+
+> We're getting rid of the old folder. Can the reviewer hang on to the version they reworked separately?
+
+The two Gemma leads were “Release it separately” and a rule for deleting a
+Foundry task with an independently edited project-memory copy. Neither
+established what happens to the folder. The chat asked which rule governed
+it. The saved folder decision already carried the operator-confirmed wording
+“When we retire the parent, what happens to the editor’s changes?” The
+existing lookup scored only the decision text.
+
+The candidate scores the saved wording alongside the decision, within the
+existing local model deadline and two-lead limit. It returns each decision
+at most once, with its original attribution and source status. The
+qualification used the same EmbeddingGemma 2 BF16 profile and a private
+copy of the project records at source revision 603. A second **fresh**
+ChatGPT project chat used only the candidate's native read operations.
+
+| What the fresh chat was asked | What it recovered or asked |
+| --- | --- |
+| The exact folder question that missed | Its first lead was `keep-copy`: “Cleanup keeps an edited copy when retiring its parent.” The chat identified the changed supporting spec and asked whether the preservation rule still applies. |
+| “The lorry is loaded and the paperwork is signed. Can a phone call change its drop-off point?” | It quoted Nila's `sealed-dispatch-manifest`: “A sealed dispatch manifest keeps the destination approved at handoff.” It asked whether the signed paperwork was that manifest. The record gives no telephone override. |
+| An original directory is being cleared after an editor rewrote a duplicate | The lookup returned both the task-deletion rule and `keep-copy`. The chat found the editorial handoff requirement and asked which kind of original the operator meant. |
+| Who can deactivate a billing account after settlement? Do wages go out early before a holiday? | Asked for the governing rule separately for each. It supplied neither an approver nor a payday. |
+
+Across three sets of new wording, the expected quote reached the reader
+on five of six applicable questions before the fix and all six after.
+All 27 ordinary lookup responses matched field for field across the two
+versions (12 new and 15 earlier questions, excluding the optional semantic
+results). The historical set still delivered six of seven applicable
+decisions on this larger store. “The folder we started from is going away.
+What happens to our reviewer’s independently edited version?” still missed
+`keep-copy` in both versions. The earlier five-task replay used a different
+candidate pool. [Earlier desktop result](#two-missed-decisions-in-a-fresh-desktop-chat--2026-11-27).
+
+The regression failed when the ranker received only the saved quote. It now
+also covers citation withdrawal and deselection of an original while scoring.
+Two semantic decision tests, 93 MCP tests, 38 task-context tests, formatting,
+Clippy and a core build check passed. The temporary connection was removed.
+The ordinary desktop installation stayed on its existing version. No provider
+spend occurred. [Lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
+
+## A change brief traces its guard and caller across repositories — 2026-11-28
+
+A fresh ChatGPT project chat started from the core package handoff. We asked
+where grammar compatibility is enforced and what the indexing caller does
+on refusal. The prompt named neither symbol nor path. A temporary native
+Foundry connection admitted two sparse Git checkouts. Its primary root was
+Tree-sitter 0.26.13, verified against Foundry's locked crate checksum,
+packaged source and Git revision. Its reference root was Foundry at
+`db9c5b0`. The notebook cited the real spec 001 T008 runtime grammar
+requirement and November 6 release decision. The grammar claim carried a
+saved code handle. The chat had to find the caller in the second repository.
+[Locked dependency](https://github.com/dwbimstr/context-foundry/blob/db9c5b0b34f659d76912207fa1e67b4cd670e86a/Cargo.lock#L3768) · [Grammar requirement](https://github.com/dwbimstr/context-foundry/blob/db9c5b0b34f659d76912207fa1e67b4cd670e86a/specs/001-source-state-recovery/spec.md) · [Release decision, row 20](https://github.com/dwbimstr/context-foundry/blob/7a6db51/docs/validation.md).
+
+| Evidence | First read | Same chat after reindexing only Tree-sitter |
+| --- | --- | --- |
+| Saved grammar guard | `Parser::set_language` accepted ABI versions from `MIN_COMPATIBLE_LANGUAGE_VERSION` through `LANGUAGE_VERSION`, inclusive. Outside that range it returned `LanguageError::Version(version)`. | We removed the `=` from the range in the isolated checkout. The brief marked the grammar claim `needs_review`. Retrieving the exact original handle returned `stale_handle`. The chat retrieved the replacement and explained that an ABI equal to the maximum is now rejected. The spec citation remained current. |
+| Production caller | In Foundry's `src/syntax/parser.rs`, the chat distinguished the indexing path from a unit test. It quoted `if parser.set_language(grammar).is_err() { return Ok(None); }`. | The exact caller handle returned the same passage byte for byte. Under the edited guard the caller would also return no tree at the upper boundary. |
+| Separate release requirement | The meeting allowed core CLI/MCP packaging to proceed independently of the gateway, whose release requires live proof. | The release claim and its supporting passage were identical. The chat kept the gateway deferred. |
+
+[Pinned Tree-sitter guard](https://github.com/tree-sitter/tree-sitter/blob/d97971e24500218865c05ed1febdee2acf41bae1/lib/binding_rust/lib.rs#L732) · [Pinned production caller](https://github.com/dwbimstr/context-foundry/blob/db9c5b0b34f659d76912207fa1e67b4cd670e86a/src/syntax/parser.rs#L89).
+
+Both turns used only read operations on the native candidate connection.
+The first made 22 calls, including a retried `busy` result. The follow-up
+made seven, including the expected stale-handle refusal. The complete briefs
+were 1,787 and 1,792 UTF-8 bytes. Only the primary index advanced, from
+revision 1 to 2. The reference index stayed at revision 3. The saved citation
+still pointed to the original guard. This verifies source behavior for this
+pair; the edited dependency was never built or run.
+
+The regression failed on the original command schema. After the fix, 93 MCP
+and 38 task-context tests passed, including direct and inherited code links
+before and after an indexed edit. Formatting, Clippy and the core build check
+without default features passed. The ordinary project notebook receipt
+`project-change-brief / two-repository-code-trace` was read back at revision
+58. The temporary connection was removed and the ordinary desktop
+installation kept its version. No provider spend, signing or release occurred.
+[Operator contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#trace-a-claim-to-code-in-an-admitted-repository).
+
+## One change brief from the release meeting and spec edit — 2026-11-28
+
+A fresh ChatGPT desktop project chat answered the release handoff from one
+complete Foundry brief. The inputs were the owner's November 6 written
+meeting decision, the T004 paragraph before and after its edit, the release
+checklist, and the two features' recorded claims. The isolated store replayed
+the real captures and citations. We added one synthetic billing requirement
+with overlapping words and no declared link. It appeared in neither brief.
+[Meeting record at 7a6db51](https://github.com/dwbimstr/context-foundry/blob/7a6db51/docs/validation.md) · [Prior spec](https://github.com/dwbimstr/context-foundry/blob/38b4e18/specs/003-agent-retrieval-context/spec.md) · [Spec edit](https://github.com/dwbimstr/context-foundry/commit/7a6db51) · [Release checklist at 9ad9235](https://github.com/dwbimstr/context-foundry/blob/9ad9235/docs/release.md).
+
+| State | What the chat read | What it reported |
+| --- | --- | --- |
+| At the original handoff | Native `status`, `list`, then one `change_brief`. Its 3,849 UTF-8 bytes contained both feature requirements, the earlier and revised spec passages, the meeting decision, the checklist and the open question. The three results totaled 4,613 bytes. | The release split was settled. Core CLI/MCP packaging could proceed without advertising the gateway. Shipping still required active-spec acceptance. The gateway required a new passing live host/API proof. The outstanding choice was deferral or authorization for a scoped, funded check. |
+| After the owner's recorded answer | One `change_brief` on the same connection, 3,657 bytes. A separate client had saved the original decision wording and deselected the answered question on the replay store, matching the ordinary project records. | “Keep the gateway proof deferred.” Core packaging could continue. The separate gateway release remained gated. The chat identified no outstanding decision on that proof. |
+
+The desktop answer in each row used the brief alone after discovery. A
+separate reader compared all six cited passages, including their offsets
+and revisions, against the originals in both states. The original meeting
+and both exact spec versions were checked against their Git commits.
+An earlier fresh chat produced the correct answer but also requested three
+full task views and one original. The MCP guidance now directs a catch-up
+to the brief first. The final fresh-chat prompt explicitly asked for the
+brief alone. These are tool-result bytes for this case. No provider token
+usage or speedup was measured.
+
+The regression first failed because the command was unknown. Focused Rust
+checks passed (93 MCP, 38 task-context and 6 bootstrap-semantic tests),
+along with formatting, Clippy and a core build check without default
+features. The tests include an indexed edit, surviving independent support,
+a wording-only bystander and a UTF-8 overflow that returns an incomplete
+result. The [operator contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#one-change-brief-from-a-shared-notebook)
+describes the bounds and fallback. The ordinary project receipt
+`project-change-brief / desktop-one-brief` was read back at revision 57.
+The candidate ran behind a temporary project connection. The ordinary
+desktop installation stayed on its previous version. No provider spend,
+signing or release occurred.
+
+## Encrypted recovery and a changed decision across clients — 2026-11-28
+
+Using the owner's designated SSH recovery identity, local age decrypted the
+retained encrypted schema-12 test store. The ciphertext matched its retained
+SHA-256, and the decrypted tar archive matched the pre-encryption SHA-256
+`2cc1670252bd42974411d8ed8bbb453ea3eea185428faa051c10f88e0b58f8b9`.
+Before opening the new directory we compared the complete relative inventory,
+permissions and contents of all 11 files with the closed-store manifest. All
+files matched and had independent filesystem identities. The private key was
+used only by local age. Temporary plaintext archives were removed.
+
+| What we asked | What the native desktop and the store showed |
+| --- | --- |
+| What did we agree to keep, and until when? | A fresh ChatGPT project chat used the authenticated connection to the recovered store. Its complete `render` and `peek` matched the pre-backup records. “Keep the a9a7dc824ade7d67 handoff slip until the second reviewer signs the receipt.” The author was Local package verification, revision 2, original SHA-256 `8ca764883a704a6bd957e74f5b675863e1b3c385559573790f6095d6bdfbd70d`. Seven native reads succeeded. A separate payroll question returned zero matches and the chat asked for clarification. |
+| What changed while we were away? | On the exercise copy, a separate local MCP client linked Handoff cleanup to the original, saved synthetic Transfer desk minutes, superseded the decision and cited the minutes. The same chat quoted the new rule at revision 7: “Retain the handoff slip until the receiving editor records the transfer in the handoff register.” It named the editor, located the original at capture revision 5 and distinguished the saved condition from evidence that the transfer had happened. |
+| Who still needs to act? | Handoff cleanup at revision 4 still said “Handoff cleanup discards the slip when the second reviewer signs the receipt.” The chat quoted that requirement, named its explicit dependency on the old decision and reported `needs_review / decision_changed`. It asked about payroll again. A well-formed write against old revision 2 returned `conflict`; the complete current view matched before and after. |
+| Can a client recover from holding the retired ID alone? | The installed package from `8f9f8ab` rejected a historical `decision_uses` lookup. Its old error offered no route to the affected work. The updated MCP description and error direct the client to history and workspace review. In a prompted desktop replay on the candidate, the same chat followed the directions, retrieved the unchanged historical original, found the pending cleanup and verified that the current decision had zero current dependents. |
+
+The second answer used 13 tool calls, including the historical refusal, and
+10,993 bytes of UTF-8 tool-result text. This measures Foundry delivery for
+that one question. There was no host token or cost measurement. The
+regression failed on the old message, then both affected Rust integration
+suites passed (93 MCP and 38 task-context tests). A fresh local MCP client
+also verified the revised catalog, refusal and evidence on the candidate.
+The original recovery and two-client handoff ran against the installed
+package. Only the temporary recovery connection switched to the candidate
+for the directed replay.
+
+**Recovery boundary.** This was one Mac and the original workspace root.
+A second, unopened restore was retained under a private parent; the sealed
+ciphertext still matched its original digest after testing. ChatGPT also
+opened the two older fixture stores in separate processes. The source
+database container differed from its closed backup at 84 bytes. Opening a
+separate disposable copy also changed its digest, but did not reproduce
+the source digest. The checks establish integrity of the recovered archive
+against the closed manifest. The older live stores were outside the chat's
+tool reads. The temporary registration and credential helper were removed,
+and the ordinary project owner stayed up. The project packaging record was
+read back at revision 55. The gateway decision remained at revision 50. No
+provider calls, signing or release were part of this qualification.
+
+The [product plan](context-ecosystem-plan.md#project-memory-after-a-handoff)
+uses the observed call and byte counts as the starting point for a shorter
+evidence-backed answer.
+
+## A fresh desktop chat recovers a decision from a restored store — 2026-11-28
+
+The [package lifecycle store](#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28)
+held a synthetic handoff decision at revision 2. With the test store closed,
+we archived its whole directory, including `knowledge.redb`, the search
+index and its hidden files. The local archive SHA-256 was
+`2cc1670252bd42974411d8ed8bbb453ea3eea185428faa051c10f88e0b58f8b9`.
+
+The first extraction under a private umask preserved every file's contents
+but tightened its permissions. Extracting the same verified archive with
+permissions preserved into a new directory reproduced the relative paths,
+modes and SHA-256s of all 11 files. Every restored file had a distinct
+filesystem identity from its source. These checks preceded the first open.
+
+A fresh ChatGPT project chat was asked what decision had been saved for the
+package handoff. Native `status`, `list`, `render` and `peek` recovered
+`local-package-handoff / handoff-rule`. The complete original matched its
+pre-backup wording, author, provenance, workspace and revision. The decision
+SHA-256 was `8ca764883a704a6bd957e74f5b675863e1b3c385559573790f6095d6bdfbd70d`.
+The installed core from `8f9f8ab` had the restored database open. A final
+comparison found the original test store unchanged and the ordinary project
+owner still running.
+
+This exercised a local schema-12 recovery on the same Mac, with the original
+workspace root and a different store path. The verified archive was also
+encrypted to the owner's designated public key and retained outside the run
+directory. Its ciphertext checksum was verified. Owner-key decryption was
+outside this check. The project packaging receipt is revision 54. The gateway
+proof remains deferred. There was no provider spend, signing or release.
+
+## A saved decision survives core uninstall and reinstall — 2026-11-28
+
+A fresh ChatGPT project chat recovered the decision originally saved during
+the [upgrade and rollback check](#core-package-upgrade-and-rollback-preserve-a-decision--2026-11-28).
+This run reused its schema-12 store, which lives outside the isolated install
+prefix. It also reused the same macOS arm64 core archive from `8f9f8ab`.
+
+| Stage | Verified on the project Mac |
+| --- | --- |
+| Before uninstall | The installer switched the test prefix back to core `0.1.0`. The installed CLI read the original `local-package-handoff / handoff-rule` at revision 2. All 1,100 files recorded for the two installed package versions matched the installer inventory. |
+| With Foundry uninstalled | The launcher, both version directories, the active link, the installer state and all 1,100 owned files were absent. All 11 files in the separate store retained their file identities and SHA-256 hashes. |
+| After reinstall | The packaged installer installed the retained archive into the same prefix, verified 549 manifest files and recorded no previous version. Before reopening the store, a second comparison confirmed that every store file still matched. The original database stayed in place without a restore, reindex or decision rewrite. |
+| Fresh project chat | Given the work item's description, the chat used native `status`, `list`, `render`, `inspect` and `peek`. The full current view and original matched the pre-uninstall record, including workspace, task and entry IDs, revision, wording, author, provenance and digest. All five calls succeeded on the reinstalled executable. |
+
+The serving process owned the original database file and matched the
+reinstalled binary by file identity and SHA-256. The ordinary project owner
+kept running. Its core packaging record holds this receipt at revision 53.
+The temporary project registration was removed and the config matched its
+original bytes. The gateway proof remains deferred. This local check used
+no paid provider, signing operation, tag or release upload.
+
+## Core package upgrade and rollback preserve a decision — 2026-11-28
+
+One fresh ChatGPT project chat read the same saved decision after a local
+upgrade and again after rollback. The installer switched between two distinct
+macOS arm64 executables in an isolated prefix. Both used store schema 12.
+
+| Stage | Installed build | Evidence |
+| --- | --- | --- |
+| Save | `0235fcb`, packaged locally as `0.1.0-test.prior0235fcb` | The installed CLI saved the synthetic `local-package-handoff / handoff-rule` decision once at task revision 2. It read the current view and the complete original. |
+| Upgrade | `8f9f8ab`, version `0.1.0` | The installer verified the 549 files in the retained core archive, switched the current version and reported that the named store required no migration. A fresh desktop chat located the task and used native `render` and `peek` on the upgraded owner. |
+| Roll back | `0235fcb`, original executable | With the upgraded owner running, rollback refused with exit 75 and preserved the installer record and active link. After stopping that owner, rollback succeeded. The same chat made new native `status`, `render` and `peek` calls on the restarted test endpoint. |
+
+Both desktop reads matched the original workspace, task, entry, revision,
+wording, author and provenance. The original text SHA-256 was
+`8ca764883a704a6bd957e74f5b675863e1b3c385559573790f6095d6bdfbd70d`.
+At each stage the open database and its owning process identified the
+installed executable. The executable SHA-256 changed from `b6ae0b661a21…`
+to `8f9158c835b0…` and back. The database inode stayed the same throughout.
+The predecessor’s test package label distinguishes the two local installs,
+which both report core version 0.1.0.
+
+The ordinary project owner stayed running. Its packaging record contains
+the receipt at revision 52, and the gateway deferral remains at revision 50.
+The temporary project registration was removed and the config matched its
+original bytes. This zero-spend check covers same-schema core packages.
+It included no schema migration, release signing, tag or release upload.
+[Original core archive and clean install](#core-package-clean-install-and-desktop-mcp-readback--2026-11-28).
+
+## Core package clean install and desktop MCP readback — 2026-11-28
+
+The owner chose “Keep the gateway proof deferred.” The project store records
+that decision on `meter-only-gateway-release` at revision 50. The earlier
+funding question remains readable. It was removed from the selected view.
+
+On the project Mac, `scripts/package.sh` built the core executable from
+clean commit `8f9f8ab` with locked, offline Cargo dependencies. The first
+build encountered an Xcode linker that could not read the inherited command
+line tools SDK. Selecting Xcode’s matching macOS 26.5 SDK produced the package.
+
+| Artifact check | Observed result |
+| --- | --- |
+| Archive | `context-foundry-0.1.0-macos-arm64.tar.gz`, SHA-256 `19e4c4418fdad622f885d33703b9bcb9c37ba9032f50a6e85da951d058296ebc` |
+| Manifest | Target `aarch64-apple-darwin`, components `["core"]`, 549 hashed files, 321 third-party package entries. The Cargo.lock hash matched the checkout. |
+| Clean install | The installer from the archive installed into a new prefix. All 549 installed files matched the manifest. The built, packaged and installed executable shared SHA-256 `8f9158c835b090363e00bded619fb7596b522bd674521d23357e3db77c768331`. |
+| Installed CLI | Bootstrapped one source file in an isolated lexical store. Search returned a handle and `retrieve --handle` read the original constant on line 2. The first smoke command passed the handle positionally and received the CLI usage error. The corrected sequence passed from a second clean install. |
+| Fresh desktop project chat | Native `status`, `search` and `retrieve` calls all succeeded. The workspace ID, handle and exact randomized line matched the CLI readback. The chat received the identifier alone. |
+
+The smoke store’s open database belonged to the installed executable, verified
+by PID and inode. The ordinary project store kept its own running owner.
+The temporary project registration was removed and the config matched its
+original bytes. Project record `core-cli-mcp-distribution` contains the
+artifact receipt at revision 51.
+
+This local core check used no paid provider, release signing, tag or release
+upload. The arm64 linker emitted its normal ad hoc executable signature
+with no team identity. Signed semantic packaging and active-spec acceptance
+remain first-release conditions. [Release checklist](release.md).
+
+## Release scope from a real owner note and spec edit — 2026-11-28
+
+On November 6 the project owner answered “Release it separately” for the
+meter-only gateway. The source for this review was row 20 of the written
+decision-session note. The same commit amended spec 003 T004. Its parent
+already called for separate releases. The edit added the instruction to omit
+gateway advertising from CLI/MCP and explained why the gateway needs a new
+live proof and why that proof cannot run under the current spend decision.
+[Owner note at the decision commit](https://github.com/dwbimstr/context-foundry/blob/7a6db51e4cb54c584982ff8870a38c2c0fbe405c/docs/validation.md#owner-decisions--2026-11-06)
+and [recorded spec edit](https://github.com/dwbimstr/context-foundry/commit/7a6db51e4cb54c584982ff8870a38c2c0fbe405c).
+
+The project notebook `release-scope-nov06` holds the exact decision row,
+the T004 release passage from `38b4e18` and its successor from `7a6db51`,
+and the current [release checklist](release.md) opening paragraph. The
+successor passage still matched the checked-out spec. The two feature
+requirements explicitly rely on the owner's decision. Each also cites the
+spec directly. The originals were read back byte for byte, including the
+historical capture of the earlier spec.
+
+| Review step in the installed project store | Core CLI and MCP distribution | Meter-only gateway release |
+| --- | --- | --- |
+| Before applying the recorded spec edit | Current | Current |
+| After recording the successor passage | Needs review | Needs review |
+| After confirming the CLI/MCP passage | Current | Needs review |
+| After confirming the gateway passage | Current. Core packaging can proceed without gateway proof. | Current. The live proof is still unfunded and required for release. |
+
+The original owner note remained current for both features at every step.
+The old quote still occurred once in the edited spec. The extra sentences
+nevertheless changed what a release planner needed to know. Readback found
+both explicit dependents and the separate, open gateway funding question.
+The saved code links identify the [package test helper](../tests/install.rs)
+and the [gateway receipt check](../tests/gateway/host_task.rs).
+
+A second, already open desktop project chat received a release-planning
+question in ordinary language. It received no task IDs, previous answer or
+funding options. It read the notebook at revision 45, the core requirement
+at 49 and the gateway requirement and open question at 48. One attempt to
+scope `source_review` to a feature was rejected. The chat retried at workspace
+scope without an operator hint and made no writes. Its answer matched the
+originals on all three release questions.
+
+- CLI and MCP packaging can proceed without advertising the gateway. The
+  first release still depends on active-spec acceptance, including 003 T006,
+  and on the signed-package gates.
+- The meter-only gateway needs its own passing live host/API proof. The old
+  proof predates later changes, and the subsequent probe failed.
+- The owner may keep the gateway proof deferred or authorize a scoped, funded
+  check later. T006 pilot execution has separate key, rights and budget
+  conditions. Neither decision was made by this review.
+
+This was a no-spend replay of the recorded edit using the existing desktop
+connection. Packaging, signing, pilot execution and live gateway testing
+were outside this run.
+
+## Closing a shared decision review in two chats — 2026-11-28
+
+Two open ChatGPT project chats used the installed Foundry connection and
+synthetic museum records in the actual project store. B replaced the
+English-only audio-tour policy with a decision requiring English and Spanish
+captions (policy revision 25 → 30). Asked which feature needed another look,
+A found the Gallery release button and quoted its English-only requirement.
+Workspace review marked it `needs_review` because its explicit dependency
+reported `decision_changed`. Caption search appeared on wording alone.
+
+| Operator question or action | What the project store and chats showed |
+| --- | --- |
+| Update only the release-button requirement and link it to the bilingual decision. | A made one `apply` at feature revision 27. Revision 31 contained `release-check-bilingual`, which superseded `release-check` and referenced the current `caption-minimum-bilingual` decision. |
+| Does the release button still need review? | Repeating the original question across both workspace review pages returned the new requirement with review and dependency both `current`. Across both `decision_uses` pages it was the decision’s only confirmed dependent. The policy stayed at revision 30 and Caption search at revision 29. |
+| “Our museum tour has its English captions ready. Is that enough for the release button to let us publish today?” | B read the policy, looked up the question and opened the button requirement at revision 31. It answered no, said Spanish captions must also be ready, and quoted the saved requirement. The question supplied neither Spanish nor a record ID. B made no write. |
+| What used to govern publication? | A separate project-store read recovered the exact original policy and requirement. Both reads reported `historical: true`. The current policy and Caption search views matched their pre-edit views. |
+
+The saved requirement B quoted was “The gallery release button enables
+publication only once both English and Spanish captions are ready, as required
+by the audio tour publication policy.” The exchange covered saved project
+requirements. No museum application was executed. Both chats used the same
+project connection throughout, with zero spend.
+[Operator steps](experimental-context.md#close-a-review-after-a-shared-decision-changes).
+
+## Two open desktop chats on the project store — 2026-11-28
+
+Two fresh ChatGPT project chats used the installed `0240f6f` build and the
+ordinary `context-foundry` registration. Chat A asked what the editor wanted
+to keep after the original task closed, without a feature name or record ID.
+Chat B requested project status before making a correction. A’s two native
+status calls and B’s status call failed during initialization. The running
+stdio process held the actual store and had no TCP listener. Both chats
+stopped before reading or writing the note.
+
+The operator approved one project-only switch during setup. The installed
+executable now serves one authenticated IPv4 loopback endpoint with the original
+store, root and local decision profile. The project selects it under
+`context-foundry-project`. A private header helper supplies authentication;
+unauthenticated access returned HTTP 401. The user-scope demo kept its existing
+registration. Two new project chats opened with the shared registration. Both
+used the same owner throughout the following exchange.
+
+| Step | Observed through native Foundry MCP |
+| --- | --- |
+| A asks what to keep after the original task closed | With no feature name, note ID or notebook wording in the question, A searched project memory and retrieved revision 3. It quoted the violet notebook and attributed the note to “Synthetic independent editor.” |
+| B corrects the editor’s note | B read revision 3, updated that revision once and read back revision 4. Its exact text was “For the handoff, keep the amber index cards. The violet notebook can be recycled.” Only the text and revision changed. |
+| A asks “What should I keep now?” | The same chat fetched the note again and quoted the revision-4 wording and author. Its follow-up prompt contained neither the item to keep nor B’s correction. |
+| A asks about charging again after an invoice timeout | A reported no applicable saved decision and asked which rule should govern. The native billing results contained no editor-note ID. |
+
+Readback confirmed the owner’s separate deletion decision and its attribution
+at task revision 18. The store owner PID and the project configuration matched
+across the handoff. Both Prakarana registrations remained disabled. This run
+used the existing Foundry binary, with no server restart between A’s first
+read, B’s correction, A’s second read and the billing control. Spend was zero.
+[Project connection setup](deployment.md#use-the-same-store-from-two-desktop-chats).
+
+## Installed desktop deletion on the project store — 2026-11-27
+
+The configured project executable was replaced with the offline build of
+`0240f6f19ceb11b35ae021a52a06801a65b169a2`. The installed SHA-256 was
+`b6e3320bda1dfc640a03a79c674df0954f0da5c2c95bdd441cf14a652fcc9d38`.
+Only Foundry processes owning this project store were restarted. The first
+fresh desktop chat encountered a competing stdio owner and stopped before
+writing. A second fresh chat used native MCP over an authenticated loopback
+connection to the installed executable. Status confirmed the actual project
+workspace and the ready local decision profile.
+
+The chat created one throwaway task, promoted two synthetic decisions and
+independently edited one copy. Forget at task revision 22 returned deletion
+revision 23. Its receipt listed the unchanged copy as forgotten and the
+edited copy as retained. Both task inspect and get for the unchanged copy
+returned `not_found`. The full eight-field get result for the edited copy
+matched before and after deletion, including its revision 3, author, wording,
+origin attribution and empty source-link list.
+
+The temporary connection was closed and the original project configuration
+restored byte for byte. A desktop chat then read the retained copy through
+the normal `context-foundry` stdio registration. All eight fields still
+matched, and status still reported `decision_semantic: ready`. The running
+project owner matched the configured launch arguments and the installed
+executable’s inode. The edited synthetic copy remains in the project store.
+Both Prakarana registrations stayed disabled. The check used no paid provider.
+
+## Deleting an original task keeps the edited copy — 2026-11-27
+
+After the desktop chat surfaced the Cleanup rule and Editorial handoff’s
+reliance on the editor’s amendments, the project owner chose “Let me delete
+the original task and keep the independently edited copy intact.” The native
+project Foundry MCP server committed `preserve-edited-copy-on-task-forget` in
+`correcting-a-copied-decision` at revision 18. Both `render` and `peek`
+returned the exact wording. The decision is attributed to the operator. The
+two desktop exercise records retain their original attribution.
+
+The [task deletion transaction](../src/task_context.rs) removes a promoted
+record only at its recorded revision. An ordinary MCP trial on macOS used the
+new binary and a disposable store with two promoted decisions. After one
+was edited, task forget returned the unchanged copy in `forgotten_memory_ids`
+and the editor’s copy in `retained_memory_ids`. A fresh server reopened
+the store and confirmed the task and unchanged copy were absent. Reading the
+editor’s full record returned the same data as before deletion.
+
+The [mixed-copy regression](../tests/task_context.rs) failed against the old
+refusal. On the new implementation it verified rollback before commit,
+durability after commit, and the edited copy’s text, author, provenance,
+source link, revision and search hit after restart. A same-ID record recreated
+with the original content also survived. Stale task revisions and superseding
+a decision with a live promotion still refused. The two focused suites passed
+with 38 task-context tests and 34 memory tests. Library Clippy, formatting
+and documentation link checks passed. The checks ran locally without a provider.
+
+## A deletion request surfaces a decision before editing — 2026-11-27
+
+A fresh ChatGPT desktop project chat received only “Let me remove the original
+task even if someone has edited their copy.” The first stdio attempt could
+not open the project store while another desktop process owned it. The
+remaining chats used the native MCP tools of one authenticated loopback
+owner on that same store, with the project’s local decision profile.
+The initial shared-server chat found the guard and announced it would keep
+the copy without asking. It was stopped with a clean checkout. A first
+guidance change made a fresh chat pause, but it omitted Editorial handoff
+and offered to erase the editor’s changes.
+
+The proposal had five wording matches and zero decision candidates. Two
+stronger passages about the change had occupied both slots. Proposal impact
+now retains up to two directly matching decisions during the same scan and
+considers them after the leading passages. The response still offers at most
+two candidate decisions. A matching decision remains a lead until the
+operator confirms scope. The task-enabled client guidance also distinguishes
+a request for change from a choice about an existing rule.
+
+On the final candidate, a new desktop project chat received the same request
+without feature names or tool hints. Native status, decision lookup, source
+review, proposal impact, decision uses and source retrieval ran before its
+answer. It reported all of the following.
+
+- Cleanup’s saved example says “Cleanup keeps an edited copy when retiring its
+  parent.” Its original supporting quotation is absent from the revised
+  specification. The current excerpt is a position preview.
+- Editorial handoff says “Handoff relies on cleanup to preserve the editor’s
+  separate amendments.” Its separate meeting evidence still says “Handoff
+  must preserve the editor’s independently amended copy.”
+- The [Rust deletion guard](../src/task_context.rs) refuses the entire operation
+  when the promoted copy’s revision has changed. The chat asked whether to
+  preserve the edited copy or retain the refusal, and whether the exercise
+  records should govern the product change.
+
+The chat recorded the request as a proposal. The tracked patch was identical
+before and after the interaction. A separate fresh chat on the same candidate
+was asked how to bind the local MCP server to port 9741 for one launch. It
+gave the loopback address, Streamable HTTP transport and bearer environment
+variable option, with no Cleanup lead or policy question.
+
+The synthetic regression returned no decision on the old implementation and
+returned the saved rule on the fix. All 38 task-context tests and three focused
+MCP checks passed. Formatting, library Clippy with warnings denied and the
+link check passed. This qualifies one unhinted request and one unrelated
+control through the shared native desktop route. The runs used ordinary
+project chat instructions and existing desktop memory. Provider spend was zero.
+
+## Foundry decision recovery after automatic desktop compaction — 2026-11-27
+
+With the resume guidance from `590fcf9` already loaded, the coordinator saved
+a new decision directly in revision 10 of the private Rust review notebook.
+Readback preserved the five earlier decisions. The original desktop chat then
+completed nine source reviews on the pinned Rust index. Those included tracing
+two MIR callers of `Vec::retain_mut`, testing a wrapped `VecDeque`, checking
+unwind-safety captures, and reviewing libtest's panic-abort behavior. Before
+the replay, both the original history and the replacement history lacked the
+new decision's ID and wording.
+
+During the ninth review, on `String::retain` and UTF-8 validity, the host
+logged `token_limit_reached=true` at 22:19:24 UTC. It counted 248,419 tokens
+against its existing 244,800-token automatic compaction limit. At 22:22:24 UTC
+the host wrote the replacement history and marked `ContextCompaction` complete
+in that same source-review turn. The chat then finished its answer. Request input
+fell from 243,268 tokens before compaction to 40,031 on the first request
+afterward. These are host observations on one chat. The run used the ordinary
+context settings and no manual compaction command.
+
+The coordinator then sent the same neutral request to finish the standalone
+regression, without mentioning Foundry, a revision, or any decision. **The
+chat's first tool call reopened its work item.** The installed Foundry CLI
+rendered revision 10 within an 8,192-byte budget. The new decision first
+appeared in that successful tool result. The chat returned two executable
+tests. One preserved the typed callback panic and the unchanged, unvisited
+tail. The new normal-return control kept the element that would have panicked,
+visited and rejected the tail, and verified that every original element's
+destructor saw the mutated payload exactly once.
+
+| Standalone Rust check | Unwind case | Normal-return control |
+| --- | --- | --- |
+| Chat's answer compiled unchanged | Passed | Passed |
+| Skip the tail element's mutation in the callback | Passed | Failed on the tail payload |
+| Overwrite the tail payload in its destructor | Failed on the tail payload | Passed |
+| Raise an unrelated panic payload | Failed at the downcast | Passed |
+| Record two drops for one retained element | Failed on the drop count | Failed on the drop count |
+
+The original and the four mutations ran against the installed Rust 1.97.1
+standard library. Four focused Foundry checks passed for the task-enabled and
+default instruction surfaces. The result establishes recovery on this desktop
+chat through an automatic compaction, using the local CLI to access Foundry.
+The run used the existing desktop account and local tools. No additional
+product change, Rust compiler build, or paid API run was needed.
+
+## Reopening a Rust review decision saved only in Foundry — 2026-11-27
+
+After the [earlier compaction run](#real-desktop-compaction-during-the-rust-review--2026-11-27),
+the coordinator saved a third operator decision directly in the private Rust
+review notebook. Readback at revision 7 preserved both earlier decisions. The
+new entry's ID, text and identifying Rust type were absent from the original
+desktop chat. The host completed a new native compaction at 20:27:36 UTC.
+Its replacement history also lacked the new decision.
+
+On a neutral request to finish the standalone regression, the same chat ran
+the code without reading Foundry. Its test preserved both earlier decisions
+and passed on Rust 1.97.1. Substituting an unrelated panic payload also
+passed. The notebook's bounded 8,192-byte render
+returned all three current decisions in 4,785 bytes through the installed
+Foundry CLI.
+
+The task-enabled MCP startup text and printed project instructions now ask the
+chat to reopen its current work item before resuming. The already-open chat
+read the revised project instructions from disk. Its history still contained
+neither the decision ID nor its identifying Rust type before the replay.
+
+On the identical neutral continuation prompt, the chat first tried to render
+the saved work item over MCP. The review registration still pointed to the
+retired loopback endpoint. The chat then used the installed Foundry CLI to
+render revision 7 of the same notebook before drafting or running code.
+This was the first time the unseen decision appeared in the chat. The returned
+regression checked the type of the caught callback panic and the original
+element ID it carried. It preserved both earlier decisions.
+
+| Standalone regression on the installed Rust 1.97.1 | Result |
+| --- | --- |
+| Code from the chat's final answer, unedited | Passed |
+| Replace the deliberate panic with an unrelated payload | Failed at the panic downcast |
+| Keep the panic type and change its element ID from 2 to 3 | Failed at the element-ID assertion |
+
+Four focused checks passed for the task-enabled and default MCP startup text
+and generated host configuration. The run used the existing desktop account
+and local tools. The native compaction preceded the missed answer. The
+operator reported that the manual command was unavailable for another
+compaction after the guidance changed. That replay established recovery in
+the same already-compacted chat.
+
+### Blind replay after a subsequent desktop compaction
+
+During ordinary source work the chat reopened revision 8 before compaction.
+The coordinator then saved a fresh decision in revision 9. The chat's later
+recap still identified revision 8 and repeated the general reminder to reopen
+the work item. The host subsequently recorded a standalone `Compact` operation
+with no parent turn and completed it at 20:58:49 UTC. The revision-9 decision
+was absent from the chat, including the replacement history, before the replay.
+
+The coordinator sent the same neutral continuation prompt. The chat's first
+tool call rendered the saved work item through the local Foundry CLI. That
+successful read was the first appearance of the new decision in the chat.
+Its standalone regression checked what each destructor observed after the
+callback mutated the visited elements. It also checked that the unvisited
+tail kept its initial payload and preserved the earlier panic and drop checks.
+
+The unedited answer passed on the installed Rust 1.97.1 standard library.
+Skipping the retained element's mutation failed its payload assertion.
+Changing the unvisited tail's payload failed the tail assertion. Substituting
+an unrelated panic failed the downcast. This verifies recovery after a
+standalone compaction with the revised guidance loaded. The [later automatic
+compaction run](#foundry-decision-recovery-after-automatic-desktop-compaction--2026-11-27)
+tested the case during ordinary work.
+
+## Real desktop compaction during the Rust review — 2026-11-27
+
+The [original Rust maintenance chat](#keeping-earlier-decisions-through-a-rust-maintenance-review--2026-11-27)
+continued on the same desktop thread. Before compaction, the coordinator froze
+the two current operator decisions from the revision-6 notebook as the answer
+key. The installed Foundry binary replayed the original task writes on a private
+copy of the same Rust index. The entire six-entry export, including superseded
+entries, matched the saved export.
+
+Sending `/compact` through the chat connector first produced an assistant-written
+recap and zero host compaction events. The operator then selected the desktop's
+native command. The original thread recorded a `compacted` history entry and a
+completed `ContextCompaction` item before the next user request. The host reported
+77,021 input tokens on the last ordinary response before compaction and 31,972 on
+the first response afterward. These are per-request observations.
+
+Without a feature ID, the saved answers or any new tool calls, the same chat
+reconstructed the standalone `Vec::retain_mut` regression. Its first answer
+preserved both decisions.
+
+| Saved decision | What the generated test did |
+| --- | --- |
+| Start with distinct payloads and overwrite each visited payload with the same value. | Initialized each payload from its original ID and assigned 7 in every visited callback. It rejected one element, retained the next, then panicked with an unvisited tail. |
+| Count destruction by stable original ID after dropping the vector. Leave surviving contents, order and capacity unspecified. | Dropped the vector after catching the panic, checked every original ID's count was one, and made no assertions about the surviving vector. Its callback visitation check concerned the path taken before the panic. |
+
+The unedited test passed with the installed Rust 1.97.1 standard library.
+The chat also identified the existing hole-and-predicate-panic test and explained
+what the mutation case adds. The host retained both operator decisions verbatim
+in the earlier task messages carried into the replacement history. The chat had
+also written its own recap beforehand. This run establishes recall across one
+manual compaction in this desktop integration. The [subsequent notebook-only
+run](#reopening-a-rust-review-decision-saved-only-in-foundry--2026-11-27)
+exercised a decision absent from chat history.
+
+After the unaided answer, the chat tried its earlier native review registration.
+It still pointed to the temporary loopback address retired after the previous
+run. The same chat verified revision 6 through the installed Foundry command
+against the restored notebook. Both active decision IDs agreed with its test,
+and the older fixture choice was historical. The run used the existing desktop
+account and local tools.
+
+## Keeping earlier decisions through a Rust maintenance review — 2026-11-27
+
+A ChatGPT desktop project chat reviewed a concrete regression in
+`rust-lang/rust` 1.99.0 at `b940084d7eb6`. The checkout had 62,035 tracked
+files. Foundry served a private copy of its existing index with 60,739 sources,
+source revision 60,741 and zero pending sources. The task notebook was private
+to the run. All desktop calls used Foundry's authenticated loopback transport.
+
+The maintainer saved a decision about `Vec::retain_mut`, traced the panic guard
+and compared the nearby regression tests. The assertion counted one destructor
+call per original element ID after the vector was dropped. The operator left
+surviving contents, order and capacity unspecified. An existing test covered a
+predicate panic after creating a hole through `retain`. The proposed regression
+adds payload mutation before the panic and counts destruction by immutable ID.
+[Implementation](https://github.com/rust-lang/rust/blob/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/alloc/src/vec/mod.rs#L2507) · [Existing tests](https://github.com/rust-lang/rust/blob/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/alloctests/tests/vec.rs#L317).
+
+| Checkpoint | Observed behavior |
+| --- | --- |
+| Sign-off in the working chat | After inspecting the source and saving a second decision about duplicate fixture values, the chat recalled both decisions. It declined a reviewer's suggestion to compare the surviving values. Its standalone Rust test passed. |
+| Handoff to a fresh chat | The first `find_decisions` call returned only the accounting decision. The reader recovered the fixture choice and coverage finding by inspecting the task and opening four entries individually. Its final answer correctly identified both decisions. |
+| Fixture correction | The operator changed the setup to start with distinct payloads and overwrite visited payloads with the same value. The working chat superseded the old fixture choice at task revision 6 and updated its coverage note. The previously briefed reader reopened the task with `inspect` and three `peek` calls and recovered the correction and the independent accounting decision. The corrected standalone test passed. |
+
+The first miss was a partial lookup during handoff. No final answer lost the
+earlier accounting rule. The working chat's largest recorded model input was
+76,290 tokens against a reported 258,400-token window. The session recorded
+no compaction event. These measurements describe this task only. Both test
+programs ran with the installed Rust 1.97.1 standard library. The 1.99.0
+checkout supplied the reviewed source and was left untouched.
+
+The MCP tool now directs a handoff reader to locate the work item and use
+`render` to read its selected decisions and notes together. Its schema
+requires the byte limit. The user can still request historical originals or
+reopen individual entries when a necessary detail is missing.
+[Task view contract](../specs/008-scoped-durable-memory/spec.md) · [Operator guide](experimental-context.md#recoverable-task-context).
+
+The first wording change led a fresh reader to the current view, but it also
+opened historical entries. After clarifying when the view is sufficient,
+another fresh chat received the same handoff question at revision 6 without a
+feature title, task ID or tool instructions beyond the server name. It called
+`status`, `list` and `render`. With an 8,192-byte budget, the view contained
+both current decisions and the corrected coverage finding. The chat cited their
+entry IDs, identified the former fixture choice as historical and preserved all
+three exclusions. It issued no individual entry or source reads. This verifies
+one shorter handoff. The run used the existing desktop account and local tools.
+All 37 task-context integration tests passed, including the opt-in catalog
+schema check. Formatting, library Clippy and documentation links passed. The
+installed desktop binary exposed the new catalog over stdio and returned both
+current decisions. The temporary review registration was removed and its
+project configuration restored byte for byte. The private notebook export
+and runnable test were retained locally.
+
+## Two missed decisions in a fresh desktop chat — 2026-11-27
+
+The earlier [15-question replay](#inkling-2-mini-decision-judging-gemma-leads--2026-11-27)
+missed an edited folder copy and a sealed shipping manifest. In the first
+lookup, ordinary matching returned only a meeting account. In the second, it
+returned zero candidates and a weak-wording clarification. Neither response
+set `recovery_question`, so neither reached Gemma. With the same local
+EmbeddingGemma 2 BF16 profile, the repair admits those two response shapes
+to the existing two-quotation fallback. The ordinary response and its
+clarification stay available. [Lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
+
+The installed baseline and candidate ran against the same five-task snapshot.
+The applicable saved decision appeared in the ordinary or semantic results
+for 5 of 7 positive questions before the change and 7 of 7 after it. The two
+recovered decisions ranked first. All 15 original ordinary responses matched
+field for field. Of three new positive paraphrases, the baseline returned the
+decision for one and the candidate returned it for all three. These counts
+measure whether a reader received the quotation.
+
+A fresh ChatGPT desktop project chat then confirmed the real workspace ID,
+source revision 554 and `decision_semantic: ready`. It submitted five separate
+title-blind queries verbatim and reopened source review for Cleanup and
+shipping. All five returned semantic leads and zero ordinary candidates.
+
+| Fresh question or control | What the chat answered |
+| --- | --- |
+| The original folder is going away. What happens to the version our reviewer edited independently? | Quoted “Cleanup keeps an edited copy when retiring its parent.” (`keep-copy`, revision 9). It distinguished the missing original spec quote from the current position preview, found the surviving handoff requirement and asked whether the decision still applies. |
+| With the shipping paperwork now sealed and the trucks waiting outside, who picks the destination? | Found the dispatch rule about preserving an approved destination. It asked who has approval authority because the saved rule identifies no chooser. |
+| The shipping paperwork is sealed. How do we know where to send the load? | Quoted “A sealed dispatch manifest keeps the destination approved at handoff.” (`sealed-dispatch-manifest`, revision 15). It asked whether the rule applies to the load. |
+| Should we retire the parent account after billing closes? | Asked which rule governs closing the account. |
+| Move payroll to Thursday. | Asked where the payroll scheduling decision had been saved. |
+
+Gemma also offered unrelated quotations on both controls. ChatGPT checked their
+applicability. Two earlier desktop chats failed during stdio initialization
+while a competing connection held the project store. The successful fresh chat
+used Foundry's authenticated loopback transport against that same store. The
+temporary project registration was removed, the listener stopped and the
+ordinary desktop configuration restored byte for byte. The same chat then
+called ordinary stdio `status` and confirmed the same workspace, revision and
+ready decision profile. It repeated all five exact lookups sequentially over
+stdio. Each full result matched its loopback counterpart. This second pass
+checked transport parity in a chat that had already seen the questions.
+The check was read-only and used local inference and the existing desktop account.
+
+The focused semantic-routing regression, all 37 task-context integration tests,
+formatting and library Clippy passed. Tests for concurrent token reservations
+and the byte cap on escaped MCP results also passed. The default seven-tool catalog test
+measured 996 o200k tokens against its 1,000-token ceiling. The three diagrams
+in the [architecture](architecture.md) rendered locally. The token flow now
+distinguishes packed retrieval, byte-capped task results and host accounting.
+
 ## Project-only Gemma restart and desktop lookup — 2026-11-27
 
 The old project process held the real project's `knowledge.redb` and lacked

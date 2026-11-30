@@ -2059,3 +2059,98 @@ fn export_stops_at_the_4mib_byte_cut_and_resumes_losslessly() {
         .collect();
     assert_eq!(collected, whole, "pages concatenate losslessly");
 }
+
+#[test]
+fn archives_require_the_reviewers_approval_of_the_live_revision() {
+    let e = env();
+    let task = |command: Value| {
+        run(
+            &e.store,
+            &["task-context"],
+            Some(
+                &json!({
+                    "workspace_id": e.wid, "task_id": "handoff", "command": command
+                })
+                .to_string(),
+            ),
+        )
+    };
+    let notebook = stdout_json(&ok(task(
+        json!({"op":"create","title":"Editorial handoff"}),
+    )))["revision"]
+        .clone();
+    let approve = |id: &str, revision: u64, reviewer: &str| {
+        run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"workspace_id":e.wid,"id":id,"expected_revision":revision,
+            "author":reviewer,"provenance":"Explicit fixture reviewer confirmation"})
+                .to_string(),
+            ),
+        )
+    };
+    let status = |id: &str| {
+        stdout_json(&ok(run(
+            &e.store,
+            &[
+                "memory",
+                "archive-status",
+                "--workspace-id",
+                &e.wid,
+                "--id",
+                id,
+            ],
+            None,
+        )))
+    };
+    let archive = |id: &str, revision: u64, destination: &Value| {
+        task(json!({
+            "op":"archive_copy","memory_id":id,"memory_revision":revision,"expected_revision":destination
+        }))
+    };
+    let mut destination = notebook;
+    for id in ["unchanged", "edited"] {
+        let mut body = e.body(id, "First independent wording.", "Editor", &[]);
+        let original = stdout_json(&ok(e.put(&body)))["revision"].as_u64().unwrap();
+        assert_eq!(status(id)["status"], "approval_required");
+        fails(archive(id, original, &destination), "conflict");
+        ok(approve(id, original, "Reviewer"));
+        assert_eq!(status(id)["status"], "approved");
+        assert_eq!(stdout_json(&ok(e.put(&body)))["revision"], original);
+        let current = if id == "edited" {
+            body["text"] = json!("Subsequent correction.");
+            body["author"] = json!("Another editor");
+            let next = stdout_json(&ok(e.update(&body, original)))["revision"]
+                .as_u64()
+                .unwrap();
+            assert_eq!(status(id)["status"], "approval_required");
+            assert_eq!(status(id)["approval"]["revision"], original);
+            fails(archive(id, original, &destination), "conflict");
+            fails(archive(id, next, &destination), "conflict");
+            fails(approve(id, original, "Reviewer"), "conflict");
+            fails(approve(id, next, "Another editor"), "conflict");
+            assert_eq!(stdout_json(&ok(e.get(id)))["text"], body["text"]);
+            ok(approve(id, next, "Reviewer"));
+            next
+        } else {
+            original
+        };
+        fails(archive(id, current, &json!(0)), "conflict");
+        let receipt = stdout_json(&ok(archive(id, current, &destination)));
+        destination = receipt["revision"].clone();
+        fails(e.get(id), "not_found");
+        let peek = stdout_json(&ok(task(
+            json!({"op":"peek","entry_id":receipt["entry_id"],"offset":0,"bytes":4096}),
+        )));
+        let archived: Value = serde_json::from_str(peek["text"].as_str().unwrap()).unwrap();
+        assert_eq!(archived["copy"]["text"], body["text"]);
+        assert_eq!(archived["copy"]["revision"], current);
+        assert_eq!(archived["copy"]["id"], id);
+        assert_eq!(archived["copy"]["author"], body["author"]);
+        assert_eq!(archived["approval"]["reviewer"], "Reviewer");
+        assert_eq!(archived["approval"]["revision"], current);
+        ok(e.put(&body));
+        assert_eq!(status(id)["status"], "approval_required");
+    }
+}

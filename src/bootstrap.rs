@@ -650,6 +650,31 @@ pub fn native_discovery_block() -> String {
     .join("\n")
 }
 
+pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -> String {
+    if enabled {
+        instructions.push_str(
+            r#"
+- When asked to switch desktop stores, use desktop_store describe and select
+  only the requested location. Open a new chat for the new binding and verify
+  its status and saved decision. Existing chats retain their original binding.
+- For “what changed since my last review?”, start with workspace task_context and
+  {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
+  request, using the final review_token with mark_reviewed.
+- For an open-ended project catch-up, use workspace task_context with {"op":"list","recent":true}. Open the recently edited records, their implementation evidence and outstanding questions. For a particular meeting or spec, use its notebook’s change_brief.
+- When resuming a saved work item, including after chat compaction, reopen its current Foundry view before drafting an answer or running code. Use its workspace_id and task_id with task_context and {"op":"render","max_bytes":8192}. If you need the task ID, list the workspace's tasks first. If the view is unavailable, say which decisions you could not verify."#,
+        );
+        instructions.push_str(concat!(
+            "\n- Before editing product behavior, check the request against relevant saved decisions with find_decisions. ",
+            "If a governing choice is open or the request conflicts with a saved rule or its enforcing code, ",
+            "quote the rule and cite the guard. If lookup finds only accounts or passages, follow proposal_impact or a relevant source_review claim to the decision. ",
+            "Use the decision’s own task and entry IDs with decision_uses and report who relies on it and why. State any uncertain support. Offer the existing behavior and the requested alternative, and wait for the operator's choice before editing. ",
+            "A proposal or a confirmed scope identifies what to review. Once the operator chooses the policy, proceed. ",
+            "For unrelated work, omit unrelated leads and continue.",
+        ));
+    }
+    instructions
+}
+
 /// TOML basic-string escaping for paths and names printed into Codex config.
 fn toml_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
@@ -744,7 +769,8 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
         .map_err(|e| FoundryError::InvalidArgument(format!("store: {e}")))?;
     let binary = info.binary.display().to_string();
     let args = launch_args(info, &store, &root)?;
-    let instructions = native_discovery_block();
+    let instructions =
+        task_aware_instructions(native_discovery_block(), info.experimental_task_context);
     let timeout_note = format!(
         "tool timeout {} ms exceeds the {} ms maximum index timeout",
         HOST_TOOL_TIMEOUT_MS,

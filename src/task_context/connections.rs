@@ -183,13 +183,33 @@ fn citation(
         "offset":offset,"end":offset+quote.len(),"quote":quote,"source_links":links})
 }
 
+/// Deliver a decision after matching its wording. The full short rule may
+/// contain a condition absent from the sentence that earned its rank.
+fn decision_citation(
+    task: &Task,
+    item: &StoredEntry,
+    offset: usize,
+    quote: &str,
+    links: Vec<Value>,
+) -> Value {
+    let original = &item.entry.text;
+    if original.len() <= PASSAGE_BYTES {
+        return citation(task, item, 0, original, links);
+    }
+    let mut excerpt = citation(task, item, offset, quote, links);
+    excerpt["original_bytes"] = json!(original.len());
+    excerpt["quote_complete"] = json!(false);
+    excerpt
+}
+
 #[derive(Default)]
 struct Suggestions {
     // Stable sort preserves task key and entry order for otherwise equal passages.
     best: Vec<(usize, bool, Value)>,
     matching: usize,
     stale: usize,
-    include_identical_captures: bool,
+    // Proposals can only bind a current decision or a passage reviewed against one.
+    proposal_decisions: Option<Vec<(usize, bool, Value)>>,
     discovery: Option<DecisionDiscovery>,
 }
 
@@ -261,7 +281,7 @@ impl Suggestions {
             {
                 continue;
             }
-            if !self.include_identical_captures
+            if self.proposal_decisions.is_none()
                 && e.kind == Kind::Observation
                 && item.sha256 == words.digest
             {
@@ -280,7 +300,11 @@ impl Suggestions {
                 self.stale += 1;
                 continue;
             }
-            let mut source = citation(task, item, offset, quote, links);
+            let mut source = if self.discovery.is_some() && kind == PriorKind::Decision {
+                decision_citation(task, item, offset, quote, links)
+            } else {
+                citation(task, item, offset, quote, links)
+            };
             source["kind"] = json!(kind);
             source["shared_words"] = json!(shared);
             source["feature"] = json!(task.title);
@@ -294,27 +318,41 @@ impl Suggestions {
                 }
             }
             self.matching += 1;
+            if kind == PriorKind::Decision
+                && let Some(decisions) = &mut self.proposal_decisions
+            {
+                Self::retain_best(decisions, shared.len(), true, source.clone());
+            }
             self.offer(shared.len(), kind != PriorKind::AttributedAccount, source);
         }
         Ok(())
     }
 
     fn offer(&mut self, score: usize, grounded: bool, source: Value) {
+        Self::retain_best(&mut self.best, score, grounded, source);
+    }
+
+    fn retain_best(
+        best: &mut Vec<(usize, bool, Value)>,
+        score: usize,
+        grounded: bool,
+        source: Value,
+    ) {
         let rank = |(score, grounded, v): &(usize, bool, Value)| {
             (*score, v.get("via_requirement").is_some(), *grounded)
         };
         let candidate = (score, grounded, source);
-        if let Some(i) = self.best.iter().position(|(_, _, v)| {
+        if let Some(i) = best.iter().position(|(_, _, v)| {
             v["task_id"] == candidate.2["task_id"] && v["entry_id"] == candidate.2["entry_id"]
         }) {
-            if rank(&self.best[i]) >= rank(&candidate) {
+            if rank(&best[i]) >= rank(&candidate) {
                 return;
             }
-            self.best.remove(i);
+            best.remove(i);
         }
-        self.best.push(candidate);
-        self.best.sort_by_key(|v| std::cmp::Reverse(rank(v)));
-        self.best.truncate(2);
+        best.push(candidate);
+        best.sort_by_key(|v| std::cmp::Reverse(rank(v)));
+        best.truncate(2);
     }
 
     fn result(self) -> Value {

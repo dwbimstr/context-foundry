@@ -1,4 +1,9 @@
-# Release when every active spec is complete
+# Stable release when every active spec is complete
+
+On 2026-11-30 the owner authorized one unsigned, source-only GitHub
+prerelease, `v0.2.0-alpha.1`, from the commit merged to `main`. Its
+distribution consists of source and a SHA-256 checksum. This exception
+applies only to this preview. Stable v0.2.0 follows the full policy below.
 
 A release declares its version, included behavior and supported environments. It ships
 only when every task of every active spec in the [portfolio](../specs/README.md) is
@@ -54,7 +59,7 @@ Missing integration proof blocks the gateway's release, not the CLI/MCP release;
 earlier wording here, under which it blocked the whole release, is superseded.
 Gateway credentials never enter packaged data or worker grants.
 
-The current repository has no release. A local `v0.1.0` tag and artifact made on
+The current repository has no stable release. A local `v0.1.0` tag and artifact made on
 2026-10-04 under the earlier release-the-working-scope rule were withdrawn the same day
 when the owner adopted this policy; their checklist record remains in
 [validation](validation.md) as history. The owner selected the destination on
@@ -183,7 +188,8 @@ profiles, model files, datasets, checkpoints and host configuration files.
 - **Nothing rebuilds a store by deleting it.** No install, upgrade, repair or uninstall
   step removes feedback or memories. A memory record is removed only by an explicit
   forget: `memory forget` of that record, or a `task-context` forget of the task that
-  promoted it, which refuses if the record was edited since. No command removes a
+  promoted it while the record still has its promoted revision. Edited and recreated
+  records survive deletion of the original task. No command removes a
   feedback row; a correction replaces the row for the same example. Data that mirrors
   or is derived from the workspace does change without such a command: indexing drops
   the stored copy of a source that is gone from the workspace, and the knowledge cache
@@ -207,6 +213,28 @@ profiles, model files, datasets, checkpoints and host configuration files.
   was made before the upgrade, while no owner had the store open, and using it with the
   earlier binary. Foundry has no backup command and the upgrade makes no copy; making
   and keeping one is the operator's step.
+- **Restore to a new location.** Close the store owner before archiving the
+  whole directory, including hidden search-index files. Verify the archive's
+  checksum, then extract it into a new directory under a private parent.
+  On macOS, `tar -xpzf ARCHIVE -C NEW_DIRECTORY` preserves the archived
+  permissions. Compare file paths, modes and hashes before opening the copy.
+  Start the compatible binary with `--store NEW_DIRECTORY` and the original
+  workspace root. Before starting its MCP owner, record `store_location_id` and
+  `workspace_id` from `foundry --store NEW_DIRECTORY status`. A fresh desktop
+  chat should report the same pair from MCP status. Restoring to another
+  directory changes the location ID even when both copies share a workspace.
+  The comparison identifies the local path. Verify contents separately and
+  choose explicitly whether to switch the everyday desktop connection.
+  In the fresh chat, open the saved decision and compare its
+  revision, attribution and original digest. [Desktop recovery receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
+- **Owner-encrypted backup.** Check the retained ciphertext against its
+  recorded digest. Decrypt on the owner's machine with the matching identity
+  into a private temporary directory. For an age archive, the local command is
+  `age --decrypt --identity IDENTITY --output PRIVATE_DIR/store.tar.gz ARCHIVE.age`.
+  Verify the decrypted archive against its original checksum before following
+  the new-directory restore above. Remove the temporary plaintext archive
+  after verification and keep the restored store under a private parent.
+  The desktop receives only the restored Foundry connection. [Owner-key recovery and handoff](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28).
 - **Search index.** `repair-index` is the recovery for a damaged or outdated index. An
   interrupted repair leaves a marker in the store, `status` keeps reporting
   `repair_required`, and running `repair-index` again continues it.
@@ -233,7 +261,7 @@ profiles, model files, datasets, checkpoints and host configuration files.
 
 ### Where upgrade support does not exist
 
-- **From an earlier release.** There is no earlier release. The local `v0.1.0` tag and
+- **From an earlier binary release.** There is no earlier binary release. The local `v0.1.0` tag and
   artifact were withdrawn the day they were made and were never published, so no
   released package and no store written by a released binary exists to upgrade from.
   The first release is installed with `install`, which refuses a prefix that already

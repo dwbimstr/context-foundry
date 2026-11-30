@@ -136,7 +136,104 @@ stdout pipes. For an explicitly shared HTTP owner, `lsof -nP -a -p PID -iTCP -sT
 shows the loopback listener. A synthetic demo opens a different database file.
 [Observed desktop layout and lifecycle](architecture.md#what-runs-on-the-desktop).
 
+### Switch the desktop to a verified restore and back
+
+The shared project connection can offer one restored copy of the same
+workspace. Say “Switch new chats to my verified restore,” then open a fresh
+project chat. Ask it to identify the store with `status` and reopen the saved
+decision. Say “Switch new chats back to the original” to return. A chat
+already open, including the one that requested a switch, keeps its own store.
+If a host reconnects an existing chat, its new MCP session takes the current
+selection. The project owner starts on the original after a restart.
+
+To admit a recovery copy, first follow the [closed-store restore procedure](release.md#recovery-and-rollback).
+Keep the restored directory separate and verify its files before opening it.
+Save the original Foundry notebook's `task_context render` JSON with the
+chosen decision expanded. While the restored directory is closed, run:
+
+```sh
+umask 077
+foundry --store "$RESTORED" verify-restore --entry-id "$DECISION_ID" \
+  < "$ORIGINAL_VIEW" > "$PRIVATE_DIR/restore.json"
+```
+
+On success, add `--desktop-restore /absolute/private/path/restore.json` to
+the existing shared HTTP owner's launch arguments alongside
+`--experimental-task-context`. If the project restricts enabled tools, add
+`desktop_store` to its allowlist. Restart that project owner once for
+admission. Routine switches use the existing connection and require no restart.
+
+`desktop_store` with `{"op":"describe"}` identifies this session, the selection
+for new chats, the two location IDs and the saved decision to check. On an
+explicit request, send `select` with `expected_location_id` set to the returned `selected_location_id`
+and `target_location_id` set to the requested destination.
+A concurrent change to the selection requires a new description. Selecting
+recovery rechecks the workspace, directory, task revision, current decision,
+author, provenance and text digest against the original evidence. A change to
+that notebook can require a new manifest. A failure leaves the selection in
+place. Returning home works even after an edit in the restored copy.
+
+The recovery connection serves the core tools for its primary root, including
+ordinary project-memory writes, under the existing delivery budget. The
+original keeps its configured references, workers and profiles. Edits made
+in the restored store stay there. Switching selects a store for new sessions
+and does not merge their histories.
+
+### Use the same store from two desktop chats
+
+Run one project owner with `--transport streamable-http --bind 127.0.0.1:PORT
+--auth-token-env NAME`, retaining the project's store, root and task/decision
+profile arguments. Select a fixed local port for this installation. Each chat
+opens its own native MCP session at that owner's `/mcp` URL. Closing a chat
+leaves the other session and the owner available.
+
+When user scope already supplies a stdio demo named `context-foundry`, disable
+that inherited registration in the trusted project's configuration and register
+the HTTP URL under `context-foundry-project`. This keeps the demo available
+elsewhere and avoids combining inherited stdio arguments with the project URL.
+Keep the project's existing tool approval settings on the HTTP registration.
+
+For a desktop app already running without the bearer in its environment, set
+`http_headers_helper` to an absolute path to a private local executable that
+returns the Authorization header as JSON. Store the credential outside the
+repository with owner-only access. The server receives the same bearer through
+its named environment variable. On the project Mac the explicit launcher is
+in the workspace-ID directory under `~/.local/share/context-foundry-desktop/projects/`
+as `start-project-mcp`. Run it once if the owner has stopped, including after
+a reboot. Starting a chat requires no launcher or restart. A chat opened before
+the initial transport change can retain its old catalog; open the two chats
+after setup. [Desktop MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=desktop).
+
 ### Desktop decision lookup
+
+Core Foundry retrieves the saved evidence without embedding weights. In a
+client connected to a Gemma-enabled owner, request ordinary lookup with
+`{"op":"find_decisions","text":"...","core_only":true}`. This skips local
+embedding inference for that request. Omit `core_only` to permit the owner's
+configured fallback. To run the whole installation without weights, start
+the core owner with `--experimental-task-context` and omit the semantic
+profile. The tested EmbeddingGemma 2 text weights and tokenizer together
+occupy 562.8 MiB. A per-request opt-out on an existing Gemma installation
+skips inference and keeps those files on disk.
+[Measured model files](validation.md#mapika-4b-q4-judging-gemma-decision-leads--2026-11-27).
+
+Choose the answering model in the client. In ChatGPT Work, select GPT-6
+Luna in the chat's model picker if available. In OMP, select the active
+reader with `--model <provider/model>`. In OpenCode, use `/models` or
+`opencode run --model <provider/model>`. For example, choose Claude
+Haiku if your configured provider lists it. An OMP lightweight role or
+OpenCode's `small_model` setting alone does not select the current reader.
+Foundry makes no provider call to answer a lookup. The client sends the
+returned evidence to its selected reader under that client's plan.
+[Client settings and provider references](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action) ·
+[Tested combinations](validation.md#governing-clauses-and-client-selected-readers--2026-11-30).
+
+In projects that use saved work items, copy the `instructions` from
+`connect --experimental-task-context --print-config` into the project's
+`AGENTS.md`. The same resume guidance is also sent when the task-enabled MCP
+server initializes. For an already-open chat with the old project instructions,
+reload the project guidance before resuming work. The reminder contains no task
+contents. The chat reads the selected work item from its configured store.
 
 To capture originals and review feature decisions, generate the project configuration with
 `connect --host chatgpt-desktop --experimental-task-context` as in the
@@ -545,6 +642,19 @@ real bundles is measured separately.
   LibTorch 2.13.0 with the build's LibTorch directory and verified `build-version`.
   A missing or mismatched build version refuses learning packaging. Weights, datasets, profiles and
   credentials are never packaged.
+  If the selected Xcode linker rejects the inherited SDK with
+  `unknown architecture` for `arm64e.x1`, select Xcode’s own SDK and
+  set the output directory for this build.
+
+  ```sh
+  out_dir=runs/core-package-local
+  SDKROOT="$(env -u SDKROOT xcrun --sdk macosx --show-sdk-path)" \
+    sh scripts/package.sh --out "$out_dir"
+  ```
+
+  The [core clean-install check](validation.md#core-package-clean-install-and-desktop-mcp-readback--2026-11-28)
+  used the packaged installer, a new prefix and a separate store to verify
+  the installed binary from a fresh desktop project chat.
 - **Layout.** Under a prefix P: `P/bin/foundry` → `../lib/context-foundry/current/bin/foundry`,
   `current` → `<version>`, one `P/lib/context-foundry/<version>/` per installed version,
   and `installed.json` recording every owned file with its SHA-256, the directories the
@@ -571,6 +681,11 @@ real bundles is measured separately.
 - **Rollback.** `rollback --prefix P` switches to the previous version after checking
   its files; repeating it switches back. A store already upgraded to a newer schema is
   refused by the older binary itself (`unsupported_schema`).
+  To check a saved decision across a switch, record its revision and exact
+  original first. Stop the owner for that prefix, switch versions and start
+  the owner through the prefix’s active link with the same store and endpoint.
+  Reopen the decision from the chat. Compare its attribution and original
+  digest at both versions. [Desktop upgrade and rollback receipt](validation.md#core-package-upgrade-and-rollback-preserve-a-decision--2026-11-28).
 - **Disable.** `disable-semantic` and `disable-learning` remove only that component's
   owned files, from every installed version. Later upgrades keep it disabled until a
   profile option enables it again.
@@ -587,6 +702,10 @@ real bundles is measured separately.
   installer created, deepest first, with `rmdir`, so a non-empty one stays. Stores,
   caches, memories, datasets, checkpoints, scratch roots and supplied profiles are
   never touched, even inside P.
+  To resume after reinstalling the archive, launch the installed executable
+  with the original `--store` and project root. A fresh chat can check the
+  workspace ID with `status`, then recover a saved decision with `render`
+  and `peek`. [Verified with a separate store](validation.md#a-saved-decision-survives-core-uninstall-and-reinstall--2026-11-28).
 - **Refusals before any change.**
   - A path argument that is empty, ends in `/` or holds any byte outside printable
     ASCII (0x20–0x7E), a newline or a UTF-8 letter included, is exit 64. Such a path

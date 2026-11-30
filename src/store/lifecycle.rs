@@ -385,6 +385,10 @@ impl Engine {
         Ok(())
     }
 
+    pub(crate) fn store_location_id(&self) -> String {
+        crate::digest(self.directory.as_os_str().as_encoded_bytes())
+    }
+
     pub fn status(&self) -> FResult<StoreStatus> {
         let (revision, sources, pending, scan_state) = {
             let tx = self.db.begin_read()?;
@@ -422,6 +426,7 @@ impl Engine {
             _ => None,
         };
         Ok(StoreStatus {
+            store_location_id: self.store_location_id(),
             schema: self.schema,
             workspace_id: self.workspace_id.clone(),
             source_revision: revision,

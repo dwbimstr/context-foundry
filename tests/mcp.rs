@@ -388,6 +388,17 @@ async fn stdio_lists_the_seven_tool_catalog_and_serves_it() {
     write_fixture(&root, 4);
     bootstrap_apply(&store, &root);
 
+    let location = cli_status(&store).unwrap()["store_location_id"].clone();
+    assert!(location.as_str().is_some_and(|id| id.len() == 64));
+    let other = fixture.path().join("recovery");
+    bootstrap_apply(&other, &root);
+    let recovery = cli_status(&other).unwrap();
+    assert_eq!(
+        recovery["workspace_id"],
+        cli_status(&store).unwrap()["workspace_id"]
+    );
+    assert_ne!(recovery["store_location_id"], location);
+
     let client = stdio_client(&store, &root).await;
     let tools = client.list_tools(None).await.unwrap();
     let mut names: Vec<_> = tools.tools.iter().map(|t| t.name.to_string()).collect();
@@ -413,6 +424,7 @@ async fn stdio_lists_the_seven_tool_catalog_and_serves_it() {
     let status_json: serde_json::Value =
         serde_json::from_str(&assert_single_text_success(&status)).unwrap();
     assert_eq!(status_json["schema"], context_foundry::SCHEMA_VERSION);
+    assert_eq!(status_json["store_location_id"], location);
 
     let indexed = client
         .call_tool(CallToolRequestParams::new("index"))
@@ -1366,10 +1378,13 @@ struct HttpServer {
 }
 
 async fn start_http(store: &Path, root: &Path) -> HttpServer {
+    start_http_with_restore(store, root, None).await
+}
+async fn start_http_with_restore(store: &Path, root: &Path, restore: Option<&Path>) -> HttpServer {
     bootstrap_apply(store, root);
     set_token_env();
     let shutdown = tokio_util::sync::CancellationToken::new();
-    let serve = context_foundry::mcp::serve_http(
+    let serve = context_foundry::mcp::serve_desktop_http(
         context_foundry::mcp::ServerOptions {
             model_resources: None,
             knowledge: None,
@@ -1379,7 +1394,7 @@ async fn start_http(store: &Path, root: &Path) -> HttpServer {
             root: root.to_path_buf(),
             references: Vec::new(),
             no_memory: false,
-            experimental_task_context: false,
+            experimental_task_context: restore.is_some(),
             watch: false,
             semantic: None,
             policy: None,
@@ -1391,6 +1406,7 @@ async fn start_http(store: &Path, root: &Path) -> HttpServer {
             keep_alive: Duration::from_secs(300),
             shutdown: shutdown.clone(),
         },
+        restore,
     )
     .await
     .unwrap();
@@ -2111,6 +2127,10 @@ fn connect_prints_parseable_codex_configuration_with_policy_and_timeouts() {
     let mut info = connect_info("codex", &root, store.clone());
     info.budget_file = Some(budget_file.clone());
     let printed = context_foundry::bootstrap::connect(&info).unwrap();
+    assert_eq!(
+        printed.instructions,
+        context_foundry::bootstrap::native_discovery_block()
+    );
     let config: toml::Table = printed.config_text.parse().expect("valid TOML");
     let server = config["mcp_servers"]["context-foundry"].as_table().unwrap();
     assert_eq!(
@@ -2218,6 +2238,18 @@ fn connect_forwards_profiles_without_loading_or_maintaining() {
         assert!(output.status.success(), "{output:?}");
         let printed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(printed["host"], host);
+        assert!(
+            printed["instructions"]
+                .as_str()
+                .unwrap()
+                .contains("after chat compaction")
+        );
+        assert!(
+            printed["instructions"]
+                .as_str()
+                .unwrap()
+                .contains("wait for the operator's choice before editing")
+        );
         let launch = printed["launch"].as_array().unwrap();
         let args: Vec<String> = if host == "omp" {
             let config: serde_json::Value =
@@ -7377,5 +7409,201 @@ async fn a_zero_allowance_references_refusal_advertises_the_conservative_floor()
     .await;
     assert_eq!(bounded_error(&malformed).0, "invalid_argument");
     assert_single_text_success(&holder.await.unwrap());
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection() {
+    use context_foundry::{Control, Engine, task_context};
+    use serde_json::{Value, json};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    write_fixture(&root, 1);
+    let original = dir.path().join("original");
+    let restored = dir.path().join("recovery");
+    let manifest = dir.path().join("proof.json");
+    let engine = Engine::initialize(&restored, &root).unwrap();
+    let wid = engine.workspace_id().unwrap();
+    let task = |command| json!({"workspace_id":wid,"task_id":"release","command":command});
+    let run = |command| {
+        engine
+            .task_context(
+                &task_context::parse(task(command)).unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+    let created = run(json!({"op":"create","title":"Release"}));
+    let decision = "Keep the signed handoff.";
+    let saved = run(
+        json!({"op":"apply","expected_revision":created["revision"],"edits":[{"op":"add","entry":{
+        "id":"handoff","kind":"decision","text":decision,"author":"Owner","provenance":"meeting","source_links":[]}}]}),
+    );
+    let target = engine.status().unwrap().store_location_id;
+    let view = run(json!({"op":"render","max_bytes":4096}));
+    drop(engine);
+    let verify = |view: &Value| {
+        use std::io::Write;
+        let mut child = std::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&restored)
+            .args(["verify-restore", "--entry-id", "handoff"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(view.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let mut wrong = view.clone();
+    wrong["entries"][0]["provenance"] = json!("different meeting");
+    assert!(!verify(&wrong).status.success());
+    let verified = verify(&view);
+    assert!(verified.status.success());
+    std::fs::write(&manifest, verified.stdout).unwrap();
+    let server = start_http_with_restore(&original, &root, Some(&manifest)).await;
+    let first = server.sdk_client().await;
+    async fn read(
+        client: &rmcp::service::Peer<rmcp::RoleClient>,
+        tool: &str,
+        args: Value,
+    ) -> Value {
+        serde_json::from_str(&assert_single_text_success(
+            &call_with(client, tool, Some(args)).await,
+        ))
+        .unwrap()
+    }
+    let info = read(&first, "desktop_store", json!({"op":"describe"})).await;
+    let home = &info["original_location_id"];
+    assert_ne!(home, &target);
+    assert_eq!(info["selected_location_id"], *home);
+    let select = |from: &Value, to: &Value| json!({"op":"select","expected_location_id":from,"target_location_id":to});
+    let target = json!(target);
+    let moved = read(&first, "desktop_store", select(home, &target)).await;
+    assert_eq!(moved["session_location_id"], *home);
+    assert_eq!(moved["selected_location_id"], target);
+    assert_eq!(
+        read(&first, "status", json!({})).await["store_location_id"],
+        *home
+    );
+    assert!(
+        call_with(&first, "desktop_store", Some(select(home, &target)))
+            .await
+            .is_error
+            == Some(true)
+    );
+    let second = server.sdk_client().await;
+    assert_eq!(
+        read(&second, "status", json!({})).await["store_location_id"],
+        target
+    );
+    let peek = task(json!({"op":"peek","entry_id":"handoff","offset":0,"bytes":4096}));
+    assert_eq!(
+        read(&second, "task_context", peek.clone()).await["text"],
+        decision
+    );
+    assert_eq!(
+        call_with(&first, "task_context", Some(peek)).await.is_error,
+        Some(true)
+    );
+    // A write on the restored session changes the checked revision. Going
+    // home remains available. The next attempt to select recovery must refuse.
+    read(&second,"task_context",task(json!({"op":"apply","expected_revision":saved["revision"],
+        "edits":[{"op":"add","entry":{"id":"note","kind":"observation","text":"later edit","author":"editor","provenance":"fixture","source_links":[]}}]}))).await;
+    read(&second, "desktop_store", select(&target, home)).await;
+    let third = server.sdk_client().await;
+    assert_eq!(
+        read(&third, "status", json!({})).await["store_location_id"],
+        *home
+    );
+    assert_eq!(
+        read(&second, "status", json!({})).await["store_location_id"],
+        target
+    );
+    assert_eq!(
+        call_with(&third, "desktop_store", Some(select(home, &target)))
+            .await
+            .is_error,
+        Some(true)
+    );
+    assert_eq!(
+        read(&third, "desktop_store", json!({"op":"describe"})).await["selected_location_id"],
+        *home
+    );
+    assert_eq!(
+        call_with(
+            &third,
+            "desktop_store",
+            Some(select(home, &json!("unknown")))
+        )
+        .await
+        .is_error,
+        Some(true)
+    );
+    second.cancel().await.unwrap();
+    third.cancel().await.unwrap();
+    first.cancel().await.unwrap();
+    // Loss of the recovery directory must not disable access to the original.
+    let missing = dir.path().join("missing");
+    let mut unavailable: Value =
+        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    unavailable["store_location_id"] = json!(context_foundry::digest(
+        missing.as_os_str().as_encoded_bytes()
+    ));
+    unavailable["store"] = json!(missing);
+    std::fs::write(&manifest, unavailable.to_string()).unwrap();
+    let other =
+        start_http_with_restore(&dir.path().join("other-original"), &root, Some(&manifest)).await;
+    let client = other.sdk_client().await;
+    let info = read(&client, "desktop_store", json!({"op":"describe"})).await;
+    assert!(info["restore_open_error"].is_string());
+    assert_eq!(
+        read(&client, "status", json!({})).await["store_location_id"],
+        info["original_location_id"]
+    );
+    assert_eq!(
+        call_with(
+            &client,
+            "desktop_store",
+            Some(select(
+                &info["original_location_id"],
+                &info["restored_location_id"]
+            ))
+        )
+        .await
+        .is_error,
+        Some(true)
+    );
+    client.cancel().await.unwrap();
+    let original_with_alias = dir.path().join("aliased-original");
+    bootstrap_apply(&original_with_alias, &root);
+    std::fs::create_dir(&missing).unwrap();
+    unavailable["store_location_id"] = json!(context_foundry::digest(
+        missing
+            .canonicalize()
+            .unwrap()
+            .as_os_str()
+            .as_encoded_bytes()
+    ));
+    std::fs::write(&manifest, unavailable.to_string()).unwrap();
+    std::fs::hard_link(
+        original_with_alias.join("knowledge.redb"),
+        missing.join("knowledge.redb"),
+    )
+    .unwrap();
+    let aliased = start_http_with_restore(&original_with_alias, &root, Some(&manifest)).await;
+    let client = aliased.sdk_client().await;
+    let info = read(&client, "desktop_store", json!({"op":"describe"})).await;
+    assert_eq!(info["restore_open_error"], "store_busy");
+    assert_eq!(
+        read(&client, "status", json!({})).await["store_location_id"],
+        info["original_location_id"]
+    );
     client.cancel().await.unwrap();
 }

@@ -21,6 +21,146 @@ necessary evidence, keep the current task coherent, recover details when needed,
 and make useful knowledge available in later work. Smaller prompts alone do not
 establish success.
 
+## From a saved decision to the next correct action
+
+**November 30 goal.** An operator supplies a meeting note and a revised spec
+once. In a fresh project chat they ask what they can do now. The answer gives
+the condition that governs the action, names the two affected features, shows
+which can proceed and asks for the one choice still open. After an explicit
+owner answer, another chat can pick up the agreed work, explain why it is
+authorized and leave the other feature alone. The user chooses their reader
+in their own client. A core Foundry install needs zero local model weights.
+
+This workflow passed on the installed project and an isolated replay of
+the release meeting. The receipt separates the two desktop answers from
+the OMP and OpenCode connection checks. [Results](validation.md#governing-clauses-and-client-selected-readers--2026-11-30).
+
+**Starting evidence.** On the original project store the reviewer question
+found the correct decision, `archive-approval-per-revision`, first. The
+ordinary quote stopped at byte 69 of 186, after the instruction to keep the
+copy. A single `peek` at notebook revision 83 recovered the two sentences
+requiring approval for the exact revision and fresh approval after an edit.
+Billing and payroll each returned zero ordinary candidates and a clarification.
+Their semantic leads included unrelated decisions. These were read-only tool
+observations. The [previous desktop outcome](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29)
+establishes the disposition of an edited and an unchanged copy.
+
+| Work in order | Observable finish |
+| --- | --- |
+| 1. Deliver the governing words. Keep the existing candidate identity, ranking, scope and freshness checks. In ordinary discovery, return the whole selected decision when it fits the existing passage budget. For a longer decision identify the excerpt and expose how to reopen the rest. | One title-blind question about yesterday's approval gets the exact revision condition in the first answer. Check a long decision, a stale source and two unrelated controls. Compare UTF-8 byte ranges with the saved original. |
+| 2. Follow a real change to its outcome. Reuse capture, citations, declared dependencies, `change_brief` and the existing mutation guard. | Chat A distinguishes a supported action from an unresolved choice across two features. It quotes both sides of a disagreement when present. Use a real recorded owner answer or wait for an explicit new one. Chat B recovers that answer without hints, applies only the authorized change to a disposable copy and reads it back. Verify the other feature's revision and the old decision's history. |
+| 3. Make the workload selectable at the client. Qualify the same evidence with core retrieval and the client's current reader first. Offer local Gemma when the installed owner allows it. Surface the host's economical reader option for the operator who requests one. | Verify a core-only installation with no model artifacts. Demonstrate how two clients sharing one endpoint can request core retrieval or permit the configured fallback without changing the other session. Starting or selecting a reader must neither install weights nor require a second Foundry owner. |
+| 4. Check portability at the claimed boundary. ChatGPT desktop is the primary reader. OMP and OpenCode consume the same evidence contract. | Hold the store revision and question fixed. Check each available client's actual MCP connection and compare the returned decision ID, quote, revision and source status. Record model selection and model execution separately. An unexercised hosted tier stays explicitly unqualified. |
+
+**Reader configuration.** Retrieval and answer generation are independent.
+Core retrieval uses the existing lexical and declared-relationship paths. The
+operator can enable Gemma for local semantic recovery of missing candidates.
+A request may narrow an owner's capabilities. It cannot activate an uninstalled
+model. The reader gets only the evidence the client requests. Switching readers
+does not move the notebook, convert its index or change who can approve work.
+
+| Client | How the operator selects the reader |
+| --- | --- |
+| ChatGPT desktop project | Use the current chat by default. If the operator asks for a light reader, select GPT-6 Luna for the chat where their account offers it. Foundry reports only evidence about its own store. The desktop owns the active model. [OpenAI model guide](https://learn.chatgpt.com/docs/models) |
+| OMP | Select the active reader with `--model <provider/model>`. Its `--smol` flag configures a lightweight role. Setting that role alone does not select it for the current answer. Offer Luna or Claude Haiku from the operator's configured provider catalog. [OMP model roles](https://github.com/can1357/oh-my-pi/blob/5b8d5b8a15ab1711597584aadbdc112c55befed1/docs/models.md) |
+| OpenCode | Select the receiving chat or agent's `model`, or launch with `-m <provider/model>`. Its `small_model` can handle auxiliary work such as titles. Record the active reader for the decision question. [OpenCode models](https://opencode.ai/docs/models/) · [OpenCode configuration](https://opencode.ai/docs/config/) · [Claude model IDs](https://platform.claude.com/docs/en/models/overview) |
+
+If a requested tier is unavailable, tell the operator and offer the current
+reader. Proceed with a different model only if they choose it. Model IDs
+belong to client configuration. The core needs no provider client, API key,
+local generation model or background judge. Hosted choices can consume
+provider credits. Qualification here uses no separately billed inference.
+
+**What carries over from the roundups.** Jetriever motivates checking whether
+a passage actually answers the question. WikiTrace and dependency-tethered
+memory motivate reopening the original and rechecking its support after an
+edit. The split-evidence study motivates showing conflicting accounts together.
+FrontierMemory and SWE-CoWork motivate checking what the *next person can
+correctly do*. Keep delivery, answer and executed outcome separate in the
+receipt. Reuse the existing note, controls and focused tests. One real handoff
+is the finish line for this goal. Broader code-retrieval claims retain their
+existing G2 gate. [Jetriever](https://arxiv.org/abs/2611.21478) ·
+[WikiTrace](https://arxiv.org/abs/2611.14320) ·
+[Dependency-tethered memory](https://arxiv.org/abs/2610.25123) ·
+[Split evidence](https://arxiv.org/abs/2611.22245) ·
+[FrontierMemory](https://frontiermemory.com/) · [SWE-CoWork](https://arxiv.org/abs/2611.20218).
+
+## Project memory after a handoff
+
+The November 29 continuation took one actual change across task deletion,
+project memory and Editorial handoff. A fresh project chat found the work
+and the remaining operator choice without names or tool hints.
+[Implementation, first miss and verified retry](validation.md#from-deleting-an-original-to-reviewing-the-surviving-copy--2026-11-29).
+The owner subsequently chose fresh reviewer consent for each edited revision.
+[Policy implementation and desktop check](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29).
+
+The explicit workspace review mark now distinguishes additions since an
+acknowledgment from questions that stayed open. The restore example spans the
+core package, the desktop connection and the recovery procedure.
+[Implementation and restore evidence](validation.md#what-changed-since-the-last-project-review--2026-11-29).
+The owner chose the explicit desktop switch on November 30. [Installed
+round trip](validation.md#explicit-desktop-switch-to-a-verified-restore--2026-11-30).
+
+**Product milestone, November 28, 2026.** A returning operator asks,
+“What changed while I was away, what does that affect, and what do you need
+from me?” Their new chat should give a short, checkable answer even if a
+colleague used a different client. Encrypted recovery is one way a user
+comes back to a project. The outcome is being able to act on the right
+decision with its source and see where an older decision still governs work.
+
+The October DeepSeek editions raised three practical questions. Can the user
+take memory to another client? Does a conclusion lose authority when its
+support changes? Can the agent show enough evidence without replaying the
+whole conversation? The November reports added vocabulary mismatch and
+conflicting accounts arriving through different sources. The prior study
+pinned 47 repositories and ran two upstream functions locally. The
+comparisons below use individual mechanisms from those reviews. Scores
+reported for other products do not measure Foundry. [Shared roundup](https://chat.deepseek.com/share/slfambvxsmdvzub4b7) · [Foundry source and dependency contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#design-references-and-compatibility).
+
+**Build the change brief first.** On the recovered two-feature fixture the
+desktop gave the right answer in 13 tool calls, with 10,993 UTF-8 bytes of
+tool-result text and one refused historical lookup. A current decision
+can have zero current dependents while a feature still relies on the old
+one. The operator needs both facts together. The improved historical
+lookup supplies the recovery path today. The meeting and spec slice returns
+the single brief in row 1. Row 2 has a verified example linking the packaged
+grammar requirement to the Tree-sitter guard and Foundry's production caller.
+Row 3 recovered one folder question using the operator's saved wording.
+For the remaining question, two passages from the task-deletion feature
+repeated the same words. Foundry now offers one different decision in that
+case. All seven applicable questions in the historical set returned the
+intended decision on the larger snapshot.
+[Wording trial](validation.md#finding-the-folder-and-freight-decisions-in-unfamiliar-wording--2026-11-28) · [Remaining folder lookup](validation.md#recovering-the-folder-decision-when-two-passages-repeat-the-same-words--2026-11-28).
+[Encrypted handoff receipt](validation.md#encrypted-recovery-and-a-changed-decision-across-clients--2026-11-28) · [One-brief acceptance](validation.md#one-change-brief-from-the-release-meeting-and-spec-edit--2026-11-28) · [Two-repository trace](validation.md#a-change-brief-traces-its-guard-and-caller-across-repositories--2026-11-28).
+
+| Order | What the operator should be able to do | Smallest trial and decision to continue |
+| --- | --- | --- |
+| 1. Resume and act (qualified on the release handoff) | Give Foundry one real meeting and an edited spec. A colleague confirms a change. Ask what can proceed, which of two features needs review and exactly which choice is open. | Extend the existing workspace review read to return the old and current rules, quoted requirement, surviving support and original handles together. Try it in ChatGPT with unseen wording, two affected features and a similarly worded bystander. For this case target one response within 4,096 UTF-8 bytes plus optional original reads. Preserve both accounts of a disagreement and ask one actionable question. Drop the shorter view if it loses either account or invents a dependency. |
+| 2. Follow impact to code (qualified for one guard and caller) | Open the saved guard for a linked feature and find its caller in a second explicitly admitted repository. | A fresh chat followed the grammar-load requirement into both repositories. After a one-character edit it found the stale guard, retrieved its replacement and rechecked the surviving caller and separate release requirement. The caller was established by reading the production call site. Wider impact still needs its own evidence. [Graph](../specs/005-graph-evidence-lifecycle/spec.md) · [Multi-workspace contract](../specs/007-multi-workspace-context/spec.md). |
+| 3. Learn the team's wording (qualified for the folder and freight questions) | Find the right rule from a previously unseen paraphrase. Ask when similar billing or payroll language names a different action or object. | On the first observed miss, inspect the candidate list before changing a model. Try a bounded alternate source of candidates only for absent evidence. Compare local judging only where the correct evidence was offered. Count correct decisions, incorrect confident answers and unnecessary questions separately. An extra correct decision with a new wrong recommendation fails the trial. [Local reader comparison](validation.md#inkling-2-mini-decision-judging-gemma-leads--2026-11-27). |
+| 4. Carry only what belongs (qualified on the scoped folder handoff) | Reopen an operator-selected body of work in another MCP host and see the same authority, original wording and open question. Keep a private neighboring project out of the result. | Use one admitted scope, one excluded scope and one withdrawn source. Read both clients after the withdrawal. Distinguish a closed backup's date from live state and show what it can restore. The desktop app-server and MCP Inspector now return the same scoped brief across withdrawal and a compact confirmation on an unchanged read. The independently restored backup returns the earlier support. [Two-client receipt](validation.md#refreshing-a-scoped-folder-handoff-across-two-mcp-clients--2026-11-28). Provider tokens and cache charges require their own usage evidence. [Scoped memory](../specs/008-scoped-durable-memory/spec.md) · [Delivery accounting](../specs/003-agent-retrieval-context/contracts/adapter-economics.md). |
+
+For the first slice, reuse the current [review reader](../src/task_context/connections/source_review.rs)
+and [decision dependency reader](../src/task_context/connections/dependents.rs).
+WikiTrace's original-turn read and Graphiti's historical edges inform the
+first row. Foundry uses explicit attribution and operator-confirmed links.
+Graphify's merge retains several evidence locations for one edge, useful
+for the second row. For the third, Hindsight caps candidate sources and
+Jetriever tests whether a passage can answer the actual question. Foundry
+can evaluate that question on a bounded local shortlist. The local Inkling
+trial with linked evidence found five of seven applicable decisions through
+the native lookup and abstained on eight of eight unrelated questions. That
+leaves a reason to diagnose the two misses before selecting another judge.
+[WikiTrace, Graphiti and Hindsight code and tests](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#design-references-and-compatibility) · [Graphify merge](https://github.com/Graphify-Labs/graphify/blob/14f35e381cab8d0ae10824a336114a907c288146/graphify/build.py#L297) and [evidence test](https://github.com/Graphify-Labs/graphify/blob/14f35e381cab8d0ae10824a336114a907c288146/tests/test_evidence_binding.py) · [Jetriever selection](https://github.com/imlrz/Jetriever/blob/13efd943d48b52f26b25531cb9378a029dd4acf5/app/retriever.py#L22) and [API test](https://github.com/imlrz/Jetriever/blob/13efd943d48b52f26b25531cb9378a029dd4acf5/tests/test_api.py).
+
+Start each slice with the operator's question on the existing project. Make
+one change for the first reproducible miss and repeat the question with new
+wording. Keep the raw originals available on demand. Stop when the scoped
+outcome works or the evidence identifies a missing operator decision. A
+general retrieval-quality claim still needs the frozen G2. Paid model
+comparisons, the gateway proof, training, signing and release retain their
+separate authorizations.
+
 Execution update: [2026-10-09 validation](validation.md#retrieval-execution--2026-10-09-partial-milestone)
 records implemented bounded traces and an opt-in mixed-intent packing candidate,
 with unchanged defaults. The preserved G1/G2/Gemma apparatus and live host runs are

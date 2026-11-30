@@ -55,9 +55,21 @@ pub enum Command {
     List {
         #[serde(default)]
         after_id: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recent: bool,
+    },
+    ReviewBrief {
+        #[serde(default)]
+        offset: usize,
+        if_sha256: Option<String>,
+    },
+    MarkReviewed {
+        review_token: String,
     },
     FindDecisions {
         text: String,
+        #[serde(default)]
+        core_only: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         feature_title: Option<String>,
     },
@@ -67,6 +79,13 @@ pub enum Command {
         author: String,
     },
     ProposalImpact {},
+    ChangeBrief {
+        #[serde(default)]
+        include_code: bool,
+        #[serde(default)]
+        include_sha256: bool,
+        if_sha256: Option<String>,
+    },
     SourceReview {
         text: String,
         #[serde(default)]
@@ -123,6 +142,11 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         assertions: Vec<Assertion>,
         max_bytes: usize,
+    },
+    ArchiveCopy {
+        expected_revision: u64,
+        memory_id: String,
+        memory_revision: u64,
     },
     Promote {
         expected_revision: u64,
@@ -527,7 +551,9 @@ impl Task {
                 if let Some(parent) = &entry.supersedes {
                     let old = self.entry_mut(parent)?;
                     if old.entry.kind != entry.kind {
-                        return Err(invalid("supersession kind differs"));
+                        return Err(invalid(
+                            "supersedes requires the same entry kind. To answer a question, add the decision and select the original question with selected:false in the same apply.",
+                        ));
                     }
                 }
                 self.entries.push(StoredEntry {
@@ -625,7 +651,14 @@ pub fn parse(value: Value) -> FResult<Request> {
     }
     if matches!(
         value["command"]["op"].as_str(),
-        Some("list" | "find_decisions" | "propose_change" | "source_review")
+        Some(
+            "review_brief"
+                | "mark_reviewed"
+                | "list"
+                | "find_decisions"
+                | "propose_change"
+                | "source_review"
+        )
     ) && value.get("task_id").is_some()
     {
         return Err(invalid("workspace discovery omits task_id"));
@@ -636,11 +669,17 @@ pub fn parse(value: Value) -> FResult<Request> {
     {
         return Err(invalid("feature_title must be a string when supplied"));
     }
-    let request: Request =
-        serde_json::from_value(value).map_err(|_| invalid("invalid task request fields"))?;
+    let field_hint = if value["command"]["op"] == "cite_source" {
+        "cite_source requires expected_revision, entry_id, origin_task_id, origin_entry_id, capture_revision, quote and author. Read capture_revision from the original capture receipt or inspect the origin notebook."
+    } else {
+        "invalid task request fields"
+    };
+    let request: Request = serde_json::from_value(value).map_err(|_| invalid(field_hint))?;
     if !matches!(
         request.command,
-        Command::List { .. }
+        Command::ReviewBrief { .. }
+            | Command::MarkReviewed { .. }
+            | Command::List { .. }
             | Command::FindDecisions { .. }
             | Command::ProposeChange { .. }
             | Command::SourceReview { .. }
@@ -732,6 +771,26 @@ impl Engine {
         }
         Ok(task)
     }
+    pub(crate) fn verify_restored_decision(
+        &self,
+        scope: Scope<'_>,
+        entry_id: &str,
+        author: &str,
+        provenance: &str,
+        sha256: &str,
+    ) -> FResult<()> {
+        let task = self.task_in(&self.db.begin_read()?, scope)?;
+        let item = task.current_decision(entry_id)?;
+        if item.sha256 != sha256
+            || item.entry.author != author
+            || item.entry.provenance != provenance
+        {
+            return Err(FoundryError::Conflict(
+                "restored decision differs from the verified original".into(),
+            ));
+        }
+        Ok(())
+    }
     /// Preflight before optional embedding/route work. Final-read validation
     /// repeats it; this early check cannot authorize a later changed view.
     pub(crate) fn check_task_scope(&self, scope: Scope<'_>) -> FResult<()> {
@@ -810,6 +869,15 @@ impl Engine {
                 control,
             );
         }
+        if matches!(
+            request.command,
+            Command::ReviewBrief { .. } | Command::MarkReviewed { .. }
+        ) {
+            if !request.task_id.is_empty() {
+                return Err(invalid("project review uses workspace scope"));
+            }
+            return self.project_review(&request.workspace_id, &request.command, control);
+        }
         if let Command::SourceReview { text, after_id } = &request.command {
             if !request.task_id.is_empty() {
                 return Err(invalid("source_review uses workspace scope"));
@@ -819,6 +887,7 @@ impl Engine {
         if let Command::FindDecisions {
             text,
             feature_title,
+            ..
         } = &request.command
         {
             if !request.task_id.is_empty() {
@@ -831,9 +900,17 @@ impl Engine {
                 control,
             );
         }
-        if let Command::List { after_id } = &request.command {
+        if let Command::List { after_id, recent } = &request.command {
             if !request.task_id.is_empty() {
                 return Err(invalid("list uses workspace_id without a task_id"));
+            }
+            if *recent {
+                if after_id.is_some() {
+                    return Err(invalid(
+                        "recent task discovery does not take an alphabetical cursor",
+                    ));
+                }
+                return self.recent_tasks(&request.workspace_id, control);
             }
             return self.list_tasks(&request.workspace_id, after_id.as_deref(), control);
         }
@@ -847,6 +924,7 @@ impl Engine {
             | Command::WithdrawCitation { .. }
             | Command::ReviewConnection(_)
             | Command::Forget { .. }
+            | Command::ArchiveCopy { .. }
             | Command::Promote { .. } => self.task_mutate(request, control),
             _ => {
                 let tx = self.db.begin_read()?;
@@ -1072,6 +1150,19 @@ impl Engine {
                         }
                     }
                     Command::ProposalImpact {} => return task.proposal_impact(&tx, control),
+                    Command::ChangeBrief {
+                        include_code,
+                        include_sha256,
+                        if_sha256,
+                    } => {
+                        return task.change_brief(
+                            &tx,
+                            *include_code,
+                            *include_sha256,
+                            if_sha256.as_deref(),
+                            control,
+                        );
+                    }
                     Command::DecisionUses {
                         expected_revision,
                         entry_id,
@@ -1286,6 +1377,9 @@ impl Engine {
                     | Command::ClarifyProposal {
                         expected_revision, ..
                     }
+                    | Command::ArchiveCopy {
+                        expected_revision, ..
+                    }
                     | Command::Forget { expected_revision }
                     | Command::Promote {
                         expected_revision, ..
@@ -1387,6 +1481,35 @@ impl Engine {
                     task.edit(edit)?;
                 }
             }
+            let mut archived = None;
+            if let Command::ArchiveCopy {
+                memory_id,
+                memory_revision,
+                ..
+            } = &request.command
+            {
+                let snapshot = crate::memory::archive::take_approved_copy(
+                    &tx,
+                    &task.workspace_id,
+                    memory_id,
+                    *memory_revision,
+                )?;
+                let entry_id = format!("archived-copy-{memory_revision}");
+                let entry = Entry {
+                    id: entry_id.clone(),
+                    kind: Kind::Artifact,
+                    text: snapshot,
+                    author: "Context Foundry".into(),
+                    provenance: "Revision-approved project memory archive".into(),
+                    source_links: Vec::new(),
+                    supersedes: None,
+                    action_key: None,
+                    assertions: Vec::new(),
+                    relies_on: None,
+                };
+                task.edit(&Edit::Add { entry })?;
+                archived = Some((entry_id, memory_id, memory_revision));
+            }
             let mut promoted = None;
             if let Command::Promote {
                 entry_id,
@@ -1479,6 +1602,7 @@ impl Engine {
             }
             if matches!(request.command, Command::Forget { .. }) {
                 let mut removed = Vec::new();
+                let mut retained = BTreeMap::new();
                 let mut memory = tx.open_table(crate::memory::MEMORY)?;
                 for (memory_id, promotion) in &task.promotions {
                     let current = memory
@@ -1486,21 +1610,23 @@ impl Engine {
                         .map(|v| crate::memory::decode_row(memory_id, v.value()))
                         .transpose()?;
                     if let Some(record) = current {
-                        if record.revision != promotion.memory_revision {
-                            return Err(FoundryError::Conflict(format!(
-                                "promoted memory {memory_id} was edited or recreated; resolve/forget it explicitly first"
+                        if record.revision > promotion.memory_revision {
+                            retained.insert(memory_id, record.revision);
+                            continue;
+                        }
+                        if record.revision < promotion.memory_revision {
+                            return Err(FoundryError::CorruptStore(format!(
+                                "memory {memory_id} predates its promotion"
                             )));
                         }
-                        memory.remove(memory_id.as_str())?;
-                        tx.open_table(store::PENDING)?.insert(
-                            crate::memory::memory_pending_key(memory_id).as_str(),
-                            "deleted",
-                        )?;
+                        crate::memory::remove_live_copy(&tx, &mut memory, memory_id)?;
                         removed.push(memory_id.clone());
                     }
                 }
                 table.remove(request.task_id.as_str())?;
-                result = json!({"task_id":request.task_id,"revision":revision,"outcome":"deleted","forgotten_memory_ids":removed});
+                result = json!({"task_id":request.task_id,"revision":revision,"outcome":"deleted",
+                    "forgotten_memory_ids":removed,"retained_memory_ids":retained.keys().collect::<Vec<_>>(),
+                    "retained_memory_revisions":retained});
             } else {
                 task.revision = revision;
                 for item in &mut task.entries[original_count..] {
@@ -1519,6 +1645,12 @@ impl Engine {
                 table.insert(request.task_id.as_str(), encoded.as_str())?;
                 result =
                     json!({"task_id":request.task_id,"revision":revision,"outcome":"committed"});
+            }
+            if let Some((entry_id, memory_id, memory_revision)) = archived {
+                result["entry_id"] = json!(entry_id);
+                result["memory_id"] = json!(memory_id);
+                result["memory_revision"] = json!(memory_revision);
+                result["outcome"] = json!("archived");
             }
             if let Some((memory_id, memory_revision)) = promoted {
                 result["memory_id"] = json!(memory_id);
