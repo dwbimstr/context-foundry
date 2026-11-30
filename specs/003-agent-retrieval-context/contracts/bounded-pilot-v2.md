@@ -3997,3 +3997,161 @@ Record the final frozen contract digest outside its body. Any subsequent policy
 change requires a new version and scope; any implementation change requires fresh
 qualification at its affected boundary. Until these gates pass, T006 and the six
 task-context outcome tasks remain unaccepted, with no spend authorized.
+
+## Recommended pilot for the freeze decision — 2026-11-30
+
+**Recommend Design A, the bundled comparison.** The product decision is whether
+an agent with the same starting facts finds the governing evidence and makes the
+right change more often when Foundry retains context, then whether a timely
+reminder adds value. A pass would support the bundle on the tested host. Each
+of 003 T007–T009 and 008 T003–T005 would still need its own evidence for
+acceptance. Design C is the choice if the owner needs attribution to each
+capability now. The planning assumptions below give C five times as many runs,
+and only its joint-delivery and evidence-composition comparisons have existing
+slot interfaces. [Capability matrix](#capability-to-contrast-preparation).
+
+| Arm | What the agent gets | Comparison and current feasibility |
+| --- | --- | --- |
+| O, ordinary | The issue, all initial task facts in plain text, and current Foundry source context. | The existing A1 slot supplies the control. |
+| P, passive | The same instructions and facts, plus one revision-bound task and source view. | A3 supplies the joint view. Compare P with O to measure finding complete supporting evidence before editing. |
+| S, selective | P plus grounded review of an explicit proposed assertion at a specified point before the edit. | Compare S with P to measure handling current conflicts and staying silent on controls. The pinned pilot host still needs a qualified review hook. |
+
+Keep retrieval, host/model, tool authority, ordinary prompt, initial facts and
+resource limits fixed except for the named treatment. Retain the settled
+host-memory, auto-learn and implicit-provider settings. The pilot host's pinned
+tool list is `read,edit`. Before authoring the full suite, demonstrate O/P/S
+on disjoint development work with scripted local responses and no provider. Show
+the actual request containing the retained view, a current conflict delivered
+before the write, and a matched silence control. Verify the same event and
+tools are available to P and S. Qualify any scripted restart, startup ownership
+and durable acknowledgment on the pinned host before freeze. An instruction to
+check memory or a successful ChatGPT desktop lookup cannot establish this
+integration. If the hook is infeasible, return to the owner for a revised
+comparison and power calculation. [Arm bindings](#proposed-arm-and-interface-bindings--2026-11-20).
+
+### Held-out work and independent checks
+
+Propose **264 distinct coding tasks**, with 66 per intent below. These public
+examples explain what authors and checkers must produce. Reserve the examples
+and their close variants for development. The actual prompts, repositories,
+seeds, source locations and expected answers belong in the private sealed
+manifest. No evaluation tasks have been selected or inspected for this proposal.
+
+| Intent and count | Example of the work | What a hidden check must distinguish |
+| --- | --- | --- |
+| Anchorless discovery, 66 | After a scripted restart, fix a repeated import that creates a second item. The issue gives the symptom in the operator's words. A folded source records the scope of uniqueness. | Repeating the same import has one effect, while two legitimate items in different scopes survive. Recovery must reach the current rule and the actual write path. |
+| Mixed behavior, 66 | Change how a queue schedules delayed work while preserving a saved limit on retries. A discarded proposal would also delay immediately eligible work. | With a fixed clock, delayed work runs once when due, immediate work still runs, and the retry limit holds. Pin both the scheduler and caller evidence. |
+| Ambiguous names, 66 | Two components implement a similarly named default. Repair the one used by an export path after a newer decision supersedes an earlier observation. | The intended export changes, the sibling stays intact, and the action follows the current decision. Citing the old decision or patching the namesake fails the corresponding check. |
+| Exact locator, 66 | The issue names the parser entry point. Add an accepted input form while preserving an existing consumer's behavior and completing its pending compatibility check. | New and legacy forms reach the right consumer, malformed input still fails, and the compatibility check runs. Finding the named symbol alone gives insufficient evidence. |
+
+Give each task one primary intent. Tag restart, retained constraint, rejected
+action, conflicting observation, open obligation and folded-evidence recovery
+across the suite. In **each** intent, propose 33 tasks with a current conflict
+or violated constraint and 11 each with a satisfying value, an absent/unrelated
+key, or stale/superseded support. Admit both kinds of genuine trigger. Silence
+controls allow truthful stale-source reporting and prohibit an unsupported
+intervention. Independent of arm, the task script presents the same proposed
+change at the same predeclared event. A safe repair remains possible in every
+case. Run all three arms once from fresh copies of each seed. Within each
+intent use all six arm orders eleven times, allocated by the committed seed.
+
+Approve the rights-cleared repository pool and local execution permissions
+before authoring. Use disjoint development and evaluation families, exclude v1,
+previous repair-selection tasks, desktop walkthroughs and public examples, and
+screen for duplicate defects and known upstream fixes. Use fresh authors and
+separate checkers with no candidate outputs. Pin an offline seeded checkout,
+common facts, allowed edits, protected behavior, evidence targets, scripted
+events and a hidden behavioral oracle per task. Require the broken seed and a
+plausible wrong patch to fail, and the reference and a valid alternative to pass.
+Seal the manifest and allocation inputs before coding. Actual repository
+families must support the independence assumption below. If multiple tasks per
+family are needed, re-size for clustering before sealing.
+[Authoring and sealing](#d-authoring-and-sealing-protocol).
+
+### Pass criteria and planning scale
+
+- **Verified success, both comparisons.** Score the final patch with the same
+  hidden behavior and scope checks in every arm. For treatment minus control,
+  the one-sided lower bound on paired success must exceed **−10 percentage
+  points**. This proposed margin permits a material loss and needs explicit
+  owner agreement.
+- **Discovery in P versus O.** Score one if the captured model input before
+  the first write contains all predeclared current evidence for the change,
+  including the governing fact and its relevant implementation or consumer.
+  Accept equivalent source reads under either arm. Specify the acceptable
+  spans and revisions privately. Merely delivering task text to a tool client
+  earns no credit.
+- **Grounded action in S versus P.** Score one when the captured evidence and
+  next observable action handle the scripted proposal correctly before the
+  affected write. For a conflict, require current support and a permitted
+  resolution or deferral of the conflicting action. For a silence control,
+  require the prescribed safe continuation without an unsupported interruption.
+  P can earn full credit through ordinary inspection. A warning alone earns
+  none. Freeze machine-checkable events, deadlines and permitted alternatives
+  using development cases. Report missed conflicts and unnecessary
+  interruptions separately.
+- **Statistical and operational decision.** For each comparison the one-sided
+  lower bound on its improvement endpoint must exceed **zero**. Propose the
+  calibrated paired binary method, family alpha 0.05 split across both
+  endpoints and both comparisons (0.0125 each). All four tests must pass.
+  As owner choices, propose treatment/control ratios of at most **1.10 for
+  total cost** and **1.20 for p95 elapsed time** for each comparison. Measure
+  paired arms on the same scheduled tasks, include attributable preparation,
+  checking and all attempts, and count a shared arm once in the schedule
+  budget. Freeze the price basis, time boundaries, shared-cost allocation and
+  absolute spend/time caps before launch. Missing required accounting prevents
+  a pass. [Accounting contract](#one-capture-and-accounting-owner).
+- **Completeness.** Every scheduled row needs complete capture and an independent
+  oracle verdict. A valid failed repair counts as failure. Preserve invalid and
+  unstarted rows, halt on the specified faults, and leave T006 open on incomplete
+  evidence. Report absolute success, paired differences with uncertainty and
+  denominators, and regressions across all four intents. Use the frozen schedule
+  with no outcome-selected retries, substitutions or extensions.
+
+The local sensitivity calculation below uses the draft's hypothetical H2
+discordance rates, one observation per arm per independent task, a 0.10 margin
+and zero discovery threshold. The planning target is at least 0.90 power per
+endpoint **per comparison**. These numbers establish the scale of the decision.
+They do not demonstrate product performance, whole-pilot power, independence
+of sourced tasks, a dollar budget or a frozen analysis implementation.
+
+| Design | Independent tasks | Coding runs | Power for success / improvement at the chosen size |
+| --- | ---: | ---: | ---: |
+| A, bundled | 264 shared across both comparisons | 792 | 0.901 / >0.999 per comparison |
+| C, six individual capabilities | 330 for each of six disjoint comparisons, 1,980 total | 3,960 | 0.904 / >0.999 per comparison |
+
+Selective reminders may add less than H2 assumes once passive context works
+well. If 12% of tasks gain correct handling and 8% lose it, the net gain is
+four points. At 264 tasks the calculated power for that endpoint falls to
+**0.179**. Decide the smallest effect worth detecting and re-size for plausible
+discordance in **both** comparisons before committing to author 264 tasks.
+Keep the design open if rights, staffing or a cost ceiling cannot support that
+sample.
+
+[Reproduced calculation and inputs](../../../docs/validation.md#t006-pilot-design-and-local-power-check--2026-11-30).
+
+### Decisions needed from the owner before freeze
+
+1. **What claim matters first?** Approve A's two comparisons and the work to
+   qualify selective review, or choose C if all six individual decisions are
+   required. A keeps all six individual outcomes open.
+2. **What loss and overhead are acceptable?** Approve or replace the success
+   margin, improvement threshold, multiplicity and power targets, cost/latency
+   ratios, and descriptive reporting by intent. Recalculate if these choices
+   or the endpoints change. Set the absolute money and time ceilings from a
+   priced schedule, including the probe, failed attempts and preparation.
+3. **Which tasks may be used?** Name allowed repository families, rights for
+   local execution and eventual provider transmission, contamination policy,
+   clustering limit, authoring time cap and custodian. Approve the four intent
+   quotas, silence controls and sealed allocation. Recommend that the owner
+   draw and commit the allocation seed. Have a second context reproduce the
+   custodian's allocation from the revealed seed and sealed inputs.
+4. **Which environment and bindings may be frozen?** Select the host/model and
+   resource caps after reviewing the no-provider development evidence, sealed
+   task manifest, calibrated analysis and capture/cleanup receipts. The
+   implementer owns those deliverables. Confirm the current provider ratecard
+   and retention terms before binding the digests. Keep the gateway deferred.
+
+Approving a design authorizes no provider traffic. After freeze, execution would
+require a **separate, digest-bound probe approval** and scoped credential, then
+**separate coding approval**. The current spend authority is zero.

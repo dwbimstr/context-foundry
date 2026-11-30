@@ -1,5 +1,42 @@
 # Validation
 
+## T006 pilot design and local power check — 2026-11-30
+
+The three-arm bundle and the six individual comparisons were sized with
+`scripts/pilot-v2-power.py` from `a3e1b3e`. The calculator's 25 tests
+passed. Both calculations used its calibrated paired method and the published
+hypothetical H2 rates. At 264 independent tasks, two comparisons gave power
+0.900961 for verified success and 0.999979 for discovery per comparison.
+At 330 independent tasks per comparison, six comparisons gave 0.903857 and
+0.999996. Four intent groups of 66 each give the bundle 11 complete blocks
+of six arm orders per group. The two designs require 792 and 3,960 coding
+runs respectively. In a third sensitivity check at 264 tasks, setting the
+discovery gain/loss probabilities to 0.12/0.08 yielded discovery power
+0.179480. These are planning calculations. All three reported zero
+provider calls, zero spend and `execution_authorized=false`.
+
+To reproduce the bundle result, pass this JSON on stdin to
+`python3 scripts/pilot-v2-power.py`. For the six-capability result set
+`confirmatory_contrasts` to 6 and `task_counts` to `[330]`.
+
+```json
+{
+  "method": "calibrated_paired", "overall_alpha": 0.05,
+  "confirmatory_contrasts": 2, "noninferiority_margin": 0.10,
+  "required_discovery_gain": 0.0, "task_counts": [264], "repetitions_per_task": 1,
+  "scenarios": [{"name": "H2",
+    "success": {"baseline": 0.50, "gain": 0.10, "loss": 0.10},
+    "discovery": {"baseline": 0.30, "gain": 0.25, "loss": 0.05}}]
+}
+```
+
+The source check confirmed that `omp_args` configures the pilot host with
+`read,edit`. The draft identifies existing ordinary and passive slot bindings
+and an open selective-review hook. This round ran the calculator and checked
+the design against those bindings. Host qualification, private task selection,
+the freeze and funded execution are outstanding.
+[Pilot design and owner choices](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30).
+
 ## Core package from main and clean local install — 2026-11-30
 
 On macOS arm64, `scripts/package.sh --out` built core version `0.1.0`
