@@ -101,6 +101,42 @@ closes without promotion and is no longer a release condition, and its sealed
 2026-11-18 holdout stays unopened for future work. The release does not wait on any of
 them; each owning spec gives its re-entry trigger.
 
+## What closes 003 T006
+
+The remaining question is whether task context helps an agent find the evidence
+for a correct patch on unfamiliar work, within agreed cost and latency limits.
+Pilot v1 repeated one repair four times. Both arms passed 4/4, with zero paired
+difference. The owner selected a task-context comparison for v2 and fixed
+retrieval to the same configuration in every arm. [T006 acceptance](../specs/003-agent-retrieval-context/spec.md#t006--validate-retrieval-repairs-in-real-coding-tasks).
+
+1. **Freeze the comparison and its pass criteria.** Choose the bundled design or
+   the six individual capability comparisons, identify at least one confirmatory
+   comparison, and bind it to working host configurations. Seal harder, unused
+   tasks with independent patch/test oracles. Freeze the randomized paired
+   schedule, sample size and power, allowed loss in verified task success,
+   required evidence/discovery gain, stop rules, and total cost and latency limits.
+   The numerical examples in the draft are planning scenarios. [Design choices](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#questions-for-the-owner).
+2. **Qualify the pinned host and freeze its launch inputs.** Verify the selected
+   arms without a provider. Open items include the inventory of work that can
+   start before the host is ready, ownership of observed native IPC, and the
+   durable parent acknowledgment before admission. Bind the host, model, retrieval
+   configuration, capture, oracle and resource limits to the launch manifest.
+   [Host qualification](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#required-v1-gap-repairs-and-qualification).
+3. **Obtain execution authority.** Confirm task-data rights, provider retention
+   terms, rates and a costed schedule. A new scoped credential and owner approval
+   tied to the frozen inputs authorize the compatibility probe. Coding runs need
+   separate owner approval after the probe. V2 is unfunded. [Execution locks](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#failure-privacy-and-execution-locks).
+4. **Run and pass every declared confirmatory comparison.** Every scheduled row
+   needs complete capture and a valid independent oracle verdict. Every
+   confirmatory comparison must preserve verified success within the frozen
+   margin **and** improve the declared evidence/discovery outcome within the
+   total cost and latency limits. Report absolute success, paired uncertainty,
+   regressions by intent (anchorless discovery, mixed behavior, ambiguous names
+   and exact locators), and complete request usage including failed attempts.
+   A descriptive-only, incomplete or underpowered run leaves T006 open.
+   The six associated tasks (003 T007–T009 and 008 T003–T005) each retain their
+   own acceptance criteria. [Acceptance and economics](../specs/003-agent-retrieval-context/spec.md#t006--validate-retrieval-repairs-in-real-coding-tasks).
+
 ## Compatibility and data preservation for the first release
 
 **Draft, 2026-11-19; not final.** This is the step 3 statement for the first release.

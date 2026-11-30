@@ -13,6 +13,13 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Core package preparation, November 30.** The macOS arm64 core archive built
+from `main` at `c1c7ada` passed a clean local install. Both the installed CLI
+and MCP retrieved the same source line. Stable shipment still requires 003 T006
+and the other active-spec and signed-package gates. The gateway proof is deferred.
+[Install receipt](validation.md#core-package-from-main-and-clean-local-install--2026-11-30) ·
+[What closes T006](release.md#what-closes-003-t006).
+
 The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).

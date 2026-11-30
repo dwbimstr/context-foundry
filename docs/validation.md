@@ -1,5 +1,34 @@
 # Validation
 
+## Core package from main and clean local install — 2026-11-30
+
+On macOS arm64, `scripts/package.sh --out` built core version `0.1.0`
+from a clean checkout of `main` at `c1c7ada573ff0fa426a04848fb6b1cb109982fa6`
+using locked, offline release dependencies. The archive
+`context-foundry-0.1.0-macos-arm64.tar.gz` has SHA-256
+`cfc5391e7656f750df5446140747f115a9dfe5e7902692fd5eb98de1c8e38eaa`.
+Its manifest reports core only, schema 12 and a source build. The manifest's
+Cargo.lock digest matched the checkout. The archive and resulting install
+matched all 549 file checksums, including the notices for 321 dependencies.
+
+The installer extracted from that archive installed into a previously absent
+prefix. Its `bin/foundry` resolved to the packaged binary, SHA-256
+`1767d2cb212778a55aaf1b8a24a024168fed04ec9e30bfed010fdf7e12cff384`.
+The installed CLI bootstrapped a fresh one-file store, searched for a
+generated Rust constant and retrieved its exact value at `src/lib.rs:2`.
+A new stdio MCP process launched through the installed path. Its `status`
+matched the CLI's workspace, store location and source revision. Its own
+`search` and `retrieve` returned the same handle and exact line. It exited
+successfully when the client closed stdin.
+
+The original project store holds the receipt in `core-cli-mcp-distribution`
+at revision 111, entry `main-c1c7ada-clean-core-install`. The receipt read
+back exactly, the eight earlier entries matched, and the gateway decision
+still read “Keep the gateway proof deferred.” at revision 50. The executable
+has the macOS linker's ad-hoc signature. Developer ID signing, provider runs
+and release publication were outside this local check.
+[Outstanding T006 evidence](release.md#what-closes-003-t006).
+
 ## Installed release brief in ChatGPT desktop — 2026-11-30
 
 The Linux and macOS checks passed on `11c0f36` and on its proposed merge.
