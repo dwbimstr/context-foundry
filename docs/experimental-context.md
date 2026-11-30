@@ -564,6 +564,16 @@ existing synthetic checks, and network-filesystem event behavior remains unverif
 
 ## Recoverable task context
 
+Ask “What changed since my last review?” to read the workspace `review_brief`.
+It pages through current project decisions, requirements, constraints, work,
+artifacts and open questions across notebooks. The first read supplies a
+baseline to review. To save your place, say “Mark that brief reviewed.”
+The chat sends `mark_reviewed` with the final page’s `review_token`. Future
+chats on this store see changes since that shared mark and questions still
+open. Reading the brief leaves the mark in place. An item leaving the view
+can reflect a correction, a selection change or deletion.
+
+
 For a small project, add `--decision-semantic-profile FILE` to an MCP owner
 already using `--experimental-task-context` to help find saved decisions in
 the operator's own words. A local development worker also requires

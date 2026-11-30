@@ -648,3 +648,23 @@ of a shared original. Preserve the original capture, supersession history and
 confirmed wording. Resolve each support separately on read so an operator can
 see both an edited specification and a still-current independent meeting
 record. See the [operator contract and implementation plan](../003-agent-retrieval-context/contracts/shared-source-review.md).
+
+#### What changed since the last project review
+
+An explicit review mark is shared by the trusted clients of one local project
+store. Reading a brief never marks it. Before the first mark, show the current
+material entries as a first review. After a mark, show new or changed decisions,
+requirements, constraints, work, implementation artifacts and outstanding
+questions across live notebooks. A question stays open after acknowledgment.
+A view-only housekeeping edit does not make a completed change new again.
+Fingerprint the selected entries and their current evidence, including the
+decision a requirement relies on. Retain only digests in the mark so forgetting
+a notebook does not leave a second copy of its contents. Identify withdrawals
+as leaving the reviewed view. Do not infer a deletion or a resolution.
+
+The workspace commands are `review_brief` and `mark_reviewed`. Page through
+the same snapshot before explicitly marking its token. A concurrent material
+edit requires a fresh brief. For restore work compare the CLI and desktop
+`status.store_location_id` as well as the workspace ID. The location ID names
+the canonical directory on the local machine. It does not certify the bytes
+in it or grant permission to switch the desktop connection.

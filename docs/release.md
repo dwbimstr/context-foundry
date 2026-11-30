@@ -214,7 +214,13 @@ profiles, model files, datasets, checkpoints and host configuration files.
   On macOS, `tar -xpzf ARCHIVE -C NEW_DIRECTORY` preserves the archived
   permissions. Compare file paths, modes and hashes before opening the copy.
   Start the compatible binary with `--store NEW_DIRECTORY` and the original
-  workspace root. In a fresh chat, open the saved decision and compare its
+  workspace root. Before starting its MCP owner, record `store_location_id` and
+  `workspace_id` from `foundry --store NEW_DIRECTORY status`. A fresh desktop
+  chat should report the same pair from MCP status. Restoring to another
+  directory changes the location ID even when both copies share a workspace.
+  The comparison identifies the local path. Verify contents separately and
+  choose explicitly whether to switch the everyday desktop connection.
+  In the fresh chat, open the saved decision and compare its
   revision, attribution and original digest. [Desktop recovery receipt](validation.md#a-fresh-desktop-chat-recovers-a-decision-from-a-restored-store--2026-11-28).
 - **Owner-encrypted backup.** Check the retained ciphertext against its
   recorded digest. Decrypt on the owner's machine with the matching identity

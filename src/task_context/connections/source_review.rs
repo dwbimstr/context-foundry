@@ -2,6 +2,7 @@
 //! Review reads both ends at one store snapshot. Wording never creates an edge.
 use super::*;
 mod change_brief;
+mod project_review;
 use std::ops::Bound;
 
 const SUPPORTS_PER_CLAIM: usize = 4;

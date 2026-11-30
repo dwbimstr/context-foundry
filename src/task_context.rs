@@ -58,6 +58,14 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         recent: bool,
     },
+    ReviewBrief {
+        #[serde(default)]
+        offset: usize,
+        if_sha256: Option<String>,
+    },
+    MarkReviewed {
+        review_token: String,
+    },
     FindDecisions {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -639,7 +647,14 @@ pub fn parse(value: Value) -> FResult<Request> {
     }
     if matches!(
         value["command"]["op"].as_str(),
-        Some("list" | "find_decisions" | "propose_change" | "source_review")
+        Some(
+            "review_brief"
+                | "mark_reviewed"
+                | "list"
+                | "find_decisions"
+                | "propose_change"
+                | "source_review"
+        )
     ) && value.get("task_id").is_some()
     {
         return Err(invalid("workspace discovery omits task_id"));
@@ -654,7 +669,9 @@ pub fn parse(value: Value) -> FResult<Request> {
         serde_json::from_value(value).map_err(|_| invalid("invalid task request fields"))?;
     if !matches!(
         request.command,
-        Command::List { .. }
+        Command::ReviewBrief { .. }
+            | Command::MarkReviewed { .. }
+            | Command::List { .. }
             | Command::FindDecisions { .. }
             | Command::ProposeChange { .. }
             | Command::SourceReview { .. }
@@ -823,6 +840,15 @@ impl Engine {
                 },
                 control,
             );
+        }
+        if matches!(
+            request.command,
+            Command::ReviewBrief { .. } | Command::MarkReviewed { .. }
+        ) {
+            if !request.task_id.is_empty() {
+                return Err(invalid("project review uses workspace scope"));
+            }
+            return self.project_review(&request.workspace_id, &request.command, control);
         }
         if let Command::SourceReview { text, after_id } = &request.command {
             if !request.task_id.is_empty() {

@@ -3,7 +3,7 @@
   "additionalProperties": false,
   "required": ["workspace_id", "command"],
   "allOf": [{
-    "if": {"properties": {"command": {"properties": {"op": {"enum": ["list", "find_decisions", "source_review", "propose_change"]}}}}},
+    "if": {"properties": {"command": {"properties": {"op": {"enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change"]}}}}},
     "then": {"not": {"required": ["task_id"]}},
     "else": {"required": ["task_id"]}
   }],
@@ -16,8 +16,9 @@
       "required": ["op"],
       "properties": {
         "op": {
-          "enum": ["list", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
+          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
         },
+        "review_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Token from the final page of the project review brief the operator explicitly wants marked."},
         "recent": {"type":"boolean","description":"With list, return the five most recently edited live task records, newest first. Omit after_id. Open the latest relevant work before giving a catch-up."},
         "memory_revision": {"type":"integer","minimum":1,"description":"Exact project-memory copy revision approved for archive."},
         "origin_task_id": {"type": "string", "description": "Task that holds the original, such as the project notebook."},
@@ -153,6 +154,8 @@
         }
       },
       "allOf": [
+        {"if":{"properties":{"op":{"const":"review_brief"}}},"then":{"additionalProperties":false,"properties":{"op":{},"if_sha256":{},"offset":{}}}},
+        {"if":{"properties":{"op":{"const":"mark_reviewed"}}},"then":{"required":["review_token"],"maxProperties":2},"else":{"not":{"required":["review_token"]}}},
         {"if":{"properties":{"op":{"const":"archive_copy"}}},"then":{"required":["expected_revision","memory_id","memory_revision"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"memory_id":{},"memory_revision":{}}},"else":{"not":{"required":["memory_revision"]}}},
         {"if":{"properties":{"op":{"const":"change_brief"}}},"then":{"required":["op"],"additionalProperties":false,"properties":{"op":{},"include_code":{},"include_sha256":{},"if_sha256":{}}}},
         {"if":{"properties":{"op":{"const":"source_review"}}},"then":{"required":["op","text"],"additionalProperties":false,"properties":{"op":{},"text":{},"after_id":{}}}},

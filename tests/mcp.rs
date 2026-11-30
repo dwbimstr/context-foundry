@@ -388,6 +388,17 @@ async fn stdio_lists_the_seven_tool_catalog_and_serves_it() {
     write_fixture(&root, 4);
     bootstrap_apply(&store, &root);
 
+    let location = cli_status(&store).unwrap()["store_location_id"].clone();
+    assert!(location.as_str().is_some_and(|id| id.len() == 64));
+    let other = fixture.path().join("recovery");
+    bootstrap_apply(&other, &root);
+    let recovery = cli_status(&other).unwrap();
+    assert_eq!(
+        recovery["workspace_id"],
+        cli_status(&store).unwrap()["workspace_id"]
+    );
+    assert_ne!(recovery["store_location_id"], location);
+
     let client = stdio_client(&store, &root).await;
     let tools = client.list_tools(None).await.unwrap();
     let mut names: Vec<_> = tools.tools.iter().map(|t| t.name.to_string()).collect();
@@ -413,6 +424,7 @@ async fn stdio_lists_the_seven_tool_catalog_and_serves_it() {
     let status_json: serde_json::Value =
         serde_json::from_str(&assert_single_text_success(&status)).unwrap();
     assert_eq!(status_json["schema"], context_foundry::SCHEMA_VERSION);
+    assert_eq!(status_json["store_location_id"], location);
 
     let indexed = client
         .call_tool(CallToolRequestParams::new("index"))

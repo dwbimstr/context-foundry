@@ -838,6 +838,8 @@ pub struct RetrieveOutcome {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct StoreStatus {
+    /// Digest of the canonical local directory, independent of the workspace and its data.
+    pub store_location_id: String,
     pub schema: u32,
     pub workspace_id: Option<String>,
     pub source_revision: u64,

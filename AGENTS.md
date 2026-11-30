@@ -20,6 +20,9 @@ boundaries and existing authorization; do not ask again for already selected wor
   ChatGPT desktop sessions. At first connection or after a host restart, check
   `status` when the bound workspace is uncertain. The synthetic desktop demo has
   its own store; its results only answer questions about the demo.
+- For “what changed since my last review?”, start with workspace task_context and
+  {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
+  request, using the final review_token with mark_reviewed.
 - For an open-ended project catch-up, use workspace `task_context` with
   `{"op":"list","recent":true}`. Open the recently edited work and its sources
   to distinguish completed implementation from outstanding choices. Task revisions

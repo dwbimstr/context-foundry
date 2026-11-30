@@ -2886,6 +2886,9 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         assert_eq!(claim("handoff")["status"], review);
     };
     check_code("fresh");
+    let project = |command| send(&engine, None, command).unwrap();
+    let before_edit = project(json!({"op":"review_brief"}));
+    project(json!({"op":"mark_reviewed","review_token":before_edit["review_token"]}));
     let tracked = |command| send(&engine, Some("notebook"), command).unwrap();
     let first = tracked(json!({"op":"change_brief","include_code":true,"include_sha256":true}));
     let token = first["sha256"].as_str().unwrap();
@@ -2915,6 +2918,16 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         .replace_source("guard.rs", "fn changed_guard() {}")
         .unwrap();
     check_code("stale");
+    let affected = project(json!({"op":"review_brief"}));
+    let rows = affected["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .any(|r| r["task_id"] == "cleanup" && r["source_status"] == "needs_review")
+    );
+    assert!(rows.iter().any(
+        |r| r["task_id"] == "handoff" && r["relies_on"]["status"] == "decision_source_changed"
+    ));
     let changed = tracked(refresh);
     assert_eq!(changed["revision"], first["revision"]);
     assert_eq!(changed["complete"], true);
@@ -3421,4 +3434,89 @@ fn archive_move_is_atomic_across_abrupt_exit() {
             ));
         }
     }
+}
+
+#[test]
+fn review_mark_tracks_material_changes_across_reopens_and_keeps_questions_open() {
+    let e = env();
+    let read = |engine: &Engine, command: Value| {
+        engine.task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,"command":command}))?,
+            &Control::unbounded(),
+        )
+    };
+    let brief = json!({"op":"review_brief"});
+    let mark = |token: &Value| json!({"op":"mark_reviewed","review_token":token});
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let rev = create(&engine);
+    let original = apply(
+        &engine,
+        rev,
+        json!([add("open", "question", "Switch desktops?")]),
+    )
+    .unwrap();
+    let first = read(&engine, brief.clone()).unwrap();
+    assert_eq!(first["first_review"], true);
+    assert_eq!(first, read(&engine, brief.clone()).unwrap());
+    read(&engine, mark(&first["review_token"])).unwrap();
+    let edited = apply(
+        &engine,
+        original["revision"].as_u64().unwrap(),
+        json!([
+            add("tested", "artifact", "Restore checked."),
+            add("scratch", "observation", "Unrelated scratch note.")
+        ]),
+    )
+    .unwrap();
+    drop(engine);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let delta = read(&engine, brief.clone()).unwrap();
+    assert_eq!(delta["first_review"], false);
+    assert_eq!(delta["items"].as_array().unwrap().len(), 2);
+    assert!(
+        delta["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["entry_id"] == "open" && i["change"] == "still_open")
+    );
+    assert!(
+        delta["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["entry_id"] == "tested" && i["change"] == "added")
+    );
+    assert!(read(&engine, mark(&first["review_token"])).is_err());
+    read(&engine, mark(&delta["review_token"])).unwrap();
+    let quiet = read(&engine, brief.clone()).unwrap();
+    assert_eq!(quiet["items"].as_array().unwrap().len(), 1);
+    let hidden = apply(
+        &engine,
+        edited["revision"].as_u64().unwrap(),
+        json!([{"op":"select","entry_id":"open","selected":false}]),
+    )
+    .unwrap();
+    let since = read(&engine, brief.clone()).unwrap();
+    assert_eq!(since["left_view"], 1);
+    assert_eq!(since["items"], json!([]));
+    let edits: Vec<_> = (0..18)
+        .map(|i| add(&format!("e{i}"), "work", "Do a thing"))
+        .collect();
+    apply(&engine, hidden["revision"].as_u64().unwrap(), json!(edits)).unwrap();
+    let page = read(&engine, brief.clone()).unwrap();
+    assert!(page.get("review_token").is_none());
+    assert!(
+        read(
+            &engine,
+            json!({"op":"review_brief","offset":page["next_offset"]})
+        )
+        .is_err()
+    );
+    let next = read(
+        &engine,
+        json!({"op":"review_brief","offset":page["next_offset"],"if_sha256":page["sha256"]}),
+    )
+    .unwrap();
+    assert_ne!(page["items"][0]["entry_id"], next["items"][0]["entry_id"]);
 }
