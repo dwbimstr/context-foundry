@@ -21,6 +21,66 @@ necessary evidence, keep the current task coherent, recover details when needed,
 and make useful knowledge available in later work. Smaller prompts alone do not
 establish success.
 
+## From a saved decision to the next correct action
+
+**November 30 goal.** An operator supplies a meeting note and a revised spec
+once. In a fresh project chat they ask what they can do now. The answer gives
+the condition that governs the action, names the two affected features, shows
+which can proceed and asks for the one choice still open. After an explicit
+owner answer, another chat can pick up the agreed work, explain why it is
+authorized and leave the other feature alone. The user chooses their reader
+in their own client. A core Foundry install needs zero local model weights.
+
+**Starting evidence.** On the original project store the reviewer question
+found the correct decision, `archive-approval-per-revision`, first. The
+ordinary quote stopped at byte 69 of 186, after the instruction to keep the
+copy. A single `peek` at notebook revision 83 recovered the two sentences
+requiring approval for the exact revision and fresh approval after an edit.
+Billing and payroll each returned zero ordinary candidates and a clarification.
+Their semantic leads included unrelated decisions. These were read-only tool
+observations. The [previous desktop outcome](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29)
+establishes the disposition of an edited and an unchanged copy.
+
+| Work in order | Observable finish |
+| --- | --- |
+| 1. Deliver the governing words. Keep the existing candidate identity, ranking, scope and freshness checks. In ordinary discovery, return the whole selected decision when it fits the existing passage budget. For a longer decision identify the excerpt and expose how to reopen the rest. | One title-blind question about yesterday's approval gets the exact revision condition in the first answer. Check a long decision, a stale source and two unrelated controls. Compare UTF-8 byte ranges with the saved original. |
+| 2. Follow a real change to its outcome. Reuse capture, citations, declared dependencies, `change_brief` and the existing mutation guard. | Chat A distinguishes a supported action from an unresolved choice across two features. It quotes both sides of a disagreement when present. Use a real recorded owner answer or wait for an explicit new one. Chat B recovers that answer without hints, applies only the authorized change to a disposable copy and reads it back. Verify the other feature's revision and the old decision's history. |
+| 3. Make the workload selectable at the client. Qualify the same evidence with core retrieval and the client's current reader first. Offer local Gemma when the installed owner allows it. Surface the host's economical reader option for the operator who requests one. | Verify a core-only installation with no model artifacts. Demonstrate how two clients sharing one endpoint can request core retrieval or permit the configured fallback without changing the other session. Starting or selecting a reader must neither install weights nor require a second Foundry owner. |
+| 4. Check portability at the claimed boundary. ChatGPT desktop is the primary reader. OMP and OpenCode consume the same evidence contract. | Hold the store revision and question fixed. Check each available client's actual MCP connection and compare the returned decision ID, quote, revision and source status. Record model selection and model execution separately. An unexercised hosted tier stays explicitly unqualified. |
+
+**Reader configuration.** Retrieval and answer generation are independent.
+Core retrieval uses the existing lexical and declared-relationship paths. The
+operator can enable Gemma for local semantic recovery of missing candidates.
+A request may narrow an owner's capabilities. It cannot activate an uninstalled
+model. The reader gets only the evidence the client requests. Switching readers
+does not move the notebook, convert its index or change who can approve work.
+
+| Client | Proposed operator experience |
+| --- | --- |
+| ChatGPT desktop project | Use the current chat by default. If the operator asks for a light reader, select GPT-6 Luna for the chat where their account offers it. Foundry reports only evidence about its own store. The desktop owns the active model. [OpenAI model guide](https://learn.chatgpt.com/docs/models) |
+| OMP | Select the active reader with `--model <provider/model>`. Its `--smol` flag configures a lightweight role. Setting that role alone does not select it for the current answer. Offer Luna or Claude Haiku from the operator's configured provider catalog. [OMP model roles](https://github.com/can1357/oh-my-pi/blob/5b8d5b8a15ab1711597584aadbdc112c55befed1/docs/models.md) |
+| OpenCode | Select the receiving chat or agent's `model`, or launch with `-m <provider/model>`. Its `small_model` can handle auxiliary work such as titles. Record the active reader for the decision question. [OpenCode models](https://opencode.ai/docs/models/) · [OpenCode configuration](https://opencode.ai/docs/config/) · [Claude model IDs](https://platform.claude.com/docs/en/models/overview) |
+
+If a requested tier is unavailable, tell the operator and offer the current
+reader. Proceed with a different model only if they choose it. Model IDs
+belong to client configuration. The core needs no provider client, API key,
+local generation model or background judge. Hosted choices can consume
+provider credits. Qualification here uses no separately billed inference.
+
+**What carries over from the roundups.** Jetriever motivates checking whether
+a passage actually answers the question. WikiTrace and dependency-tethered
+memory motivate reopening the original and rechecking its support after an
+edit. The split-evidence study motivates showing conflicting accounts together.
+FrontierMemory and SWE-CoWork motivate checking what the *next person can
+correctly do*. Keep delivery, answer and executed outcome separate in the
+receipt. Reuse the existing note, controls and focused tests. One real handoff
+is the finish line for this goal. Broader code-retrieval claims retain their
+existing G2 gate. [Jetriever](https://arxiv.org/abs/2611.21478) ·
+[WikiTrace](https://arxiv.org/abs/2611.14320) ·
+[Dependency-tethered memory](https://arxiv.org/abs/2610.25123) ·
+[Split evidence](https://arxiv.org/abs/2611.22245) ·
+[FrontierMemory](https://frontiermemory.com/) · [SWE-CoWork](https://arxiv.org/abs/2611.20218).
+
 ## Project memory after a handoff
 
 The November 29 continuation took one actual change across task deletion,

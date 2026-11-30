@@ -17,6 +17,12 @@ The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).
 
+**Current goal, November 30.** The live archive lookup found the right decision
+but delivered only its retention sentence. The [decision handoff and per-client
+reader plan](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action)
+sets acceptance for the governing quote, the second user's action and a
+model-free local setup with a client-selected reader.
+
 **Desktop store selection, November 30.** The shared project owner runs
 `b8830e3` and admits the verified restore alongside the original. An operator
 can select either for new chats. A fresh project chat opened the restored
