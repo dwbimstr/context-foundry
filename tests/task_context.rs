@@ -571,6 +571,59 @@ fn named_feature_recovers_decisions_when_the_operator_remembers_only_the_title()
 }
 
 #[test]
+fn ordinary_discovery_delivers_short_conditions_and_marks_long_excerpts() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = create(&engine);
+    let short = "Keep the reviewer’s copy. Obtain fresh approval after an edit.";
+    let long = format!(
+        "{} The glazing ledger survives. {}",
+        "保管。".repeat(70),
+        "変更。".repeat(70)
+    );
+    apply(
+        &engine,
+        revision,
+        json!([
+            add("short", "decision", short),
+            add("long", "decision", &long)
+        ]),
+    )
+    .unwrap();
+    for (query, id, full) in [
+        ("reviewer copy", "short", short),
+        ("glazing ledger", "long", long.as_str()),
+    ] {
+        for named in [false, true] {
+            let mut cmd = json!({"op":"find_decisions","text":query});
+            if named {
+                cmd["feature_title"] = json!("Repair a retry policy");
+            }
+            let request = task_context::parse(json!({"workspace_id":e.wid,"command":cmd})).unwrap();
+            let found = engine
+                .task_context(&request, &Control::unbounded())
+                .unwrap();
+            let lead = found["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["entry_id"] == id)
+                .unwrap();
+            let offset = lead["offset"].as_u64().unwrap() as usize;
+            let end = lead["end"].as_u64().unwrap() as usize;
+            assert_eq!(lead["quote"], &full[offset..end]);
+            if id == "short" {
+                assert_eq!(lead["quote"], short);
+            } else {
+                assert!(offset > 0 && end - offset <= 512);
+                assert_eq!(lead["original_bytes"], full.len());
+                assert_eq!(lead["quote_complete"], false);
+            }
+        }
+    }
+}
+
+#[test]
 fn first_encounter_follows_only_current_declared_reasons_and_separates_loose_wording() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();
@@ -585,7 +638,8 @@ fn first_encounter_follows_only_current_declared_reasons_and_separates_loose_wor
     };
     let ask = |q| run(None, json!({"op":"find_decisions","text":q}));
     let origin = create(&engine);
-    let policy = "The depot retains the register after a transfer.";
+    let policy =
+        "The depot retains the register after a transfer. A new stamp requires two witnesses.";
     let revision = apply(
         &engine,
         origin,
@@ -1538,6 +1592,10 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
         ]);
         if enabled {
             command.arg("--experimental-task-context");
+            #[cfg(feature = "semantic")]
+            command
+                .arg("--decision-semantic-profile")
+                .arg(e.root.join("unavailable-profile.json"));
         }
         let client = ().serve(TokioChildProcess::new(command).unwrap()).await.unwrap();
         let server_info = client.peer_info().unwrap();
@@ -1600,13 +1658,14 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 .find(|rule| rule["if"]["properties"]["op"]["const"] == "find_decisions")
                 .unwrap();
             assert_eq!(lookup["then"]["required"], json!(["op", "text"]));
-            assert_eq!(lookup["then"]["maxProperties"], 3);
+            assert_eq!(lookup["then"]["maxProperties"], 4);
             assert_eq!(lookup["then"]["additionalProperties"], false);
             assert_eq!(
                 lookup["then"]["properties"],
-                json!({"op": {}, "text": {}, "feature_title": {}})
+                json!({"op": {}, "text": {}, "feature_title": {}, "core_only": {}})
             );
             assert_eq!(command["properties"]["feature_title"]["type"], "string");
+            assert_eq!(command["properties"]["core_only"]["type"], "boolean");
             for (op, fields) in [
                 ("propose_change", vec!["op", "text", "source", "author"]),
                 ("proposal_impact", vec!["op"]),
@@ -1695,6 +1754,26 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             };
             let found: Value = serde_json::from_str(&text.text).unwrap();
             assert_eq!(found["candidates"][0]["entry_id"], "cap");
+            // Skipping a configured but unavailable model affects only this request.
+            #[cfg(feature = "semantic")]
+            for core_only in [false, true, false] {
+                let request = json!({"workspace_id":e.wid,"command":{"op":"find_decisions",
+                    "text":"Did the observatory postpone a lunar excursion?", "core_only":core_only}});
+                let answer = client
+                    .call_tool(
+                        CallToolRequestParams::new("task_context")
+                            .with_arguments(request.as_object().unwrap().clone()),
+                    )
+                    .await
+                    .unwrap();
+                assert_ne!(answer.is_error, Some(true));
+                let rmcp::model::ContentBlock::Text(text) = &answer.content[0] else {
+                    panic!()
+                };
+                let lookup: Value = serde_json::from_str(&text.text).unwrap();
+                assert!(lookup["candidates"].as_array().unwrap().is_empty());
+                assert_eq!(lookup.get("semantic_fallback").is_some(), !core_only);
+            }
             let arguments = |id| {
                 json!({"workspace_id":e.wid,"task_id":"investigation","command":{"op":"apply","expected_revision":2,"edits":[add(id,"work","race candidate")]}}).as_object().unwrap().clone()
             };

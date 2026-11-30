@@ -18,6 +18,7 @@
         "op": {
           "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
         },
+        "core_only": {"type":"boolean","description":"With find_decisions, true skips local embedding inference for this call. Omit to use the configured project profile. A partial decision quote can be reopened with peek using its task and entry ID."},
         "review_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Token from the final page of the project review brief the operator explicitly wants marked."},
         "recent": {"type":"boolean","description":"With list, return the five most recently edited live task records, newest first. Omit after_id. Open the latest relevant work before giving a catch-up."},
         "memory_revision": {"type":"integer","minimum":1,"description":"Exact project-memory copy revision approved for archive."},
@@ -164,7 +165,7 @@
         {"if":{"properties":{"op":{"const":"propose_change"}}},"then":{"required":["op","text","source","author"],"maxProperties":4}},
         {"if":{"properties":{"op":{"const":"proposal_impact"}}},"then":{"required":["op"],"maxProperties":1}},
         {"if":{"properties":{"op":{"const":"clarify_proposal"}}},"then":{"required":["op","expected_revision","text","author","disposition"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"text":{},"author":{},"disposition":{},"scope_token":{}},"if":{"properties":{"disposition":{"const":"accept"}}},"then":{"required":["scope_token"]},"else":{"not":{"required":["scope_token"]}}}},
-        {"if": {"properties": {"op": {"const": "find_decisions"}}}, "then": {"required": ["op", "text"], "maxProperties": 3, "additionalProperties": false, "properties": {"op": {}, "text": {}, "feature_title": {}}}, "else": {"not": {"required": ["feature_title"]}}},
+        {"if": {"properties": {"op": {"const": "find_decisions"}}}, "then": {"required": ["op", "text"], "maxProperties": 4, "additionalProperties": false, "properties": {"op": {}, "text": {}, "feature_title": {}, "core_only": {}}}, "else": {"not": {"anyOf": [{"required": ["feature_title"]}, {"required": ["core_only"]}]}}},
         {"if": {"properties": {"op": {"const": "decision_uses"}}}, "then": {"required": ["op", "entry_id", "expected_revision"], "additionalProperties": false, "properties": {"op": {}, "entry_id": {}, "expected_revision": {}, "after_id": {}}}},
         {"if": {"properties": {"op": {"const": "connections"}}}, "then": {"required": ["op", "entry_id"], "maxProperties": 2}},
         {"if": {"properties": {"op": {"const": "review_connection"}}}, "then": {"required": ["op", "expected_revision", "entry_id", "prior_id", "prior_span", "disposition", "author"], "maxProperties": 7}},

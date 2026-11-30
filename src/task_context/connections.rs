@@ -183,6 +183,25 @@ fn citation(
         "offset":offset,"end":offset+quote.len(),"quote":quote,"source_links":links})
 }
 
+/// Deliver a decision after matching its wording. The full short rule may
+/// contain a condition absent from the sentence that earned its rank.
+fn decision_citation(
+    task: &Task,
+    item: &StoredEntry,
+    offset: usize,
+    quote: &str,
+    links: Vec<Value>,
+) -> Value {
+    let original = &item.entry.text;
+    if original.len() <= PASSAGE_BYTES {
+        return citation(task, item, 0, original, links);
+    }
+    let mut excerpt = citation(task, item, offset, quote, links);
+    excerpt["original_bytes"] = json!(original.len());
+    excerpt["quote_complete"] = json!(false);
+    excerpt
+}
+
 #[derive(Default)]
 struct Suggestions {
     // Stable sort preserves task key and entry order for otherwise equal passages.
@@ -281,7 +300,11 @@ impl Suggestions {
                 self.stale += 1;
                 continue;
             }
-            let mut source = citation(task, item, offset, quote, links);
+            let mut source = if self.discovery.is_some() && kind == PriorKind::Decision {
+                decision_citation(task, item, offset, quote, links)
+            } else {
+                citation(task, item, offset, quote, links)
+            };
             source["kind"] = json!(kind);
             source["shared_words"] = json!(shared);
             source["feature"] = json!(task.title);

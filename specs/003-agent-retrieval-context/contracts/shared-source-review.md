@@ -256,7 +256,7 @@ the prior question and answer with attribution and asks whether the decision
 applies to the new proposal. Dismissed examples and changed supporting
 evidence cannot establish that interpretation.
 
-## Planned delivery of the condition that governs an action
+## Delivering the condition that governs an action
 
 A saved decision can match the user's question in one sentence and establish
 the required approval in the next. For `find_decisions`, preserve the existing
@@ -269,10 +269,10 @@ confirm connections. An unrelated quote can never authorize an action.
 
 The client chooses its answer model. A core installation can return the same
 stored evidence with ordinary retrieval alone. On a shared owner that enables
-local decision embeddings, a client should be able to request ordinary
-retrieval for its own lookup. Omitting that preference retains the owner's
+local decision embeddings, a client can set `core_only:true` on its own
+lookup. Omitting that preference retains the owner's
 configured behavior. The lookup must preserve the user's records on an
-unavailable profile or reader. These are planned requirements. The
+unavailable profile or reader. The
 [delivery plan and acceptance cases](../../../docs/context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action)
 identify the current baseline, client boundaries and real handoff.
 

@@ -68,6 +68,8 @@ pub enum Command {
     },
     FindDecisions {
         text: String,
+        #[serde(default)]
+        core_only: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         feature_title: Option<String>,
     },
@@ -879,6 +881,7 @@ impl Engine {
         if let Command::FindDecisions {
             text,
             feature_title,
+            ..
         } = &request.command
         {
             if !request.task_id.is_empty() {

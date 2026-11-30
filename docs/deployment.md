@@ -206,6 +206,14 @@ after setup. [Desktop MCP configuration](https://learn.chatgpt.com/docs/extend/m
 
 ### Desktop decision lookup
 
+Core Foundry retrieves the saved evidence without embedding weights. In a
+client connected to a Gemma-enabled owner, request ordinary lookup with
+`{"op":"find_decisions","text":"...","core_only":true}`. This skips local
+embedding inference for that request. Omit `core_only` to permit the owner's
+configured fallback. The host chooses the model that reads the result. See
+[client choices](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).
+
+
 In projects that use saved work items, copy the `instructions` from
 `connect --experimental-task-context --print-config` into the project's
 `AGENTS.md`. The same resume guidance is also sent when the task-enabled MCP
