@@ -17,9 +17,15 @@ The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).
 
-**Revision-specific archive approval, November 29.** The ordinary project server
-runs `8f4ec92`. The owner decided that the reviewer must approve the exact
-revision to archive. A fresh project chat archived the unchanged approved
+**Project review and restore, November 29.** The ordinary project server runs
+`ca826db`. Ask “What changed since my last review?” and explicitly mark the
+brief reviewed to save your place across chats. Core CLI and MCP status
+identify the local store directory so a restore can be checked before choosing
+whether to reconnect the desktop. The choice about offering a desktop switch
+remains open. [Evidence and limits](validation.md#what-changed-since-the-last-project-review--2026-11-29).
+
+**Revision-specific archive approval, November 29.** On `8f4ec92`, the project
+verified that the reviewer must approve the exact revision to archive. A fresh project chat archived the unchanged approved
 copy and kept the later edit active for fresh reviewer approval.
 [Decision, installed check and atomic move](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29).
 

@@ -30,7 +30,12 @@ and the remaining operator choice without names or tool hints.
 The owner subsequently chose fresh reviewer consent for each edited revision.
 [Policy implementation and desktop check](validation.md#reviewer-approval-follows-the-copy-revision--2026-11-29).
 
-**Next product milestone, November 28, 2026.** A returning operator asks,
+The explicit workspace review mark now distinguishes additions since an
+acknowledgment from questions that stayed open. The restore example spans the
+core package, the desktop connection and the recovery procedure.
+[Implementation and restore evidence](validation.md#what-changed-since-the-last-project-review--2026-11-29).
+
+**Product milestone, November 28, 2026.** A returning operator asks,
 “What changed while I was away, what does that affect, and what do you need
 from me?” Their new chat should give a short, checkable answer even if a
 colleague used a different client. Encrypted recovery is one way a user

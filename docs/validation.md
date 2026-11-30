@@ -1,5 +1,51 @@
 # Validation
 
+## What changed since the last project review — 2026-11-29
+
+The ordinary project store had 25 selected material entries in its first brief.
+Reading all four pages left the mark unset. An explicit acknowledgment saved
+the baseline. Two earlier proposals still awaited clarification. A new restore
+requirement, an implementation receipt and a desktop connection question then
+appeared across two notebooks. Editing a disposable scratch note did not
+appear. Acknowledgment is shared by clients of this store and records no
+individual identity.
+
+**Real restore.** The core-only binary and the installed project build at
+`ca826db` each opened a fresh extraction of the retained local test backup.
+All 11 files matched the archived manifest and modes before open. On each
+restored directory the CLI and a fresh stdio MCP owner reported the same
+`store_location_id` and reopened the original revision-2 decision with the
+expected digest and attribution. Separate directories had distinct location
+IDs and the same workspace ID. The ordinary desktop owner kept the original
+project store. Its configuration and five other MCP owner processes were
+verified across installation. [Recovery procedure](release.md#recovery-and-rollback).
+
+**Two fresh desktop chats.** Each asked in its own words what had landed since
+the last review and what choice was still open. Neither prompt named restore,
+a feature, notebook or expected answer. Each read the same native project
+brief in one call and identified all three additions. Both cited the saved
+11-file restore and revision-2 decision, explained the location check and
+asked whether to offer an explicit desktop switch or keep reconnection manual.
+Both distinguished the two old deletion proposals from the new work. Concurrent
+source lookups encountered six retryable busy responses. Both chats finished
+the read without moving the mark. On an explicit follow-up the second chat
+marked the brief, reread it and reported zero new changes with three still-open
+items. A separate project read confirmed that result after the disposable
+scratch notebook was removed. The restore result is saved on the Core CLI
+and MCP distribution notebook as `verified-restore-location`. The operator
+question is `desktop-restore-switch` on `restore-location-handoff`.
+
+**Focused checks.** The first test failed on the missing review operation.
+The final task-context and MCP suites passed (41 and 93 tests). Coverage
+includes stale acknowledgment, pinned pagination, explicit acknowledgment
+across reopen, unacknowledged reads, changed code affecting an unedited
+dependent and an answered proposal leaving the outstanding questions.
+The initial expanded status description exceeded the default catalog's
+1,000-token limit. Keeping the restore instructions in the operator guide
+restored the default catalog and passed its existing check. Clippy, formatting
+and the documentation link check passed. All trials used local Foundry
+operations without paid provider calls.
+
 ## Reviewer approval follows the copy revision — 2026-11-29
 
 The owner's instruction was “Require fresh reviewer approval after an edit.”
