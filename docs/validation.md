@@ -18,6 +18,17 @@ questions about billing and payroll. The account still had included capacity
 and its credit balance matched before and after. This was a reader check on
 supplied evidence. The desktop and CLI retrieval checks are recorded below.
 
+After publication, Claude Desktop ran Haiku 5.5 Medium on the same 5,915-byte
+input through an existing subscription. It recovered “Keep the gateway proof
+deferred.” and withheld clearance for both the edited invoice and Thursday
+payroll. On its first answer it also advised shipping the core CLI and MCP
+without evidence that every active task had been accepted, and added invoice
+and payroll procedures absent from the brief. Asked to distinguish preparation
+from shipping, it answered “Preparing the core CLI and MCP release is a yes.
+Shipping it today is a no, on these excerpts alone.” It still mistook the
+source notebook ID for a separate acceptance requirement. This check used
+two turns and incurred no separate API charge.
+
 ## Governing clauses and client-selected readers — 2026-11-30
 
 **Original project.** Before the change, the first ordinary match for the
@@ -61,8 +72,9 @@ restricted to loopback. On the ordinary Gemma-enabled owner, OpenCode
 permitted semantic recovery, OMP skipped it for the same payroll question,
 then OpenCode permitted it again. The optional lead counts were 2, 0 and 2.
 Each lookup still asked for clarification. This verifies independent lookup
-settings. Hosted Luna and Haiku answer quality, latency and cost remain
-unmeasured. [How to select a reader](deployment.md#desktop-decision-lookup).
+settings. The [subsequent reader check](#release-preview-and-economical-readers--2026-11-30)
+records how Luna and Haiku answered the supplied brief. End-to-end latency
+and per-request cost remain unmeasured. [How to select a reader](deployment.md#desktop-decision-lookup).
 
 The focused MCP and task-context suites passed all 137 tests (94 and 43).
 The quote and missing-field regressions each failed before their repair.
