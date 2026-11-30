@@ -27,14 +27,18 @@ answers used GPT-6 Astra. A later GPT-6 Luna session correctly interpreted
 the supplied before-and-after brief and both controls. In Claude Desktop,
 Haiku 5.5 Medium initially needed a follow-up on shipping. The core feature
 now has a cited stable-shipment hold. Both readers recovered it on their
-first answer to both the direct and the original broader question.
+first answer to both the direct and the original broader question. A fresh
+ChatGPT desktop chat then found the brief in the original project store
+and correctly identified what can be prepared, the stable shipment hold
+and the owner's deferred gateway proof on its first answer.
+[Installed desktop check](validation.md#installed-release-brief-in-chatgpt-desktop--2026-11-30).
 [First-turn answers and installed-store readback](validation.md#first-turn-release-brief--2026-11-30).
 [Source preview and reader results](validation.md#release-preview-and-economical-readers--2026-11-30).
 [Checks and limits](validation.md#governing-clauses-and-client-selected-readers--2026-11-30) ·
 [Client settings and roundup rationale](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).
 
 **Desktop store selection, November 30.** The shared project owner runs
-`520f828` and admits the verified restore alongside the original. An operator
+`11c0f36` and admits the verified restore alongside the original. An operator
 can select either for new chats. A fresh project chat opened the restored
 directory and recovered the owner's decision at notebook revision 106. The
 operator returned new sessions to the original.
