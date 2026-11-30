@@ -31,6 +31,10 @@ owner answer, another chat can pick up the agreed work, explain why it is
 authorized and leave the other feature alone. The user chooses their reader
 in their own client. A core Foundry install needs zero local model weights.
 
+This workflow passed on the installed project and an isolated replay of
+the release meeting. The receipt separates the two desktop answers from
+the OMP and OpenCode connection checks. [Results](validation.md#governing-clauses-and-client-selected-readers--2026-11-30).
+
 **Starting evidence.** On the original project store the reviewer question
 found the correct decision, `archive-approval-per-revision`, first. The
 ordinary quote stopped at byte 69 of 186, after the instruction to keep the
@@ -55,7 +59,7 @@ A request may narrow an owner's capabilities. It cannot activate an uninstalled
 model. The reader gets only the evidence the client requests. Switching readers
 does not move the notebook, convert its index or change who can approve work.
 
-| Client | Proposed operator experience |
+| Client | How the operator selects the reader |
 | --- | --- |
 | ChatGPT desktop project | Use the current chat by default. If the operator asks for a light reader, select GPT-6 Luna for the chat where their account offers it. Foundry reports only evidence about its own store. The desktop owns the active model. [OpenAI model guide](https://learn.chatgpt.com/docs/models) |
 | OMP | Select the active reader with `--model <provider/model>`. Its `--smol` flag configures a lightweight role. Setting that role alone does not select it for the current answer. Offer Luna or Claude Haiku from the operator's configured provider catalog. [OMP model roles](https://github.com/can1357/oh-my-pi/blob/5b8d5b8a15ab1711597584aadbdc112c55befed1/docs/models.md) |

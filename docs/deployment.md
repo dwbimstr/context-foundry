@@ -210,9 +210,23 @@ Core Foundry retrieves the saved evidence without embedding weights. In a
 client connected to a Gemma-enabled owner, request ordinary lookup with
 `{"op":"find_decisions","text":"...","core_only":true}`. This skips local
 embedding inference for that request. Omit `core_only` to permit the owner's
-configured fallback. The host chooses the model that reads the result. See
-[client choices](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).
+configured fallback. To run the whole installation without weights, start
+the core owner with `--experimental-task-context` and omit the semantic
+profile. The tested EmbeddingGemma 2 text weights and tokenizer together
+occupy 562.8 MiB. A per-request opt-out on an existing Gemma installation
+skips inference and keeps those files on disk.
+[Measured model files](validation.md#mapika-4b-q4-judging-gemma-decision-leads--2026-11-27).
 
+Choose the answering model in the client. In ChatGPT Work, select GPT-6
+Luna in the chat's model picker if available. In OMP, select the active
+reader with `--model <provider/model>`. In OpenCode, use `/models` or
+`opencode run --model <provider/model>`. For example, choose Claude
+Haiku if your configured provider lists it. An OMP lightweight role or
+OpenCode's `small_model` setting alone does not select the current reader.
+Foundry makes no provider call to answer a lookup. The client sends the
+returned evidence to its selected reader under that client's plan.
+[Client settings and provider references](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action) ·
+[Tested combinations](validation.md#governing-clauses-and-client-selected-readers--2026-11-30).
 
 In projects that use saved work items, copy the `instructions` from
 `connect --experimental-task-context --print-config` into the project's

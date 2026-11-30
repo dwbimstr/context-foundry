@@ -1,5 +1,59 @@
 # Validation
 
+## Governing clauses and client-selected readers — 2026-11-30
+
+**Original project.** Before the change, the first ordinary match for the
+reviewer's edited copy stopped at byte 69 of a 186-byte decision. It said to
+keep the copy and omitted both conditions for archiving it. On the installed
+project a fresh desktop chat received all 186 bytes in its first match,
+including “Require fresh reviewer approval after an edit.” Its entry ID,
+notebook revision 83 and digest matched the saved original. The question
+named no feature. Separate billing and payroll questions produced zero
+ordinary candidates. The chat asked for the missing policy in each case.
+Some optional semantic leads were unrelated.
+
+**Meeting to action.** Two desktop project chats used a disposable, model-free
+store containing the November 6 release meeting, both versions of the spec
+passage and the release checklist. Chat A opened one 3,849-byte change brief.
+All six quotes matched their originals. It identified core packaging as work
+that could proceed, the separate gateway's live-proof requirement, and the
+one owner choice about funding or deferring it. Shipping the core package
+still required the release checklist. The real project already held the owner's answer.
+We copied their exact words and verified their digest in the disposable
+notebook before asking Chat B to act.
+
+Chat B found “Keep the gateway proof deferred.” It added that decision to the
+gateway and closed the open question. Its first attempt to cite the original
+failed because the tool error omitted the required capture revision. After
+installing `520f828`, the same chat used the field names in the error and
+attached the citation to the existing decision. Readback found the exact
+32-byte quote at capture revision 19. The final brief showed the decision
+with current support. All seven source excerpts matched. The gateway ended
+at revision 21, the core feature's full inspection still matched revision 18,
+and the source notebook stayed at 19. The old question kept its text and
+digest, and the original split-release decision remained readable.
+
+**Reader and retrieval choices.** ChatGPT desktop, OMP 19.2.1 and OpenCode
+1.18.34 retrieved “Release it separately” from the same model-free owner.
+All three matched entry `separate-release`, revision 19, SHA-256 digest
+and current source support. Both desktop chats used `gpt-6-astra`. The CLI
+checks exercised each installed client's native MCP integration with a
+loopback stand-in for model responses. Network access for those checks was
+restricted to loopback. On the ordinary Gemma-enabled owner, OpenCode
+permitted semantic recovery, OMP skipped it for the same payroll question,
+then OpenCode permitted it again. The optional lead counts were 2, 0 and 2.
+Each lookup still asked for clarification. This verifies independent lookup
+settings. Hosted Luna and Haiku answer quality, latency and cost remain
+unmeasured. [How to select a reader](deployment.md#desktop-decision-lookup).
+
+The focused MCP and task-context suites passed all 137 tests (94 and 43).
+The quote and missing-field regressions each failed before their repair.
+Formatting, offline Clippy and both ordinary and core-only builds passed.
+The original project runs `520f828` with its Gemma profile ready and the
+verified restore available. The temporary connection was removed and the
+previous project configuration matched its original digest. No separately
+billed inference, gateway proof, signing or release took place.
+
 ## Explicit desktop switch to a verified restore — 2026-11-30
 
 The owner answered the restore question with “Let me switch to a verified
