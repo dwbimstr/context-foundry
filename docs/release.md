@@ -1,4 +1,9 @@
-# Release when every active spec is complete
+# Stable release when every active spec is complete
+
+On 2026-11-30 the owner authorized one unsigned, source-only GitHub
+prerelease, `v0.2.0-alpha.1`, from the commit merged to `main`. Its
+distribution consists of source and a SHA-256 checksum. This exception
+applies only to this preview. Stable v0.2.0 follows the full policy below.
 
 A release declares its version, included behavior and supported environments. It ships
 only when every task of every active spec in the [portfolio](../specs/README.md) is
@@ -54,7 +59,7 @@ Missing integration proof blocks the gateway's release, not the CLI/MCP release;
 earlier wording here, under which it blocked the whole release, is superseded.
 Gateway credentials never enter packaged data or worker grants.
 
-The current repository has no release. A local `v0.1.0` tag and artifact made on
+The current repository has no stable release. A local `v0.1.0` tag and artifact made on
 2026-10-04 under the earlier release-the-working-scope rule were withdrawn the same day
 when the owner adopted this policy; their checklist record remains in
 [validation](validation.md) as history. The owner selected the destination on
@@ -256,7 +261,7 @@ profiles, model files, datasets, checkpoints and host configuration files.
 
 ### Where upgrade support does not exist
 
-- **From an earlier release.** There is no earlier release. The local `v0.1.0` tag and
+- **From an earlier binary release.** There is no earlier binary release. The local `v0.1.0` tag and
   artifact were withdrawn the day they were made and were never published, so no
   released package and no store written by a released binary exists to upgrade from.
   The first release is installed with `install`, which refuses a prefix that already

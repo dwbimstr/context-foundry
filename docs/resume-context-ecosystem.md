@@ -23,7 +23,9 @@ desktop chats took the real release-scope meeting through a cited owner
 answer on a disposable store with zero model weights. OMP and OpenCode
 read the same decision. Each lookup can skip the local embedding model.
 The operator selects the answering model in their client. The two desktop
-answers used GPT-6 Astra. Luna and Haiku remain unqualified as readers.
+answers used GPT-6 Astra. A later GPT-6 Luna session correctly interpreted
+the supplied before-and-after brief and both controls. The release PR
+records the final reader checks. [Source preview](validation.md#release-preview-and-economical-readers--2026-11-30).
 [Checks and limits](validation.md#governing-clauses-and-client-selected-readers--2026-11-30) ·
 [Client settings and roundup rationale](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).
 

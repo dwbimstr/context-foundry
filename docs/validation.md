@@ -1,5 +1,23 @@
 # Validation
 
+## Release preview and economical readers — 2026-11-30
+
+The owner selected an unsigned, source-only GitHub prerelease from the merge
+to `main`, named `v0.2.0-alpha.1`. Stable v0.2.0 retains the signed macOS
+package and active-spec requirements. The separate gateway proof stays deferred.
+[Merge checks, reader results and publication](https://github.com/dwbimstr/context-foundry/pull/61) · [Scope](release.md).
+
+GPT-6 Luna read two excerpts from the Foundry release-scope brief, before and
+after the owner's reply. Both excerpts used the existing public release-scope
+evidence. Through the ChatGPT subscription in Codex CLI, Luna identified the
+core packaging work that could proceed at revision 14, the owner's choice
+about the separate gateway proof, and the decision at revision 19 to keep
+it deferred. It distinguished packaging from shipping, cited the active-spec
+release rule, and withheld an answer to each of the two unrelated policy
+questions about billing and payroll. The account still had included capacity
+and its credit balance matched before and after. This was a reader check on
+supplied evidence. The desktop and CLI retrieval checks are recorded below.
+
 ## Governing clauses and client-selected readers — 2026-11-30
 
 **Original project.** Before the change, the first ordinary match for the

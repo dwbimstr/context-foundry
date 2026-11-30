@@ -55,9 +55,9 @@ after every edit.
 
 ## Full checks
 
-GitHub Actions is unavailable for the foreseeable future (owner decision
-2026-10-12); the [workflow](.github/workflows/rust.yml) stays in the repository but
-does not run. Run its checks locally, on Rust 1.90.0:
+The owner selected local merge gates on 2026-10-12. GitHub also ran the
+[Rust workflow](.github/workflows/rust.yml) for the November 30 source preview.
+To reproduce its checks locally on Rust 1.90.0, run
 
 ```sh
 cargo fmt --check
@@ -125,8 +125,7 @@ templates; no stage is mandatory.
   any output that shows the change. Say what you did not verify.
 - Every gate in a local `scripts/gates.sh` run must report `exit=0`, and the pull
   request must cite its receipt: the commit, the toolchains, each `GATE` line and the
-  log digests. Name any check you could not run. CI is unavailable, so it is neither
-  required nor waited on.
+  log digests. Name any check you could not run. Hosted CI is supplementary.
 - Maintainers review substantial changes and may ask for changes before merging.
   Independent (cross-lab) review is not required.
 - Update the docs and the owning spec's status when behavior changes.
