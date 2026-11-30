@@ -4,8 +4,10 @@
 
 In this trusted project, ChatGPT's local app server connects each chat to the
 same installed `foundry mcp` process over authenticated loopback HTTP. That
-process owns the project store. One chat can reopen a note another chat just
-corrected. A single-client installation can still launch a stdio owner directly.
+process owns the original project store and can also open one verified restored
+copy. Each MCP session has one primary store. Chats on the same store can
+reopen each other’s saved edits. A single-client installation can still launch
+a stdio owner directly.
 
 ### What runs on the desktop
 
@@ -14,19 +16,26 @@ flowchart LR
     A["Project chat A"] <--> Host["Desktop app server"]
     B["Project chat B"] <--> Host
     Host <-->|"MCP sessions over authenticated loopback HTTP"| Owner["foundry mcp · project owner"]
-    Owner <--> Store[("Project store · knowledge.redb and search/")]
+    Owner <-->|"original sessions"| Store[("Original project store · knowledge.redb and search/")]
+    Owner <-->|"sessions opened after explicit switch"| Copy[("Verified restored copy · its own database and index")]
     Root["Admitted repository files"] -->|"explicit index"| Owner
 ```
 
-The project store is one directory. Its `knowledge.redb` database holds indexed
+Each store is one directory. Its `knowledge.redb` database holds indexed
 source, graph facts, memory and decisions. Its `search/` directory holds the
 Tantivy index that speeds up text lookup. Foundry can rebuild that index from
 the database while preserving saved decisions. [Storage and recovery](#commit-and-failure-ordering).
 
-The desktop host selects the registration for the trusted project. The Rust
-engine, task operations and store writer run inside the shared Foundry process.
-The owner validates the canonical
-root against the workspace ID in the store before serving. A source search reads
+The desktop host selects the registration for the trusted project. With
+`--desktop-restore`, an explicit `desktop_store select` chooses which engine
+the next session receives on that same endpoint. The session retains that
+engine until it disconnects. A reconnect binds again. The original and the
+restored copy can share a workspace ID. `status.store_location_id` identifies
+the directory actually serving the request. [Restore admission and switching](deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
+
+The Rust engine, task operations and store writer run inside the shared Foundry
+process. The owner validates the canonical root against the workspace ID in the
+store before serving. A source search reads
 the indexed snapshot. A task lookup reads the saved records. Both return evidence
 on the same connection, and the chat interprets it. [Owner startup](../src/mcp/startup.rs) · [MCP transport and shutdown](../src/mcp/transport.rs).
 
@@ -106,7 +115,7 @@ a standalone local replay. [Desktop result](validation.md#native-title-blind-dec
 | Source discovery and recovery | `index`, `refresh`, `status`, `repair-index`, `upgrade-store`. Optional `mcp --watch` maintains the primary root. redb owns source bytes and pending versions. Tantivy accelerates lexical lookup. [Storage](../src/store.rs) · [Watcher](../src/watch.rs) |
 | Cited retrieval | `search` locates, `context` packs definitions, namesakes, uses and outlines, `retrieve` reopens exact spans, and `references` reads imported compiler occurrences. The v2 text budget covers the emitted payload. [Wire contract](../specs/001-source-state-recovery/contracts/context-v2.md) |
 | Code relationships | Explicit graph bundles, SCIP definitions/references, completed execution artifacts and optional static Python HTTP relationships have distinct provenance and freshness checks. Up to eight admitted reference roots can contribute source evidence to one budget. [Graph guide](graph.md) · [Multi-root contract](../specs/007-multi-workspace-context/spec.md) |
-| Client access | `bootstrap` inspects or explicitly indexes a root. `connect` configures ChatGPT desktop, Codex or OMP. The default MCP catalog contains seven tools. `--experimental-task-context` adds `task_context`; `--no-memory` removes `memory`. The CLI and MCP share the Rust engine. [Deployment](deployment.md) |
+| Client access | `bootstrap` inspects or explicitly indexes a root. `connect` configures ChatGPT desktop, Codex or OMP. The default MCP catalog contains seven tools. `--experimental-task-context` adds `task_context`. Shared HTTP can additionally expose `desktop_store` for an admitted restore. `--no-memory` removes `memory`. The CLI and MCP share the Rust engine. [Deployment](deployment.md) |
 | Durable project and task memory | `memory` stores explicit workspace records. `task-context` owns original captures, reversible views, checkpoints, original-text search, structured assertion review and explicit decision promotion. CLI export and a pinned OMP host-view adapter have their own delivery boundaries. [Task operations](experimental-context.md#recoverable-task-context) · [Host views](experimental-context.md#exported-task-views-in-omp-requests) |
 | Semantic source retrieval | `--semantic-profile FILE` serves prepared source candidates for anchorless queries. EmbeddingGemma 2 runs in the separate `foundry-embed` worker. The vector cache and USearch generations are derived. Preparation, incremental maintenance and audit are explicit. [Semantic contract](../specs/009-optional-semantic-retrieval/spec.md) |
 | Semantic decision lookup | `mcp --experimental-task-context --decision-semantic-profile FILE` uses the embedding worker on demand to score saved passages. It needs no prepared source index of vectors. The two semantic flags are mutually exclusive on one MCP owner. [Bounds and fallback](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision) |

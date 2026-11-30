@@ -143,7 +143,8 @@ workspace. Say “Switch new chats to my verified restore,” then open a fresh
 project chat. Ask it to identify the store with `status` and reopen the saved
 decision. Say “Switch new chats back to the original” to return. A chat
 already open, including the one that requested a switch, keeps its own store.
-The project owner starts on the original after a restart.
+If a host reconnects an existing chat, its new MCP session takes the current
+selection. The project owner starts on the original after a restart.
 
 To admit a recovery copy, first follow the [closed-store restore procedure](release.md#recovery-and-rollback).
 Keep the restored directory separate and verify its files before opening it.

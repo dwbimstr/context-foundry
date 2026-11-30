@@ -34,6 +34,8 @@ The explicit workspace review mark now distinguishes additions since an
 acknowledgment from questions that stayed open. The restore example spans the
 core package, the desktop connection and the recovery procedure.
 [Implementation and restore evidence](validation.md#what-changed-since-the-last-project-review--2026-11-29).
+The owner chose the explicit desktop switch on November 30. [Installed
+round trip](validation.md#explicit-desktop-switch-to-a-verified-restore--2026-11-30).
 
 **Product milestone, November 28, 2026.** A returning operator asks,
 “What changed while I was away, what does that affect, and what do you need

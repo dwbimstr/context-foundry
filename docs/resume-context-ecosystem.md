@@ -5,7 +5,7 @@
 
 ## Current status
 
-**Updated 2026-11-29.** This section owns current status. Dated entries below
+**Updated 2026-11-30.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
@@ -17,12 +17,17 @@ The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the
 experimental tip through `ac43ed2`. [Merge and local gates](validation.md#local-merge-gates-for-desktop-project-memory--2026-11-27).
 
-**Project review and restore, November 29.** The ordinary project server runs
-`ca826db`. Ask “What changed since my last review?” and explicitly mark the
-brief reviewed to save your place across chats. Core CLI and MCP status
-identify the local store directory so a restore can be checked before choosing
-whether to reconnect the desktop. The choice about offering a desktop switch
-remains open. [Evidence and limits](validation.md#what-changed-since-the-last-project-review--2026-11-29).
+**Desktop store selection, November 30.** The shared project owner runs
+`b8830e3` and admits the verified restore alongside the original. An operator
+can select either for new chats. A fresh project chat opened the restored
+directory and recovered the owner's decision at notebook revision 106. The
+operator returned new sessions to the original.
+[Round trip on the installed owner](validation.md#explicit-desktop-switch-to-a-verified-restore--2026-11-30) ·
+[How to switch and return](deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
+
+**Project review and restore, November 29.** On `ca826db` the project verified
+the explicit cross-chat review mark and matching CLI/MCP location IDs.
+[Evidence and limits](validation.md#what-changed-since-the-last-project-review--2026-11-29).
 
 **Revision-specific archive approval, November 29.** On `8f4ec92`, the project
 verified that the reviewer must approve the exact revision to archive. A fresh project chat archived the unchanged approved

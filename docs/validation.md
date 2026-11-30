@@ -1,5 +1,51 @@
 # Validation
 
+## Explicit desktop switch to a verified restore — 2026-11-30
+
+The owner answered the restore question with “Let me switch to a verified
+restored copy and back.” The original project notebook saved
+`explicit-desktop-restore-switch`, linked it to the owner's original message
+and kept the earlier question in history. This decision was current at
+notebook revision 106.
+
+**Restore and admission.** We closed the project owner, archived its project
+directory, extracted to a separate private local directory and compared all
+92 files against the closed original. Paths, modes and content hashes matched.
+The filesystem identities were distinct. The candidate's `verify-restore`
+opened the copy and matched the original decision, author, provenance,
+digest, workspace and revision. We installed `4013a40` for this project and
+added the private manifest and tool to its normal shared connection. The
+original retained its Gemma decision profile. Five other owners kept their
+process identities. A receipt saved only on the original after copying was
+absent from the restore.
+
+**Fresh desktop read.** On the unchanged project URL, the chat called
+`desktop_store describe` and `status` and identified its session as restored.
+It reopened the proof with `render`, `inspect` and `peek`, quoted the owner's
+words and matched the original revision, author and SHA-256 digest. The
+answer disclosed a separate local memory lookup. The binding and decision
+were independently visible in the native MCP replies.
+
+**Return to the original.** The same chat selected the original for new
+sessions. Its next status call still identified the restored directory. A new
+connection read the original-only receipt at notebook revision 107 and found
+the original Gemma profile ready.
+
+The final installed build, `b8830e3`, gives the original database first
+claim on its lock at startup. We repeated the switch with the same verified
+copy. The desktop chat reopened the decision using live MCP replies and
+returned the selection to the original. A new session recovered the
+original-only receipt. We saved the round-trip result in the original
+notebook and read it back at revision 108.
+
+The final MCP and task-context suites passed (94 and 41 tests). The HTTP
+test covered old and new session bindings in both directions, a decision
+present in just one store, a stale selection, an edited decision, a different source attribution
+and a missing restored directory. A hard-linked recovery database also left
+the original available. The core-only compile check, Clippy,
+formatting and documentation link check passed. No paid run, signing or
+release took place. [Operator steps](deployment.md#switch-the-desktop-to-a-verified-restore-and-back).
+
 ## What changed since the last project review — 2026-11-29
 
 The ordinary project store had 25 selected material entries in its first brief.
