@@ -1,5 +1,20 @@
 # Validation
 
+## Reader view in the advertised change brief schema — 2026-11-30
+
+A strict Draft 2020-12 client rejected `change_brief` with `reader_view: true`
+against the previous `tools/list` schema. The operation's allowlist omitted
+the field. The catalog regression failed on that omission. After the repair,
+the same client accepted the boolean option and received a complete reader
+brief with its evidence key from the rebuilt stdio server on a synthetic
+notebook. A string value and a `reader_view` argument to `review_brief`
+were rejected. All 43 task-context tests passed.
+
+On that server the optional `task_context` tool definition serialized to
+18,403 bytes of compact UTF-8 JSON, including 11,015 bytes of input schema.
+This measurement covers catalog delivery. Establishing what ChatGPT sent on
+a given turn would require a host request receipt. [Catalog scope](architecture.md#current-architecture).
+
 ## Local agent edit with and without the reminder — 2026-11-30
 
 On the archived OMP 18.13.2 pilot host, local Gemma 4 12B Q4_0 chose

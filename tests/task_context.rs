@@ -1655,6 +1655,13 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             let command = &schema["properties"]["command"];
             assert_eq!(command["required"], json!(["op"]));
             let rules = command["allOf"].as_array().expect("per-operation rules");
+            let brief = rules
+                .iter()
+                .find(|rule| rule["if"]["properties"]["op"]["const"] == "change_brief")
+                .expect("catalog describes the change brief");
+            assert_eq!(command["properties"]["reader_view"]["type"], "boolean");
+            assert_eq!(brief["then"]["additionalProperties"], false);
+            assert!(brief["then"]["properties"].get("reader_view").is_some());
             let dependency = rules
                 .iter()
                 .find(|r| r["if"]["properties"]["op"]["const"] == "decision_uses")
