@@ -17,6 +17,8 @@
 mod channel;
 #[path = "pilot_capture/fixture.rs"]
 mod fixture;
+#[path = "pilot_capture/pre_edit.rs"]
+mod pre_edit;
 #[path = "pilot_capture/startup.rs"]
 mod startup;
 #[path = "pilot_capture/startup_receipts.rs"]

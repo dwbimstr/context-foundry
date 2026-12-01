@@ -15,6 +15,7 @@ use connections::{ConnectionReview, ProposalState, SourceCitation};
 
 pub(crate) const TASKS: TableDefinition<&str, &str> = TableDefinition::new("task_context");
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+const LIVE_LIMIT_PER_KIND: u64 = 128;
 const MAX_RECORD_BYTES: usize = 2 * 1024 * 1024;
 
 /// A primary-root task revision explicitly selected for source context.
@@ -1330,10 +1331,24 @@ impl Engine {
                 (_, None) if title.is_some() => {
                     let title = title.unwrap_or_default();
                     text(title, 1024)?;
-                    if table.len()? >= 128 {
-                        return Err(invalid(
-                            "store has 128 live tasks; export/forget explicitly",
-                        ));
+                    if table.len()? >= LIVE_LIMIT_PER_KIND {
+                        let is_proposal = matches!(request.command, Command::ProposeChange { .. });
+                        let mut same_kind = 0;
+                        for row in table.iter()? {
+                            control.check()?;
+                            let (key, raw) = row?;
+                            let saved = decode(raw.value(), key.value(), &request.workspace_id)?;
+                            if saved.proposal.is_some() == is_proposal {
+                                same_kind += 1;
+                                if same_kind == LIVE_LIMIT_PER_KIND {
+                                    return Err(invalid(if is_proposal {
+                                        "store has 128 live proposals; export/forget explicitly"
+                                    } else {
+                                        "store has 128 live notebooks; export/forget explicitly"
+                                    }));
+                                }
+                            }
+                        }
                     }
                     Task {
                         task_id: request.task_id.clone(),

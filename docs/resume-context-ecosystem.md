@@ -5,13 +5,47 @@
 
 ## Current status
 
-**Updated 2026-11-30.** This section owns current status. Dated entries below
+**Updated 2026-12-01.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
 It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
+
+**Full-store follow-ups, December 1.** The same five-question desktop handoff
+used 11 reads and retained the wording-only lead from the editorial minutes.
+Default OMP quoted those minutes on its first call. On one disposable
+grown-store pilot-host edit all three local arms wrote the governing value.
+[Evidence and limits](validation.md#bounded-follow-ups-on-the-grown-store--2026-12-01) ·
+[Integration and installed-owner receipt](https://github.com/dwbimstr/context-foundry/pull/65).
+
+**Notebook capacity and read workflows, December 1.** The experimental branch
+supports 128 notebooks and a separate pool of 128 proposals. The full-store
+desktop exercise used 128 notebooks, 128 current decisions and 50 retained
+proposals. The revised catalog keeps one strictly validated task tool.
+Two privately retained candidate edits have independent executable oracles for
+a future pilot design decision. [Client readbacks, cold timing and limits](validation.md#full-notebook-store-and-reader-catalog--2026-12-01).
+
+**T006 pilot design, November 30.** The owner chose the bundled comparison
+of ordinary, passive and selective context. The pinned pilot host delivered
+one grounded reminder before a scripted edit and stayed silent on the
+matching safe proposal. On the same conflicting edit, local Gemma 4 12B wrote
+the required three retries with and without the reminder. The first development
+pair showed no improvement over the saved task view.
+[Local agent readbacks](validation.md#local-agent-edit-with-and-without-the-reminder--2026-11-30).
+Sample size, acceptable loss and overhead, task
+rights, execution limits and full host qualification remain open. V2 is
+unfunded and the gateway proof stays deferred. [Development check](validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30)
+· [Design and decisions](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30)
+· [Local calculation](validation.md#t006-pilot-design-and-local-power-check--2026-11-30).
+
+**Core package preparation, November 30.** The macOS arm64 core archive built
+from `main` at `c1c7ada` passed a clean local install. Both the installed CLI
+and MCP retrieved the same source line. Stable shipment still requires 003 T006
+and the other active-spec and signed-package gates. The gateway proof is deferred.
+[Install receipt](validation.md#core-package-from-main-and-clean-local-install--2026-11-30) ·
+[What closes T006](release.md#what-closes-003-t006).
 
 The November 27 merge brought ChatGPT desktop project memory, shared-source
 review and opt-in Gemma decision lookup to `main`. A fresh clone matched the

@@ -124,7 +124,7 @@ impl Task {
             id(cursor)?;
         }
         let tasks = tx.open_table(TASKS)?;
-        let mut rows = tasks.range::<&str>((
+        let rows = tasks.range::<&str>((
             after.map_or(Bound::Unbounded, Bound::Excluded),
             Bound::Unbounded,
         ))?;
@@ -132,17 +132,37 @@ impl Task {
         let mut possible = Vec::new();
         let mut last = None;
         let mut stale = 0;
-        for row in rows.by_ref().take(8) {
+        let mut scanned = 0;
+        let mut next = None;
+        for row in rows {
             control.check()?;
             let (key, raw) = row?;
-            last = Some(key.value().to_owned());
+            if !charge_scan_record(&mut scanned, key.value(), raw.value().len())? {
+                next = last;
+                break;
+            }
             if key.value() == self.task_id {
+                last = Some(key.value().to_owned());
                 continue;
             }
             let other = decode(raw.value(), key.value(), &self.workspace_id)?;
-            if let Some((confirmed, mut reason)) =
-                other.reason_for_decision(tx, &reference, &exact, &words, control, &mut stale)?
-            {
+            if other.proposal.is_some() {
+                last = Some(key.value().to_owned());
+                continue;
+            }
+            let mut skipped_stale = 0;
+            if let Some((confirmed, mut reason)) = other.reason_for_decision(
+                tx,
+                &reference,
+                &exact,
+                &words,
+                control,
+                &mut skipped_stale,
+            )? {
+                if dependents.len() + possible.len() == 8 {
+                    next = last;
+                    break;
+                }
                 reason["feature"] = json!(other.title);
                 if confirmed {
                     if let Some(owner_sources) = &decision_sources {
@@ -166,12 +186,9 @@ impl Task {
                     possible.push(reason);
                 }
             }
+            last = Some(key.value().to_owned());
+            stale += skipped_stale;
         }
-        let next = if rows.next().transpose()?.is_some() {
-            last
-        } else {
-            None
-        };
         Ok(
             json!({"workspace_id":self.workspace_id,"feature":self.title,"decision":original,
             "decision_ref":reference,"dependents":dependents,"wording_matches":possible,"stale_evidence_omitted":stale,"next_after_id":next}),

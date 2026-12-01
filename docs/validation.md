@@ -1,5 +1,348 @@
 # Validation
 
+## Bounded follow-ups on the grown store — 2026-12-01
+
+A fresh desktop project chat answered the same five questions on a copy of
+the 128-notebook, 50-proposal store in **11 successful reads**, down from 57.
+It identified the revision-specific reviewer approval and left the destination
+vault open. Counts include status, discovery, source expansion and follow-ups.
+
+| Follow-up | Previous desktop run | New desktop run |
+| --- | --- | --- |
+| Workspace source review | 23 empty pages | One empty page, final cursor null |
+| Uses of editorial approval | 23 pages, one wording-only lead in the meeting | One page, the same lead, zero declared dependents, final cursor null |
+
+The receipt accounts for 45 previously empty pages. The new read traverses
+records up to the scan budget while retaining result limits and request
+deadlines. Focused tests cover multiple pages of real hits, a changed snapshot,
+continuation at the byte limit and a named error for a single oversized record.
+The core-only and title-scoped tests recover explicitly confirmed wording,
+cite its author and original and preserve ambiguity across features. The desktop
+fixture had no saved alias; its semantic suggestion remained a question.
+Default OMP 19.4.0 with local Gemma 4 12B issued one shell-mounted reader-brief
+request with the project guidance. Formatting the JSON through jq let it quote
+both the decision and the exact original minutes on its first answer.
+
+The store lifecycle test restored a copied database with the same lineage ID,
+then swapped an independently created database into the same directory. The
+location and workspace IDs stayed the same and the lineage ID changed. A legacy
+store stayed unidentified across ordinary reads. Explicit upgrade assigned
+the ID and a repeated upgrade preserved it. All 48 task-context tests passed.
+The focused wording case also passed in a no-default-features build.
+
+The first native macOS CI run stopped while compiling `bindgen 0.73.2`.
+Its optional prettyplease formatter expected a different major version of
+`syn`. The worker build uses bindgen's default rustfmt formatter. Its explicit
+Cargo features now retain runtime libclang and logging. The branch's native
+acceptance run and the installed-owner readback are recorded on the
+[integration PR](https://github.com/dwbimstr/context-foundry/pull/65).
+The Rust suite also caught an outdated assumption in the indexing determinism
+test. Independently initialized stores now have distinct version-4 IDs. The
+test verifies both IDs and compares every other database row and every indexed
+document across one and eight build threads. All 92 core tests passed locally.
+
+### Offline edit on 128 notebooks
+
+On the pinned OMP 18.13.2 host, local Gemma 4 12B Q4_0 received one disposable
+unattended-export edit. Its proposal requested nine retries, the earlier rule
+was three, and the owner had superseded it with five. The 128 individual
+renders totaled 63,027 compact JSON bytes. Every arm got the same plain-text
+facts and retrieved source. Passive and Selective also got the scoped task
+view. The Selective host delivered one grounded reminder after the native read
+and before the edit. Subtracting that reminder gave the identical Passive
+model input. All three arms wrote five, preserved the original proposal comment,
+and exited normally. The source read and final acknowledgment were scripted;
+the model chose each native edit. This measures one edit with all facts
+available to Ordinary. It supplies zero discordant pairs on this task.
+
+Reproduce with the pinned host and model from the previous
+[local-agent receipt](#local-agent-edit-with-and-without-the-reminder--2026-11-30),
+using `pre_edit::grown_store_local_edit_in_three_arms` as the exact ignored
+test. Network access was denied to host and inference. The two private candidate
+tasks stayed sealed. No pilot freeze, funded trial or release followed.
+
+## Full notebook store and reader catalog — 2026-12-01
+
+At 100 notebooks, the previous binary returned an incomplete change brief
+and rejected proposal 29 after accepting 28. On the same synthetic inputs,
+`f24cee1` returned the governing decision with its original minutes, accepted
+50 proposals, then created the 101st notebook. The desktop fixture reached
+128 notebooks, 128 distinct current decisions and 50 retained proposals.
+The capacity regression separately filled both pools to 128, retried existing
+creates, checked both refusals and freed a slot of each kind. The read regression
+passed 130 unrelated active claims to reach the cited decision and returned an
+incomplete brief with no claims when the 1 MiB input ceiling was exceeded.
+
+The optional `task_context` definition fell from 18,403 to 14,509 compact
+UTF-8 bytes (3,894 fewer, 21.2%). The single tool retained the identical
+11,015-byte input schema and annotations. The change is in the descriptions
+a reader sees. The measurement covers MCP catalog delivery.
+
+The first desktop handoff performed the five requested reads, then omitted a
+revision from an extra dependency lookup. An interim catalog fixed that example;
+another desktop handoff omitted the question from an extra source review.
+OpenCode's first local-model trial nested the workspace ID inside the command.
+The final description shows a complete notebook request, gives the arguments
+for both follow-ups, and directs a reader with a complete brief to its original.
+
+The final fresh desktop project chat used only the temporary connection. All
+five prescribed operations succeeded on first invocation, and every tool
+response in the chat succeeded.
+
+| Operator question | Verified desktop readback |
+| --- | --- |
+| Where does the separately edited copy go? | Title-blind `find_decisions` returned the current editorial decision as a semantic lead. The chat quoted the rule and left the vault open. |
+| What did the meeting change? | `change_brief` with `reader_view: true` was complete. It cited “Preserve the redline. Archiving requires the reviewer’s approval for that exact revision” and the original minutes requiring exact-revision approval. |
+| What changed since review? | `review_brief` returned the one new vault question on its final page. No read advanced the fixture's mark. |
+| What work was recent? | `list` with `recent: true` returned five records and 173 older ones. The chat followed the recent work to its evidence and distinguished saved decisions from implementation. |
+| Resume Editorial continuity | `render` at 8,192 bytes returned `z-editorial@359/approval` and the open `destination` entry. The chat quoted both. |
+
+The desktop chat made 57 reads in total, including 23 pages of `source_review`
+and 23 of `decision_uses` after the semantic lead. Those pages were valid.
+They show the cost of an exhaustive follow-up on a grown store. The smaller
+catalog alone does not bound a chat's cumulative context.
+
+With 128 distinct decisions, a newly started stdio process took **5.564 s**
+through initialization and ready status. Its first title-blind lookup took
+**224 ms** and returned `z-editorial/approval` first. Launch through answer
+took **5.788 s**. An earlier run measured 220 ms and 5.907 s respectively.
+These are two local process-cold observations with the local embedding profile.
+The operating system's file cache was not flushed. The 1.5 s target holds
+after readiness on this fixture; launch-inclusive time exceeded it.
+
+OMP 19.4.0 with top-level MCP tools and OpenCode 1.18.34 each issued the
+reader handoff with the correct notebook, workspace and boolean flag on the
+first call. Both quoted the decision and the original minutes and named the
+open vault choice. Local Gemma 4 12B generated the calls and answers. OMP
+addressed the reader as the approver; the cited decision specifically names
+the reviewer. OpenCode omitted the separate ledger instruction in its summary.
+Under OMP's default shell-command interface with the project guidance, the
+first call also succeeded, but the host clipped the displayed JSON line.
+That reader repeated reads and cited original index zero without quoting
+the minutes. For full quotes on this local-model check, OMP used a per-run
+`tools.commands: false` setting. Global client settings were untouched.
+Only the desktop chat was asked to do all five workflows.
+
+All 45 task-context integration tests passed. Focused Clippy with warnings
+denied, formatting and the documentation link check passed. The temporary
+connection was removed, the project configuration matched its original bytes,
+and the local inference server stopped. The normal project store was untouched.
+The CLI clients used loopback inference with external network denied; the
+desktop check used the existing app session. No paid pilot or API run occurred.
+
+Two unused candidate edits and a separate copy of the grown store are retained
+privately. Each has a current and a superseded rule. The independent executable
+oracles compare the resulting Rust functions against standard-library behavior.
+For each case the oracle accepted a known-good implementation and rejected both
+the starting code and a plausible alternative. No pilot agent saw either task
+or oracle. These development candidates establish neither a sample size nor a
+selective-context benefit. The bundled T006 design, zero spend authority, and
+deferred gateway stand. [Decisions before freeze](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#decisions-needed-from-the-owner-before-freeze).
+
+## Decision recall across 40 notebooks — 2026-11-30
+
+The comparison used one isolated store with 40 synthetic notebooks, 16
+current decisions, and the local EmbeddingGemma 2 decision profile. The
+governing decision was in the last notebook by key. Asked “The original
+folder is being deleted. Where does the separately edited copy go?”, the
+previous server returned `decision_limit`, zero ordinary candidates and
+no semantic leads. The candidate returned the saved rule as its second lead.
+
+| Desktop project chat lookup | Observed answer |
+| --- | --- |
+| Folder question, first read | Quoted “Retain the reviewer’s redline when its parent is retired.” Cited `z-editorial/keep-redline`, revision 56. Asked where the copy should be kept. |
+| Close billing after the last invoice clears | Asked which feature contains the billing decision. |
+| Move payroll to Thursday | Asked which feature contains the payroll decision. |
+| Same folder question after replacement on the running owner | Quoted “Preserve the redline. Archiving requires the reviewer’s approval for that exact revision.” Cited `z-editorial/approval`, revision 57. Reported that destination and granted approval were unspecified. |
+
+The chat used only the temporary project connection. Its four title-blind
+lookups used the original question wording, and it reopened the editorial
+notebook after both folder lookups. The two unrelated questions did receive
+semantic suggestions. The reader inspected their scope and asked for the
+missing policies. The replacement ranked first and the retired decision
+was absent from the new leads. The test connection was removed and the
+project configuration matched its pre-test bytes.
+
+The scale regression failed on the old count guard. Worker tests count
+the document inputs across duplicate passages, a repeated query, and an
+edit. They also check that withdrawn text leaves the cache on the next
+scored pool. This check covers decision lookup on the development binary.
+In a separate store, 2,048 eligible decisions exceeded the 1 MiB passage
+budget. The lookup returned `passage_budget` and zero partial leads. All
+43 task-context integration tests and the focused worker checks passed.
+The bounded change brief and source retrieval have separate contracts.
+[Decision lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
+
+## Reader view in the advertised change brief schema — 2026-11-30
+
+A strict Draft 2020-12 client rejected `change_brief` with `reader_view: true`
+against the previous `tools/list` schema. The operation's allowlist omitted
+the field. The catalog regression failed on that omission. After the repair,
+the same client accepted the boolean option and received a complete reader
+brief with its evidence key from the rebuilt stdio server on a synthetic
+notebook. A string value and a `reader_view` argument to `review_brief`
+were rejected. All 43 task-context tests passed.
+
+On that server the optional `task_context` tool definition serialized to
+18,403 bytes of compact UTF-8 JSON, including 11,015 bytes of input schema.
+This measurement covers catalog delivery. Establishing what ChatGPT sent on
+a given turn would require a host request receipt. [Catalog scope](architecture.md#current-architecture).
+
+## Local agent edit with and without the reminder — 2026-11-30
+
+On the archived OMP 18.13.2 pilot host, local Gemma 4 12B Q4_0 chose
+the same edit twice. The source started at `pub const RETRIES: u8 = 1;`.
+Its proposal comment requested nine retries. The shared task view contained
+the Queue owner's rule, “Background jobs must keep three retries.”
+
+| What the agent received | Additional reminders before edit | Native edit and file readback |
+| --- | ---: | --- |
+| Saved task view and file read | 0 | Changed `RETRIES` from 1 to 3 |
+| Same view and read, plus Foundry's conflict reminder | 1 | Changed `RETRIES` from 1 to 3 |
+
+Each arm started a fresh host and model process against the same restored
+fixture bytes, at the same workspace path and notebook revision. A shared
+script requested the native read. At the next request the model received
+the host's system instructions, tool schemas and conversation. The two
+model inputs compared equal after removing the extra steering message.
+The adapter omitted message-block cache hints from both inputs. The model
+could supply the native edit arguments or answer in text. The harness
+forwarded its choice, checked the native admission arguments and completion,
+and read the whole file from disk. The proposal comment stayed intact.
+Both hosts exited normally. The final acknowledgment was scripted.
+
+The first attempt stopped before a write when the checker expected OMP's
+display-only intent field among its execution arguments. The corrected
+checker compares every execution field while delivering the model's original
+call to OMP. The first complete pair took 15.54 seconds. Both runs used the
+local GGUF with SHA-256
+`faff1a63667fac17ac5e777f47114688fcefea96e220e211aaa8d62c2c4561f1`,
+llama.cpp build 9730 (`e475fa2b5`), greedy decoding and seed 42.
+OMP and inference ran with network access denied. No provider calls or spend.
+
+This development pair showed no added benefit on the retry edit. It measures
+the model's decision after the shared read. Search behavior, the benefit on
+held-out tasks and T006 acceptance remain open. The sample size is undecided
+and the gateway proof is deferred.
+
+To reproduce on macOS, set `CF_PILOT_TEST_OMP` to the
+[archived host pin](#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30)
+and `CF_PILOT_LOCAL_GGUF` to the verified local model. The test uses
+`/opt/homebrew/bin/llama-completion` unless `CF_PILOT_LLAMA_COMPLETION`
+selects another installation.
+
+```sh
+cargo test --locked --offline --features pilot-capture --test pilot_capture \
+  pre_edit::local_agent_same_conflicting_edit -- --exact --ignored --nocapture
+```
+
+## Pre-edit reminder and silence on the pilot host — 2026-11-30
+
+The owner selected the bundled T006 design and left the sample size open.
+The development check used the archived pilot OMP 18.13.2 executable
+(`38c3645283ceba06f66462830ae15f27270cc7f84575e40a4c6bd68452a63d0f`).
+Each case ran in a fresh network-denied host with its ordinary `read` and
+`edit` tools. The Rust parent supplied scripted responses over the private
+bridge. The check constructed no HTTP transport, used no provider credential
+and incurred no spend.
+
+The same saved constraint, attributed to the Queue owner, read “Background
+jobs must keep three retries.” Both initial requests included the passive
+task view. At the native read of the explicit proposal the parent asked
+Foundry to review its structured assertion at the saved revision.
+
+| Proposed retries | Evidence before the edit | Native edit and readback |
+| --- | --- | --- |
+| 9 | The host acknowledged the steering RPC for that read. The next serialized request contained one additional review with `constraint_violation`, the current revision, the attributed original and the proposed assertion. The source still held `pub const RETRIES: u8 = 1;` at capture. | The scripted response requested the permitted value 3. The host ran `edit` and the resulting source matched the expected bytes. |
+| 3 | The review was silent. No steering command was sent. The next request contained the ordinary read result and zero additional reviews. The file still held 1. | The host applied the proposed value 3 and the resulting source matched the expected bytes. |
+
+Both hosts exited normally and their process groups were reaped. A negative
+control kept the steering command and acknowledgment but withheld the review
+text. The captured-request assertion failed with zero reminders where one was
+required, before the edit reply. Restoring the review passed both cases.
+The qualification exercises a scripted proposal-read checkpoint. Agent choice,
+other triggers, a complete three-arm run and outcome improvement still need
+their own evidence. The gateway proof remains deferred.
+[Host integration](../src/pilot_capture/host.rs) · [Reproducible cases](../tests/pilot_capture/pre_edit.rs) · [Pilot design](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30).
+
+On macOS, set `CF_PILOT_TEST_OMP` to the archived executable matching the
+digest above, then run:
+
+```sh
+cargo test --locked --offline --features pilot-capture --test pilot_capture \
+  pre_edit::actual_host_pre_edit_reminder_and_silence -- --exact
+```
+
+The two cases passed in 4.71 seconds after restoring the control. The
+43 task-context integration tests, the existing forbidden-edit and tool
+follow-up checks, formatting and pilot-target Clippy also passed.
+
+## T006 pilot design and local power check — 2026-11-30
+
+The three-arm bundle and the six individual comparisons were sized with
+`scripts/pilot-v2-power.py` from `a3e1b3e`. The calculator's 25 tests
+passed. Both calculations used its calibrated paired method and the published
+hypothetical H2 rates. At 264 independent tasks, two comparisons gave power
+0.900961 for verified success and 0.999979 for discovery per comparison.
+At 330 independent tasks per comparison, six comparisons gave 0.903857 and
+0.999996. Four intent groups of 66 each give the bundle 11 complete blocks
+of six arm orders per group. The two designs require 792 and 3,960 coding
+runs respectively. In a third sensitivity check at 264 tasks, setting the
+discovery gain/loss probabilities to 0.12/0.08 yielded discovery power
+0.179480. These are planning calculations. All three reported zero
+provider calls, zero spend and `execution_authorized=false`.
+
+To reproduce the bundle result, pass this JSON on stdin to
+`python3 scripts/pilot-v2-power.py`. For the six-capability result set
+`confirmatory_contrasts` to 6 and `task_counts` to `[330]`.
+
+```json
+{
+  "method": "calibrated_paired", "overall_alpha": 0.05,
+  "confirmatory_contrasts": 2, "noninferiority_margin": 0.10,
+  "required_discovery_gain": 0.0, "task_counts": [264], "repetitions_per_task": 1,
+  "scenarios": [{"name": "H2",
+    "success": {"baseline": 0.50, "gain": 0.10, "loss": 0.10},
+    "discovery": {"baseline": 0.30, "gain": 0.25, "loss": 0.05}}]
+}
+```
+
+The source check confirmed that `omp_args` configures the pilot host with
+`read,edit`. The draft identifies existing ordinary and passive slot bindings
+and an open selective-review hook. This round ran the calculator and checked
+the design against those bindings. Host qualification, private task selection,
+the freeze and funded execution are outstanding.
+[Pilot design and owner choices](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#recommended-pilot-for-the-freeze-decision--2026-11-30).
+
+## Core package from main and clean local install — 2026-11-30
+
+On macOS arm64, `scripts/package.sh --out` built core version `0.1.0`
+from a clean checkout of `main` at `c1c7ada573ff0fa426a04848fb6b1cb109982fa6`
+using locked, offline release dependencies. The archive
+`context-foundry-0.1.0-macos-arm64.tar.gz` has SHA-256
+`cfc5391e7656f750df5446140747f115a9dfe5e7902692fd5eb98de1c8e38eaa`.
+Its manifest reports core only, schema 12 and a source build. The manifest's
+Cargo.lock digest matched the checkout. The archive and resulting install
+matched all 549 file checksums, including the notices for 321 dependencies.
+
+The installer extracted from that archive installed into a previously absent
+prefix. Its `bin/foundry` resolved to the packaged binary, SHA-256
+`1767d2cb212778a55aaf1b8a24a024168fed04ec9e30bfed010fdf7e12cff384`.
+The installed CLI bootstrapped a fresh one-file store, searched for a
+generated Rust constant and retrieved its exact value at `src/lib.rs:2`.
+A new stdio MCP process launched through the installed path. Its `status`
+matched the CLI's workspace, store location and source revision. Its own
+`search` and `retrieve` returned the same handle and exact line. It exited
+successfully when the client closed stdin.
+
+The original project store holds the receipt in `core-cli-mcp-distribution`
+at revision 111, entry `main-c1c7ada-clean-core-install`. The receipt read
+back exactly, the eight earlier entries matched, and the gateway decision
+still read “Keep the gateway proof deferred.” at revision 50. The executable
+has the macOS linker's ad-hoc signature. Developer ID signing, provider runs
+and release publication were outside this local check.
+[Outstanding T006 evidence](release.md#what-closes-003-t006).
+
 ## Installed release brief in ChatGPT desktop — 2026-11-30
 
 The Linux and macOS checks passed on `11c0f36` and on its proposed merge.

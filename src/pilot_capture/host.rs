@@ -988,6 +988,57 @@ impl Host {
             .map_err(|_| fault(FaultClass::Bootstrap, "rpc_stdin_closed"))
     }
 
+    /// At a scripted pre-edit checkpoint, queue current Foundry advice for the
+    /// next agent turn. The caller observes the actual host request to establish
+    /// delivery. A complete, quiet review sends no RPC command.
+    pub async fn queue_assertion_review(
+        &self,
+        checkpoint_id: &str,
+        engine: &crate::Engine,
+        scope: crate::task_context::Scope<'_>,
+        assertions: Vec<crate::task_context::Assertion>,
+        control: &crate::Control,
+    ) -> Result<bool, CaptureFault> {
+        use crate::task_context::{Command, Request};
+        if assertions.is_empty() {
+            return Err(fault(
+                FaultClass::RequestBinding,
+                "missing_proposal_assertions",
+            ));
+        }
+        let review = engine
+            .task_context(
+                &Request {
+                    workspace_id: scope.workspace_id.to_owned(),
+                    task_id: scope.task_id.to_owned(),
+                    command: Command::Review {
+                        expected_revision: scope.expected_revision,
+                        paths: Vec::new(),
+                        finishing: false,
+                        assertions,
+                        max_bytes: 4096,
+                    },
+                },
+                control,
+            )
+            .map_err(|_| fault(FaultClass::RequestBinding, "proposal_review_failed"))?;
+        if review["omitted"] != 0 {
+            return Err(fault(
+                FaultClass::RequestBinding,
+                "proposal_review_incomplete",
+            ));
+        }
+        if review["silence"] == true {
+            return Ok(false);
+        }
+        self.send_rpc(&serde_json::json!({
+            "type": "steer", "id": checkpoint_id,
+            "message": format!("Foundry pre-edit review\n{review}")
+        }))
+        .await?;
+        Ok(true)
+    }
+
     /// Close the private channel's write side after a final `Close`.
     pub fn close_bridge(&mut self) {
         self.bridge_out = None;

@@ -4982,10 +4982,17 @@ fn one_and_eight_build_threads_give_equal_documents_and_tables_even_out_of_order
         assert_eq!(drained, (sources.len(), 0));
         assert_eq!(engine.status().unwrap().parse_failures, Some(0));
         drop(engine);
-        runs.push((threads, watch.take(), testkit::snapshot(&store)));
+        let mut tables = testkit::snapshot(&store);
+        let meta = tables.get_mut("meta").unwrap();
+        let id_row = meta.iter().position(|(key, _)| key == "store_id").unwrap();
+        let (_, id) = meta.remove(id_row);
+        let store_id = uuid::Uuid::parse_str(&id).unwrap();
+        assert_eq!(store_id.get_version_num(), 4);
+        runs.push((store_id, watch.take(), tables));
     }
-    let (_, one, one_tables) = &runs[0];
-    let (_, eight, eight_tables) = &runs[1];
+    let (one_id, one, one_tables) = &runs[0];
+    let (eight_id, eight, eight_tables) = &runs[1];
+    assert_ne!(one_id, eight_id, "independently initialized stores");
     // Completions arrived out of order on 8 threads, in key order on 1.
     assert_eq!(one.built[0], "a/first.rs");
     assert_ne!(eight.built[0], "a/first.rs");
@@ -5032,7 +5039,7 @@ fn one_and_eight_build_threads_give_equal_documents_and_tables_even_out_of_order
     ] {
         assert!(kinds.contains(kind), "{kind} in {kinds:?}");
     }
-    // The same store tables.
+    // Every row except the independently assigned store ID must match exactly.
     assert_eq!(one_tables, eight_tables);
 }
 

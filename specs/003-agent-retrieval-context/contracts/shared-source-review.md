@@ -48,9 +48,11 @@ Its original remains available.
 
 The brief gives the client evidence to distinguish local work from release
 permission. A current citation alone cannot authorize either. The compact
-read permits 4,096 UTF-8 result bytes, scans up to 32 task records and
-examines up to 128 active claims outside the selected notebook. If the evidence or workspace exceeds
-the bounds, say the brief is incomplete and direct the client to paginated
+read permits 4,096 UTF-8 result bytes. In a single read transaction, scan
+up to 1 MiB of serialized notebook and proposal records, checking the request
+deadline between records and entries. A workspace can use all its notebook
+slots and still receive a complete brief. If either byte budget is exhausted,
+return an incomplete brief without partial claims and direct the client to paginated
 source review and the feature originals. Acceptance uses the recorded release
 meeting, both versions of spec 003 and two affected features. First verify
 the outstanding choice as of the handoff, then read again after its recorded
@@ -156,11 +158,18 @@ the tokenizer, query and document templates, and a single resident worker.
 This mode leaves source retrieval on its ordinary path and needs no prepared
 source vectors, task vector store, network request or write to project memory.
 
-For this small-project experiment discovery stops at 32 task records or eight
-eligible decisions. Exceeding either bound, a busy worker or an unavailable
-model leaves the ordinary lookup result available. Model work shares one
-1.5-second ceiling. Before returning a quote, validate its saved identity,
-feature revision, selected state, linked sources and changed support again.
+Scan the current decisions across notebooks under the request deadline. Collect
+up to 1 MiB of decision addresses, quotes and confirmed wording per question.
+Return the ordinary lookup with `passage_budget` if the full pool exceeds that
+bound. A busy or unavailable worker also leaves ordinary lookup available.
+The resident worker's owner caches up to 8 MiB of decision embedding values in
+memory, keyed by the exact passage digest under that owner's verified profile.
+Each scoring call discards keys outside its current pool and computes missing
+vectors in bounded batches. Repeated text needs one vector. Recompute question
+scores on every lookup. A restarted owner starts cold. Model work shares one
+1.5-second ceiling. Publish leads only after scoring the complete pool.
+Before returning a quote, validate its saved identity, feature revision,
+selected state, linked sources and changed support again.
 The reader can reopen it through `peek`. An explicit feature or title fragment
 always uses the ordinary scoped lookup.
 
@@ -233,8 +242,12 @@ the decision's direct citations or the returned requirement's direct
 citations. Wording-only leads remain clarification questions. The complete
 support comparison is available in `source_review`.
 
-Read every page using next_after_id. Each page examines up to eight tasks and
-sixteen claims and returns up to four claims. A change to the question,
+Read every page using `next_after_id`. Each page scans up to 1 MiB of
+serialized task records under the request deadline and returns up to four
+matching or reviewable claims. Only another qualifying claim or unexamined
+records beyond the byte budget cause a continuation. If a single task exceeds
+the page scan budget, the operation names it and directs the reader to inspect
+it. It never skips an oversized task or returns a cursor that repeats it. A change to the question,
 task records or indexed sources requires a new first page. Each claim names
 its feature and review status, the basis of a question match, any declared
 dependency and the quoted sources for direct and inherited support. A needs_review
@@ -307,3 +320,12 @@ Older stores open without a migration. Use an updated reader after writing
 new capture stamps or citation history. An older binary rejects unfamiliar
 task fields. Historical readback and the existing task export remain available
 in the updated reader.
+
+
+Deterministic decision lookup also matches an active citation's explicitly
+confirmed wording by trimmed, case-insensitive equality. The candidate quotes
+the saved decision and identifies the confirming author, original entry and
+revision. This works with core-only lookup and an operator-selected feature
+title. Review revised support and ask on ambiguous features. Wording does not
+declare a feature dependency. With no saved wording the normal lexical and
+optional semantic rules apply.
