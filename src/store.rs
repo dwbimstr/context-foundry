@@ -838,6 +838,8 @@ pub struct RetrieveOutcome {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct StoreStatus {
+    /// Persistent lineage shared by copies. Legacy stores acquire it on explicit upgrade.
+    pub store_id: Option<String>,
     /// Digest of the canonical local directory, independent of the workspace and its data.
     pub store_location_id: String,
     pub schema: u32,

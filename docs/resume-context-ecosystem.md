@@ -13,6 +13,12 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Full-store follow-ups, December 1.** The same five-question desktop handoff
+used 11 reads and retained the wording-only lead from the editorial minutes.
+Default OMP quoted those minutes on its first call. On one disposable
+grown-store pilot-host edit all three local arms wrote the governing value.
+[Evidence and limits](validation.md#bounded-follow-ups-on-the-grown-store--2026-12-01).
+
 **Notebook capacity and read workflows, December 1.** The experimental branch
 supports 128 notebooks and a separate pool of 128 proposals. The full-store
 desktop exercise used 128 notebooks, 128 current decisions and 50 retained

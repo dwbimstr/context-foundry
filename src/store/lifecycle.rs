@@ -54,6 +54,7 @@ impl Engine {
             }
             initialize_tables(&tx)?;
             meta.insert("schema", SCHEMA_VERSION.to_string().as_str())?;
+            meta.insert("store_id", uuid::Uuid::new_v4().to_string().as_str())?;
             meta.insert("source_revision", "0")?;
             meta.insert("scan_id", "0")?;
             meta.insert("scan_status", "never")?;
@@ -279,7 +280,8 @@ impl Engine {
                         "store has no schema marker".into(),
                     ));
                 }
-                Some(v) if v.value() == "12" => return Ok(()), // already upgraded
+                Some(v) if v.value() == "12" && meta.get("store_id")?.is_some() => return Ok(()),
+                Some(v) if v.value() == "12" => 12u32,
                 Some(v) if v.value() == "1" => 1u32,
                 Some(v) if v.value() == "2" => 2u32,
                 Some(v) if v.value() == "3" => 3u32,
@@ -303,6 +305,9 @@ impl Engine {
         {
             tx.open_table(SEEN)?;
             let mut meta = tx.open_table(META)?;
+            if meta.get("store_id")?.is_none() {
+                meta.insert("store_id", uuid::Uuid::new_v4().to_string().as_str())?;
+            }
             if from == 1 {
                 // The v2 steps, unchanged: initialize revision/scan metadata
                 // and derive the bound workspace identity.
@@ -390,14 +395,15 @@ impl Engine {
     }
 
     pub fn status(&self) -> FResult<StoreStatus> {
-        let (revision, sources, pending, scan_state) = {
+        let (revision, sources, pending, scan_state, store_id) = {
             let tx = self.db.begin_read()?;
             let meta = tx.open_table(META)?;
             let revision = read_counter(&meta, "source_revision")?;
             let sources = tx.open_table(SOURCES)?.len()?;
             let pending = tx.open_table(PENDING)?.len()?;
             let scan_state = read_scan_state(&meta)?;
-            (revision, sources, pending, scan_state)
+            let store_id = meta.get("store_id")?.map(|id| id.value().to_owned());
+            (revision, sources, pending, scan_state, store_id)
         };
         let (index_state, index_reason) = if self.schema != SCHEMA_VERSION {
             ("unsupported".to_owned(), None)
@@ -426,6 +432,7 @@ impl Engine {
             _ => None,
         };
         Ok(StoreStatus {
+            store_id,
             store_location_id: self.store_location_id(),
             schema: self.schema,
             workspace_id: self.workspace_id.clone(),

@@ -50,6 +50,7 @@ fn prefix(s: &str, bytes: usize) -> &str {
 }
 
 struct NoteWords {
+    query: String,
     stemmer: Stemmer,
     words: BTreeMap<String, String>,
     digest: String,
@@ -80,6 +81,7 @@ impl NoteWords {
                 .or_insert_with(|| word.to_owned());
         }
         Self {
+            query: note.to_owned(),
             stemmer,
             words: terms,
             digest: crate::digest(note.as_bytes()),
@@ -260,7 +262,7 @@ impl Suggestions {
         only_entry: Option<&str>,
         control: &Control,
     ) -> FResult<()> {
-        if words.words.len() < 2 {
+        if words.words.len() < 2 && self.discovery.is_none() {
             return Ok(());
         }
         let superseded: BTreeSet<_> = task
@@ -292,8 +294,15 @@ impl Suggestions {
             };
             let declaration = self.discovery.is_some() && e.relies_on.is_some();
             let minimum = if declaration { 1 } else { 2 };
-            let Some((offset, quote, shared)) = words.passage_with_minimum(&e.text, minimum) else {
-                continue;
+            let wording = if self.discovery.is_some() && kind == PriorKind::Decision {
+                task.decision_wording(tx, &e.id, Some(&words.query))?
+            } else {
+                None
+            };
+            let (offset, quote, shared) = match words.passage_with_minimum(&e.text, minimum) {
+                Some(passage) => passage,
+                None if wording.is_some() => (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()),
+                None => continue,
             };
             let links = source_links(tx, e)?;
             if links.iter().any(|l| l["status"] != "fresh") {
@@ -305,6 +314,9 @@ impl Suggestions {
             } else {
                 citation(task, item, offset, quote, links)
             };
+            if let Some(link) = wording {
+                source["confirmed_wording"] = link.wording_provenance();
+            }
             source["kind"] = json!(kind);
             source["shared_words"] = json!(shared);
             source["feature"] = json!(task.title);
@@ -312,7 +324,7 @@ impl Suggestions {
                 if let Some(reference) = &e.relies_on {
                     discovery.consider(reference, &source, &shared);
                 }
-                if !discovery.admits(words, quote, shared.len()) {
+                if wording.is_none() && !discovery.admits(words, quote, shared.len()) {
                     discovery.weak_wording |= shared.len() >= 2;
                     continue;
                 }
@@ -339,7 +351,12 @@ impl Suggestions {
         source: Value,
     ) {
         let rank = |(score, grounded, v): &(usize, bool, Value)| {
-            (*score, v.get("via_requirement").is_some(), *grounded)
+            (
+                v.get("confirmed_wording").is_some(),
+                *score,
+                v.get("via_requirement").is_some(),
+                *grounded,
+            )
         };
         let candidate = (score, grounded, source);
         if let Some(i) = best.iter().position(|(_, _, v)| {
@@ -388,6 +405,21 @@ impl Suggestions {
         }
         result
     }
+}
+
+// Charge primary task records before decoding. A single large record can be
+// valid on disk (2 MiB); never skip it or return a cursor that cannot advance.
+fn charge_scan_record(scanned: &mut usize, task_id: &str, bytes: usize) -> FResult<bool> {
+    if *scanned == 0 && bytes > MAX_REQUEST_BYTES {
+        return Err(invalid(&format!(
+            "task {task_id} exceeds the 1 MiB follow-up scan budget; inspect the task directly"
+        )));
+    }
+    if bytes > MAX_REQUEST_BYTES - *scanned {
+        return Ok(false);
+    }
+    *scanned += bytes;
+    Ok(true)
 }
 
 impl Engine {

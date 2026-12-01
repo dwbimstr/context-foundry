@@ -38,7 +38,9 @@ boundaries and existing authorization; do not ask again for already selected wor
   evidence for each action.
 - When OMP mounts MCP tools as shell commands, read the mounted tool's
   `--help` before its first call. Pass the complete request with `-j`, for example
-  `-j '{"workspace_id":"…","task_id":"…","command":{"op":"change_brief","reader_view":true}}'`.
+  `-j '{"workspace_id":"…","task_id":"…","command":{"op":"change_brief","reader_view":true}}' | jq .`.
+  Use that pipe on the first reader handoff so the original minutes print on
+  their own lines before the shell clips long lines.
 - When resuming a saved work item, including after chat compaction, reopen its
   current Foundry view before drafting an answer or running code. Use its
   `workspace_id` and `task_id` with `task_context` and

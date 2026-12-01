@@ -88,7 +88,9 @@ impl Engine {
                     }
                     let reference = task.decision_ref(item)?;
                     let quote = prefix(&entry.text, PASSAGE_BYTES);
-                    let wording = task.decision_wording(&tx, &entry.id)?;
+                    let wording = task
+                        .decision_wording(&tx, &entry.id, None)?
+                        .and_then(SourceCitation::wording);
                     passage_bytes += reference.task_id.len()
                         + reference.entry_id.len()
                         + reference.token.len()
@@ -162,7 +164,10 @@ impl Engine {
                 continue;
             }
             if ranked_by_wording
-                && task.decision_wording(&tx, &reference.entry_id)? != passage.wording.as_deref()
+                && task
+                    .decision_wording(&tx, &reference.entry_id, None)?
+                    .and_then(SourceCitation::wording)
+                    != passage.wording.as_deref()
             {
                 continue;
             }

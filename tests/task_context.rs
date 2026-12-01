@@ -3792,3 +3792,214 @@ fn review_mark_tracks_material_changes_across_reopens_and_keeps_questions_open()
     .unwrap();
     assert_ne!(page["items"][0]["entry_id"], next["items"][0]["entry_id"]);
 }
+
+#[test]
+fn follow_up_pages_only_matching_features_and_preserves_wording_provenance() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let send = |task: Option<&str>, command: Value| {
+        let mut req = json!({"workspace_id":e.wid,"command":command});
+        if let Some(id) = task {
+            req["task_id"] = json!(id);
+        }
+        engine
+            .task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+            .unwrap()
+    };
+    let new_task = |id: &str| send(Some(id), json!({"op":"create","title":id}));
+    for i in 0..18 {
+        new_task(&format!("a-{i:02}"));
+    }
+    let book = new_task("minutes");
+    let origin = send(
+        Some("minutes"),
+        json!({"op":"capture","expected_revision":book["revision"],"text":"Use the bronze latch.","author":"Mira","source":"Field minutes"}),
+    );
+    let wording = "Which moonbeam needs a ribbon?";
+    let mut owners = Vec::new();
+    for id in ["locker", "toolbox"] {
+        let f = new_task(id);
+        let f = send(
+            Some(id),
+            json!({"op":"apply","expected_revision":f["revision"],"edits":[add("latch","decision","Use the brass lever.")] }),
+        );
+        let f = send(
+            Some(id),
+            json!({"op":"cite_source","entry_id":"latch","expected_revision":f["revision"],"origin_task_id":"minutes","origin_entry_id":origin["entry_id"],"capture_revision":origin["capture_revision"],"quote":"Use the bronze latch.","author":"Jo","wording":wording}),
+        );
+        owners.push(f);
+        for scope in [None, Some(id)] {
+            let mut cmd = json!({"op":"find_decisions","core_only":true,"text":wording});
+            if let Some(title) = scope {
+                cmd["feature_title"] = json!(title);
+            }
+            let found = send(None, cmd);
+            let row = found["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v["task_id"] == id)
+                .unwrap();
+            assert_eq!(row["confirmed_wording"]["confirmed_by"], "Jo");
+            assert_eq!(
+                row["confirmed_wording"]["origin_entry_id"],
+                origin["entry_id"]
+            );
+            assert_eq!(row["quote"], "Use the brass lever.");
+            if scope.is_none() && id == "toolbox" {
+                assert_eq!(found["matching"], 2);
+                assert!(found["clarification"].is_string());
+            }
+        }
+    }
+    let uses = |after: Option<&Value>| {
+        let mut cmd = json!({"op":"decision_uses","entry_id":"latch","expected_revision":owners[0]["revision"]});
+        if let Some(cursor) = after {
+            cmd["after_id"] = cursor.clone();
+        }
+        send(Some("locker"), cmd)
+    };
+    let one = uses(None);
+    assert!(one["next_after_id"].is_null());
+    assert!(one["dependents"].as_array().unwrap().is_empty());
+    assert_eq!(one["wording_matches"].as_array().unwrap().len(), 1);
+    let empty = send(
+        None,
+        json!({"op":"source_review","text":"Turbine gearbox inspection?"}),
+    );
+    assert_eq!(empty["claims"], json!([]));
+    assert!(empty["next_after_id"].is_null());
+    for i in 0..9 {
+        let id = format!("z-{i}");
+        let f = new_task(&id);
+        let mut claim = add("uses", "requirement", "Carry out the inspection.");
+        claim["entry"]["relies_on"] = one["decision_ref"].clone();
+        send(
+            Some(&id),
+            json!({"op":"apply","expected_revision":f["revision"],"edits":[claim]}),
+        );
+    }
+    let first = uses(None);
+    let second = uses(Some(&first["next_after_id"]));
+    let deps: std::collections::BTreeSet<_> = [&first, &second]
+        .into_iter()
+        .flat_map(|p| p["dependents"].as_array().unwrap())
+        .map(|v| v["task_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        first["dependents"].as_array().unwrap().len()
+            + first["wording_matches"].as_array().unwrap().len(),
+        8
+    );
+    assert_eq!(deps.len(), 9);
+    assert!(second["next_after_id"].is_null());
+}
+
+#[test]
+fn store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade() {
+    use redb::{Database, TableDefinition};
+    let e = env();
+    let db = e.store.join("knowledge.redb");
+    let lineage = || Engine::open_existing(&e.store).unwrap().status().unwrap();
+    let first = lineage();
+    assert!(first.store_id.is_some());
+    let copy = e.root.join("lineage-copy");
+    std::fs::create_dir(&copy).unwrap();
+    std::fs::copy(&db, copy.join("knowledge.redb")).unwrap();
+    let restored = Engine::open_existing(&copy).unwrap().status().unwrap();
+    assert_eq!(restored.store_id, first.store_id);
+    assert_ne!(restored.store_location_id, first.store_location_id);
+    let second = e.root.join("independent-store");
+    let independent = Engine::initialize(&second, &e.root)
+        .unwrap()
+        .status()
+        .unwrap();
+    assert_ne!(independent.store_id, first.store_id);
+    {
+        let db = Database::open(&db).unwrap();
+        let tx = db.begin_write().unwrap();
+        tx.open_table(TableDefinition::<&str, &str>::new("meta"))
+            .unwrap()
+            .remove("store_id")
+            .unwrap();
+        tx.commit().unwrap();
+    }
+    assert!(lineage().store_id.is_none());
+    assert!(lineage().store_id.is_none());
+    Engine::upgrade_store(&e.store, first.schema, &Control::unbounded()).unwrap();
+    let assigned = lineage();
+    assert!(assigned.store_id.is_some());
+    assert_ne!(assigned.store_id, first.store_id);
+    Engine::upgrade_store(&e.store, first.schema, &Control::unbounded()).unwrap();
+    assert_eq!(lineage().store_id, assigned.store_id);
+    std::fs::rename(&e.store, e._dir.path().join("previous-store")).unwrap();
+    std::fs::rename(&second, &e.store).unwrap();
+    let swapped = lineage();
+    assert_eq!(swapped.store_location_id, first.store_location_id);
+    assert_eq!(swapped.workspace_id, first.workspace_id);
+    assert_eq!(swapped.store_id, independent.store_id);
+    assert_ne!(swapped.store_id, assigned.store_id);
+}
+
+#[test]
+fn follow_up_scan_budget_resumes_and_names_an_individually_oversized_task() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let send = |id: Option<&str>, command: Value| {
+        let mut req = json!({"workspace_id":e.wid,"command":command});
+        if let Some(id) = id {
+            req["task_id"] = json!(id);
+        }
+        engine.task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+    };
+    let create = |id: &str| send(Some(id), json!({"op":"create","title":id})).unwrap();
+    let note = "x".repeat(222_000);
+    let add_note = |id: &str, rev: &Value, key: &str| {
+        send(
+            Some(id),
+            json!({"op":"apply","expected_revision":rev,"edits":[add(key,"work",&note)]}),
+        )
+        .unwrap()
+    };
+    let owner = create("a-owner");
+    let owner=send(Some("a-owner"),json!({"op":"apply","expected_revision":owner["revision"],"edits":[add("rule","decision","Lift the copper lever.")]})).unwrap();
+    for i in 0..5 {
+        let id = format!("b-{i}");
+        let x = create(&id);
+        add_note(&id, &x["revision"], "data");
+    }
+    let end = create("z-oversize");
+    let cmds = [
+        (None, json!({"op":"source_review","text":"Winter orchard?"})),
+        (
+            Some("a-owner"),
+            json!({"op":"decision_uses","entry_id":"rule","expected_revision":owner["revision"]}),
+        ),
+    ];
+    for (id, mut cmd) in cmds.clone() {
+        let first = send(id, cmd.clone()).unwrap();
+        assert!(first["next_after_id"].is_string());
+        cmd["after_id"] = first["next_after_id"].clone();
+        assert!(send(id, cmd).unwrap()["next_after_id"].is_null());
+    }
+    let mut rev = end["revision"].clone();
+    for i in 0..5 {
+        rev = add_note("z-oversize", &rev, &format!("block{i}"))["revision"].clone();
+    }
+    for (id, mut cmd) in cmds {
+        let mut seen = std::collections::BTreeSet::new();
+        loop {
+            match send(id, cmd.clone()) {
+                Ok(page) => {
+                    let cursor = page["next_after_id"].as_str().unwrap();
+                    assert!(seen.insert(cursor.to_owned()));
+                    cmd["after_id"] = json!(cursor);
+                }
+                Err(error) => {
+                    assert!(error.to_string().contains("z-oversize exceeds the 1 MiB"));
+                    break;
+                }
+            }
+        }
+    }
+}

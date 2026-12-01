@@ -841,6 +841,14 @@ See the [experimental workflow](experimental-context.md#source-bound-derived-bri
 for import and retrieval; `repair-index` rebuilds brief search documents from the
 same authoritative store.
 
+CLI and MCP status expose `store_id`, a UUID assigned when a store is created
+and preserved by backup and restore. Independent stores have different IDs,
+even when bound to the same workspace at the same directory. The separate
+`store_location_id` identifies that directory. An existing schema-12 store
+without a lineage reports null. An explicit offline `upgrade-store --to 12`
+assigns it once. For older backups that predate the ID, establish lineage on
+the original before making a new backup.
+
 Continuous semantic maintenance is separately explicit: start MCP with
 `--semantic-profile FILE --semantic-maintain` and existing isolation/cache settings,
 or call `index {"semantic":"maintain"}` on an owner already serving a profile.

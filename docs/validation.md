@@ -1,5 +1,55 @@
 # Validation
 
+## Bounded follow-ups on the grown store — 2026-12-01
+
+A fresh desktop project chat answered the same five questions on a copy of
+the 128-notebook, 50-proposal store in **11 successful reads**, down from 57.
+It identified the revision-specific reviewer approval and left the destination
+vault open. Counts include status, discovery, source expansion and follow-ups.
+
+| Follow-up | Previous desktop run | New desktop run |
+| --- | --- | --- |
+| Workspace source review | 23 empty pages | One empty page, final cursor null |
+| Uses of editorial approval | 23 pages, one wording-only lead in the meeting | One page, the same lead, zero declared dependents, final cursor null |
+
+The receipt accounts for 45 previously empty pages. The new read traverses
+records up to the scan budget while retaining result limits and request
+deadlines. Focused tests cover multiple pages of real hits, a changed snapshot,
+continuation at the byte limit and a named error for a single oversized record.
+The core-only and title-scoped tests recover explicitly confirmed wording,
+cite its author and original and preserve ambiguity across features. The desktop
+fixture had no saved alias; its semantic suggestion remained a question.
+Default OMP 19.4.0 with local Gemma 4 12B issued one shell-mounted reader-brief
+request with the project guidance. Formatting the JSON through jq let it quote
+both the decision and the exact original minutes on its first answer.
+
+The store lifecycle test restored a copied database with the same lineage ID,
+then swapped an independently created database into the same directory. The
+location and workspace IDs stayed the same and the lineage ID changed. A legacy
+store stayed unidentified across ordinary reads. Explicit upgrade assigned
+the ID and a repeated upgrade preserved it. All 48 task-context tests passed.
+The focused wording case also passed in a no-default-features build.
+
+### Offline edit on 128 notebooks
+
+On the pinned OMP 18.13.2 host, local Gemma 4 12B Q4_0 received one disposable
+unattended-export edit. Its proposal requested nine retries, the earlier rule
+was three, and the owner had superseded it with five. The 128 individual
+renders totaled 63,027 compact JSON bytes. Every arm got the same plain-text
+facts and retrieved source. Passive and Selective also got the scoped task
+view. The Selective host delivered one grounded reminder after the native read
+and before the edit. Subtracting that reminder gave the identical Passive
+model input. All three arms wrote five, preserved the original proposal comment,
+and exited normally. The source read and final acknowledgment were scripted;
+the model chose each native edit. This measures one edit with all facts
+available to Ordinary. It supplies zero discordant pairs on this task.
+
+Reproduce with the pinned host and model from the previous
+[local-agent receipt](#local-agent-edit-with-and-without-the-reminder--2026-11-30),
+using `pre_edit::grown_store_local_edit_in_three_arms` as the exact ignored
+test. Network access was denied to host and inference. The two private candidate
+tasks stayed sealed. No pilot freeze, funded trial or release followed.
+
 ## Full notebook store and reader catalog — 2026-12-01
 
 At 100 notebooks, the previous binary returned an incomplete change brief

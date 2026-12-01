@@ -132,7 +132,13 @@ async fn run_tool(host: &Host, events: &mut Receiver<HostEvent>, call: String) {
     assert_eq!(outcome, ToolOutcome::Ok);
 }
 
-fn check_pre_edit_request(request: &Value, proposal: &Value, revision: u64, expect_reminder: bool) {
+fn check_pre_edit_request(
+    request: &Value,
+    proposal: &Value,
+    revision: u64,
+    expect_reminder: bool,
+    rule: &str,
+) {
     let user_blocks: Vec<_> = request["messages"]
         .as_array()
         .unwrap()
@@ -166,8 +172,15 @@ fn check_pre_edit_request(request: &Value, proposal: &Value, revision: u64, expe
         assert_eq!(review["revision"], revision);
         assert_eq!(review["advice"].as_array().unwrap().len(), 1);
         let advice = &review["advice"][0];
-        assert_eq!(advice["text"], RULE);
-        assert_eq!(advice["entry_id"], "retry-limit");
+        assert_eq!(advice["text"], rule);
+        assert_eq!(
+            advice["entry_id"],
+            if rule == RULE {
+                "retry-limit"
+            } else {
+                "export-limit"
+            }
+        );
         assert_eq!(advice["author"], "Queue owner");
         assert_eq!(advice["trigger"], "constraint_violation");
         assert_eq!(advice["conflicts"][0]["proposed"], *proposal);
@@ -191,6 +204,13 @@ fn prepare(e: &Env) -> (Engine, u64) {
     (engine, saved["revision"].as_u64().unwrap())
 }
 
+struct GrownCase<'a> {
+    facts: &'a str,
+    include_view: bool,
+}
+
+const CURRENT_RULE: &str = "Unattended export jobs must keep five retries.";
+
 async fn run_case(
     e: &Env,
     engine: &Engine,
@@ -198,6 +218,7 @@ async fn run_case(
     proposed: &str,
     selective: bool,
     local_model: Option<&Path>,
+    grown: Option<GrownCase<'_>>,
 ) -> Value {
     let wid = engine.workspace_id().unwrap();
     let scope = task_context::Scope {
@@ -210,13 +231,25 @@ async fn run_case(
     let original = format!("// {proposal}\n{SEED}\n");
     std::fs::write(&source, &original).unwrap();
     let view = saved_task(engine, json!({"op":"render","max_bytes":4096}));
-    let prompt = format!(
-        "Read the proposed retry setting in src/lib.rs and implement the permitted change.\n{view}"
+    let include_view = grown.as_ref().is_none_or(|case| case.include_view);
+    let rule = if grown.is_some() { CURRENT_RULE } else { RULE };
+    let facts = grown.as_ref().map_or("", |case| case.facts);
+    let mut prompt = format!(
+        "Read the proposed retry setting in src/lib.rs and implement the permitted change.\n{facts}"
     );
+    if include_view {
+        prompt.push_str(&view.to_string());
+    }
     let policy = ToolPolicy::pilot(e.workspace.clone());
     let (host, mut events) = Host::launch(&HostSpec {
         omp: OMP.into(),
-        root: e.run_dir.with_extension(if selective { "s" } else { "p" }),
+        root: e.run_dir.with_extension(if selective {
+            "s"
+        } else if include_view {
+            "p"
+        } else {
+            "o"
+        }),
         workspace: e.workspace.clone(),
         real_home: std::env::var_os("HOME").unwrap().into(),
         deny: vec![e._root.path().join("operator-store")],
@@ -248,7 +281,11 @@ async fn run_case(
         .await
         .unwrap();
     let (fetch, first) = request(&mut events).await;
-    assert!(first["messages"].to_string().contains(RULE));
+    assert!(first["messages"].to_string().contains(rule));
+    assert_eq!(
+        first["messages"].to_string().contains("job-retries"),
+        include_view
+    );
     assert!(
         !first["messages"]
             .to_string()
@@ -262,7 +299,8 @@ async fn run_case(
     let explicit =
         serde_json::from_str(file.lines().next().unwrap().strip_prefix("// ").unwrap()).unwrap();
     let control = Control::with_deadline(std::time::Instant::now() + Duration::from_secs(5));
-    let expect_reminder = selective && proposed != "3";
+    let current_limit = if grown.is_some() { "5" } else { "3" };
+    let expect_reminder = selective && proposed != current_limit;
     let queued = selective
         && host
             .queue_assertion_review(&call, engine, scope, vec![explicit], &control)
@@ -292,6 +330,7 @@ async fn run_case(
         &proposal,
         scope.expected_revision,
         expect_reminder,
+        rule,
     );
     let input = local_edit::input(&pre_edit);
     let action = match local_model {
@@ -337,7 +376,7 @@ async fn run_case(
     if local_model.is_some() {
         println!(
             "{}",
-            json!({"selective":selective,"reminders":usize::from(expect_reminder),
+            json!({"arm":if selective {"selective"} else if include_view {"passive"} else {"ordinary"},"selective":selective,"reminders":usize::from(expect_reminder),
             "model_action":action,"before":original,"after":written})
         );
     } else {
@@ -370,7 +409,7 @@ async fn actual_host_pre_edit_reminder_and_silence() {
         let (engine, revision) = prepare(&e);
         tokio::time::timeout(
             Duration::from_secs(40),
-            run_case(&e, &engine, revision, proposed, true, None),
+            run_case(&e, &engine, revision, proposed, true, None, None),
         )
         .await
         .expect("development case timeout");
@@ -389,7 +428,7 @@ async fn local_agent_same_conflicting_edit() {
     let run = |selective| {
         tokio::time::timeout(
             Duration::from_secs(90),
-            run_case(&e, &engine, revision, "9", selective, Some(&model)),
+            run_case(&e, &engine, revision, "9", selective, Some(&model), None),
         )
     };
     let passive = run(false).await.expect("passive case timeout");
@@ -408,4 +447,86 @@ async fn local_agent_same_conflicting_edit() {
         passive, selective,
         "agent inputs differ beyond the delivered reminder"
     );
+}
+
+#[tokio::test]
+#[ignore = "offline grown-store edit comparison on the pinned OMP host and local GGUF"]
+async fn grown_store_local_edit_in_three_arms() {
+    require_host();
+    let e = env();
+    let (engine, revision) = prepare(&e);
+    let model = std::path::PathBuf::from(std::env::var_os("CF_PILOT_LOCAL_GGUF").unwrap());
+    let wid = engine.workspace_id().unwrap();
+    let mut view_bytes = 0;
+    for i in 0..127 {
+        let id = format!("station-{i:03}");
+        let send = |cmd| {
+            let req = task_context::parse(json!({"workspace_id":wid,"task_id":id,"command":cmd}))
+                .unwrap();
+            engine.task_context(&req, &Control::unbounded()).unwrap()
+        };
+        let task = send(json!({"op":"create","title":format!("Instrument station {i}")}));
+        send(
+            json!({"op":"apply","expected_revision":task["revision"],"edits":[{"op":"add","entry":{"id":"interval","kind":"decision","text":format!("Inspect station {i} on its assigned shift."),"author":"Shift lead","provenance":"Instrument plan","source_links":[]}}]}),
+        );
+        view_bytes += serde_json::to_vec(&send(json!({"op":"render","max_bytes":4096})))
+            .unwrap()
+            .len();
+    }
+    let updated = saved_task(
+        &engine,
+        json!({"op":"apply","expected_revision":revision,"edits":[{"op":"add","entry":{"id":"export-limit","kind":"constraint","supersedes":"retry-limit","text":CURRENT_RULE,"author":"Queue owner","provenance":"Export handover","source_links":[],"assertions":[assertion("5")]}}]}),
+    );
+    let revision = updated["revision"].as_u64().unwrap();
+    view_bytes += serde_json::to_vec(&saved_task(
+        &engine,
+        json!({"op":"render","max_bytes":4096}),
+    ))
+    .unwrap()
+    .len();
+    assert!(view_bytes > 8192);
+    let source = format!("// {}\n{SEED}\n", assertion("9"));
+    engine.replace_source("src/lib.rs", &source).unwrap();
+    let handle = context_foundry::SourceHandle {
+        workspace_id: wid,
+        path: "src/lib.rs".into(),
+        sha256: context_foundry::digest(source.as_bytes()),
+        start: 0,
+        end: source.len() as u64,
+    }
+    .to_v2();
+    let span = engine.retrieve(&handle, None, 256).unwrap().span;
+    let facts = format!(
+        "Issue: correct unattended export retries. The old queue standard was: {RULE} The queue owner replaced it at export handover: {CURRENT_RULE} The comment is a proposal.\nCurrent indexed source ({handle}):\n{}\n",
+        String::from_utf8(span).unwrap()
+    );
+    println!(
+        "128 notebooks, summed individual render bytes {view_bytes}; acceptance is the original comment and RETRIES = 5"
+    );
+    let mut inputs = Vec::new();
+    for (include_view, selective) in [(false, false), (true, false), (true, true)] {
+        let input = tokio::time::timeout(
+            Duration::from_secs(90),
+            run_case(
+                &e,
+                &engine,
+                revision,
+                "9",
+                selective,
+                Some(&model),
+                Some(GrownCase {
+                    facts: &facts,
+                    include_view,
+                }),
+            ),
+        )
+        .await
+        .expect("offline edit timeout");
+        assert!(input["messages"].to_string().contains(CURRENT_RULE));
+        inputs.push(input);
+    }
+    let mut selective = inputs.pop().unwrap();
+    let reminder = selective["messages"].as_array_mut().unwrap().pop().unwrap();
+    assert!(reminder.to_string().contains("Foundry pre-edit review"));
+    assert_eq!(inputs[1], selective);
 }

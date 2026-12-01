@@ -223,6 +223,9 @@ pub(super) fn in_named_feature(
             .passage_with_minimum(&e.text, 1)
             .unwrap_or_else(|| (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()));
         let mut candidate = decision_citation(&task, item, at, passage, links);
+        if let Some(link) = task.decision_wording(tx, &e.id, Some(&words.query))? {
+            candidate["confirmed_wording"] = link.wording_provenance();
+        }
         candidate["feature"] = json!(task.title);
         candidate["kind"] = json!(PriorKind::Decision);
         candidate["shared_words"] = json!(shared);

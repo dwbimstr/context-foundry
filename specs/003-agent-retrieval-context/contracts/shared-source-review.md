@@ -242,8 +242,12 @@ the decision's direct citations or the returned requirement's direct
 citations. Wording-only leads remain clarification questions. The complete
 support comparison is available in `source_review`.
 
-Read every page using next_after_id. Each page examines up to eight tasks and
-sixteen claims and returns up to four claims. A change to the question,
+Read every page using `next_after_id`. Each page scans up to 1 MiB of
+serialized task records under the request deadline and returns up to four
+matching or reviewable claims. Only another qualifying claim or unexamined
+records beyond the byte budget cause a continuation. If a single task exceeds
+the page scan budget, the operation names it and directs the reader to inspect
+it. It never skips an oversized task or returns a cursor that repeats it. A change to the question,
 task records or indexed sources requires a new first page. Each claim names
 its feature and review status, the basis of a question match, any declared
 dependency and the quoted sources for direct and inherited support. A needs_review
@@ -316,3 +320,12 @@ Older stores open without a migration. Use an updated reader after writing
 new capture stamps or citation history. An older binary rejects unfamiliar
 task fields. Historical readback and the existing task export remain available
 in the updated reader.
+
+
+Deterministic decision lookup also matches an active citation's explicitly
+confirmed wording by trimmed, case-insensitive equality. The candidate quotes
+the saved decision and identifies the confirming author, original entry and
+revision. This works with core-only lookup and an operator-selected feature
+title. Review revised support and ask on ambiguous features. Wording does not
+declare a feature dependency. With no saved wording the normal lexical and
+optional semantic rules apply.

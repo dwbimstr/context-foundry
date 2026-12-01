@@ -85,27 +85,29 @@ impl Task {
         active
     }
 
-    #[cfg(feature = "semantic")]
     pub(super) fn decision_wording(
         &self,
         tx: &redb::ReadTransaction,
         entry_id: &str,
-    ) -> FResult<Option<&str>> {
-        let Some(link) = self
+        query: Option<&str>,
+    ) -> FResult<Option<&SourceCitation>> {
+        let latest = self
             .active_citations()
             .into_values()
-            .filter(|link| link.entry_id == entry_id && link.wording.is_some())
-            .max_by_key(|link| link.revision)
-        else {
-            return Ok(None);
-        };
+            .filter(|link| {
+                link.entry_id == entry_id
+                    && link.wording.as_deref().is_some_and(|wording| {
+                        query.is_none_or(|q| wording.trim().eq_ignore_ascii_case(q.trim()))
+                    })
+            })
+            .max_by_key(|link| link.revision);
+        let Some(link) = latest else { return Ok(None) };
         let evidence = link.evidence(tx, &self.workspace_id, false)?;
-        Ok(match evidence["status"].as_str() {
-            Some("current" | "source_revised") => {
-                link.wording.as_deref().map(|s| prefix(s, PASSAGE_BYTES))
-            }
-            _ => None,
-        })
+        Ok(matches!(
+            evidence["status"].as_str(),
+            Some("current" | "source_revised")
+        )
+        .then_some(link))
     }
 
     pub(in crate::task_context) fn validate_source_citations(&self) -> FResult<()> {
@@ -343,6 +345,16 @@ fn excerpt_at(body: &str, offset: usize) -> (usize, &str) {
 }
 
 impl SourceCitation {
+    pub(super) fn wording_provenance(&self) -> Value {
+        json!({"text":self.wording,"confirmed_by":self.author,"origin_task_id":self.origin_task_id,
+            "origin_entry_id":self.origin_entry_id,"capture_revision":self.capture_revision,"citation_revision":self.revision})
+    }
+
+    #[cfg(feature = "semantic")]
+    pub(super) fn wording(&self) -> Option<&str> {
+        self.wording.as_deref()
+    }
+
     fn evidence(
         &self,
         tx: &redb::ReadTransaction,
@@ -659,14 +671,14 @@ impl Engine {
         let mut claims = Vec::new();
         let mut next = None;
         let mut position = None;
-        let mut examined = 0;
-        for (index, row) in table.range::<&str>((start, Bound::Unbounded))?.enumerate() {
+        let mut scanned = 0;
+        for row in table.range::<&str>((start, Bound::Unbounded))? {
             control.check()?;
-            if index == 8 {
+            let (key, raw) = row?;
+            if !charge_scan_record(&mut scanned, key.value(), raw.value().len())? {
                 next = position;
                 break;
             }
-            let (key, raw) = row?;
             let feature = decode(raw.value(), key.value(), workspace)?;
             let active = feature.active_citations();
             let mut ordered: Vec<_> = feature
@@ -681,11 +693,7 @@ impl Engine {
                 }) {
                     continue;
                 }
-                if examined == 16 || claims.len() == CLAIMS_PER_PAGE {
-                    next = position;
-                    break;
-                }
-                examined += 1;
+                control.check()?;
                 let mut supports = Vec::new();
                 for link in active.values().filter(|c| c.entry_id == entry.entry.id) {
                     control.check()?;
@@ -724,6 +732,10 @@ impl Engine {
                     || links.iter().any(|l| l["status"] != "fresh")
                     || (!dependency.is_null() && dependency["status"] != "current");
                 if changed || matching.is_some() {
+                    if claims.len() == CLAIMS_PER_PAGE {
+                        next = position;
+                        break;
+                    }
                     let why = if changed {
                         "needs_review"
                     } else if supports.is_empty() && dependency.is_null() && links.is_empty() {
