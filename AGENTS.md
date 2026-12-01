@@ -31,11 +31,14 @@ boundaries and existing authorization; do not ask again for already selected wor
   to distinguish completed implementation from outstanding choices. Task revisions
   order saved edits. They do not tell you when the operator last visited.
 - For a catch-up about a particular meeting or spec edit, read the shared
-  notebook once with `task_context` and `{"op":"change_brief"}`. List tasks to
+  notebook once with `task_context` and `{"op":"change_brief","reader_view":true}`. List tasks to
   locate the notebook if needed. Answer from a complete brief. Expand an
   original when the operator asks or when a material detail is missing. For a handoff
   about what can proceed or ship, request `reader_view: true` and cite
   evidence for each action.
+- When OMP mounts MCP tools as shell commands, read the mounted tool's
+  `--help` before its first call. Pass the complete request with `-j`, for example
+  `-j '{"workspace_id":"…","task_id":"…","command":{"op":"change_brief","reader_view":true}}'`.
 - When resuming a saved work item, including after chat compaction, reopen its
   current Foundry view before drafting an answer or running code. Use its
   `workspace_id` and `task_id` with `task_context` and

@@ -920,7 +920,7 @@ Superseding a task decision still requires explicitly resolving and forgetting i
 live promoted copy. Deletion is logical: prior exports,
 backups, transcripts and provider caches are outside this store's control.
 
-Limits are 128 live tasks, 128 entries per task, 256 KiB text per ordinary entry,
+Limits are 128 live notebooks plus 128 separate proposals, 128 entries per task, 256 KiB text per ordinary entry,
 16 KiB per protected entry, 2 MiB serialized task and 16 named checkpoints. Retention
 lasts until explicit forget; there is no automatic expiry. CLI requests are at most
 1 MiB. MCP retains its 64 KiB input-frame and 256 KiB serialized-result limits, so use

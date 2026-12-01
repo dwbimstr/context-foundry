@@ -3,8 +3,6 @@
 use super::*;
 
 const BRIEF_BYTES: usize = 4096;
-const TASK_LIMIT: usize = 32;
-const CLAIM_LIMIT: usize = 128;
 
 fn entry_quote(item: &StoredEntry) -> Value {
     json!({"entry_id":item.entry.id,"quote":prefix(&item.entry.text, BRIEF_BYTES),"author":item.entry.author})
@@ -241,13 +239,14 @@ impl Task {
         let tasks = tx.open_table(TASKS)?;
         let mut originals = Vec::new();
         let mut features = Vec::new();
-        let mut examined = 0;
-        for (index, row) in tasks.iter()?.enumerate() {
+        let mut scanned_bytes = 0;
+        for row in tasks.iter()? {
             control.check()?;
-            if index == TASK_LIMIT {
-                return Ok(partial("workspace exceeds the compact scan limit"));
-            }
             let (key, raw) = row?;
+            scanned_bytes += raw.value().len();
+            if scanned_bytes > MAX_REQUEST_BYTES {
+                return Ok(partial("notebook records exceed the 1 MiB scan budget"));
+            }
             if key.value() == self.task_id {
                 continue;
             }
@@ -262,10 +261,6 @@ impl Task {
                 }
                 if !claim(item) {
                     continue;
-                }
-                examined += 1;
-                if examined > CLAIM_LIMIT {
-                    return Ok(partial("workspace exceeds the compact claim limit"));
                 }
                 let direct: Vec<_> = active
                     .values()

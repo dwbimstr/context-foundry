@@ -102,8 +102,9 @@ On a revision conflict or interrupted acknowledgement, reopen before retrying.
 Prior answers travel with the ordinary task export. Explicit task forget
 removes the proposal and its answers together.
 
-Each distinct original, source and author uses one ordinary task slot. The
-existing limit is 128 live tasks per workspace. A proposal accepts 4,096 UTF-8
+Each distinct original, source and author uses one of 128 live proposal slots.
+The workspace also has 128 notebook slots. Dismissing a proposal preserves it
+in its slot for history. Forgetting a record frees a slot of its own kind. A proposal accepts 4,096 UTF-8
 bytes, stores up to 128 attributed responses and shares the existing task size
 limit. Initial discovery examines the two leading passages and returns up to
 two distinct candidate decisions. Each dependency read uses the existing

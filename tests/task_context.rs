@@ -1637,9 +1637,24 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 .iter()
                 .find(|t| t.name == "task_context")
                 .unwrap();
+            assert!(serde_json::to_vec(tool).unwrap().len() < 15_000);
             // Desktop clients can see the description even when arguments render as unknown.
             let description = tool.description.as_deref().unwrap();
             assert!(description.contains(r#"{"op":"render","max_bytes":"#));
+            let reader = description
+                .lines()
+                .find_map(|line| line.strip_prefix("Notebook reader handoff: "))
+                .expect("catalog includes a complete notebook read");
+            let mut reader: Value = serde_json::from_str(reader).unwrap();
+            reader["workspace_id"] = json!(e.wid);
+            let request = task_context::parse(reader).unwrap();
+            assert!(matches!(
+                request.command,
+                task_context::Command::ChangeBrief {
+                    reader_view: true,
+                    ..
+                }
+            ));
             let mut example = description
                 .lines()
                 .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -2699,6 +2714,112 @@ fn cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit() {
         assert_eq!(hits[0].id, "handoff-copy");
         assert_eq!(hits[0].revision, edited["revision"].as_u64().unwrap());
     }
+}
+
+#[test]
+fn notebooks_and_proposals_have_independent_capacity_across_restart() {
+    let e = env();
+    let send = |engine: &Engine, task_id: Option<&str>, command: Value| {
+        let mut request = json!({"workspace_id":e.wid,"command":command});
+        if let Some(id) = task_id {
+            request["task_id"] = json!(id);
+        }
+        engine.task_context(&task_context::parse(request)?, &Control::unbounded())
+    };
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let notebook = |i| format!("proposal-feature-{i:03}");
+    let proposal = |i| json!({"op":"propose_change","text":format!("Switch instrument {i}"),"author":"Al","source":"Backlog"});
+    let create = json!({"op":"create","title":"Instrument"});
+    for i in 0..100 {
+        send(&engine, Some(&notebook(i)), create.clone()).unwrap();
+    }
+    for i in 0..50 {
+        send(&engine, None, proposal(i)).unwrap();
+    }
+    drop(engine);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    for i in 100..128 {
+        send(&engine, Some(&notebook(i)), create.clone()).unwrap();
+    }
+    assert!(
+        send(&engine, Some("another"), create.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("128 live notebooks")
+    );
+    for i in 50..128 {
+        send(&engine, None, proposal(i)).unwrap();
+    }
+    assert!(
+        send(&engine, None, proposal(128))
+            .unwrap_err()
+            .to_string()
+            .contains("128 live proposals")
+    );
+    // Retried creates at capacity return the existing incarnation.
+    assert_eq!(
+        send(&engine, Some(&notebook(0)), create.clone()).unwrap()["outcome"],
+        "existing"
+    );
+    let receipt = send(&engine, None, proposal(0)).unwrap();
+    let forget = |receipt: &Value| json!({"op":"forget","expected_revision":receipt["revision"]});
+    send(&engine, receipt["task_id"].as_str(), forget(&receipt)).unwrap();
+    assert!(send(&engine, Some("another"), create.clone()).is_err());
+    send(&engine, None, proposal(128)).unwrap();
+    let task = send(&engine, Some(&notebook(0)), json!({"op":"inspect"})).unwrap();
+    send(&engine, Some(&notebook(0)), forget(&task)).unwrap();
+    send(&engine, Some("another"), create).unwrap();
+}
+
+#[test]
+fn change_brief_scans_past_unrelated_claims_and_refuses_oversized_input() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let send = |id: &str, command| {
+        let req = task_context::parse(json!({"workspace_id":e.wid,"task_id":id,"command":command}))
+            .unwrap();
+        engine.task_context(&req, &Control::unbounded()).unwrap()
+    };
+    let notebook = send("minutes", json!({"op":"create","title":"Meeting"}));
+    let quote = "Archive only after the reviewer signs.";
+    let capture = send(
+        "minutes",
+        json!({"op":"capture","expected_revision":notebook["revision"],"source":"Minutes","author":"Al","text":quote}),
+    );
+    for i in 0..65 {
+        let id = format!("other-{i:02}");
+        let receipt = send(&id, json!({"op":"create","title":id}));
+        send(
+            &id,
+            json!({"op":"apply","expected_revision":receipt["revision"],"edits":[add("a","requirement","Count the instruments."),add("b","constraint","Use the blue labels.")]}),
+        );
+    }
+    let feature = send("z-copy", json!({"op":"create","title":"Edited copies"}));
+    let rule = send(
+        "z-copy",
+        json!({"op":"apply","expected_revision":feature["revision"],"edits":[add("approval","decision",quote)]}),
+    );
+    send(
+        "z-copy",
+        json!({"op":"cite_source","entry_id":"approval","expected_revision":rule["revision"],"origin_task_id":"minutes","origin_entry_id":capture["entry_id"],"capture_revision":capture["capture_revision"],"quote":quote,"author":"Al"}),
+    );
+    let request = json!({"op":"change_brief","reader_view":true});
+    let brief = send("minutes", request.clone());
+    assert_eq!(brief["complete"], true);
+    assert_eq!(brief["features"][0]["claims"][0]["entry_id"], "approval");
+    assert_eq!(brief["originals"][0]["quote"], quote);
+    for i in 0..5 {
+        let id = format!("large-{i}");
+        let receipt = send(&id, json!({"op":"create","title":id}));
+        send(
+            &id,
+            json!({"op":"apply","expected_revision":receipt["revision"],"edits":[add("note","work",&"x".repeat(216_000))]}),
+        );
+    }
+    let limited = send("minutes", request);
+    assert_eq!(limited["complete"], false);
+    assert!(limited["reason"].as_str().unwrap().contains("scan budget"));
+    assert!(limited.get("features").is_none());
 }
 
 #[test]

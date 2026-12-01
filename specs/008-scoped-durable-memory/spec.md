@@ -294,7 +294,7 @@ This adds one migration and one record validator, without another index or queue
   caller claim; original bytes remain retrievable. Restoring a view never undoes tool
   side effects, deletes later evidence, or revives superseded constraints.
 - Limits: 128 entries, 256 KiB text per entry, 2 MiB serialized task, 32 edits per
-  request, 16 named checkpoints, 128 live tasks, 1 MiB request and 64 KiB peek page.
+  request, 16 named checkpoints, 128 live notebooks plus 128 separate proposals, 1 MiB request and 64 KiB peek page.
   Protected text has a 16 KiB entry limit. No automatic expiry; explicit forget removes
   the record, all originals, summaries and checkpoints in one transaction. Old exports,
   backups and host/provider copies remain outside logical deletion.

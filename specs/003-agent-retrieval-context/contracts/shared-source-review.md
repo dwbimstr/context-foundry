@@ -48,9 +48,11 @@ Its original remains available.
 
 The brief gives the client evidence to distinguish local work from release
 permission. A current citation alone cannot authorize either. The compact
-read permits 4,096 UTF-8 result bytes, scans up to 32 task records and
-examines up to 128 active claims outside the selected notebook. If the evidence or workspace exceeds
-the bounds, say the brief is incomplete and direct the client to paginated
+read permits 4,096 UTF-8 result bytes. In a single read transaction, scan
+up to 1 MiB of serialized notebook and proposal records, checking the request
+deadline between records and entries. A workspace can use all its notebook
+slots and still receive a complete brief. If either byte budget is exhausted,
+return an incomplete brief without partial claims and direct the client to paginated
 source review and the feature originals. Acceptance uses the recorded release
 meeting, both versions of spec 003 and two affected features. First verify
 the outstanding choice as of the handoff, then read again after its recorded
