@@ -5,7 +5,7 @@
 
 ## Current status
 
-**Updated 2026-11-30.** This section owns current status. Dated entries below
+**Updated 2026-12-01.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
@@ -13,10 +13,12 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
-**Decision recall, November 30.** A fresh desktop project chat found the
-current rule in an isolated 40-notebook store, quoted its replacement after
-an edit, and asked for the billing and payroll rules. The development
-connection has been removed. [Readback and limits](validation.md#decision-recall-across-40-notebooks--2026-11-30).
+**Notebook capacity and read workflows, December 1.** The experimental branch
+supports 128 notebooks and a separate pool of 128 proposals. The full-store
+desktop exercise used 128 notebooks, 128 current decisions and 50 retained
+proposals. The revised catalog keeps one strictly validated task tool.
+Two privately retained candidate edits have independent executable oracles for
+a future pilot design decision. [Client readbacks, cold timing and limits](validation.md#full-notebook-store-and-reader-catalog--2026-12-01).
 
 **T006 pilot design, November 30.** The owner chose the bundled comparison
 of ordinary, passive and selective context. The pinned pilot host delivered

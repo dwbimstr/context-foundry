@@ -1,5 +1,83 @@
 # Validation
 
+## Full notebook store and reader catalog — 2026-12-01
+
+At 100 notebooks, the previous binary returned an incomplete change brief
+and rejected proposal 29 after accepting 28. On the same synthetic inputs,
+`f24cee1` returned the governing decision with its original minutes, accepted
+50 proposals, then created the 101st notebook. The desktop fixture reached
+128 notebooks, 128 distinct current decisions and 50 retained proposals.
+The capacity regression separately filled both pools to 128, retried existing
+creates, checked both refusals and freed a slot of each kind. The read regression
+passed 130 unrelated active claims to reach the cited decision and returned an
+incomplete brief with no claims when the 1 MiB input ceiling was exceeded.
+
+The optional `task_context` definition fell from 18,403 to 14,509 compact
+UTF-8 bytes (3,894 fewer, 21.2%). The single tool retained the identical
+11,015-byte input schema and annotations. The change is in the descriptions
+a reader sees. The measurement covers MCP catalog delivery.
+
+The first desktop handoff performed the five requested reads, then omitted a
+revision from an extra dependency lookup. An interim catalog fixed that example;
+another desktop handoff omitted the question from an extra source review.
+OpenCode's first local-model trial nested the workspace ID inside the command.
+The final description shows a complete notebook request, gives the arguments
+for both follow-ups, and directs a reader with a complete brief to its original.
+
+The final fresh desktop project chat used only the temporary connection. All
+five prescribed operations succeeded on first invocation, and every tool
+response in the chat succeeded.
+
+| Operator question | Verified desktop readback |
+| --- | --- |
+| Where does the separately edited copy go? | Title-blind `find_decisions` returned the current editorial decision as a semantic lead. The chat quoted the rule and left the vault open. |
+| What did the meeting change? | `change_brief` with `reader_view: true` was complete. It cited “Preserve the redline. Archiving requires the reviewer’s approval for that exact revision” and the original minutes requiring exact-revision approval. |
+| What changed since review? | `review_brief` returned the one new vault question on its final page. No read advanced the fixture's mark. |
+| What work was recent? | `list` with `recent: true` returned five records and 173 older ones. The chat followed the recent work to its evidence and distinguished saved decisions from implementation. |
+| Resume Editorial continuity | `render` at 8,192 bytes returned `z-editorial@359/approval` and the open `destination` entry. The chat quoted both. |
+
+The desktop chat made 57 reads in total, including 23 pages of `source_review`
+and 23 of `decision_uses` after the semantic lead. Those pages were valid.
+They show the cost of an exhaustive follow-up on a grown store. The smaller
+catalog alone does not bound a chat's cumulative context.
+
+With 128 distinct decisions, a newly started stdio process took **5.564 s**
+through initialization and ready status. Its first title-blind lookup took
+**224 ms** and returned `z-editorial/approval` first. Launch through answer
+took **5.788 s**. An earlier run measured 220 ms and 5.907 s respectively.
+These are two local process-cold observations with the local embedding profile.
+The operating system's file cache was not flushed. The 1.5 s target holds
+after readiness on this fixture; launch-inclusive time exceeded it.
+
+OMP 19.4.0 with top-level MCP tools and OpenCode 1.18.34 each issued the
+reader handoff with the correct notebook, workspace and boolean flag on the
+first call. Both quoted the decision and the original minutes and named the
+open vault choice. Local Gemma 4 12B generated the calls and answers. OMP
+addressed the reader as the approver; the cited decision specifically names
+the reviewer. OpenCode omitted the separate ledger instruction in its summary.
+Under OMP's default shell-command interface with the project guidance, the
+first call also succeeded, but the host clipped the displayed JSON line.
+That reader repeated reads and cited original index zero without quoting
+the minutes. For full quotes on this local-model check, OMP used a per-run
+`tools.commands: false` setting. Global client settings were untouched.
+Only the desktop chat was asked to do all five workflows.
+
+All 45 task-context integration tests passed. Focused Clippy with warnings
+denied, formatting and the documentation link check passed. The temporary
+connection was removed, the project configuration matched its original bytes,
+and the local inference server stopped. The normal project store was untouched.
+The CLI clients used loopback inference with external network denied; the
+desktop check used the existing app session. No paid pilot or API run occurred.
+
+Two unused candidate edits and a separate copy of the grown store are retained
+privately. Each has a current and a superseded rule. The independent executable
+oracles compare the resulting Rust functions against standard-library behavior.
+For each case the oracle accepted a known-good implementation and rejected both
+the starting code and a plausible alternative. No pilot agent saw either task
+or oracle. These development candidates establish neither a sample size nor a
+selective-context benefit. The bundled T006 design, zero spend authority, and
+deferred gateway stand. [Decisions before freeze](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#decisions-needed-from-the-owner-before-freeze).
+
 ## Decision recall across 40 notebooks — 2026-11-30
 
 The comparison used one isolated store with 40 synthetic notebooks, 16
