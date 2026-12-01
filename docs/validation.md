@@ -36,6 +36,10 @@ Its optional prettyplease formatter expected a different major version of
 Cargo features now retain runtime libclang and logging. The branch's native
 acceptance run and the installed-owner readback are recorded on the
 [integration PR](https://github.com/dwbimstr/context-foundry/pull/65).
+The Rust suite also caught an outdated assumption in the indexing determinism
+test. Independently initialized stores now have distinct version-4 IDs. The
+test verifies both IDs and compares every other database row and every indexed
+document across one and eight build threads. All 92 core tests passed locally.
 
 ### Offline edit on 128 notebooks
 
