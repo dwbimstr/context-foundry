@@ -140,7 +140,8 @@ test-faults = []
 pilot-capture = ["serde_json/raw_value"]
 
 [build-dependencies]
-bindgen = { version = "0.73", optional = true }
+# Binding generation uses the default rustfmt formatter and runtime libclang.
+bindgen = { version = "0.73", optional = true, default-features = false, features = ["logging", "runtime"] }
 
 [dev-dependencies]
 # Self dev-dependency: `cargo test` builds the crate with its fault points.

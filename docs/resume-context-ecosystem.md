@@ -17,7 +17,8 @@ the ordinary task workspace and its optional decision profile.
 used 11 reads and retained the wording-only lead from the editorial minutes.
 Default OMP quoted those minutes on its first call. On one disposable
 grown-store pilot-host edit all three local arms wrote the governing value.
-[Evidence and limits](validation.md#bounded-follow-ups-on-the-grown-store--2026-12-01).
+[Evidence and limits](validation.md#bounded-follow-ups-on-the-grown-store--2026-12-01) ·
+[Integration and installed-owner receipt](https://github.com/dwbimstr/context-foundry/pull/65).
 
 **Notebook capacity and read workflows, December 1.** The experimental branch
 supports 128 notebooks and a separate pool of 128 proposals. The full-store

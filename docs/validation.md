@@ -30,6 +30,13 @@ store stayed unidentified across ordinary reads. Explicit upgrade assigned
 the ID and a repeated upgrade preserved it. All 48 task-context tests passed.
 The focused wording case also passed in a no-default-features build.
 
+The first native macOS CI run stopped while compiling `bindgen 0.73.2`.
+Its optional prettyplease formatter expected a different major version of
+`syn`. The worker build uses bindgen's default rustfmt formatter. Its explicit
+Cargo features now retain runtime libclang and logging. The branch's native
+acceptance run and the installed-owner readback are recorded on the
+[integration PR](https://github.com/dwbimstr/context-foundry/pull/65).
+
 ### Offline edit on 128 notebooks
 
 On the pinned OMP 18.13.2 host, local Gemma 4 12B Q4_0 received one disposable
