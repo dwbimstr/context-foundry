@@ -13,6 +13,11 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Decision recall, November 30.** A fresh desktop project chat found the
+current rule in an isolated 40-notebook store, quoted its replacement after
+an edit, and asked for the billing and payroll rules. The development
+connection has been removed. [Readback and limits](validation.md#decision-recall-across-40-notebooks--2026-11-30).
+
 **T006 pilot design, November 30.** The owner chose the bundled comparison
 of ordinary, passive and selective context. The pinned pilot host delivered
 one grounded reminder before a scripted edit and stayed silent on the

@@ -1,5 +1,39 @@
 # Validation
 
+## Decision recall across 40 notebooks — 2026-11-30
+
+The comparison used one isolated store with 40 synthetic notebooks, 16
+current decisions, and the local EmbeddingGemma 2 decision profile. The
+governing decision was in the last notebook by key. Asked “The original
+folder is being deleted. Where does the separately edited copy go?”, the
+previous server returned `decision_limit`, zero ordinary candidates and
+no semantic leads. The candidate returned the saved rule as its second lead.
+
+| Desktop project chat lookup | Observed answer |
+| --- | --- |
+| Folder question, first read | Quoted “Retain the reviewer’s redline when its parent is retired.” Cited `z-editorial/keep-redline`, revision 56. Asked where the copy should be kept. |
+| Close billing after the last invoice clears | Asked which feature contains the billing decision. |
+| Move payroll to Thursday | Asked which feature contains the payroll decision. |
+| Same folder question after replacement on the running owner | Quoted “Preserve the redline. Archiving requires the reviewer’s approval for that exact revision.” Cited `z-editorial/approval`, revision 57. Reported that destination and granted approval were unspecified. |
+
+The chat used only the temporary project connection. Its four title-blind
+lookups used the original question wording, and it reopened the editorial
+notebook after both folder lookups. The two unrelated questions did receive
+semantic suggestions. The reader inspected their scope and asked for the
+missing policies. The replacement ranked first and the retired decision
+was absent from the new leads. The test connection was removed and the
+project configuration matched its pre-test bytes.
+
+The scale regression failed on the old count guard. Worker tests count
+the document inputs across duplicate passages, a repeated query, and an
+edit. They also check that withdrawn text leaves the cache on the next
+scored pool. This check covers decision lookup on the development binary.
+In a separate store, 2,048 eligible decisions exceeded the 1 MiB passage
+budget. The lookup returned `passage_budget` and zero partial leads. All
+43 task-context integration tests and the focused worker checks passed.
+The bounded change brief and source retrieval have separate contracts.
+[Decision lookup contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision).
+
 ## Reader view in the advertised change brief schema — 2026-11-30
 
 A strict Draft 2020-12 client rejected `change_brief` with `reader_view: true`

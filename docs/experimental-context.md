@@ -582,8 +582,10 @@ Use the ordinary `find_decisions` command without a title. When ordinary lookup 
 `semantic_leads` and quote a decision only if it
 addresses the question. For example, a decision about keeping edited copies
 cannot establish a payroll date. Ask for the relevant rule when none fits.
-The owner ranks up to eight eligible decisions across at most 32 task records
-and can return two leads. If an operator previously supplied team wording
+The owner can return two leads across notebooks. It ranks the full set of
+eligible passages within a 1 MiB input budget and reuses unchanged decision
+embeddings while the server is running. A `passage_budget` or model timeout
+leaves ordinary lookup available. If an operator previously supplied team wording
 when citing a source, the owner can rank that wording alongside the saved
 decision. The chat receives the original decision and its current source
 status. A changed source still calls for review. Removing the citation

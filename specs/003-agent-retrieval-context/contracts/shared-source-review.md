@@ -156,11 +156,18 @@ the tokenizer, query and document templates, and a single resident worker.
 This mode leaves source retrieval on its ordinary path and needs no prepared
 source vectors, task vector store, network request or write to project memory.
 
-For this small-project experiment discovery stops at 32 task records or eight
-eligible decisions. Exceeding either bound, a busy worker or an unavailable
-model leaves the ordinary lookup result available. Model work shares one
-1.5-second ceiling. Before returning a quote, validate its saved identity,
-feature revision, selected state, linked sources and changed support again.
+Scan the current decisions across notebooks under the request deadline. Collect
+up to 1 MiB of decision addresses, quotes and confirmed wording per question.
+Return the ordinary lookup with `passage_budget` if the full pool exceeds that
+bound. A busy or unavailable worker also leaves ordinary lookup available.
+The resident worker's owner caches up to 8 MiB of decision embedding values in
+memory, keyed by the exact passage digest under that owner's verified profile.
+Each scoring call discards keys outside its current pool and computes missing
+vectors in bounded batches. Repeated text needs one vector. Recompute question
+scores on every lookup. A restarted owner starts cold. Model work shares one
+1.5-second ceiling. Publish leads only after scoring the complete pool.
+Before returning a quote, validate its saved identity, feature revision,
+selected state, linked sources and changed support again.
 The reader can reopen it through `peek`. An explicit feature or title fragment
 always uses the ordinary scoped lookup.
 

@@ -3,6 +3,7 @@
 //! dense-index cache it serves, with their tests. The dense index and the
 //! provenance stay in sibling modules.
 use super::*;
+use std::collections::BTreeMap;
 
 /// One job for the provider thread: a query embedding or (009 T003) one
 /// document batch of the owner's preparation driver. Both kinds share the
@@ -168,6 +169,8 @@ pub struct QueryRuntime {
     /// The function digest of the provider's own descriptor.
     served_digest: String,
     index: Mutex<Option<Arc<DenseIndex>>>,
+    // Private to this owner and its verified model, tokenizer and document template.
+    decision_vectors: Mutex<BTreeMap<String, Vec<f32>>>,
     /// The cache cap the owner's preparation runs under.
     pub(crate) cache_cap_bytes: u64,
 }
@@ -310,6 +313,7 @@ impl QueryRuntime {
             late,
             served_digest,
             index: Mutex::new(None),
+            decision_vectors: Mutex::new(BTreeMap::new()),
             cache_cap_bytes: crate::neural::cache::DEFAULT_CACHE_CAP_BYTES,
         })
     }
@@ -413,58 +417,114 @@ impl QueryRuntime {
         passages: &[&str],
         control: &Control,
     ) -> Result<Vec<f64>, ProviderError> {
-        let deadline = Instant::now() + Duration::from_millis(1500);
-        let bounded = control.bounded_by(deadline);
+        const CACHE_BYTES: usize = 8 * 1024 * 1024;
+        let bounded = control.bounded_by(Instant::now() + QUERY_CEILING);
         let until = bounded.deadline().expect("bounded model call");
+        let check_time = || {
+            if Instant::now() >= until {
+                Err(ProviderError::Timeout)
+            } else if bounded.is_cancelled() {
+                Err(ProviderError::Cancelled)
+            } else {
+                Ok(())
+            }
+        };
+        let mut cache = self
+            .decision_vectors
+            .try_lock()
+            .map_err(|_| ProviderError::Busy)?;
         let query = self.embed(question, until)?;
         let norm = |v: &[f32]| v.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>().sqrt();
         let qnorm = norm(&query);
-        let mut scores = Vec::with_capacity(passages.len());
-        for batch in passages.chunks(self.profile.document_limits().inputs) {
-            let inputs = batch
+        let similarity = |v: &[f32]| {
+            let dot = v
                 .iter()
-                .map(|text| {
-                    tokenize_query_with_limit(
-                        &self.tokenizer,
-                        &self.profile.descriptor.document_template,
-                        text,
-                        self.profile.document_limits().tokens,
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let call = self.dispatch_documents(inputs, control.bounded_by(until))?;
-            let vectors = loop {
-                if bounded.is_cancelled() {
-                    return Err(if Instant::now() >= until {
-                        ProviderError::Timeout
-                    } else {
-                        ProviderError::Cancelled
-                    });
+                .zip(&query)
+                .map(|(&a, &b)| f64::from(a) * f64::from(b))
+                .sum::<f64>();
+            let score = dot / (norm(v) * qnorm);
+            if score.is_finite() {
+                Ok(score)
+            } else {
+                Err(ProviderError::Malformed(
+                    "invalid decision similarity".into(),
+                ))
+            }
+        };
+
+        // Identical ranked text is one input, even if several current decisions cite it.
+        let keys: Vec<_> = passages
+            .iter()
+            .map(|text| crate::digest(text.as_bytes()))
+            .collect();
+        let current: BTreeMap<_, _> = keys
+            .iter()
+            .map(String::as_str)
+            .zip(passages.iter().copied())
+            .collect();
+        cache.retain(|key, _| current.contains_key(key.as_str()));
+        let mut scores = BTreeMap::new();
+        let mut missing = Vec::new();
+        for (key, text) in current {
+            check_time()?;
+            if let Some(v) = cache.get(key) {
+                scores.insert(key, similarity(v)?);
+            } else {
+                missing.push((key, text));
+            }
+        }
+
+        let limits = self.profile.document_limits();
+        let mut missing = missing
+            .into_iter()
+            .map(|(key, text)| {
+                tokenize_query_with_limit(
+                    &self.tokenizer,
+                    &self.profile.descriptor.document_template,
+                    text,
+                    limits.tokens,
+                )
+                .map(|input| (key, input))
+            })
+            .peekable();
+        while missing.peek().is_some() {
+            check_time()?;
+            let mut batch = Vec::new();
+            let mut batch_keys = Vec::new();
+            let mut tokens = 0;
+            while batch.len() < limits.inputs {
+                if let Some(Ok((_, input))) = missing.peek()
+                    && !batch.is_empty()
+                    && tokens + input.ids.len() > limits.total_tokens
+                {
+                    break;
                 }
+                let Some(item) = missing.next() else { break };
+                let (key, input) = item?;
+                tokens += input.ids.len();
+                batch_keys.push(key);
+                batch.push(input);
+            }
+            let call = self.dispatch_documents(batch, control.bounded_by(until))?;
+            let vectors = loop {
+                check_time()?;
                 if let Some(result) = call.wait(Duration::from_millis(10)) {
                     break result?;
                 }
             };
-            if vectors.len() != batch.len() {
+            if vectors.len() != batch_keys.len() {
                 return Err(ProviderError::Malformed("decision batch length".into()));
             }
-            for v in vectors {
+            for (key, v) in batch_keys.into_iter().zip(vectors) {
                 provider::validate_vector(&v, query.len())?;
-                let dot = v
-                    .iter()
-                    .zip(&query)
-                    .map(|(&a, &b)| f64::from(a) * f64::from(b))
-                    .sum::<f64>();
-                let score = dot / (norm(&v) * qnorm);
-                if !score.is_finite() {
-                    return Err(ProviderError::Malformed(
-                        "invalid decision similarity".into(),
-                    ));
+                scores.insert(key, similarity(&v)?);
+                if cache.len() < CACHE_BYTES / std::mem::size_of_val(v.as_slice()) {
+                    cache.insert(key.to_owned(), v);
                 }
-                scores.push(score);
             }
         }
-        Ok(scores)
+        check_time()?;
+        Ok(keys.iter().map(|key| scores[key.as_str()]).collect())
     }
 
     /// 009 T003: admit ONE document batch (at most the profile's batch of
@@ -733,6 +793,7 @@ mod tests {
         release: mpsc::Receiver<()>,
         hold_queries: bool,
         queries: Arc<AtomicUsize>,
+        document_inputs: Arc<AtomicUsize>,
         late: Arc<AtomicBool>,
     }
 
@@ -745,6 +806,8 @@ mod tests {
             batch: &[TokenizedInput],
             _control: &Control,
         ) -> Result<Vec<Vec<f32>>, ProviderError> {
+            self.document_inputs
+                .fetch_add(batch.len(), Ordering::SeqCst);
             let _ = self.entered.send("documents");
             let _ = self.release.recv();
             Ok(batch.iter().map(|_| unit_vector()).collect())
@@ -773,6 +836,7 @@ mod tests {
         entered: mpsc::Receiver<&'static str>,
         release: mpsc::Sender<()>,
         queries: Arc<AtomicUsize>,
+        document_inputs: Arc<AtomicUsize>,
         late: Arc<AtomicBool>,
     }
 
@@ -784,6 +848,7 @@ mod tests {
             let (entered_tx, entered) = mpsc::channel();
             let (release, release_rx) = mpsc::channel();
             let queries = Arc::new(AtomicUsize::new(0));
+            let document_inputs = Arc::new(AtomicUsize::new(0));
             let late = Arc::new(AtomicBool::new(false));
             let gated = Gated {
                 descriptor: profile.descriptor.clone(),
@@ -791,6 +856,7 @@ mod tests {
                 release: release_rx,
                 hold_queries,
                 queries: Arc::clone(&queries),
+                document_inputs: Arc::clone(&document_inputs),
                 late: Arc::clone(&late),
             };
             let runtime = QueryRuntime::start(
@@ -804,6 +870,7 @@ mod tests {
                 entered,
                 release,
                 queries,
+                document_inputs,
                 late,
             }
         }
@@ -869,6 +936,32 @@ mod tests {
                 None => panic!("the document call never ended"),
             }
         }
+    }
+
+    #[test]
+    fn decision_queries_reuse_current_passages_and_embed_changed_text() {
+        let fixture = Fixture::new(false);
+        // Leave enough permits for an uncached implementation to finish and fail the count.
+        for _ in 0..10 {
+            fixture.release.send(()).unwrap();
+        }
+        let score = |texts: &[&str]| {
+            let scores = fixture
+                .runtime
+                .score_decisions("What may proceed?", texts, &Control::unbounded())
+                .unwrap();
+            assert_eq!(scores, vec![1.0; texts.len()]);
+            fixture.document_inputs.load(Ordering::SeqCst)
+        };
+        assert_eq!(
+            score(&["keep the draft", "close the gate", "keep the draft"]),
+            2
+        );
+        assert_eq!(score(&["close the gate", "keep the draft"]), 2);
+        assert_eq!(score(&["await approval", "close the gate"]), 3);
+        assert_eq!(fixture.queries.load(Ordering::SeqCst), 3);
+        let cache = fixture.runtime.decision_vectors.lock().unwrap();
+        assert!(!cache.contains_key(&crate::digest(b"keep the draft")));
     }
 
     #[test]

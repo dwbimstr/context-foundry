@@ -1,9 +1,7 @@
-//! Title-blind recovery on a small workspace. A model ranks quotations;
+//! Title-blind recovery of current workspace decisions. A model ranks quotations;
 //! only the original saved record supplies a decision and its provenance.
 use super::*;
 
-const TASK_LIMIT: usize = 32;
-const DECISION_LIMIT: usize = 8;
 const LEAD_LIMIT: usize = 2;
 
 struct Passage {
@@ -62,21 +60,19 @@ impl Engine {
             LEAD_LIMIT
         };
         let mut passages = Vec::new();
+        let mut passage_bytes = 0;
         {
             let tx = self.db.begin_read()?;
             let table = tx.open_table(TASKS)?;
-            for (i, row) in table.iter()?.enumerate() {
+            for row in table.iter()? {
                 control.check()?;
-                if i == TASK_LIMIT {
-                    lookup["semantic_fallback"] = json!("workspace_limit");
-                    return Ok(lookup);
-                }
                 let (key, raw) = row?;
                 let task = decode(raw.value(), key.value(), workspace)?;
                 if task.proposal.is_some() {
                     continue;
                 }
                 for item in &task.entries {
+                    control.check()?;
                     let entry = &item.entry;
                     if entry.kind != Kind::Decision
                         || !item.view.selected
@@ -90,15 +86,23 @@ impl Engine {
                     {
                         continue;
                     }
-                    if passages.len() == DECISION_LIMIT {
-                        lookup["semantic_fallback"] = json!("decision_limit");
+                    let reference = task.decision_ref(item)?;
+                    let quote = prefix(&entry.text, PASSAGE_BYTES);
+                    let wording = task.decision_wording(&tx, &entry.id)?;
+                    passage_bytes += reference.task_id.len()
+                        + reference.entry_id.len()
+                        + reference.token.len()
+                        + quote.len()
+                        + wording.map_or(0, str::len);
+                    if passage_bytes > MAX_REQUEST_BYTES {
+                        lookup["semantic_fallback"] = json!("passage_budget");
                         return Ok(lookup);
                     }
                     passages.push(Passage {
-                        reference: task.decision_ref(item)?,
+                        reference,
                         revision: task.revision,
-                        quote: prefix(&entry.text, PASSAGE_BYTES).to_owned(),
-                        wording: task.decision_wording(&tx, &entry.id)?.map(str::to_owned),
+                        quote: quote.to_owned(),
+                        wording: wording.map(str::to_owned),
                     });
                 }
             }
@@ -379,13 +383,14 @@ mod tests {
         let engine = Engine::initialize(&dir.path().join("store"), &root).unwrap();
         let workspace = engine.workspace_id().unwrap();
         let ctl = Control::unbounded();
-        let cmd = |command| {
+        let send = |id: &str, command| {
             let r = crate::task_context::parse(
-                json!({"workspace_id":workspace,"task_id":"fixture","command":command}),
+                json!({"workspace_id":workspace,"task_id":id,"command":command}),
             )
             .unwrap();
             engine.task_context(&r, &ctl).unwrap()
         };
+        let cmd = |command| send("fixture", command);
         let add = |id: &str, kind: &str, words: &str| json!({"op":"add","entry":{"id":id,"kind":kind,"text":words,"author":"owner","provenance":"meeting","source_links":[]}});
         let rev = cmd(json!({"op":"create","title":"Samples"}))["revision"].clone();
         let rev = cmd(json!({"op":"apply","expected_revision":rev,"edits":[add("first","decision","Keep the paper trail"),add("second","decision","Send a weekly report"),add("note","observation","A note")]}))["revision"].clone();
@@ -451,15 +456,31 @@ mod tests {
             .collect::<Vec<_>>();
         let revision = cmd(json!({"op":"inspect"}))["revision"].clone();
         cmd(json!({"op":"apply","expected_revision":revision,"edits":extra}));
-        let limited = engine
+        for i in 0..33 {
+            let task = format!("z-{i:02}");
+            let created = send(&task, json!({"op":"create","title":"Independent notebook"}));
+            if i == 32 {
+                send(
+                    &task,
+                    json!({"op":"apply","expected_revision":created["revision"],
+                    "edits":[add("tail","decision","Archive by consent")]}),
+                );
+            }
+        }
+        let result = engine
             .semantic_decision_leads(
                 &workspace,
                 json!({"candidates":[],"recovery_question":"Which feature?"}),
                 &ctl,
-                |_| panic!("partial pools cannot go to the model"),
+                |texts| {
+                    assert_eq!(texts.len(), 10);
+                    Ok(texts
+                        .iter()
+                        .map(|&t| if t == "Archive by consent" { 1.0 } else { 0.0 })
+                        .collect())
+                },
             )
             .unwrap();
-        assert_eq!(limited["semantic_fallback"], "decision_limit");
-        assert!(limited.get("semantic_leads").is_none());
+        assert_eq!(result["semantic_leads"][0]["entry_id"], "tail");
     }
 }
