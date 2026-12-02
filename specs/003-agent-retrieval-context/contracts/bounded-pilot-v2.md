@@ -4040,6 +4040,9 @@ edit. The subsequent local Gemma 4 12B development pair wrote the permitted
 three retries with passive context alone and with the extra reminder. This
 observed tie supplies no estimate of a held-out effect.
 [Local agent readbacks](../../../docs/validation.md#local-agent-edit-with-and-without-the-reminder--2026-11-30).
+The [two archive repairs](../../../docs/validation.md#local-reminder-on-two-archive-repairs--2026-12-01)
+show why the edit must pass both the requested behavior and the existing
+validation checks before it counts toward grounded action.
 Full O/P/S parity, other triggers and admission on the eventual v2
 launch pin still need qualification.
 [Host receipt](../../../docs/validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30) ·

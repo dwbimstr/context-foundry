@@ -13,6 +13,13 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Local agent edits, December 1.** A grounded reminder changed the Rust that a
+local agent wrote for an archive receipt reader. Both the passive and reminded
+edits still rejected a valid older receipt. Giving the agent an exact function
+to replace let every arm write a patch. Neither of the two repairs qualified
+in any arm. T006 remains open.
+[Code changes, controls and scoring](validation.md#local-reminder-on-two-archive-repairs--2026-12-01).
+
 **Full-store follow-ups, December 1.** The same five-question desktop handoff
 used 11 reads and retained the wording-only lead from the editorial minutes.
 Default OMP quoted those minutes on its first call. On one disposable

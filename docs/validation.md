@@ -1,5 +1,56 @@
 # Validation
 
+## Local reminder on two archive repairs — 2026-12-01
+
+The development cases used actual functions from [the archive reader](../src/memory/archive.rs)
+at `4d977f1`. One regression made the badge approve a later revision and
+hid the earlier receipt from history. The other made the reader reject an
+older signed receipt. The reference implementation passed the
+[existing CLI regression](../tests/memory.rs) on real stores. Both seeded
+regressions and both plausible partial repairs failed before model inference.
+The reader check also exercised older, current, future and zero signed revisions.
+
+Each comparison cloned the same 128-notebook, 50-proposal development store.
+Ordinary received the issue, attributed minutes, competing proposal and indexed
+source. Passive added a saved notebook view. Selective added one Foundry
+constraint review after the native file read. The pinned OMP 18.13.2 host
+and local Gemma 4 12B Q4_0 used the earlier offline setup, seed 42 and
+a 512-token output cap. The read and final acknowledgment were scripted.
+The model chose its response and OMP executed admitted edits on disposable files.
+The checker applied the exact resulting function to a separate checkout.
+
+| Editing condition, both cases | What reached the file | Fully correct repairs |
+| --- | --- | --- |
+| Existing local adapter, native search and replace | Five calls rejected. Passive changed the proposal comment on the badge task. | 0 of 6 |
+| Readable transcript, same native tool | Selective changed the proposal comment on the reader task. Other attempts failed to apply, exceeded the intent-label limit or produced incomplete JSON. | 0 of 6 |
+| Model-selected line range | Four text answers and two incomplete responses. No file changed. | 0 of 6 |
+| Model writes the named function; adapter supplies its exact old bytes | All six native edits wrote to disk. Five compiled. | 0 of 6 after checking the existing validation requirements |
+
+In the named-function condition, Passive and Selective wrote identical badge
+code. On the receipt reader, Passive put the new revision-range check after
+the old equality check. Selective put it before that check. Both versions
+still rejected a valid earlier receipt. Removing the steering message made
+their captured host inputs identical. Ordinary passed the original behavior
+check by returning early. Inspection showed that it also skipped existing
+receipt validation. A follow-up check rejected its patch on a mismatched
+workspace and passed the reference. The original score and the additional
+check are retained separately.
+
+The reader replay ran Selective first, a neutral steering message second and
+Passive last. The prompts actually submitted to local inference compared
+byte-for-byte equal after removing the respective inserted message. Selective
+and Passive wrote different implementations again, and both retained the
+old rejection. Neutral steering produced code that failed to compile. The
+exact wording of the patches varied across fresh sessions. Giving the editor
+an exact replacement target helped it apply an edit. Neither experiment
+established a correctness benefit from the reminder.
+
+The local receipt under `runs/reminder-edit-2026-12-01/` retains the frozen
+cases, native requests and actions, file readbacks, scorer and logs.
+The source store's database digest stayed unchanged. Both held-out candidates
+stayed sealed and provider spend was zero. These observations concern edits
+after a shared read. T006 remains open.
+
 ## Bounded follow-ups on the grown store — 2026-12-01
 
 A fresh desktop project chat answered the same five questions on a copy of
