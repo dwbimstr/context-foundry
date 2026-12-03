@@ -1,5 +1,69 @@
 # Validation
 
+## Finding an archive decision before a local edit — 2026-12-02
+
+Could an agent recover an archive rule from 128 notebooks and use it to fix
+the code? This development run reused the two public
+[archive repairs](#local-reminder-on-two-archive-repairs--2026-12-01)
+at `4d977f1`. Each disposable store also held 50 proposals. The bug report and
+file included a competing proposal. Only the store contained the owner's
+superseding decision. Ordinary received the common issue and source. Passive
+also received the first page of the workspace notebook list. Selective started
+with the same page and received a grounded review when OMP read the proposal.
+
+In both cases the development adapter derived a search from the assertion key
+in the file. It inspected the candidates returned by `find_decisions` and used
+the unique current assertion with that exact key. The lookup took no notebook
+ID. Moving the reader decision to a different notebook still found it. An
+unknown key produced no match. The saved opening requests contained neither the
+answer nor its notebook ID. The first Passive and Selective model inputs
+matched byte for byte after removing the single review message.
+
+Local Gemma 4 12B Q4_0 on OMP 18.13.2 had 2,048 output tokens per turn. After
+its first edit, each arm saw one offline compilation and smoke-test result and
+could edit once more. On each case the smoke test failed on the broken seed
+and passed on a plausible incomplete repair. The separate final check passed
+the reference and rejected both the seed and the incomplete repair. It ran
+the CLI archive regression and checked the signed row's revision, identity
+and attribution. The model never received those final checks or their results.
+
+| Named-function edit | Ordinary | Passive | Selective |
+| --- | --- | --- | --- |
+| Badge after an edit | Compile failure | Compile failure | Wrong badge and missing earlier receipt |
+| Reader reopening an older receipt | Behavior failure | Behavior failure | Still rejected the older receipt |
+| Reader replay, Passive then Selective | — | Behavior failure | Still rejected the older receipt |
+
+All six first edits compiled and failed the public smoke test. None of the six
+final edits passed the full check. In the reverse-order replay, both final
+edits again failed. The Selective reader retained the equality check that
+rejected earlier receipts, even after the public test reported the refresh
+error. A correct decision reaching the editor is observable separately from
+the editor using it in the patch.
+
+One follow-up changed the output format from a JSON-encoded replacement to
+plain Rust. All three arms tried both cases again with the same local model,
+turn allowance, test feedback and final checks. Text from the model's response
+format reached the source files, including channel markers. All six final
+files failed compilation. This identifies a limitation of that local adapter.
+The structured run, where every first edit compiled, separately exposed the
+failure to apply the rule. Across both cases there were 14 final attempts in
+total, including the two replay attempts.
+
+**T006 recommendation.** Keep the selected three-arm design and defer freeze.
+This development comparison measured finding the rule and delivering it at the
+edit together. It supplies no estimate of the extra benefit of a reminder
+when Passive already has the rule. Before investing in held-out authoring,
+establish on an exposed repair that a local editor can apply a rule handed
+to it directly and preserve the other checks. Sample size, acceptable loss and
+overhead, task rights, execution budget and final host qualification remain
+open. [Pilot contract and owner choices](../specs/003-agent-retrieval-context/contracts/bounded-pilot-v2.md#decisions-needed-from-the-owner-before-freeze).
+
+The private receipt in `runs/track-a-2026-12-02/` retains the frozen cases,
+model inputs, native edits, feedback, final files and scores. The development
+template's database hash matched before and after. Both held-out candidates
+stayed sealed, provider spend was zero, and the live desktop store retained
+its existing lineage state at the owner's request.
+
 ## Local reminder on two archive repairs — 2026-12-01
 
 The development cases used actual functions from [the archive reader](../src/memory/archive.rs)

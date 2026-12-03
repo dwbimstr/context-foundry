@@ -5,7 +5,7 @@
 
 ## Current status
 
-**Updated 2026-12-01.** This section owns current status. Dated entries below
+**Updated 2026-12-02.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
@@ -13,12 +13,14 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
-**Local agent edits, December 1.** A grounded reminder changed the Rust that a
-local agent wrote for an archive receipt reader. Both the passive and reminded
-edits still rejected a valid older receipt. Giving the agent an exact function
-to replace let every arm write a patch. Neither of the two repairs qualified
-in any arm. T006 remains open.
-[Code changes, controls and scoring](validation.md#local-reminder-on-two-archive-repairs--2026-12-01).
+**Local agent edits, December 2.** On two disposable archive repairs the pilot
+host found the current decision among 128 notebooks from the proposal key in
+the file. Only the Selective arm received it. With a larger output allowance
+and one offline test result, none of the three arms produced a fully correct
+repair. Keep the selected bundled T006 design open. A local editor still
+needs to demonstrate it can apply the recovered decision on these development
+cases before the results can inform the pilot size.
+[Edit results and design recommendation](validation.md#finding-an-archive-decision-before-a-local-edit--2026-12-02).
 
 **Full-store follow-ups, December 1.** The same five-question desktop handoff
 used 11 reads and retained the wording-only lead from the editorial minutes.
