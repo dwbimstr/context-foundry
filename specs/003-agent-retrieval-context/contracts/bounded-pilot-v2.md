@@ -4040,10 +4040,26 @@ edit. The subsequent local Gemma 4 12B development pair wrote the permitted
 three retries with passive context alone and with the extra reminder. This
 observed tie supplies no estimate of a held-out effect.
 [Local agent readbacks](../../../docs/validation.md#local-agent-edit-with-and-without-the-reminder--2026-11-30).
+The [two archive repairs](../../../docs/validation.md#local-reminder-on-two-archive-repairs--2026-12-01)
+show why the edit must pass both the requested behavior and the existing
+validation checks before it counts toward grounded action.
 Full O/P/S parity, other triggers and admission on the eventual v2
 launch pin still need qualification.
 [Host receipt](../../../docs/validation.md#pre-edit-reminder-and-silence-on-the-pilot-host--2026-11-30) ·
 [Arm bindings](#proposed-arm-and-interface-bindings--2026-11-20).
+
+**December 2 development decision.** Retain the owner's three-arm selection
+and defer freeze. On two archive repairs, the Selective arm recovered a current
+rule from 128 notebooks that neither comparison arm had received. No arm
+produced a fully correct repair. This exercise changes both discovery and
+delivery between Passive and Selective. Design A above gives Passive a scoped
+view so it can ask the narrower question of what the timely reminder adds.
+Two exposed repairs with zero verified successes cannot set a sample size or
+establish the smallest worthwhile gain. Before committing to task authoring,
+try an editor that can pass a disposable repair when supplied its governing
+rule. A two-arm trial would answer whether the entire Foundry workflow helps
+over ordinary editing. Changing to that claim requires an owner decision and
+a new analysis. [Calibration, controls and limitations](../../../docs/validation.md#finding-an-archive-decision-before-a-local-edit--2026-12-02).
 
 ### Held-out work and independent checks
 
