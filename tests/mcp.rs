@@ -1551,6 +1551,99 @@ async fn http_serves_tools_with_sdk_client_and_pinned_protocol() {
     client.cancel().await.unwrap();
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn closing_short_lived_stdio_bridges_releases_their_upstream_sessions() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let listen = BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .unwrap();
+    let listen: serde_json::Value = serde_json::from_str(&listen).unwrap();
+    let port = reqwest::Url::parse(listen["listening"].as_str().unwrap())
+        .unwrap()
+        .port()
+        .unwrap()
+        .to_string();
+    for interrupted in [false, true] {
+        for _ in 0..=context_foundry::mcp::MAX_LIVE_SESSIONS {
+            let mut bridge = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(["owner-stdio", "--port", &port, "--token-env", TOKEN_ENV])
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .unwrap();
+            let mut input = bridge.stdin.take().unwrap();
+            let mut output = BufReader::new(bridge.stdout.take().unwrap()).lines();
+            let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"bridge-check","version":"1"}}}"#;
+            input
+                .write_all(format!("{init}\n").as_bytes())
+                .await
+                .unwrap();
+            let line = tokio::time::timeout(Duration::from_secs(8), output.next_line())
+                .await
+                .unwrap()
+                .unwrap()
+                .expect("bridge initialized while other completed sessions freed their slots");
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert!(reply["result"].is_object(), "{reply}");
+            input
+                .write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
+                .await
+                .unwrap();
+            if interrupted {
+                unsafe {
+                    libc::kill(bridge.id().unwrap() as i32, libc::SIGTERM);
+                }
+            }
+            drop(input);
+            tokio::time::timeout(Duration::from_secs(8), bridge.wait())
+                .await
+                .unwrap()
+                .unwrap();
+        }
+    }
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+    tokio::time::timeout(Duration::from_secs(8), server.wait())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!store.join(".foundry-owner-v1.json").exists());
+}
+
 #[tokio::test]
 async fn http_caps_live_sessions_at_sixteen() {
     let fixture = tempfile::tempdir().unwrap();

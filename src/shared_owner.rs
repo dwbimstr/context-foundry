@@ -142,7 +142,7 @@ impl Drop for Advertisement {
 }
 
 struct Bridge {
-    owner: RunningService<RoleClient, ()>,
+    owner: rmcp::service::Peer<RoleClient>,
     info: rmcp::model::ServerConfig,
 }
 impl rmcp::ServerHandler for Bridge {
@@ -188,34 +188,58 @@ pub(crate) fn serve_stdio(store: &Path, port: u16, env: &str) -> FResult<()> {
         .enable_all()
         .build()?
         .block_on(async {
+            // Stdio hosts may close the pipe or terminate their child. Keep the
+            // upstream service until its authenticated DELETE has completed.
+            #[cfg(unix)]
+            let mut term =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+            let shutdown = async {
+                #[cfg(unix)]
+                tokio::select! { _=term.recv()=>{},_=tokio::signal::ctrl_c()=>{} }
+                #[cfg(not(unix))]
+                let _ = tokio::signal::ctrl_c().await;
+            };
             let owner = tokio::time::timeout(
                 Duration::from_secs(8),
                 record.endpoint.connect(&token, &http),
             )
             .await
-            .map_err(|_| invalid("owner connection timed out"))??;
-            let status: Value = serde_json::from_str(&call(&owner, "status", json!({})).await?)?;
-            if status["store_location_id"] != record.location {
-                return Err(invalid("owner serves another store"));
-            }
-            let peer = owner
-                .peer_info()
-                .ok_or_else(|| invalid("owner initialization missing"))?;
-            let mut info = rmcp::model::ServerConfig::new(
-                rmcp::model::ServerCapabilities::builder()
-                    .enable_tools()
-                    .build(),
-            );
-            info.instructions = peer.instructions.clone();
-            let service = Bridge { owner, info }
+            .map_err(|_| invalid("owner connection timed out"))?
+            .map_err(|_| invalid("advertised owner is unavailable"))?;
+            let serve = async {
+                let status: Value =
+                    serde_json::from_str(&call(&owner, "status", json!({})).await?)?;
+                if status["store_location_id"] != record.location {
+                    return Err(invalid("owner serves another store"));
+                }
+                let peer = owner
+                    .peer_info()
+                    .ok_or_else(|| invalid("owner initialization missing"))?;
+                let mut info = rmcp::model::ServerConfig::new(
+                    rmcp::model::ServerCapabilities::builder()
+                        .enable_tools()
+                        .build(),
+                );
+                info.instructions = peer.instructions.clone();
+                let service = Bridge {
+                    owner: owner.peer().clone(),
+                    info,
+                }
                 .serve(rmcp::transport::stdio())
                 .await
                 .map_err(|_| invalid("stdio bridge initialization failed"))?;
-            service
-                .waiting()
+                service
+                    .waiting()
+                    .await
+                    .map_err(|_| invalid("stdio bridge stopped unexpectedly"))?;
+                Ok(())
+            };
+            let result = tokio::select! {r=serve=>r, _=shutdown=>Ok(())};
+            owner
+                .cancel()
                 .await
-                .map_err(|_| invalid("stdio bridge stopped unexpectedly"))?;
-            Ok(())
+                .map_err(|_| invalid("owner session cleanup failed"))?;
+            result
         })
 }
 fn git_common(path: &Path) -> FResult<PathBuf> {
@@ -293,15 +317,24 @@ pub(crate) fn read(
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    rt.block_on(async { tokio::time::timeout(Duration::from_secs(15),async {
-        let client=record.endpoint.connect(&token,&http).await.map_err(|_|invalid("advertised owner is unavailable"))?;
-        let raw=call(&client,"status",json!({})).await?;
-        let status:Value=serde_json::from_str(&raw)?;
-        if status["store_location_id"]!=record.location {return Err(invalid("connected owner serves another store"))}
-        let result=if doctor {serde_json::to_string_pretty(&json!({"connection":"authenticated_http","pid":record.pid,"url":record.endpoint.url,"root":record.root,"status":status}))?}
-            else if tool=="status"{raw}else{call(&client,tool,args).await?};
-        let _=client.cancel().await; Ok(result)
-    }).await.map_err(|_|invalid("owner read deadline exceeded"))? })
+    rt.block_on(async {
+        let client=tokio::time::timeout(Duration::from_secs(8),record.endpoint.connect(&token,&http))
+            .await.map_err(|_|invalid("owner connection timed out"))?.map_err(|_|invalid("advertised owner is unavailable"))?;
+        let perform=async {
+            let raw=call(&client,"status",json!({})).await?;
+            let status:Value=serde_json::from_str(&raw)?;
+            if status["store_location_id"]!=record.location {return Err(invalid("connected owner serves another store"))}
+            if doctor {
+                let report=json!({"connection":"authenticated_http","pid":record.pid,"url":record.endpoint.url,"root":record.root,"status":status});
+                return Ok(serde_json::to_string_pretty(&report)?);
+            }
+            if tool=="status"{return Ok(raw)}
+            call(&client,tool,args).await
+        };
+        let result=tokio::time::timeout(Duration::from_secs(15),perform).await;
+        client.cancel().await.map_err(|_|invalid("owner session cleanup failed"))?;
+        result.map_err(|_|invalid("owner read deadline exceeded"))?
+    })
 }
 pub(crate) fn doctor(store: &Path) -> FResult<Value> {
     if store.join(FILE).try_exists()? {

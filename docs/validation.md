@@ -26,6 +26,19 @@ as a lead. Three concurrent terminal/worktree reads succeeded through the owner.
 The worktree recovered the notebook after verifying the common Git directory;
 an unrelated checkout was refused. Moving and reindexing a disposable checkout
 preserved its workspace and lineage IDs. A mismatched file blocked rebinding.
+A concurrent desktop check found that the stdio bridge left sessions open
+when a client exited. With the existing 16-session limit, the seventeenth
+bridge failed after either pipe EOF or SIGTERM. Ordinary terminal reads
+passed the same sequence. The bridge now waits for upstream session cleanup
+before exiting. Eighteen consecutive OpenCode connections, graceful exits,
+SIGTERM exits and direct terminal reads each passed on the repaired binary.
+During the same desktop readback, the linked Git worktree completed 27 native
+OpenCode connections and 59 notebook reads while the terminal completed 60
+code reads. One worker stayed resident. The chat recovered the decision,
+open question, guard, caller and test. Two parallel desktop retrievals received
+retryable engine-busy responses and succeeded sequentially. No client received
+a store-lock or session-cap error during the repaired run.
+
 The local checks exercised stale citations, unrelated source, per-read opt-out,
 atomic handoff rollback and notebook readback.
 
