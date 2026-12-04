@@ -133,6 +133,26 @@ impl FoundryMcp {
         Self::for_session(state, None)
     }
 
+    /// The `status` `capabilities` object: fixed at launch and derived from
+    /// the same fields as the session's tool list, never from the router, so
+    /// a test comparing the two catches a drift in either.
+    fn capabilities(&self) -> serde_json::Value {
+        let on_off = |on: bool| if on { "on" } else { "off" };
+        let memory = if self.state.no_memory {
+            serde_json::json!({"state": "off", "reason": "no_memory_flag"})
+        } else {
+            serde_json::json!({"state": "on"})
+        };
+        serde_json::json!({
+            "code_context": "on",
+            "notebooks": on_off(self.state.experimental_task_context),
+            "memory": memory,
+            "desktop_store": on_off(self.desktop.is_some()),
+            "transport": self.state.transport,
+            "capture": "explicit_submission_only",
+        })
+    }
+
     pub(super) fn for_session(
         original: Arc<Shared>,
         desktop: Option<Arc<desktop::Stores>>,
@@ -1458,6 +1478,9 @@ impl FoundryMcp {
         };
         // 013 T003: the policy state (no engine work).
         outcome["policy"] = self.state.policy.status();
+        // What this owner offers, from the same launch facts `for_session`
+        // reads to build the tool list (no store or model work).
+        outcome["capabilities"] = self.capabilities();
         #[cfg(feature = "semantic")]
         if let Some(slot) = &self.state.decision_semantic {
             outcome["decision_semantic"] = serde_json::json!(match slot {

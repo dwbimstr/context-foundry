@@ -7645,6 +7645,19 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
         .unwrap()
     }
     let info = read(&first, "desktop_store", json!({"op":"describe"})).await;
+    // The desktop owner states the switch it offers, as its tool list does.
+    let capabilities = read(&first, "status", json!({})).await["capabilities"].clone();
+    assert_eq!(capabilities["desktop_store"], "on");
+    assert_eq!(capabilities["notebooks"], "on");
+    assert_eq!(capabilities["transport"], "streamable_http");
+    assert!(
+        first
+            .list_all_tools()
+            .await
+            .unwrap()
+            .iter()
+            .any(|tool| tool.name == "desktop_store")
+    );
     let home = &info["original_location_id"];
     assert_ne!(home, &target);
     assert_eq!(info["selected_location_id"], *home);
@@ -7771,4 +7784,432 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
         info["original_location_id"]
     );
     client.cancel().await.unwrap();
+}
+
+/// mcp-server "Status states what this owner offers" and "Capabilities agree
+/// with the tool list": three stdio launches and one HTTP launch.
+#[tokio::test]
+async fn status_capabilities_agree_with_the_tool_list() {
+    use serde_json::{Value, json};
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("workspace");
+    write_fixture(&root, 2);
+    let capabilities = |notebooks: &str, memory: Value, transport: &str| {
+        json!({"code_context":"on","notebooks":notebooks,"memory":memory,
+            "desktop_store":"off","transport":transport,"capture":"explicit_submission_only"})
+    };
+    async fn check(client: &rmcp::service::Peer<rmcp::RoleClient>, expected: &Value) {
+        let status: Value = serde_json::from_str(&assert_single_text_success(
+            &call_with(client, "status", Some(json!({}))).await,
+        ))
+        .unwrap();
+        let caps = &status["capabilities"];
+        assert_eq!(caps, expected);
+        // Every pre-existing status field is still there.
+        for key in [
+            "workspace_id",
+            "store_location_id",
+            "policy",
+            "source_revision",
+        ] {
+            assert!(status.get(key).is_some(), "{key} kept");
+        }
+        let names: std::collections::BTreeSet<String> = client
+            .list_all_tools()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|tool| tool.name.to_string())
+            .collect();
+        assert_eq!(caps["memory"]["state"] == "on", names.contains("memory"));
+        assert_eq!(caps["notebooks"] == "on", names.contains("task_context"));
+        assert_eq!(caps["notebooks"] == "on", names.contains("diff_impact"));
+        assert_eq!(
+            caps["desktop_store"] == "on",
+            names.contains("desktop_store")
+        );
+    }
+    let cases = [
+        (vec![], capabilities("off", json!({"state":"on"}), "stdio")),
+        (
+            vec!["--experimental-task-context".to_owned()],
+            capabilities("on", json!({"state":"on"}), "stdio"),
+        ),
+        (
+            vec![
+                "--experimental-task-context".to_owned(),
+                "--no-memory".to_owned(),
+            ],
+            capabilities(
+                "on",
+                json!({"state":"off","reason":"no_memory_flag"}),
+                "stdio",
+            ),
+        ),
+    ];
+    for (index, (flags, expected)) in cases.iter().enumerate() {
+        let store = fixture.path().join(format!("store-{index}"));
+        bootstrap_apply(&store, &root);
+        let client = stdio_client_with(&store, &root, flags).await;
+        check(&client, expected).await;
+        client.cancel().await.unwrap();
+    }
+    let server = start_http(&fixture.path().join("http-store"), &root).await;
+    let client = server.sdk_client().await;
+    check(
+        &client,
+        &capabilities("off", json!({"state":"on"}), "streamable_http"),
+    )
+    .await;
+}
+
+/// Run `foundry --store STORE doctor ARGS`, with or without the owner token.
+fn doctor(store: &Path, args: &[&str], token: bool) -> std::process::Output {
+    let mut command = std::process::Command::new(BIN);
+    command.arg("--store").arg(store).arg("doctor").args(args);
+    if token {
+        command.env(TOKEN_ENV, TOKEN);
+    } else {
+        command.env_remove(TOKEN_ENV);
+    }
+    command.output().unwrap()
+}
+
+fn doctor_report(store: &Path, args: &[&str], token: bool) -> serde_json::Value {
+    let output = doctor(store, args, token);
+    assert!(
+        output.status.success(),
+        "doctor failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// client-setup "Doctor reports registration, owner and live connection as
+/// separate layers" and "The owner and live layers use a fixed set of codes".
+#[tokio::test]
+async fn doctor_reports_each_layer_with_a_stable_code() {
+    use tokio::io::AsyncBufReadExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    let codes = |report: &serde_json::Value| {
+        let layers = &report["layers"];
+        (
+            report["connection"].as_str().unwrap().to_owned(),
+            layers["registration"]["code"].as_str().unwrap().to_owned(),
+            layers["owner"]["code"].as_str().unwrap().to_owned(),
+            layers["live"]["code"].as_str().unwrap().to_owned(),
+        )
+    };
+    let blocking = |report: &serde_json::Value, layer: &str| {
+        report["layers"][layer]["blocking"].as_bool().unwrap()
+    };
+    for layer in ["registration", "owner", "live"] {
+        let offline = doctor_report(&store, &[], true);
+        assert!(!blocking(&offline, layer), "{layer} not blocking offline");
+        assert!(
+            offline["layers"][layer]["fix"]
+                .as_str()
+                .is_some_and(|f| !f.is_empty())
+        );
+    }
+    assert_eq!(
+        codes(&doctor_report(&store, &[], true)),
+        (
+            "offline".into(),
+            "not_checked".into(),
+            "offline".into(),
+            "not_attempted".into()
+        )
+    );
+
+    // A standard-input server without a published record holds the store.
+    let stdio = stdio_client(&store, &root).await;
+    let busy = doctor_report(&store, &[], true);
+    assert_eq!(busy["connection"], "busy_unadvertised");
+    assert_eq!(busy["layers"]["owner"]["code"], "busy_unadvertised");
+    assert_eq!(busy["layers"]["live"]["code"], "not_attempted");
+    stdio.cancel().await.unwrap();
+
+    // An advertised shared owner. The stdio owner may need a moment to exit.
+    let mut server = None;
+    for _ in 0..50 {
+        let mut child = Command::new(BIN)
+            .arg("--store")
+            .arg(&store)
+            .args(["mcp", "--root"])
+            .arg(&root)
+            .args([
+                "--transport",
+                "streamable-http",
+                "--bind",
+                "127.0.0.1:0",
+                "--auth-token-env",
+                TOKEN_ENV,
+                "--advertise-owner",
+            ])
+            .env(TOKEN_ENV, TOKEN)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let line = tokio::io::BufReader::new(child.stdout.take().unwrap())
+            .lines()
+            .next_line()
+            .await
+            .unwrap();
+        if line.is_some_and(|l| l.contains("listening")) {
+            server = Some(child);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let mut server = server.expect("advertised owner started");
+    let live = doctor_report(&store, &[], true);
+    assert_eq!(
+        codes(&live),
+        (
+            "authenticated_http".into(),
+            "not_checked".into(),
+            "advertised".into(),
+            "connected".into()
+        )
+    );
+    assert!(!blocking(&live, "live"));
+
+    // A token that is set but differs from the owner's is a credential failure.
+    const WRONG: &str = "wrong-token-Vb27-not-the-owners";
+    let wrong = std::process::Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("doctor")
+        .env(TOKEN_ENV, WRONG)
+        .output()
+        .unwrap();
+    assert!(wrong.status.success());
+    let wrong_text = String::from_utf8_lossy(&wrong.stdout);
+    assert!(!wrong_text.contains(WRONG) && !wrong_text.contains(TOKEN));
+    let wrong: serde_json::Value = serde_json::from_slice(&wrong.stdout).unwrap();
+    assert_eq!(wrong["connection"], "advertised_unavailable");
+    assert_eq!(wrong["layers"]["live"]["code"], "credential_unavailable");
+    assert!(blocking(&wrong, "live"));
+
+    // HTTP and bridge entries are compared with the published endpoint.
+    let port: u16 = live["url"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("http://127.0.0.1:")
+        .trim_end_matches("/mcp")
+        .parse()
+        .unwrap();
+    let http_entry = |host: &str, port: u16| {
+        let mut info = connect_info(host, &root, store.clone());
+        info.http_port = Some(port);
+        info.token_env = Some(TOKEN_ENV.into());
+        context_foundry::bootstrap::connect(&info).unwrap()
+    };
+    let registration = |host: &str, file: &Path| {
+        let report = doctor_report(
+            &store,
+            &["--host", host, "--host-config", file.to_str().unwrap()],
+            true,
+        );
+        let layer = &report["layers"]["registration"];
+        (
+            layer["code"].as_str().unwrap().to_owned(),
+            layer["blocking"].as_bool().unwrap(),
+        )
+    };
+    let files = tempfile::tempdir().unwrap();
+    let omp = files.path().join("omp.json");
+    let printed = http_entry("omp", port);
+    context_foundry::bootstrap::apply_owned_block(&omp, &printed.owned_block, true).unwrap();
+    assert_eq!(registration("omp", &omp), ("registered".into(), false));
+    let stale = files.path().join("claude.json");
+    let printed = http_entry("claude-desktop", port.wrapping_add(1).max(1));
+    context_foundry::bootstrap::apply_owned_block(&stale, &printed.owned_block, true).unwrap();
+    assert_eq!(
+        registration("claude-desktop", &stale),
+        ("endpoint_mismatch".into(), true)
+    );
+    let bridge = files.path().join("cursor.json");
+    let printed = http_entry("cursor", port);
+    context_foundry::bootstrap::apply_owned_block(&bridge, &printed.owned_block, true).unwrap();
+    assert_eq!(
+        registration("cursor", &bridge),
+        ("registered".into(), false)
+    );
+    let toml = files.path().join("codex.toml");
+    std::fs::write(&toml, "").unwrap();
+    let printed = http_entry("codex", port);
+    context_foundry::bootstrap::apply_owned_block(&toml, &printed.owned_block, false).unwrap();
+    assert_eq!(registration("codex", &toml), ("registered".into(), false));
+    let moved = std::fs::read_to_string(&toml)
+        .unwrap()
+        .replace("127.0.0.1", "10.0.0.9");
+    std::fs::write(&toml, &moved).unwrap();
+    assert_eq!(registration("codex", &toml), ("edited".into(), true));
+    assert_eq!(std::fs::read_to_string(&toml).unwrap(), moved);
+
+    let output = doctor(&store, &[], false);
+    assert!(output.status.success());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains(TOKEN));
+    let unset: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(unset["connection"], "advertised_unavailable");
+    assert_eq!(unset["layers"]["live"]["code"], "credential_unavailable");
+    assert!(blocking(&unset, "live"));
+
+    // Killed without cleanup, the owner leaves its record behind.
+    server.kill().await.unwrap();
+    server.wait().await.unwrap();
+    let gone = doctor_report(&store, &[], true);
+    assert_eq!(
+        codes(&gone),
+        (
+            "advertised_unavailable".into(),
+            "not_checked".into(),
+            "advertised".into(),
+            "unreachable".into()
+        )
+    );
+    assert!(blocking(&gone, "live"));
+
+    // A record that is no longer private names no owner, and nothing is tried.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let record = store.join(".foundry-owner-v1.json");
+        std::fs::set_permissions(&record, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let invalid = doctor_report(&store, &[], true);
+        assert_eq!(
+            codes(&invalid),
+            (
+                "advertised_unavailable".into(),
+                "not_checked".into(),
+                "record_invalid".into(),
+                "not_attempted".into()
+            )
+        );
+        assert!(blocking(&invalid, "owner"));
+    }
+}
+
+/// client-setup "Doctor checks a named host file without changing it" and
+/// "Host-file options are checked before anything is read".
+#[test]
+fn doctor_checks_a_named_host_file_read_only() {
+    use context_foundry::bootstrap::{apply_owned_block, connect};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    write_fixture(&root, 1);
+    let store = dir.path().join("store");
+    bootstrap_apply(&store, &root);
+    let file = dir.path().join("omp.json");
+    let file_arg = file.to_str().unwrap();
+    let registration = |host: &str, path: &str| {
+        let report = doctor_report(&store, &["--host", host, "--host-config", path], true);
+        let layer = &report["layers"]["registration"];
+        (
+            layer["code"].as_str().unwrap().to_owned(),
+            layer["blocking"].as_bool().unwrap(),
+            report,
+        )
+    };
+
+    let printed = connect(&connect_info("omp", &root, store.clone())).unwrap();
+    apply_owned_block(&file, &printed.owned_block, true).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    assert_eq!(registration("omp", file_arg).0, "registered");
+    assert!(!registration("omp", file_arg).1);
+    assert_eq!(std::fs::read(&file).unwrap(), before, "file unchanged");
+
+    let edited = String::from_utf8(before.clone())
+        .unwrap()
+        .replace("/usr/local/bin/foundry", "/operator/edited");
+    std::fs::write(&file, &edited).unwrap();
+    let (code, blocks, _) = registration("omp", file_arg);
+    assert_eq!((code.as_str(), blocks), ("edited", true));
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        edited,
+        "file unchanged"
+    );
+
+    let other_file = dir.path().join("other.json");
+    let other = connect(&connect_info(
+        "omp",
+        &root,
+        dir.path().join("another-store"),
+    ))
+    .unwrap();
+    apply_owned_block(&other_file, &other.owned_block, true).unwrap();
+    let (code, blocks, _) = registration("omp", other_file.to_str().unwrap());
+    assert_eq!((code.as_str(), blocks), ("other_store", true));
+
+    const SENTINEL: &str = "sentinel-Qx81-not-for-output";
+    let foreign = dir.path().join("foreign.json");
+    std::fs::write(
+        &foreign,
+        format!("{{\"mcpServers\":{{\"other\":{{\"command\":\"{SENTINEL}\"}}}}}}\n"),
+    )
+    .unwrap();
+    let (code, _, report) = registration("omp", foreign.to_str().unwrap());
+    assert_eq!(code, "missing");
+    assert!(!report.to_string().contains(SENTINEL));
+
+    // An HTTP entry carries no store identity; with no published owner it
+    // cannot be confirmed.
+    let http_file = dir.path().join("omp-http.json");
+    let mut info = connect_info("omp", &root, store.clone());
+    info.http_port = Some(9001);
+    info.token_env = Some(TOKEN_ENV.into());
+    let http = connect(&info).unwrap();
+    apply_owned_block(&http_file, &http.owned_block, true).unwrap();
+    let (code, blocks, _) = registration("omp", http_file.to_str().unwrap());
+    assert_eq!((code.as_str(), blocks), ("unverified", true));
+
+    let toml = dir.path().join("codex.toml");
+    std::fs::write(&toml, "").unwrap();
+    let codex = connect(&connect_info("codex", &root, store.clone())).unwrap();
+    apply_owned_block(&toml, &codex.owned_block, false).unwrap();
+    assert_eq!(
+        registration("codex", toml.to_str().unwrap()).0,
+        "registered"
+    );
+    assert_eq!(
+        registration("omp", dir.path().join("absent.json").to_str().unwrap()).0,
+        "unreadable"
+    );
+
+    let unknown = doctor(
+        &store,
+        &["--host", "unknown-host", "--host-config", file_arg],
+        true,
+    );
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("host_unsupported"));
+
+    let paired = doctor(&store, &["--host", "omp"], true);
+    assert!(!paired.status.success());
+
+    let shared = std::process::Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .args([
+            "--shared-owner",
+            "doctor",
+            "--host",
+            "omp",
+            "--host-config",
+            file_arg,
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .output()
+        .unwrap();
+    assert!(!shared.status.success());
+    assert!(String::from_utf8_lossy(&shared.stderr).contains("invalid"));
 }

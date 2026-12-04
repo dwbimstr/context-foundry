@@ -5860,3 +5860,106 @@ fn to_end(handle: &str) -> &str {
     let (_, range) = handle.rsplit_once('#').unwrap();
     range.split_once('-').unwrap().1.split_once('@').unwrap().0
 }
+
+/// Operations the `task_context` schema offers that its description does not
+/// name, each with the reason it stays schema-only. A description edit that
+/// routes one removes it here; a new operation adds a route or a row.
+const UNROUTED: [(&str, &str); 7] = [
+    (
+        "advise",
+        "the pilot host's pre-edit reminder; it needs an action key only a host hook supplies",
+    ),
+    (
+        "clarify_proposal",
+        "answers a proposal's clarification question; the operator's answer starts it",
+    ),
+    (
+        "forget",
+        "removes a retained copy; taken only on the operator's explicit request",
+    ),
+    (
+        "promote",
+        "copies a notebook entry into project memory; taken only on the operator's explicit request",
+    ),
+    (
+        "review",
+        "a host hook's finishing review of named paths; \"Since last review\" matches the word only by coincidence",
+    ),
+    (
+        "search",
+        "full-text search inside one notebook; find_decisions and list route recall",
+    ),
+    (
+        "withdraw_citation",
+        "undoes a cite_source choice when the operator retracts it",
+    ),
+];
+
+/// Whether `word` occurs in `text` as a whole word, where letters, digits
+/// and `_` are word characters.
+fn names_whole_word(text: &str, word: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(word).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + word.len()..].chars().next();
+        !before.is_some_and(is_word) && !after.is_some_and(is_word)
+    })
+}
+
+/// mcp-server "Each offered operation is named in its tool's description".
+#[tokio::test]
+async fn every_offered_operation_is_routed_or_listed() {
+    use rmcp::{ServiceExt, transport::TokioChildProcess};
+    let e = env();
+    let mut command = tokio::process::Command::new(BIN);
+    command.args([
+        "--store",
+        e.store.to_str().unwrap(),
+        "mcp",
+        "--root",
+        e.root.to_str().unwrap(),
+        "--experimental-task-context",
+    ]);
+    let client = ().serve(TokioChildProcess::new(command).unwrap()).await.unwrap();
+    let tools = client.list_all_tools().await.unwrap();
+    let mut checked = 0;
+    for tool in &tools {
+        let schema = serde_json::Value::Object((*tool.input_schema).clone());
+        let ops = schema
+            .pointer("/properties/command/properties/op/enum")
+            .or_else(|| schema.pointer("/properties/op/enum"));
+        let Some(ops) = ops.and_then(serde_json::Value::as_array) else {
+            continue;
+        };
+        checked += 1;
+        let description = tool.description.as_deref().unwrap_or_default();
+        let ops: Vec<&str> = ops.iter().filter_map(serde_json::Value::as_str).collect();
+        let unrouted: Vec<&str> = if tool.name == "task_context" {
+            UNROUTED.iter().map(|(op, _)| *op).collect()
+        } else {
+            Vec::new()
+        };
+        let missing: Vec<&str> = ops
+            .iter()
+            .copied()
+            .filter(|op| !unrouted.contains(op) && !names_whole_word(description, op))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "{}: offered but neither routed nor listed: {missing:?}",
+            tool.name
+        );
+        for op in &unrouted {
+            assert!(
+                ops.contains(op),
+                "{}: {op} is listed but no longer offered",
+                tool.name
+            );
+        }
+    }
+    assert!(checked >= 1, "task_context offers an op enum");
+    for (op, reason) in UNROUTED {
+        assert!(!reason.is_empty(), "{op} has a reason");
+    }
+    client.cancel().await.unwrap();
+}

@@ -200,6 +200,9 @@ pub(crate) struct Shared {
     /// `include_memory:true` is refused. Disabling never touches records.
     no_memory: bool,
     experimental_task_context: bool,
+    /// The transport this owner serves, fixed at launch: `stdio` or
+    /// `streamable_http`. Reported in `status` `capabilities`.
+    transport: &'static str,
     #[cfg(feature = "semantic")]
     decision_semantic: SemanticSlot,
     watch: Option<Arc<crate::watch::Watch>>,
@@ -465,6 +468,7 @@ impl Shared {
             shutdown: CancellationToken::new(),
             no_memory: false,
             experimental_task_context: false,
+            transport: "stdio",
             #[cfg(feature = "semantic")]
             decision_semantic: None,
             watch: None,

@@ -297,6 +297,48 @@ async fn call(
     }
     unreachable!()
 }
+/// Why a read of the advertised owner failed, as `doctor`'s stable live code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Live {
+    /// The owner's token variable is unset or invalid here, or the owner
+    /// rejected its value.
+    Credential,
+    /// The connection failed or timed out.
+    Unreachable,
+    /// The answering owner serves another store.
+    OtherStore,
+    /// An error result, a deadline or any other failure after connecting.
+    Refused,
+}
+
+impl Live {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Credential => "credential_unavailable",
+            Self::Unreachable => "unreachable",
+            Self::OtherStore => "other_store",
+            Self::Refused => "refused",
+        }
+    }
+
+    fn fix(self) -> &'static str {
+        match self {
+            Self::Credential => {
+                "Set the token variable named in the owner's launch to the value the owner was started with, then rerun doctor."
+            }
+            Self::Unreachable => {
+                "Start this store's owner again with its launcher; the published record names a server that does not answer."
+            }
+            Self::OtherStore => {
+                "The published port answers for another store; restart this store's owner."
+            }
+            Self::Refused => {
+                "The owner answered with an error or missed the read deadline; check its log and retry."
+            }
+        }
+    }
+}
+
 pub(crate) fn read(
     store: &Path,
     worktree: bool,
@@ -304,48 +346,168 @@ pub(crate) fn read(
     args: Value,
     doctor: bool,
 ) -> FResult<String> {
-    let record = Record::load(store)?;
-    if worktree && git_common(&std::env::current_dir()?)? != git_common(&record.root)? {
-        return Err(invalid(
+    read_live(store, worktree, tool, args, doctor).map_err(|(_, error)| error)
+}
+
+/// [`read`], with each failure classified for `doctor`. The error text is
+/// unchanged.
+fn read_live(
+    store: &Path,
+    worktree: bool,
+    tool: &'static str,
+    args: Value,
+    doctor: bool,
+) -> Result<String, (Live, FoundryError)> {
+    let refused = |error: FoundryError| (Live::Refused, error);
+    let record = Record::load(store).map_err(refused)?;
+    if worktree
+        && git_common(&std::env::current_dir().map_err(|e| refused(e.into()))?).map_err(refused)?
+            != git_common(&record.root).map_err(refused)?
+    {
+        return Err(refused(invalid(
             "worktree and owner have different Git common directories",
-        ));
+        )));
     }
-    let (token, http) = record
-        .endpoint
-        .credentials()
-        .map_err(|_| invalid("owner credential is missing or invalid"))?;
+    let (token, http) = record.endpoint.credentials().map_err(|_| {
+        (
+            Live::Credential,
+            invalid("owner credential is missing or invalid"),
+        )
+    })?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()?;
+        .build()
+        .map_err(|e| refused(e.into()))?;
     rt.block_on(async {
-        let client=tokio::time::timeout(Duration::from_secs(8),record.endpoint.connect(&token,&http))
-            .await.map_err(|_|invalid("owner connection timed out"))?.map_err(|_|invalid("advertised owner is unavailable"))?;
-        let perform=async {
-            let raw=call(&client,"status",json!({})).await?;
-            let status:Value=serde_json::from_str(&raw)?;
-            if status["store_location_id"]!=record.location {return Err(invalid("connected owner serves another store"))}
-            if doctor {
-                let report=json!({"connection":"authenticated_http","pid":record.pid,"url":record.endpoint.url,"root":record.root,"status":status});
-                return Ok(serde_json::to_string_pretty(&report)?);
+        let connected =
+            tokio::time::timeout(Duration::from_secs(8), record.endpoint.connect(&token, &http))
+                .await
+                .map_err(|_| (Live::Unreachable, invalid("owner connection timed out")))?;
+        let client = match connected {
+            Ok(client) => client,
+            Err(_) => {
+                // For doctor only: one bounded probe tells a rejected token
+                // from a server that does not answer. The owner's bearer gate
+                // answers 401 before any protocol or session work.
+                let rejected = doctor
+                    && tokio::time::timeout(
+                        Duration::from_secs(2),
+                        http.post(&record.endpoint.url).bearer_auth(&token).send(),
+                    )
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .is_some_and(|r| r.status() == reqwest::StatusCode::UNAUTHORIZED);
+                let live = if rejected {
+                    Live::Credential
+                } else {
+                    Live::Unreachable
+                };
+                return Err((live, invalid("advertised owner is unavailable")));
             }
-            if tool=="status"{return Ok(raw)}
-            call(&client,tool,args).await
         };
-        let result=tokio::time::timeout(Duration::from_secs(15),perform).await;
-        client.cancel().await.map_err(|_|invalid("owner session cleanup failed"))?;
-        result.map_err(|_|invalid("owner read deadline exceeded"))?
+        let perform = async {
+            let raw = call(&client, "status", json!({})).await.map_err(refused)?;
+            let status: Value = serde_json::from_str(&raw).map_err(|e| refused(e.into()))?;
+            if status["store_location_id"] != record.location {
+                return Err((Live::OtherStore, invalid("connected owner serves another store")));
+            }
+            if doctor {
+                let report = json!({"connection":"authenticated_http","pid":record.pid,"url":record.endpoint.url,"root":record.root,"status":status});
+                return serde_json::to_string_pretty(&report).map_err(|e| refused(e.into()));
+            }
+            if tool == "status" {
+                return Ok(raw);
+            }
+            call(&client, tool, args).await.map_err(refused)
+        };
+        let result = tokio::time::timeout(Duration::from_secs(15), perform).await;
+        client
+            .cancel()
+            .await
+            .map_err(|_| refused(invalid("owner session cleanup failed")))?;
+        result.map_err(|_| refused(invalid("owner read deadline exceeded")))?
     })
 }
-pub(crate) fn doctor(store: &Path) -> FResult<Value> {
+
+/// One `doctor` layer: a stable code, whether it blocks a client, and a
+/// one-line fix.
+fn layer(code: &str, blocking: bool, fix: &str) -> Value {
+    json!({"code": code, "blocking": blocking, "fix": fix})
+}
+
+/// The published owner's port and token variable, when a valid record exists.
+fn published(store: &Path) -> Option<(u16, String)> {
+    let record = Record::load(store).ok()?;
+    let port = reqwest::Url::parse(&record.endpoint.url).ok()?.port()?;
+    Some((port, record.endpoint.token_env))
+}
+
+/// `doctor`: the existing `connection` report plus `layers`, with
+/// `registration` read from a named host file when one is given.
+pub(crate) fn doctor(
+    store: &Path,
+    host: Option<(&str, &Path)>,
+) -> crate::adapter_error::AResult<Value> {
+    let registration = match host {
+        None => layer(
+            "not_checked",
+            false,
+            "Name the host file with --host HOST --host-config FILE to check Foundry's entry.",
+        ),
+        Some((host, file)) => {
+            let owner = published(store);
+            let owner = owner.as_ref().map(|(port, env)| (*port, env.as_str()));
+            let found = crate::bootstrap::registration(host, file, store, owner)?;
+            layer(found.code(), found.blocking(), found.fix())
+        }
+    };
+    let mut report = doctor_connection(store)?;
+    report["layers"]["registration"] = registration;
+    Ok(report)
+}
+
+/// The `connection` report and the owner and live layers.
+fn doctor_connection(store: &Path) -> FResult<Value> {
     if store.join(FILE).try_exists()? {
-        return Ok(match read(store, false, "status", json!({}), true) {
-            Ok(v) => serde_json::from_str(&v)?,
-            Err(e) => json!({"connection":"advertised_unavailable","reason":e.to_string()}),
+        // A record that does not load names no owner; no connection is tried.
+        if let Err(e) = Record::load(store) {
+            return Ok(json!({
+                "connection": "advertised_unavailable",
+                "reason": e.to_string(),
+                "layers": {
+                    "owner": layer("record_invalid", true, "The published owner record is not a valid private record for this store location; stop any server for this store, remove its .foundry-owner-v1.json and start the owner again."),
+                    "live": layer("not_attempted", false, "No valid owner record, so no connection was attempted."),
+                },
+            }));
+        }
+        let owner = layer(
+            "advertised",
+            false,
+            "None needed: a published record names this store's owner.",
+        );
+        return Ok(match read_live(store, false, "status", json!({}), true) {
+            Ok(v) => {
+                let mut report: Value = serde_json::from_str(&v)?;
+                report["layers"] =
+                    json!({"owner": owner, "live": layer("connected", false, "None needed.")});
+                report
+            }
+            Err((live, e)) => json!({
+                "connection": "advertised_unavailable",
+                "reason": e.to_string(),
+                "layers": {"owner": owner, "live": layer(live.code(), true, live.fix())},
+            }),
         });
     }
+    let not_attempted = layer(
+        "not_attempted",
+        false,
+        "No published owner record, so no connection was attempted.",
+    );
     match Engine::open_existing(store) {
         Ok(engine) => Ok(
-            json!({"connection":"offline","root":engine.workspace_root(),"status":engine.status()?,"semantic_worker":"no resident owner"}),
+            json!({"connection":"offline","root":engine.workspace_root(),"status":engine.status()?,"semantic_worker":"no resident owner","layers":{"owner":layer("offline",false,"None needed: commands open the store directly. Start a shared owner for host access."),"live":not_attempted}}),
         ),
         Err(FoundryError::StoreBusy) => {
             let holders = std::process::Command::new("lsof")
@@ -360,7 +522,9 @@ pub(crate) fn doctor(store: &Path) -> FResult<Value> {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            Ok(json!({"connection":"busy_unadvertised","database_holder_pids":holders}))
+            Ok(
+                json!({"connection":"busy_unadvertised","database_holder_pids":holders,"layers":{"owner":layer("busy_unadvertised",true,"A server without a published record holds the store; stop it, or restart it with --transport streamable-http --advertise-owner."),"live":not_attempted}}),
+            )
         }
         Err(e) => Err(e),
     }
