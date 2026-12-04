@@ -1829,26 +1829,46 @@ fn governed_read(
             }
         }
         let matches = engine.governing_entries(&result.source_spans, control)?;
-        if matches.rows.is_empty() && !matches.partial {
+        if matches.rows.is_empty() && !matches.partial() {
             return Ok(result);
         }
+        let found = matches.rows.len();
+        // The closing line names the bounds that cut rows. Each row keeps room
+        // for the longest closing line this read could print.
+        let notice = |reasons: &[&str], shown: usize| -> FResult<String> {
+            Ok(format!(
+                "gov: partial {{\"reasons\":{},\"shown\":{shown},\"found\":{found}}}\n",
+                serde_json::to_string(reasons)?
+            ))
+        };
+        let reserve =
+            response::count_tokens(&notice(&["scan_limit", "row_limit", "token_limit"], found)?);
         let mut footer = String::new();
-        let notice = "gov: partial (linked evidence incomplete)\n";
         let cap = (budget.tokens / 2).min(1024);
-        let mut partial = matches.partial;
+        let mut token_limit = false;
+        let mut shown = 0;
         let mut spent = 0;
         for row in &matches.rows {
             let line = format!("gov: {}\n", serde_json::to_string(row)?);
             let cost = response::count_tokens(&line);
-            if spent + cost + response::count_tokens(notice) > cap {
-                partial = true;
+            if spent + cost + reserve > cap {
+                token_limit = true;
                 break;
             }
             spent += cost;
+            shown += 1;
             footer.push_str(&line);
         }
-        if partial {
-            footer.push_str(notice);
+        let reasons: Vec<_> = [
+            (matches.scan_limit, "scan_limit"),
+            (matches.row_limit, "row_limit"),
+            (token_limit, "token_limit"),
+        ]
+        .into_iter()
+        .filter_map(|(cut, reason)| cut.then_some(reason))
+        .collect();
+        if !reasons.is_empty() {
+            footer.push_str(&notice(&reasons, shown)?);
         }
         let cost = response::count_tokens(&footer);
         result.text.push_str(&footer);

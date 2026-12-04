@@ -247,7 +247,7 @@ impl Engine {
         } else {
             Default::default()
         };
-        partial |= governing.partial;
+        partial |= governing.partial();
         let mut report = json!({"baseline":"working tree versus admitted index","files":files,"callers_and_tests":callers,"linked_entries_to_review":governing.rows,"partial":partial});
         if let Some(config) = config {
             report["boundaries"] =

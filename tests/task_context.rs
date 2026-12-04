@@ -4449,6 +4449,97 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
         }
         client.cancel().await.unwrap();
     }
+    // A bound that cuts rule lines names itself on the closing line.
+    let ledger = "fn many() {}\nfn few() {}\n";
+    std::fs::write(e.root.join("ledger.rs"), ledger).unwrap();
+    index();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let hash = engine.source("ledger.rs").unwrap().unwrap().hash;
+    let span = |name: &str| {
+        let start = ledger.find(&format!("fn {name}")).unwrap();
+        context_foundry::SourceHandle {
+            workspace_id: e.wid.clone(),
+            path: "ledger.rs".into(),
+            sha256: hash.clone(),
+            start: start as u64,
+            end: (start + ledger[start..].find('\n').unwrap()) as u64,
+        }
+        .to_v2()
+    };
+    let (many, few) = (span("many"), span("few"));
+    let rule = |id: String, handle: &str| {
+        json!({"op":"add","entry":{"id":id,"kind":"decision","text":"Keep it.","author":"Mo",
+            "provenance":"m","source_links":[handle]}})
+    };
+    let edits: Vec<_> = (0..17)
+        .map(|i| rule(format!("m{i:02}"), &many))
+        .chain((0..3).map(|i| rule(format!("f{i}"), &few)))
+        .collect();
+    let send = |command: Value| {
+        let request =
+            task_context::parse(json!({"workspace_id":e.wid,"task_id":"g","command":command}))
+                .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    let revision = send(json!({"op":"create","title":"Ledger"}))["revision"].clone();
+    send(json!({"op":"apply","expected_revision":revision,"edits":edits}));
+    drop(engine);
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    let read = async |handle: &str, tokens: usize| {
+        let args = json!({"handle":handle,"tokens":tokens});
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("retrieve")
+                    .with_arguments(args.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        result.content[0].as_text().unwrap().text.clone()
+    };
+    let closing = |text: &str| -> Value {
+        let last = text.lines().last().unwrap();
+        let notice = last
+            .strip_prefix("gov: partial ")
+            .unwrap_or_else(|| panic!("{text}"));
+        serde_json::from_str(notice).unwrap()
+    };
+    let rows = |text: &str| text.lines().filter(|l| l.starts_with("gov: {")).count();
+    // Sixteen rows with real handles exceed the 1,024-token cap on rule
+    // lines, so the row limit and the token cap both cut this read.
+    let text = read(&many, 16_000).await;
+    let shown = rows(&text);
+    assert!((1..16).contains(&shown), "{text}");
+    assert_eq!(
+        closing(&text),
+        json!({"reasons":["row_limit","token_limit"],"shown":shown,"found":16})
+    );
+    let text = read(&few, 16_000).await;
+    let lines: Vec<_> = text.lines().filter(|l| l.starts_with("gov: ")).collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(!text.contains("gov: partial"));
+    // Half the budget holds two rows and a closing line, never the third row.
+    let cost: usize = lines
+        .iter()
+        .map(|l| context_foundry::response::count_tokens(&format!("{l}\n")))
+        .sum();
+    let text = read(&few, 2 * (cost - 1)).await;
+    assert_eq!(rows(&text), 2, "{text}");
+    assert_eq!(
+        closing(&text),
+        json!({"reasons":["token_limit"],"shown":2,"found":3})
+    );
+    client.cancel().await.unwrap();
 }
 
 #[tokio::test]

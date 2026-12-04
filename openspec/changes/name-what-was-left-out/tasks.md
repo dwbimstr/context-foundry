@@ -36,8 +36,9 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 6. The gov partial line names its reasons
 
-- [ ] 6.1 Write the smallest check that fails today: extend `source_reads_discover_only_current_linked_rules_and_flag_drift`. Link 17 current rules to one function and retrieve it with a budget that holds every row. Parse the last line after `gov: partial ` as JSON and assert `{"reasons":["row_limit"],"shown":16,"found":16}`. Add a case with three linked rules and a small budget that asserts `token_limit`, `shown` 2 and `found` 3. Confirm it fails on the old literal.
-- [ ] 6.2 Implement D7 in `src/task_context/governance.rs` and `src/mcp/tools.rs`. Verify that 6.1 and every `gov:` test in `tests/task_context.rs` pass.
+- [x] 6.1 Write the smallest check that fails today: extend `source_reads_discover_only_current_linked_rules_and_flag_drift`. Link 17 current rules to one function and retrieve it with a budget that holds every row. Parse the last line after `gov: partial ` as JSON and assert `{"reasons":["row_limit"],"shown":16,"found":16}`. Add a case with three linked rules and a small budget that asserts `token_limit`, `shown` 2 and `found` 3. Confirm it fails on the old literal.
+  - Deviation (apply, 2026-12-04): `{"reasons":["row_limit"],"shown":16,"found":16}` cannot occur. A `gov:` row with a real handle costs about 75 tokens, so sixteen rows exceed the 1,024-token cap and the cap cuts first (13 rows shown in the test). The test asserts the reachable line instead: `reasons` `["row_limit","token_limit"]`, `found` 16 and `shown` equal to the printed rows. The delta scenario "The row limit stops the scan" is amended to match. Each row now reserves the tokens of the longest closing line (all three reasons), so a read can show one row fewer than before near the cap.
+- [x] 6.2 Implement D7 in `src/task_context/governance.rs` and `src/mcp/tools.rs`. Verify that 6.1 and every `gov:` test in `tests/task_context.rs` pass.
 
 ## 7. diff_impact names why it is partial
 

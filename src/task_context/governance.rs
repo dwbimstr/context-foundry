@@ -7,7 +7,16 @@ use crate::store::{HandleRef, SourceHandle};
 #[derive(Default)]
 pub(crate) struct Governance {
     pub rows: Vec<Value>,
-    pub partial: bool,
+    /// The 8 MiB record scan stopped before the last notebook.
+    pub scan_limit: bool,
+    /// A seventeenth row was found after sixteen.
+    pub row_limit: bool,
+}
+
+impl Governance {
+    pub(crate) fn partial(&self) -> bool {
+        self.scan_limit || self.row_limit
+    }
 }
 
 impl Engine {
@@ -34,7 +43,7 @@ impl Engine {
             let (id, raw) = row?;
             scanned += raw.value().len();
             if scanned > 8 * MAX_REQUEST_BYTES {
-                result.partial = true;
+                result.scan_limit = true;
                 break;
             }
             let task = decode(raw.value(), id.value(), &workspace)?;
@@ -94,7 +103,7 @@ impl Engine {
                         continue;
                     };
                     if result.rows.len() == 16 {
-                        result.partial = true;
+                        result.row_limit = true;
                         return Ok(result);
                     }
                     let mut row = json!({"task_id":task.task_id,"revision":task.revision,"entry_id":entry.id,

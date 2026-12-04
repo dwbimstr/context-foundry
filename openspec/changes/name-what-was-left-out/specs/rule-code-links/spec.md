@@ -47,8 +47,8 @@ The closing line SHALL read `gov: partial` followed by a JSON object. Its `reaso
 Evidence (proposed): src/mcp/tools.rs `governed_read`, src/task_context/governance.rs · tests/task_context.rs::source_reads_discover_only_current_linked_rules_and_flag_drift, extended
 
 #### Scenario: The row limit stops the scan
-- **WHEN** a client retrieves code that 17 current rules link to, with a budget large enough for all rows
-- **THEN** the closing line is `gov: partial {"reasons":["row_limit"],"shown":16,"found":16}`
+- **WHEN** a client retrieves code that 17 current rules link to, with a large budget
+- **THEN** the closing line's `reasons` is `["row_limit","token_limit"]`, `found` is 16 and `shown` equals the printed rows, fewer than 16, because sixteen rows with real handles exceed the 1,024-token cap
 
 #### Scenario: Rows cut by the token cap
 - **WHEN** a client retrieves code that three current rules link to, with a token budget whose half holds only two rule rows
