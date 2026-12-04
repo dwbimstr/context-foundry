@@ -1629,6 +1629,12 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             instructions.contains(r#"{"op":"render","max_bytes":8192}"#),
             enabled
         );
+        // A moved rule is quoted on a read, so the reader is told it is not yet renewed.
+        assert_eq!(
+            instructions.contains("moved_link")
+                && instructions.contains("reconfirm_link only on the operator's explicit request"),
+            enabled
+        );
         let catalog = client.list_tools(None).await.unwrap();
         assert_eq!(
             catalog.tools.iter().any(|t| t.name == "task_context"),
