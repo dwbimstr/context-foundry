@@ -2990,10 +2990,10 @@ impl Engine {
         let id = self.require_workspace_id()?;
         if crate::digest(canonical.as_os_str().as_encoded_bytes()) != id {
             let tx = self.db.begin_read()?;
-            if !tx
+            if tx
                 .open_table(META)?
                 .get("workspace_origin")?
-                .is_some_and(|v| crate::digest(v.value().as_bytes()) == id)
+                .is_none_or(|v| crate::digest(v.value().as_bytes()) != id)
             {
                 return Err(FoundryError::WrongWorkspace);
             }
@@ -3034,7 +3034,7 @@ impl Engine {
                 let (path, raw) = row?;
                 let meta: SourceMeta = decode(raw.value(), "source")?;
                 let current = reader.working_text(self, path.value(), control)?;
-                if !current.is_some_and(|s| crate::digest(s.as_bytes()) == meta.hash) {
+                if current.is_none_or(|s| crate::digest(s.as_bytes()) != meta.hash) {
                     return Err(FoundryError::Conflict(format!(
                         "moved checkout differs at {}",
                         path.value()
