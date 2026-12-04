@@ -152,15 +152,19 @@ impl Engine {
                     };
                     let refs = match self.references(&request) {
                         Ok(refs) => refs,
-                        Err(FoundryError::Scip {
-                            code: why @ ("symbol_not_found" | "ambiguous_symbol"),
-                            ..
-                        }) => {
-                            row["compiler_coverage"] = json!(why);
+                        Err(error) => {
+                            let coverage = match error {
+                                e if e.is_missing_compiler_definition() => "no_compiler_definition",
+                                FoundryError::Scip {
+                                    code: why @ ("symbol_not_found" | "ambiguous_symbol"),
+                                    ..
+                                } => why,
+                                other => return Err(other),
+                            };
+                            row["compiler_coverage"] = json!(coverage);
                             units.push(row);
                             continue;
                         }
-                        Err(e) => return Err(e),
                     };
                     row["compiler_coverage"] = json!(refs.coverage);
                     partial |= refs.more;

@@ -134,7 +134,10 @@ baseline is the admitted source snapshot and the comparison reads named
 working files. A staged Git index and files changed after a watcher has
 already refreshed the baseline need a different comparison. The response
 identifies indexed and working units, compiler coverage, syntax call/test
-candidates, and linked notebook entries to review. A missing source has its
+candidates, and linked notebook entries to review. A syntax unit such as a
+Rust `impl` may lack an exact compiler definition. Its indexed row reports
+`compiler_coverage: "no_compiler_definition"` and the comparison continues
+with the methods and other affected units. A missing source has its
 own status. Multi-line insertions and deletions can yield a conservative
 range. Each report accepts one to eight paths and up to 1 MiB of source per
 file. Bounded evidence windows set `partial`, and insufficient output budget
