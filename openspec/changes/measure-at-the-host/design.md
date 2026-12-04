@@ -50,6 +50,14 @@ The format is an undocumented host internal. The recipe therefore reads only the
 - [Operators mislabel a pair] → The report labels outcomes `externally_reported_not_attested` as today; Foundry checks only label shape.
 - [Adding `operator_turns` changes the documented v1 object] → Additive; the contract is amended in place and existing tests are extended rather than replaced.
 
+## Open question from step 1
+
+Should `codex-v1` also attribute the `McpToolCall` items that Codex Desktop logs inside a code-mode `exec`, naming them `<server>.<tool>`? Step 1 found that every Foundry read in the two desktop chats is one of these. Today the recipe charges all their results to `exec`. Reading them is a recipe change, so the step 1 rule keeps it out of this change unless the owner adds it.
+- **Option A.** Amend `codex-v1` in place: report the nested calls as their own `tools` rows, and keep `exec` with only its own direct results.
+- **Option B.** Add a `codex-v2` recipe and leave `codex-v1` byte-identical.
+
+Either way the token arithmetic is unchanged.
+
 ## Migration Plan
 
 Additive. Existing manifests and sessions produce the same figures; OMP and Codex outputs gain one field. Rollback is a revert of the commit. No store, profile or host configuration changes.
