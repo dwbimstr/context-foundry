@@ -124,6 +124,17 @@ pub enum Command {
         expected_revision: u64,
         edits: Vec<Edit>,
     },
+    /// Attributed re-confirmation of one source link whose file changed.
+    /// `handle` is the link as cited or as last re-confirmed; `to` names the
+    /// bytes when the linked ones are not found intact exactly once.
+    ReconfirmLink {
+        expected_revision: u64,
+        entry_id: String,
+        handle: String,
+        author: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+    },
     Capture {
         expected_revision: u64,
         source: String,
@@ -672,6 +683,130 @@ impl Task {
         }
         Ok(changed)
     }
+    /// The explicit, attributed edit that makes a link whose file changed
+    /// fresh again. `Entry` keeps the citation; the confirmed handle and its
+    /// author go to `link_state`. Bytes found intact exactly once are followed;
+    /// anything else needs the operator's own `to`. Returns the link for the
+    /// reply and whether the notebook changed.
+    fn reconfirm_link(
+        &mut self,
+        tx: &redb::WriteTransaction,
+        read: &redb::ReadTransaction,
+        cmd: &Command,
+        revision: u64,
+    ) -> FResult<(Value, bool)> {
+        let Command::ReconfirmLink {
+            entry_id,
+            handle,
+            author,
+            to,
+            ..
+        } = cmd
+        else {
+            return Err(invalid("not a link re-confirmation"));
+        };
+        let to = to.as_deref();
+        text(author, 256)?;
+        let workspace = self.workspace_id.clone();
+        let item = self.entry_mut(entry_id)?;
+        if item.entry.is_captured_source() {
+            return Err(invalid(
+                "a captured original keeps its citation; source_review locates its passages again",
+            ));
+        }
+        let links = item.entry.source_links.len();
+        let i = item
+            .link_handles()
+            .position(|link| link == handle)
+            .or_else(|| item.entry.source_links.iter().position(|l| l == handle))
+            .ok_or_else(|| {
+                invalid("handle is not a source link of this entry; copy it from inspect")
+            })?;
+        let previous = item.link_handles().nth(i).expect("link exists").to_owned();
+        let mut link = json!({"cited":item.entry.source_links[i],"previous":previous});
+        let mut missing = false;
+        let fresh = match store::verified_link_span(tx, &workspace, &previous) {
+            Ok(found) => Some(found),
+            Err(FoundryError::StaleHandle) => None,
+            Err(FoundryError::NotFound) => {
+                missing = true;
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        if let Some((body, span)) = fresh {
+            if to.is_some_and(|to| to != previous) {
+                return Err(invalid(
+                    "link is fresh; add a superseding entry to cite other bytes",
+                ));
+            }
+            link["handle"] = json!(previous);
+            let anchor = Anchor::of(&body[span.clone()]);
+            if item.link_anchor(i).is_some() || anchor.is_none() {
+                return Ok((link, false));
+            }
+            link["basis"] = json!("fresh_bytes");
+            link["lines"] = json!({"current":line_range(&body, span.start, span.end)});
+            item.link_state.resize_with(links, LinkState::default);
+            item.link_state[i].anchor = anchor;
+            return Ok((link, true));
+        }
+        let cited = store::HandleRef::parse(&previous)?;
+        let mut moved = None;
+        let state = match item.link_anchor(i) {
+            _ if missing => "missing",
+            None => "unanchored",
+            Some(anchor) => match crate::boundary::source_in(read, &cited.path)? {
+                None => "missing",
+                Some((source, body)) => match locate_anchor(&body, anchor) {
+                    Located::Moved(at) => {
+                        moved = Some(relocated(&cited, &source, &body, at, anchor).0);
+                        "moved"
+                    }
+                    Located::Repeated => "repeated",
+                    Located::Changed => "changed",
+                    Located::Unchecked => "unchecked",
+                },
+            },
+        };
+        let (new, basis) = match (moved, to) {
+            (Some(found), Some(to)) if to != found => {
+                return Err(invalid(&format!(
+                    "the linked bytes moved intact to {found}; omit `to` or pass that handle"
+                )));
+            }
+            (Some(found), _) => (found, "identical_bytes"),
+            (None, Some(to)) => (to.to_owned(), "operator_selected"),
+            (None, None) => {
+                return Err(invalid(&format!(
+                    "link is {state}: its bytes were not found intact exactly once. Pass `to` with a fresh handle for the bytes this entry governs now"
+                )));
+            }
+        };
+        // A selected handle passes the checks of a new citation; a different path is a renamed file.
+        let (body, span) = store::verified_link_span(tx, &workspace, &new)?;
+        item.link_state.resize_with(links, LinkState::default);
+        let state = &mut item.link_state[i];
+        if basis == "operator_selected" {
+            state.anchor = Some(
+                Anchor::of(&body[span.clone()]).ok_or_else(|| invalid("`to` names no bytes"))?,
+            );
+        }
+        // The citation itself stays in `Entry`, so the oldest confirmation can go.
+        if state.confirmed.len() == MAX_CONFIRMATIONS {
+            state.confirmed.remove(0);
+        }
+        state.confirmed.push(Confirmation {
+            handle: new.clone(),
+            author: author.clone(),
+            revision,
+            basis: basis.to_owned(),
+        });
+        link["handle"] = json!(new);
+        link["basis"] = json!(basis);
+        link["lines"] = json!({"current":line_range(&body, span.start, span.end)});
+        Ok((link, true))
+    }
     fn valid(&self) -> FResult<()> {
         id(&self.task_id)?;
         if self.workspace_id.len() != 64
@@ -895,10 +1030,14 @@ pub fn parse(value: Value) -> FResult<Request> {
     {
         return Err(invalid("feature_title must be a string when supplied"));
     }
-    let field_hint = if value["command"]["op"] == "cite_source" {
-        "cite_source requires expected_revision, entry_id, origin_task_id, origin_entry_id, capture_revision, quote and author. Read capture_revision from the original capture receipt or inspect the origin notebook."
-    } else {
-        "invalid task request fields"
+    let field_hint = match value["command"]["op"].as_str() {
+        Some("cite_source") => {
+            "cite_source requires expected_revision, entry_id, origin_task_id, origin_entry_id, capture_revision, quote and author. Read capture_revision from the original capture receipt or inspect the origin notebook."
+        }
+        Some("reconfirm_link") => {
+            "reconfirm_link requires expected_revision, entry_id, handle and author; `to` is optional. Copy handle from the entry's source_links in inspect."
+        }
+        _ => "invalid task request fields",
     };
     let request: Request = serde_json::from_value(value).map_err(|_| invalid(field_hint))?;
     if !matches!(
@@ -1123,6 +1262,15 @@ fn located_links(
     }
     Ok(links)
 }
+/// For `inspect`: every re-confirmation a link still holds, oldest first.
+fn link_history(item: &StoredEntry, mut links: Vec<Value>) -> Vec<Value> {
+    for (link, state) in links.iter_mut().zip(&item.link_state) {
+        if !state.confirmed.is_empty() {
+            link["confirmed"] = json!(state.confirmed);
+        }
+    }
+    links
+}
 /// `sources` adds link detail for a view that is only displayed; the packed
 /// task view and the host packet are digested and keep the plain links.
 fn render_view(
@@ -1336,6 +1484,7 @@ impl Engine {
             Command::Create { .. }
             | Command::Handoff(_)
             | Command::Apply { .. }
+            | Command::ReconfirmLink { .. }
             | Command::Capture { .. }
             | Command::ClarifyProposal { .. }
             | Command::CiteSource(_)
@@ -1611,7 +1760,7 @@ impl Engine {
                         result["title"] = json!(task.title);
                         result["checkpoints"] = json!(task.checkpoints.keys().collect::<Vec<_>>());
                         let mut sources = LinkSources::default();
-                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":located_links(&tx, e, &mut sources)?,"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
+                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
                     }
                     Command::Peek {
                         entry_id,
@@ -1837,6 +1986,9 @@ impl Engine {
                 }
                 (
                     Command::Apply {
+                        expected_revision, ..
+                    }
+                    | Command::ReconfirmLink {
                         expected_revision, ..
                     }
                     | Command::Capture {
@@ -2073,6 +2225,17 @@ impl Engine {
                 return Ok(json!({"task_id":task.task_id,"revision":task.revision,
                     "outcome":"existing","disposition":choice.disposition}));
             }
+            let mut reconfirmed = None;
+            if let Command::ReconfirmLink { entry_id, .. } = &request.command {
+                // The writer owns the transaction; this snapshot cannot race another writer.
+                let (link, changed) =
+                    task.reconfirm_link(&tx, &self.db.begin_read()?, &request.command, revision)?;
+                if !changed {
+                    return Ok(json!({"task_id":task.task_id,"revision":task.revision,
+                        "outcome":"existing","entry_id":entry_id,"link":link}));
+                }
+                reconfirmed = Some((entry_id, link));
+            }
             if matches!(request.command, Command::Forget { .. }) {
                 let mut removed = Vec::new();
                 let mut retained = BTreeMap::new();
@@ -2137,6 +2300,10 @@ impl Engine {
             }
             if let Command::ReviewConnection(choice) = &request.command {
                 result["disposition"] = json!(choice.disposition);
+            }
+            if let Some((entry_id, link)) = reconfirmed {
+                result["entry_id"] = json!(entry_id);
+                result["link"] = link;
             }
             if let Some(edits) = &handoff_edits {
                 for edit in edits {
