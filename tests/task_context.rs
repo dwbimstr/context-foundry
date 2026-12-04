@@ -4309,6 +4309,12 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
                 entry.as_object_mut().unwrap().remove("link_state");
             }
             if let Some(size) = fill {
+                record["entries"].as_array_mut().unwrap().retain(|entry| {
+                    !entry["entry"]["id"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("filler-")
+                });
                 let filler = |id: usize, bytes: usize| {
                     let text = "x".repeat(bytes);
                     let mut stored = record["entries"][2].clone();
@@ -4362,13 +4368,31 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     // A notebook with no room for an anchor still takes the write it was given.
     legacy(Some(2 * 1024 * 1024 - 64));
     let engine = Engine::open_existing(&e.store).unwrap();
-    apply(
+    let r = apply(
         &engine,
         r,
         json!([{"op":"select","entry_id":"later","selected":false}]),
     )
-    .unwrap();
+    .unwrap()["revision"]
+        .as_u64()
+        .unwrap();
     let full = stored(&engine);
     assert_eq!(full[3]["view"]["selected"], false);
     assert!(full[0].get("link_state").is_none());
+    // With room for one anchor of two, the write keeps the one that fits.
+    engine.replace_source("drift.rs", &source).unwrap();
+    drop(engine);
+    let one = format!(",\"link_state\":{}", written[0]["link_state"]).len();
+    legacy(Some(2 * 1024 * 1024 - one * 3 / 2));
+    let engine = Engine::open_existing(&e.store).unwrap();
+    apply(
+        &engine,
+        r,
+        json!([{"op":"select","entry_id":"later","selected":true}]),
+    )
+    .unwrap();
+    let partial = stored(&engine);
+    assert_eq!(partial[3]["view"]["selected"], true);
+    assert_eq!(partial[0]["link_state"], written[0]["link_state"]);
+    assert!(partial[1].get("link_state").is_none());
 }

@@ -550,6 +550,13 @@ fn entry_valid(entry: &Entry) -> FResult<()> {
     }
     Ok(())
 }
+/// What `link_state` adds to its entry's encoded row; an empty one is not written.
+fn link_state_bytes(state: &[LinkState]) -> FResult<usize> {
+    if state.is_empty() {
+        return Ok(0);
+    }
+    Ok(",\"link_state\":".len() + crate::json_len(&state)?)
+}
 impl Task {
     fn superseded(&self, id: &str) -> bool {
         self.entries
@@ -610,28 +617,30 @@ impl Task {
     /// Anchor the links of earlier entries that have no anchor yet, as in a
     /// notebook written before anchors existed. Only a link that is fresh in
     /// this write transaction is anchored; captured originals are left alone.
-    /// Returns the previous state of each entry it changed.
+    /// `room` is what the encoded record may still grow by: an anchor that
+    /// does not fit ends the pass, so a nearly full notebook keeps the ones
+    /// that did and reconstructs at most one source for nothing.
     fn backfill_anchors(
         &mut self,
         tx: &redb::WriteTransaction,
         earlier: usize,
-    ) -> FResult<Vec<(usize, Vec<LinkState>)>> {
+        mut room: usize,
+    ) -> FResult<bool> {
         // Each anchor reconstructs one source of up to 2 MiB; later writes continue.
         let mut budget = 32;
-        let mut changed = Vec::new();
-        for (index, item) in self.entries[..earlier].iter_mut().enumerate() {
-            if budget == 0 {
-                break;
-            }
+        let mut changed = false;
+        'entries: for item in &mut self.entries[..earlier] {
             let links = item.entry.source_links.len();
             if (0..links).all(|i| item.link_anchor(i).is_some()) || item.entry.is_captured_source()
             {
                 continue;
             }
-            let before = item.link_state.clone();
             let handles: Vec<String> = item.link_handles().map(str::to_owned).collect();
             for (i, handle) in handles.iter().enumerate() {
-                if budget == 0 || item.link_anchor(i).is_some() {
+                if budget == 0 {
+                    break 'entries;
+                }
+                if item.link_anchor(i).is_some() {
                     continue;
                 }
                 // The file digest is compared before any chunk is read.
@@ -645,14 +654,20 @@ impl Task {
                     ) => None,
                     Err(error) => return Err(error),
                 };
-                if anchor.is_some() {
-                    item.link_state.resize_with(links, LinkState::default);
-                    item.link_state[i].anchor = anchor;
-                    budget -= 1;
+                if anchor.is_none() {
+                    continue;
                 }
-            }
-            if item.link_state != before {
-                changed.push((index, before));
+                let mut state = item.link_state.clone();
+                state.resize_with(links, LinkState::default);
+                state[i].anchor = anchor;
+                let cost = link_state_bytes(&state)? - link_state_bytes(&item.link_state)?;
+                if cost > room {
+                    break 'entries;
+                }
+                room -= cost;
+                budget -= 1;
+                item.link_state = state;
+                changed = true;
             }
         }
         Ok(changed)
@@ -1971,14 +1986,12 @@ impl Engine {
                         item.decision_revision = Some(revision);
                     }
                 }
-                let backfilled = task.backfill_anchors(&tx, original_count)?;
-                task.valid()?;
+                // The write is sized first: anchors only take the room it leaves.
                 let mut encoded = serde_json::to_string(&task)?;
-                if encoded.len() > MAX_RECORD_BYTES && !backfilled.is_empty() {
-                    // A nearly full notebook still accepts the write it was asked for.
-                    for (index, before) in backfilled {
-                        task.entries[index].link_state = before;
-                    }
+                let room = MAX_RECORD_BYTES.saturating_sub(encoded.len());
+                let anchored = task.backfill_anchors(&tx, original_count, room)?;
+                task.valid()?;
+                if anchored {
                     encoded = serde_json::to_string(&task)?;
                 }
                 if encoded.len() > MAX_RECORD_BYTES {
