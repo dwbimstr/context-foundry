@@ -6,6 +6,12 @@
 - [x] 1.2 Add a dated receipt to docs/validation.md: binary commit, host and version, each file's `session_sha256`, whole-chat input, cached and output tokens, per-tool calls and result bytes, `unattributed_results` and `unparsed_lines`, beside the read counts. Label it descriptive, one chat per version, different binaries and catalogs, not a saving. Run `node scripts/check-links.mjs`.
   - Finding (apply, 2026-12-04): the check failed. Both records exist and import with `complete: true`. Their token totals match each record's last `token_count`, but `tools` shows only Codex Desktop's code-mode `exec` wrapper (9 and 5 calls). The 57 and 11 Foundry calls are `McpToolCall` items in `event_msg` `item_completed` events, which `codex-v1` does not read. Group 1 stops here, as the design requires. Task 2.4 can report operator turns but not Foundry calls for these chats until a recipe reads those items. See [receipt](../../../docs/validation.md#host-usage-of-the-two-recorded-desktop-chats--2026-12-04).
 
+## 1b. Codex code-mode calls (owner, 2026-12-04, "Amend codex-v1 (A)")
+
+- [x] 1.3 Smallest failing check: tests/usage.rs::codex_counts_mcp_calls_nested_in_code_mode_once over the new fixture tests/fixtures/usage/codex-code-mode.jsonl. It failed before the change: only `exec` and `js` were reported.
+- [x] 1.4 In src/usage.rs, `import_codex` collects `McpToolCall` items and counts them after the last line, as `<server>.<tool>` rows marked `nested`. Mirrors and repeated ids are skipped. `ToolCounters` gains `nested`, which is serialized only when true. All 11 tests in tests/usage.rs pass. The contract and spec delta are amended.
+- [x] 1.5 Real-consumer replay: rerun 1.1 with the amended build. Each record's nested rows must equal a separate count of distinct, unmirrored `McpToolCall` items. The `exec` row and token figures must be unchanged. A record whose MCP items all mirror top-level calls must gain no row.
+
 ## 2. Operator turns in every recipe
 
 - [ ] 2.1 Smallest failing check: extend the OMP and Codex fixtures under tests/fixtures/usage/ (one typed OMP `user` message; two Codex `user_message` events plus one injected `response_item` user message) and assert `operator_turns` 1 and 2 in tests/usage.rs::operator_turns_count_typed_messages_only. It fails today because the field does not exist.

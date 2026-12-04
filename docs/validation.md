@@ -38,6 +38,29 @@ event with an `McpToolCall` item. `codex-v1` reads only top-level
 count of those `McpToolCall` items; no recipe produced them. As the change's
 design requires, group 1 stops here.
 
+**Amended recipe.** The owner chose to amend `codex-v1` in place (2026-12-04,
+“Amend codex-v1 (A)”). The recipe now counts each `McpToolCall` item once as
+`<server>.<tool>`, in a row marked `nested`. It skips an item whose id is also a
+top-level call, because that call is already counted. The new test
+`codex_counts_mcp_calls_nested_in_code_mode_once` failed before the change.
+
+The amended debug build at the branch head re-imported both records:
+
+| | 57-read chat | 11-read chat |
+| --- | --- | --- |
+| `context-foundry-capacity-check.status` | 1 call, 407 result bytes | 1 call, 423 result bytes |
+| `context-foundry-capacity-check.task_context` | 56 calls, 32,971 result bytes | 10 calls, 7,417 result bytes |
+| `exec` and token figures | Unchanged | Unchanged |
+
+Both now match the recorded reads, 57 and 11. They also match exactly a
+separate count of distinct, unmirrored `McpToolCall` items, by name, calls and
+bytes. One more Codex record on the Mac was re-imported, from a session where
+`js` calls are also logged as MCP items. Its 25 items all mirror top-level `js`
+calls; it gained no row, and nothing was counted twice.
+
+Nested bytes are what the `exec` runtime received from Foundry. The model saw
+`exec`'s own output: 27,222 and 18,494 bytes.
+
 These figures describe two chats, one each, run on different binaries and
 catalogs. They are not a measured saving. Both chats show one typed operator
 message, which carried all five questions. No model ran, and no paid call was

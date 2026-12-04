@@ -27,9 +27,10 @@ import read both December 1 desktop chats:
 - the 57-read chat used 336,882 input tokens, 96% of them cached;
 - the 11-read chat used 187,577.
 
-It could not count their Foundry reads. Codex Desktop logged them inside a
-code-mode `exec`, which the recipe does not read. That is the step 1 finding of
-`measure-at-the-host`, and it leaves an owner choice open on that change.
+At first it could not count their Foundry reads. Codex Desktop had logged them
+inside a code-mode `exec`, which the recipe did not read. On the owner's choice,
+`codex-v1` now counts each nested call once: 57 and 11 Foundry calls, matching
+the recorded reads.
 [Receipt](validation.md#host-usage-of-the-two-recorded-desktop-chats--2026-12-04).
 
 **Replies that say what they left out, December 4.** On branch
