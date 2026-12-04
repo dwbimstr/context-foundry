@@ -756,9 +756,12 @@ impl Task {
         let state = match item.link_anchor(i) {
             _ if missing => "missing",
             None => "unanchored",
-            Some(anchor) => match crate::boundary::source_in(read, &cited.path)? {
-                None => "missing",
-                Some((source, body)) => match locate_anchor(&body, anchor) {
+            Some(anchor) => match crate::boundary::source_in(read, &cited.path) {
+                Ok(None) => "missing",
+                // A damaged source cannot be searched; `to` may still name other bytes.
+                Err(FoundryError::CorruptSource(_)) => "unchecked",
+                Err(error) => return Err(error),
+                Ok(Some((source, body))) => match locate_anchor(&body, anchor) {
                     Located::Moved(at) => {
                         moved = Some(relocated(&cited, &source, &body, at, anchor).0);
                         "moved"
@@ -1168,7 +1171,12 @@ impl LinkSources {
     ) -> FResult<Option<&(store::SourceMeta, String)>> {
         if !self.bodies.contains_key(path) {
             let read = if self.bytes < Self::BYTES {
-                crate::boundary::source_in(tx, path)?
+                match crate::boundary::source_in(tx, path) {
+                    // Link detail is display only: a damaged source leaves it
+                    // unchecked, as the status check never read the chunks.
+                    Err(FoundryError::CorruptSource(_)) => None,
+                    read => read?,
+                }
             } else {
                 None
             };
@@ -1272,7 +1280,8 @@ fn link_history(item: &StoredEntry, mut links: Vec<Value>) -> Vec<Value> {
     links
 }
 /// `sources` adds link detail for a view that is only displayed; the packed
-/// task view and the host packet are digested and keep the plain links.
+/// task view and the host packet are digested and keep the plain links. The
+/// live host reads `render`, so it drops the detail (`task_host::live`).
 fn render_view(
     tx: &redb::ReadTransaction,
     task: &Task,

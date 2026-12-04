@@ -4775,6 +4775,14 @@ fn a_rule_withheld_for_its_link_is_named_without_its_text() {
     assert_eq!(followed["stale_omitted"], 1);
     assert_eq!(followed["withheld"], moved["withheld"]);
 
+    // Reached by its own wording and through the explanation, it is named once.
+    let both = ask(
+        &format!("{question} And who reconciles pigment slips before shipment?"),
+        None,
+    );
+    assert_eq!(both["stale_omitted"], 2);
+    assert_eq!(both["withheld"], moved["withheld"]);
+
     let ids = |reply: &Value| -> Vec<String> {
         reply["withheld"]
             .as_array()
@@ -5321,6 +5329,103 @@ fn reconfirmation_never_guesses_and_refuses_what_it_cannot_follow() {
         matches!(&refused, FoundryError::InvalidArgument(m) if m.contains("superseded")),
         "{refused:?}"
     );
+}
+#[test]
+fn a_link_to_a_missing_damaged_or_repeated_source_waits_for_the_operators_choice() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let rule = "fn archive_guard(record: &Record) -> bool { record.approved }";
+    let source = format!("fn unrelated() {{}}\n{rule}\n");
+    let handle = |path: &str, body: &str, at: usize| {
+        format!(
+            "{path}#{at}-{}@{}.{}",
+            at + rule.len(),
+            &context_foundry::digest(body.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    let cited = |id: &str| handle(&format!("{id}.rs"), &source, source.find(rule).unwrap());
+    let ids = ["gone", "damaged", "twice"];
+    let edits: Vec<Value> = ids
+        .iter()
+        .map(|id| {
+            engine.replace_source(&format!("{id}.rs"), &source).unwrap();
+            let mut entry = add(id, "decision", &format!("Keep the {id} guard."));
+            entry["entry"]["source_links"] = json!([cited(id)]);
+            entry
+        })
+        .collect();
+    let saved = apply(&engine, create(&engine), json!(edits)).unwrap();
+    // A rename leaves the index at the old path; the other files are edited.
+    assert!(engine.delete_source("gone.rs").unwrap());
+    engine.replace_source("renamed.rs", &source).unwrap();
+    let audited = format!("// audited\n{source}");
+    engine.replace_source("damaged.rs", &audited).unwrap();
+    let doubled = format!("{source}{rule}\n");
+    engine.replace_source("twice.rs", &doubled).unwrap();
+    drop(engine);
+    context_foundry::testkit::remove_chunk(&e.store, "damaged.rs", 0);
+    let engine = Engine::open_existing(&e.store).unwrap();
+
+    // Each state is reported without its bytes being guessed; a damaged
+    // source does not fail the notebook read.
+    let expected = json!([
+        [{"handle":cited("gone"),"status":"missing"}],
+        [{"handle":cited("damaged"),"status":"stale","bytes":"unchecked"}],
+        [{"handle":cited("twice"),"status":"stale","bytes":"repeated"}]
+    ]);
+    for op in [
+        json!({"op":"inspect"}),
+        json!({"op":"render","max_bytes":8192}),
+    ] {
+        let view = call(&engine, op).unwrap();
+        let links: Vec<&Value> = view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| &entry["source_links"])
+            .collect();
+        assert_eq!(json!(links), expected);
+    }
+    let renew = |id: &str, revision: &Value, to: Option<&str>| {
+        let mut cmd = json!({"op":"reconfirm_link","expected_revision":revision,"entry_id":id,
+            "handle":cited(id),"author":"Records lead"});
+        if let Some(to) = to {
+            cmd["to"] = json!(to);
+        }
+        call(&engine, cmd)
+    };
+    let mut r = saved["revision"].clone();
+    let renamed = handle("renamed.rs", &source, source.find(rule).unwrap());
+    let second = handle("twice.rs", &doubled, doubled.rfind(rule).unwrap());
+    for (id, state, to) in [
+        ("gone", "missing", &renamed),
+        ("damaged", "unchecked", &renamed),
+        ("twice", "repeated", &second),
+    ] {
+        let refused = renew(id, &r, None).unwrap_err();
+        assert!(
+            matches!(&refused, FoundryError::InvalidArgument(m)
+                if m.starts_with(&format!("link is {state}:")) && m.contains("`to`")),
+            "{refused:?}"
+        );
+        let done = renew(id, &r, Some(to)).unwrap();
+        assert_eq!(
+            done["link"],
+            json!({"cited":cited(id),"previous":cited(id),"handle":to,
+                "basis":"operator_selected","lines":{"current":if id == "twice" { "3-3" } else { "2-2" }}})
+        );
+        r = done["revision"].clone();
+    }
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    for (entry, to) in [&renamed, &renamed, &second].into_iter().enumerate() {
+        let link = &view["entries"][entry]["source_links"][0];
+        assert_eq!(
+            (&link["handle"], &link["status"]),
+            (&json!(to), &json!("fresh"))
+        );
+        assert!(link.get("bytes").is_none());
+    }
 }
 fn to_end(handle: &str) -> &str {
     let (_, range) = handle.rsplit_once('#').unwrap();

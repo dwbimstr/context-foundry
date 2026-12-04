@@ -100,9 +100,11 @@ Spec 007 owns admission and routes each retrieval to the handle's workspace.
 A notebook entry's source link names a byte range in one version of a file,
 so an indexed edit anywhere in that file makes the link stale. When a link is
 written, the entry records the length, digest and first bytes of the linked
-span. A later write to the same notebook records them for an earlier link
-that is still fresh. A stale link without that record is `unanchored`, and
-Foundry cannot say what became of its bytes.
+span. A later write to the same notebook records them for earlier links
+that are still fresh, at most 32 a write and only while the record has room.
+A captured original saved before this record existed never gains one. A
+stale link without that record is `unanchored`, and Foundry cannot say what
+became of its bytes.
 
 For a recorded span, compare its bytes with the complete current indexed
 file at the link's path. `moved` means they occur exactly once, at the cited
@@ -112,8 +114,11 @@ occurrence, including overlaps, and no occurrence is chosen. `changed` means
 none. `unchecked` means the search reached its work limit first. `inspect`,
 `render`, a `source_review` claim and the `withheld` list of `find_decisions`
 report this state in `bytes` beside the link's `stale` status. A link whose
-file has left the index has status `missing` and no `bytes`. Byte-capped
-briefs and review digests keep the handle and status alone.
+file has left the index has status `missing` and no `bytes`. A stale link
+into a file whose stored chunks are damaged is `unchecked`. Byte-capped
+briefs, review digests and the gateway's
+[live task view](adapter-economics.md#live-owner-synchronization--2026-10-10)
+keep the handle and status alone.
 
 A moved link is still stale and authorizes nothing. Its rule stays out of
 decision candidates, and every operation that requires a fresh link still

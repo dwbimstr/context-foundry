@@ -294,7 +294,8 @@ This adds one migration and one record validator, without another index or queue
   its original citation, ID and digest.
   [Link rules](../003-agent-retrieval-context/contracts/shared-source-review.md#a-code-link-after-an-indexed-edit).
   A write records the length, digest and first bytes of each fresh code link's span
-  in the same task record, which `export` includes. Use the updated experimental
+  in the same task record, which `export` includes. A captured original saved before
+  this record existed keeps none. Use the updated experimental
   reader for records containing link state. An older binary rejects them.
 - Edits add, select, pin, fold, expand, checkpoint and restore. Requirements and
   constraints stay selected, pinned and expanded. A folded summary is explicitly a

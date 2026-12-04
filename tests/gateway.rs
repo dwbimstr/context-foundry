@@ -4456,6 +4456,22 @@ async fn live_view_tracks_owner_edits_refuses_revocation_and_recovers_after_owne
         "call_9",
     );
     let anchor: Value = serde_json::from_slice(&std::fs::read(&packet).unwrap()).unwrap();
+    // A rule's code link; the file is edited while the owner is down.
+    let rule = "fn keep_target() -> bool { true }\n";
+    let index_guard = |body: &str| {
+        std::fs::write(dir.path().join("task-root/guard.rs"), body).unwrap();
+        context_foundry::Engine::open_existing(&dir.path().join("task-store"))
+            .unwrap()
+            .replace_source("guard.rs", body)
+            .unwrap();
+    };
+    index_guard(rule);
+    let cited = format!(
+        "guard.rs#0-{}@{}.{}",
+        rule.len(),
+        &context_foundry::digest(rule.as_bytes())[..32],
+        &anchor["view"]["workspace_id"].as_str().unwrap()[..16]
+    );
     let mut owner = TaskOwner::start(dir.path(), 0).await;
     let mut gateway = Gateway::start(
         dir.path(),
@@ -4469,7 +4485,7 @@ async fn live_view_tracks_owner_edits_refuses_revocation_and_recovers_after_owne
     );
     for revision in [2, 3] {
         if revision == 3 {
-            owner.edit(&anchor, json!({"op":"apply","expected_revision":2,"edits":[{"op":"fold","entry_id":"output","summary":"The current owner changed this view."},{"op":"add","entry":{"id":"new-constraint","kind":"constraint","text":"Keep the new acceptance target.","author":"operator","provenance":"live fixture","source_links":[]}}]})).await;
+            owner.edit(&anchor, json!({"op":"apply","expected_revision":2,"edits":[{"op":"fold","entry_id":"output","summary":"The current owner changed this view."},{"op":"add","entry":{"id":"new-constraint","kind":"constraint","text":"Keep the new acceptance target.","author":"operator","provenance":"live fixture","source_links":[cited]}}]})).await;
         }
         upstream.queue(Reply::sse("", simple_stream()));
         assert_eq!(gateway.post(original.clone()).await.status(), 200);
@@ -4515,9 +4531,29 @@ async fn live_view_tracks_owner_edits_refuses_revocation_and_recovers_after_owne
     owner.child.wait().await.unwrap();
     assert_eq!(gateway.post(original.clone()).await.status(), 403);
     assert_eq!(upstream.count(), 2, "no frozen fallback");
+    index_guard(&format!("// audited\n{rule}"));
     owner = TaskOwner::start(dir.path(), port).await;
     upstream.queue(Reply::sse("", simple_stream()));
     assert_eq!(gateway.post(original.clone()).await.status(), 200);
+    // `render` says where the moved bytes are; the digested, metered live
+    // view keeps the handle and status an export carries.
+    let sent: Value = serde_json::from_slice(&upstream.received().last().unwrap().body).unwrap();
+    let live: Value =
+        serde_json::from_str(sent["messages"][index]["content"].as_str().unwrap()).unwrap();
+    let linked = live["view_at_resolution"]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == "new-constraint")
+        .unwrap();
+    assert_eq!(
+        linked["source_links"],
+        json!([{"handle":cited,"status":"stale"}])
+    );
+    assert_eq!(
+        live["view_sha256"],
+        context_foundry::digest(&serde_json::to_vec(&live["view_at_resolution"]).unwrap())
+    );
     assert_eq!(
         gateway.wait_receipts(3).await[2]
             .observation
