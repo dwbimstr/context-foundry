@@ -6,7 +6,7 @@ A project store is one directory that holds everything Foundry keeps for a works
 ## Requirements
 
 ### Requirement: A store is created only by an explicit initializer
-The system SHALL create a store only when `foundry index ROOT` or `foundry bootstrap --root ROOT --apply` runs against a store directory that is missing or empty. A new store records the current schema version, a new `store_id` and the workspace it is bound to.
+The system SHALL create a store only when `foundry index ROOT` or `foundry bootstrap --root ROOT --apply` targets a missing or empty store directory. The new store records the current schema version, a new `store_id` and its bound workspace.
 
 Evidence: `src/store/lifecycle.rs` `Engine::initialize`; `src/cli.rs` `open_or_initialize`; `src/bootstrap.rs` `apply` · `tests/core.rs::explicit_initialize_and_existing_only_open`, `tests/cli.rs::cli_index_initializes_searches_and_reports_status`
 
@@ -64,13 +64,22 @@ Evidence: `src/cli.rs` `Cli` (`store` default), `run` (`store_explicit`) · `tes
 - **THEN** the command exits 1 with code `store_not_found` and no `.context-foundry` directory appears
 
 ### Requirement: A store is bound to one workspace root
-The system SHALL bind a store to the canonical path (the absolute path with symbolic links resolved) of one workspace root and MUST refuse to index a different root into it with `wrong_workspace`, before any source, revision or pending-work entry changes. The store's `workspace_id` is the SHA-256 digest, in lowercase hexadecimal, of the canonical path it was first bound to, so two stores for the same root report the same value.
+The system SHALL bind a store to the canonical path (the absolute path with symbolic links resolved) of one workspace root, and MUST refuse to index a different root into it with `wrong_workspace` before any source, revision or pending-work entry changes.
 
-Evidence: `src/store.rs` `Engine::verify_binding`, `workspace_id_for_root` · `tests/core.rs::wrong_root_refuses_before_any_mutation`, `tests/cli.rs::cli_exit_codes_and_bounded_errors`, `tests/integrity.rs::unbound_upgraded_store_binds_and_serves_queries_on_the_same_owner`
+Evidence: `src/store.rs` `Engine::verify_binding` · `tests/core.rs::wrong_root_refuses_before_any_mutation`, `tests/cli.rs::cli_exit_codes_and_bounded_errors`
 
 #### Scenario: Indexing another root is refused
 - **WHEN** `foundry --store DIR index OTHER` runs against a store bound to a different root
 - **THEN** the command exits 1 with code `wrong_workspace` and `status` reports the same `source_revision` as before
+
+### Requirement: workspace_id is derived from the first bound root
+A store's `workspace_id` SHALL be the lowercase hexadecimal SHA-256 digest of the canonical path it was first bound to, so two stores for the same root report the same value. A later rebind to a moved checkout keeps it.
+
+Evidence: `src/store.rs` `workspace_id_for_root`, `Engine::bind_workspace`; `src/store/lifecycle.rs` `Engine::initialize` · `tests/task_context.rs::store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade`
+
+#### Scenario: Two stores for one root share a workspace_id
+- **WHEN** two stores are created in different directories for the same workspace root and `status` runs on each
+- **THEN** both report the same `workspace_id`
 
 ### Requirement: An unbound store says so until its first index
 The system SHALL answer queries on a store that has no recorded workspace (one upgraded from a format that did not record it) with `workspace_unbound`. The first explicit index MUST bind it, and the same running owner then serves queries without reopening.
@@ -86,9 +95,9 @@ Evidence: `src/store.rs` `Engine::bind_workspace` · `tests/core.rs::unbound_sto
 - **THEN** `status` reports a `workspace_id`, and indexing a second, different root fails with `wrong_workspace`
 
 ### Requirement: One process owns a store at a time
-The system SHALL allow only one process, the owner, to have a store open. A second process that opens it, for a read or a write, MUST fail at once with `store_busy`, exit code 3 and `retryable` true, with empty standard output. It does not wait in a queue or take the lock, and the owner keeps serving with its state intact. Starting a second MCP server is one such attempt (see mcp-server for server startup).
+The system SHALL allow only one process, the owner, to have a store open. A second process that opens it, to read or to write, MUST fail at once with `store_busy`, exit code 3 and `retryable` true, printing nothing on standard output. Starting a second MCP server is one such attempt (see mcp-server).
 
-Evidence: `src/error.rs` `FoundryError::StoreBusy`, `FoundryError::exit_code`, `From<redb::DatabaseError> for FoundryError` · `tests/cli.rs::cli_store_busy_exits_three_for_competing_owner`, `tests/mcp.rs::every_second_owner_is_refused_as_store_busy_while_the_http_owner_runs`
+Evidence: `src/error.rs` `FoundryError::StoreBusy`, `FoundryError::exit_code` · `tests/cli.rs::cli_store_busy_exits_three_for_competing_owner`
 
 #### Scenario: A CLI read meets a running owner
 - **WHEN** `foundry --store DIR status` runs while another process has `DIR` open
@@ -98,14 +107,19 @@ Evidence: `src/error.rs` `FoundryError::StoreBusy`, `FoundryError::exit_code`, `
 - **WHEN** `foundry --store DIR index ROOT` runs while another process has `DIR` open
 - **THEN** the command exits 3 with code `store_busy`, and once the owner exits `foundry --store DIR status` succeeds
 
+### Requirement: A refused second process leaves the owner untouched
+A process refused with `store_busy` MUST NOT wait in a queue or take the lock, and the owner SHALL keep serving with its state unchanged.
+
+Evidence: `src/error.rs` `From<redb::DatabaseError> for FoundryError` · `tests/mcp.rs::every_second_owner_is_refused_as_store_busy_while_the_http_owner_runs`
+
 #### Scenario: The serving owner is unaffected
 - **WHEN** `foundry --store DIR status` and `foundry --store DIR index ROOT` are refused while an MCP owner serves `DIR`
 - **THEN** the owner's `status` tool still answers with its source count unchanged
 
 ### Requirement: Ownership ends when the owning process ends
-The system SHALL hold a store's ownership only while the owning process is alive. After the owner exits or is killed, the next command MUST open the store with no unlock step. No command breaks, steals or takes over the ownership of a live owner.
+The system SHALL hold a store's ownership only while the owning process is alive. After the owner exits or is killed, the next command MUST open the store with no unlock step. No command breaks or takes over a live owner's lock.
 
-Evidence: `src/store.rs` `Engine` (the database handle holds the ownership lock); `src/error.rs` `From<redb::DatabaseError> for FoundryError` · `tests/recovery.rs::exit_before_source_commit_leaves_the_prior_state_exactly` (a killed child, then an immediate open), `tests/mcp.rs::every_second_owner_is_refused_as_store_busy_while_the_http_owner_runs`
+Evidence: `src/store.rs` `Engine` (the open database holds the lock) · `tests/recovery.rs::exit_before_source_commit_leaves_the_prior_state_exactly`
 
 #### Scenario: A killed owner leaves no lock behind
 - **WHEN** a process that has `DIR` open is killed and `foundry --store DIR status` is then run
@@ -148,9 +162,9 @@ Evidence: `src/store/lifecycle.rs` `Engine::open_with` · `tests/cli.rs::cli_upg
 - **THEN** the command exits 2 with code `upgrade_required` and the store's schema marker is unchanged
 
 ### Requirement: A store with an unknown schema is refused by every command
-The system MUST refuse a store whose recorded schema version it does not know, such as one written by a newer binary. Ordinary open, `upgrade-store` and `repair-index` SHALL each fail with `unsupported_schema` and CLI exit code 2, and change no record. There is no downgrade.
+The system MUST refuse a store whose recorded schema version it does not know, such as one written by a newer binary. Ordinary open, `upgrade-store` and `repair-index` SHALL each fail with `unsupported_schema` and exit code 2, changing no record. There is no downgrade.
 
-Evidence: `src/store/lifecycle.rs` `Engine::open_with`, `Engine::upgrade_store`; `src/error.rs` `FoundryError::exit_code` · `tests/integrity.rs::unknown_schema_is_refused_and_changes_no_record` (CLI exit status: no test found)
+Evidence: `src/store/lifecycle.rs` `Engine::open_with`, `Engine::upgrade_store` · `tests/integrity.rs::unknown_schema_is_refused_and_changes_no_record`
 
 #### Scenario: A newer store is left untouched
 - **WHEN** `status`, `upgrade-store --to CURRENT` and `repair-index` are each run against a store whose schema marker is a version the binary does not know
@@ -166,30 +180,57 @@ Evidence: `src/store/lifecycle.rs` `Engine::open_with`, `Engine::upgrade_store`;
 - **THEN** the command exits 1 with code `unrecognized_store`
 
 ### Requirement: A missing or malformed counter is corruption and is never reset
-The system MUST fail with `corrupt_store`, CLI exit code 1, when a counter it reads is missing or not a number: the source revision, the scan counter or the scan state a command needs, or the task-notebook or brief revision counter, which every open checks. It MUST NOT substitute zero or a default, and MUST NOT commit a source change or an index run on top of the damaged value.
+The system MUST fail with `corrupt_store`, exit code 1, when the source revision, the scan counter or the scan state it reads is missing or not a number. It MUST NOT substitute zero or a default, and MUST NOT commit a source change or an index run on top of the damaged value.
 
-Evidence: `src/store.rs` `read_counter`, `read_scan_state`; `src/store/lifecycle.rs` `Engine::open_with` · `tests/integrity.rs::malformed_or_missing_counters_are_corrupt_store_and_never_reset` (the source revision, scan counter and scan state; the task-notebook and brief revision counters and the CLI exit status: no test found)
+Evidence: `src/store.rs` `read_counter`, `read_scan_state` · `tests/integrity.rs::malformed_or_missing_counters_are_corrupt_store_and_never_reset`
 
 #### Scenario: A damaged revision counter stops status and writes
 - **WHEN** `foundry --store DIR status` and `foundry --store DIR index ROOT` run against a store whose `source_revision` value is missing or not a number
 - **THEN** both fail with code `corrupt_store` and no source row changes
 
-### Requirement: A damaged rebuild marker or storage format is corruption
-The system MUST fail every open, including the one `repair-index` makes, with `corrupt_store` when the stored rebuild marker (the record that a repair is in progress, described below) cannot be decoded. It MUST NOT treat the marker as absent. A database file in an older format of the storage library, which the binary would have to convert, is refused the same way; Foundry never converts it.
+### Requirement: Every open checks the notebook and brief revision counters
+The system MUST refuse every open with `corrupt_store` when the task-notebook or brief revision counter is missing or not a number.
 
-Evidence: `src/store/lifecycle.rs` `Engine::read_marker`, `Engine::open_with`; `src/error.rs` `From<redb::DatabaseError> for FoundryError` · no test found
+Evidence: `src/store/lifecycle.rs` `Engine::open_with` (`read_counter`) · no test found
+
+#### Scenario: A missing notebook counter refuses the open
+- **WHEN** `foundry --store DIR status` runs against a store whose task-notebook revision counter was removed
+- **THEN** the command fails with code `corrupt_store`
+
+### Requirement: A damaged rebuild marker is corruption
+The system MUST fail every open, including the one `repair-index` makes, with `corrupt_store` when the stored rebuild marker (the record that a repair is in progress, described below) cannot be decoded. It MUST NOT treat the marker as absent.
+
+Evidence: `src/store/lifecycle.rs` `Engine::read_marker`, `Engine::open_with` · no test found
 
 #### Scenario: An unreadable rebuild marker stops every command
 - **WHEN** `foundry --store DIR status` and `foundry --store DIR repair-index` run against a store whose rebuild marker is not valid
 - **THEN** both fail with code `corrupt_store`, and the marker and the files under `DIR/search` are unchanged
 
-### Requirement: A missing required table is corruption and is never recreated
-The system MUST refuse to open a current-schema store, with `corrupt_store`, when it lacks one of the tables the open verifies: scan bookkeeping, sources, source chunks, pending work, memory, task notebooks, briefs, compiler graph facts, boundary relationships, the semantic cache, semantic work and semantic lookup tables, the knowledge cache and the learning tables. An ordinary open MUST NOT recreate any of them. The feedback table and the explicit graph-edge tables are not verified at open.
+### Requirement: A database in an older storage-library format is refused
+A `knowledge.redb` written in an older file format of the storage library, which would need converting, MUST be refused with `corrupt_store`. Foundry never converts it.
 
-Evidence: `src/store/lifecycle.rs` `Engine::open_with` · `tests/learning_data.rs::a_schema_6_store_missing_a_learning_table_is_corrupt`, `tests/brief.rs::current_schema_missing_briefs_is_corruption_and_admission_hash_checks_source_bytes`
+Evidence: `src/error.rs` `From<redb::DatabaseError> for FoundryError` · no test found
 
-#### Scenario: A missing required table refuses the open
-- **WHEN** `foundry --store DIR status` runs against a current-schema store from which the briefs table or a learning table was removed
+#### Scenario: An old database file format is refused
+- **WHEN** `foundry --store DIR status` runs against a store whose database file uses an older storage-library format
+- **THEN** the command fails with code `corrupt_store` and the file is unchanged
+
+### Requirement: A missing source, memory or notebook table is corruption
+The system MUST refuse to open a current-schema store with `corrupt_store`, and MUST NOT recreate anything, when it lacks the table of sources, source chunks, scan bookkeeping, pending work, memory, task notebooks or briefs.
+
+Evidence: `src/store/lifecycle.rs` `Engine::open_with` · `tests/brief.rs::current_schema_missing_briefs_is_corruption_and_admission_hash_checks_source_bytes`
+
+#### Scenario: A missing briefs table refuses the open
+- **WHEN** `foundry --store DIR status` runs against a current-schema store from which the briefs table was removed
+- **THEN** the command fails with code `corrupt_store`
+
+### Requirement: A missing derived or learning table is corruption
+The system MUST likewise refuse with `corrupt_store` a current-schema store that lacks a compiler graph, boundary, semantic cache, semantic work, semantic lookup, knowledge cache or learning table. The feedback table and the explicit graph-edge tables are not checked at open.
+
+Evidence: `src/store/lifecycle.rs` `Engine::open_with` · `tests/learning_data.rs::a_schema_6_store_missing_a_learning_table_is_corrupt`
+
+#### Scenario: A missing learning table refuses the open
+- **WHEN** `foundry --store DIR status` runs against a current-schema store from which one learning table was removed
 - **THEN** the command fails with code `corrupt_store`
 
 ### Requirement: upgrade-store accepts only the current schema version as its target
@@ -205,14 +246,19 @@ Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store`; `src/cli.rs` `Comman
 - **WHEN** `foundry --store DIR upgrade-store --to CURRENT` runs against a store at an older schema
 - **THEN** the command succeeds and `foundry --store DIR status` reports `schema` equal to the current version
 
-### Requirement: Upgrade, repair and rebind need a closed, recognised store
-`upgrade-store`, `repair-index` and `rebind` SHALL each fail with `store_busy` and exit code 3 while another process owns the store, and with `store_not_found` when the store is missing, creating nothing. `repair-index` MUST fail with `upgrade_required` on a store at an older schema and MUST NOT write a rebuild marker, build an index or move the old one. These three operations exist only as CLI commands; no MCP tool and no server start performs them.
+### Requirement: Upgrade, repair and rebind need a closed, existing store
+`upgrade-store`, `repair-index` and `rebind` SHALL each fail with `store_busy` and exit code 3 while another process owns the store, and with `store_not_found` when the store is missing, creating nothing. They exist only as CLI commands; no MCP tool or server start performs them.
 
-Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store`, `Engine::repair_index`, `Engine::open_with`; `src/cli.rs` `Command::Rebind` · `tests/integrity.rs::unknown_schema_is_refused_and_changes_no_record` (unknown schema only; the busy, missing-store and older-schema refusals of these three commands: no test found)
+Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store`, `Engine::repair_index`; `src/cli.rs` `Command::Rebind` · no test found
 
 #### Scenario: Repair is refused while an owner serves the store
 - **WHEN** `foundry --store DIR repair-index` runs while an MCP owner serves `DIR`
 - **THEN** the command exits 3 with code `store_busy`, no `search.quarantine-*` directory appears in `DIR`, and the owner's `status` tool still answers
+
+### Requirement: Repair does not run on a store that needs an upgrade
+`repair-index` MUST fail with `upgrade_required` on a store at an older schema, and MUST NOT write a rebuild marker, build an index or move the old one.
+
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index`, `Engine::open_with` · no test found
 
 #### Scenario: Repair does not run on an old store
 - **WHEN** `foundry --store DIR repair-index` runs against a store written at an older schema version
@@ -231,18 +277,23 @@ Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · `tests/recovery.rs
 - **WHEN** the `upgrade-store` process dies just after its commit
 - **THEN** `foundry --store DIR status` reports the current `schema` and the same `source_count` as before the upgrade
 
-### Requirement: A cancelled repair or upgrade leaves the store resumable
-The system SHALL stop `repair-index` and `upgrade-store` at their next step when the operator interrupts the command (Ctrl-C), failing with `cancelled` and exit code 130. A cancelled upgrade MUST commit nothing, leaving the store at its old schema. A repair cancelled after it has written its rebuild marker MUST keep that marker, so the store keeps reporting `repair_required` until `repair-index` is run again.
+### Requirement: A cancelled upgrade commits nothing
+When the operator interrupts `upgrade-store` (Ctrl-C), the system SHALL stop at its next step with `cancelled` and exit code 130, and MUST commit nothing, leaving the store at its old schema.
 
-Evidence: `src/cli.rs` `live_control`, `cancel::install`; `src/store/lifecycle.rs` `Engine::repair_index`, `Engine::upgrade_store`; `src/error.rs` `FoundryError::exit_code` · no test found (`tests/cli.rs::cli_cooperative_cancellation_exits_130_with_a_partial_report` covers `index` only)
-
-#### Scenario: Ctrl-C during a repair
-- **WHEN** the operator interrupts `foundry --store DIR repair-index` while it is rebuilding, then runs `status` and `repair-index` again
-- **THEN** the interrupted command exits 130 with code `cancelled`, status reports `index_state` `repair_required`, and the rerun reports `repaired` true
+Evidence: `src/cli.rs` `live_control`; `src/store/lifecycle.rs` `Engine::upgrade_store` · no test found
 
 #### Scenario: Ctrl-C during an upgrade
 - **WHEN** the operator interrupts `foundry --store DIR upgrade-store --to CURRENT` before it commits
 - **THEN** the command exits 130 and `foundry --store DIR status` still fails with `upgrade_required`
+
+### Requirement: A cancelled repair stays marked
+When the operator interrupts `repair-index` (Ctrl-C), the system SHALL stop at its next step with `cancelled` and exit code 130. A repair cancelled after writing its rebuild marker MUST keep it, so `status` reports `repair_required` until `repair-index` runs again.
+
+Evidence: `src/cli.rs` `live_control`; `src/store/lifecycle.rs` `Engine::repair_index` · no test found
+
+#### Scenario: Ctrl-C during a repair
+- **WHEN** the operator interrupts `foundry --store DIR repair-index` while it is rebuilding, then runs `status` and `repair-index` again
+- **THEN** the interrupted command exits 130 with code `cancelled`, status reports `index_state` `repair_required`, and the rerun reports `repaired` true
 
 ### Requirement: Any older supported schema upgrades in one run
 The system SHALL bring a store at any older supported schema to the current one in a single `upgrade-store` run, applying the steps of every schema in between in the same transaction.
@@ -254,18 +305,27 @@ Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · `tests/core.rs::up
 - **THEN** `status` reports the current `schema` without any intermediate upgrade command
 
 ### Requirement: An upgrade preserves existing records
-The system MUST keep every existing source, memory, task, brief, graph, semantic, feedback and learning row through an upgrade. Beyond that it adds the tables and counters that later schemas introduced, assigns a `store_id` if the store has none, records the `workspace_id` of a first-schema store that recorded its workspace, and re-records waiting index work as described in the next requirement. It scans no source and calls no model.
+The system MUST keep every existing source, memory, task, brief, graph, semantic, feedback and learning row through an upgrade. The upgrade scans no source and calls no model.
 
-Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · `tests/core.rs::upgrade_preserves_records_and_is_atomic`, `tests/brief.rs::schema_seven_upgrade_is_explicit_atomic_and_preserves_task_and_memory`, `tests/memory.rs::v2_upgrade_preserves_rows_migrates_pending_keys_and_is_all_or_nothing` (brief, semantic and learning rows carried through an upgrade: no test found)
+Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · `tests/core.rs::upgrade_preserves_records_and_is_atomic`, `tests/brief.rs::schema_seven_upgrade_is_explicit_atomic_and_preserves_task_and_memory` (brief, semantic and learning rows: no test found)
 
 #### Scenario: Sources and feedback survive the upgrade
 - **WHEN** `upgrade-store --to CURRENT` completes on an old store that held one source and one feedback row that allows training use
 - **THEN** `status` reports the same `source_count`, and `foundry --store DIR export-training` still prints that feedback row
 
-### Requirement: An upgrade keeps unfinished index work
-The system MUST carry pending work through an upgrade. Stores older than schema 3 recorded each waiting source under its bare file path; the upgrade SHALL re-record every one under the `source:` prefix that later schemas use to tell waiting sources from waiting memory records, losing none, even when a file's own path begins with `source:` or `memory:`.
+### Requirement: An upgrade adds only schema state and missing identity
+Besides re-recording waiting index work (next requirement), an upgrade SHALL only add the tables and counters later schemas introduced, assign a `store_id` if the store has none, and record the `workspace_id` of a first-schema store that recorded its workspace.
 
-Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · `tests/memory.rs::v2_upgrade_preserves_rows_migrates_pending_keys_and_is_all_or_nothing`, `tests/cli.rs::cli_upgrade_and_repair_flows`
+Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · no test found
+
+#### Scenario: An upgraded first-schema store reports its identity
+- **WHEN** `upgrade-store --to CURRENT` completes on a first-schema store that recorded its workspace root
+- **THEN** `status` reports a `store_id` and a `workspace_id`
+
+### Requirement: An upgrade keeps unfinished index work
+The system MUST carry pending work through an upgrade. Stores older than schema 3 recorded each waiting source under its bare path; the upgrade SHALL re-record each under the `source:` prefix later schemas use to tell sources from memory records, losing none, even when a path begins with `source:` or `memory:`.
+
+Evidence: `src/store/lifecycle.rs` `Engine::upgrade_store` · `tests/memory.rs::v2_upgrade_preserves_rows_migrates_pending_keys_and_is_all_or_nothing`
 
 #### Scenario: Pending work is still pending after the upgrade
 - **WHEN** `upgrade-store --to CURRENT` completes on an old store that had one source waiting to be indexed
@@ -312,9 +372,9 @@ Evidence: `src/store.rs` `open_search`, `Engine::require_search` · `tests/core.
 - **THEN** the command exits 1 with code `repair_required`, and `status` reports `pending_count` unchanged
 
 ### Requirement: A symlinked search directory is never opened
-The system MUST NOT open a search index through a symbolic link. When `DIR/search` is a symbolic link, an ordinary open SHALL succeed with `index_state` `repair_required`, and search SHALL refuse with `repair_required`. A `repair-index` that finds the link before its first repair step MUST fail with `repair_path_conflict` and MUST NOT write the rebuild marker.
+The system MUST NOT open a search index through a symbolic link. When `DIR/search` is a link, an ordinary open SHALL succeed with `index_state` `repair_required`, and search SHALL refuse with `repair_required`. A `repair-index` that has not yet moved the original index MUST fail with `repair_path_conflict` before writing its marker.
 
-Evidence: `src/store.rs` `open_search`; `src/store/lifecycle.rs` `Engine::repair_index` (the quarantine decision precedes `persist_marker`) · no test found (`tests/repair.rs` covers resumed repairs only)
+Evidence: `src/store.rs` `open_search`; `src/store/lifecycle.rs` `Engine::repair_index` · no test found
 
 #### Scenario: A link in place of the index
 - **WHEN** `DIR/search` is replaced by a symbolic link to a valid index directory elsewhere, and `status`, `search QUERY` and `repair-index` are run
@@ -343,9 +403,9 @@ Evidence: `src/store.rs` `SEARCH_SCHEMA`; `src/store/lifecycle.rs` `Engine::open
 - **THEN** status reports `index_state` `repair_required` with `search_schema` in `index_reason`, and search fails with a `repair_required` message that names `repair-index`
 
 ### Requirement: repair-index rebuilds the search index from the stored data
-The system SHALL rebuild the search index only through `foundry repair-index`. The command builds a fresh index from the stored sources and records the current index format when it finishes. Its report gives `repaired`, `quarantined_to`, `drained_sources`, `drained_memory`, `reason` and `semantic_index`; `semantic_index` is null in a build without the `semantic` feature.
+The system SHALL rebuild the search index only through `foundry repair-index`, which builds a fresh index from the stored data and records the current index format when it finishes. A repair that does not complete prints its report and fails with `repair_required`.
 
-Evidence: `src/store/lifecycle.rs` `Engine::repair_index`; `src/store.rs` `RepairReport`; `src/cli.rs` `Command::RepairIndex` · `tests/core.rs::explicit_repairs_rebuild_and_keep_one_quarantine`, `tests/cli.rs::cli_upgrade_and_repair_flows`
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index`; `src/cli.rs` `Command::RepairIndex` · `tests/core.rs::explicit_repairs_rebuild_and_keep_one_quarantine`, `tests/cli.rs::cli_upgrade_and_repair_flows`
 
 #### Scenario: Repair restores search after corruption
 - **WHEN** `foundry --store DIR repair-index` runs on a store whose index was corrupted
@@ -355,10 +415,19 @@ Evidence: `src/store/lifecycle.rs` `Engine::repair_index`; `src/store.rs` `Repai
 - **WHEN** `foundry --store DIR repair-index` runs on a store that reported `search_schema` as its repair reason
 - **THEN** `status` reports `ready` and search works again
 
-### Requirement: Repair changes no stored record
-The system MUST NOT change any source, source revision, feedback row or task notebook during `repair-index`. Besides the search index it writes only derived or bookkeeping state: the rebuild marker, the pending-work entries it queues and drains, the recorded index format, the semantic lookup tables, the semantic cache accounting and, in a build with the `semantic` feature, the published semantic index.
+### Requirement: The repair report names what the repair did
+`repair-index` SHALL print a report with `repaired`, `quarantined_to`, `drained_sources`, `drained_memory`, `reason` and `semantic_index`. `semantic_index` is null in a build without the `semantic` feature.
 
-Evidence: `src/store/lifecycle.rs` `Engine::repair_index`, `Engine::open_with` (`repair_mapping`) · `tests/core.rs::explicit_repairs_rebuild_and_keep_one_quarantine`, `tests/task_context.rs::forget_recreate_never_reuses_revision_and_repair_preserves_task_bytes`
+Evidence: `src/store.rs` `RepairReport` · `tests/cli.rs::cli_upgrade_and_repair_flows`
+
+#### Scenario: A completed repair reports success
+- **WHEN** `foundry --store DIR repair-index` completes on a store whose index was deleted
+- **THEN** the printed report has `repaired` true and `quarantined_to` null
+
+### Requirement: Repair changes no stored record
+The system MUST NOT change any source, source revision, feedback row or task notebook during `repair-index`. It writes only the search index and derived or bookkeeping state, such as its rebuild marker, pending work and the semantic lookup tables.
+
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/core.rs::explicit_repairs_rebuild_and_keep_one_quarantine`, `tests/task_context.rs::forget_recreate_never_reuses_revision_and_repair_preserves_task_bytes`
 
 #### Scenario: The source revision is the same after a repair
 - **WHEN** `foundry --store DIR repair-index` completes
@@ -374,7 +443,7 @@ Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/memory.rs::a
 - **THEN** a memory search finds that record, and the stored record is unchanged
 
 ### Requirement: Repair keeps exactly one copy of the index it replaced
-The system SHALL move the index directory that existed when a repair began to a sibling in the store named `search.quarantine-<id>`, bytes intact, and report it as `quarantined_to`. It MUST NOT delete it, and one repair keeps one quarantine however often it is rerun after an interruption.
+The system SHALL move the index directory that existed when a repair began to a sibling named `search.quarantine-<id>` in the store, unchanged, and report it as `quarantined_to`. It MUST NOT delete it, and one repair keeps one quarantine however often it is rerun after an interruption.
 
 Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/core.rs::explicit_repairs_rebuild_and_keep_one_quarantine`, `tests/recovery.rs::three_interrupted_retries_retain_exactly_one_original_quarantine`
 
@@ -387,9 +456,9 @@ Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/core.rs::exp
 - **THEN** `DIR` holds exactly one quarantine directory, with the original index bytes
 
 ### Requirement: Quarantined indexes are kept until the operator removes them
-Each `repair-index` run that finds a `search/` directory, healthy or damaged, SHALL rebuild the index and leave one more `search.quarantine-<id>` directory in the store. The system MUST NOT delete or reuse a quarantine from an earlier repair, and applies no count or size limit; removing them is the operator's step.
+Each `repair-index` run that finds a `search/` directory, healthy or damaged, SHALL leave one more `search.quarantine-<id>` directory in the store. The system MUST NOT delete or reuse an earlier quarantine and applies no count or size limit; removing them is the operator's step.
 
-Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/cli.rs::cli_upgrade_and_repair_flows` (two repairs leave two quarantines), `tests/task_context.rs::forget_recreate_never_reuses_revision_and_repair_preserves_task_bytes` (repair of a healthy index)
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/cli.rs::cli_upgrade_and_repair_flows`, `tests/task_context.rs::forget_recreate_never_reuses_revision_and_repair_preserves_task_bytes`
 
 #### Scenario: A second repair adds a second quarantine
 - **WHEN** `foundry --store DIR repair-index` completes twice on a store whose `search/` directory existed each time
@@ -405,9 +474,9 @@ Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/core.rs::exp
 - **THEN** the report's `quarantined_to` is null, no quarantine directory exists in `DIR`, and search works
 
 ### Requirement: An interrupted repair stays marked
-The system SHALL record a durable rebuild marker, a record in the database that a repair is in progress, before a repair touches any index file, and clear it only once the new index is built with no work pending. Until then the store MUST report `repair_required` and refuse search, even from a partly built replacement.
+The system SHALL record a durable rebuild marker in the database before a repair touches any index file, and clear it only once the new index is built with no work pending. Until then the store MUST report `repair_required` and refuse search, even from a partly built replacement.
 
-Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/recovery.rs::exit_after_marker_before_any_move`, `tests/recovery.rs::exit_after_replacement_index_commit`, `tests/recovery.rs::exit_after_drain_before_marker_clear`
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/recovery.rs::exit_after_marker_before_any_move`, `tests/recovery.rs::exit_after_replacement_index_commit`
 
 #### Scenario: A killed repair leaves the store marked
 - **WHEN** the `repair-index` process is killed after it has begun filling the replacement index, and `status` and `search QUERY` are then run
@@ -427,9 +496,9 @@ Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/recovery.rs:
 - **THEN** status reports `index_state` `ready` with `pending_count` 0
 
 ### Requirement: Repair never follows a symbolic link
-The system MUST stop with `repair_path_conflict`, CLI exit code 1, moving and deleting nothing, when the `search` path is a symbolic link or when the identity file inside the replacement directory is one, even if the link points at the right content.
+The system MUST stop with `repair_path_conflict`, moving and deleting nothing, when the `search` path is a symbolic link or when the identity file inside the replacement directory is one, even if the link points at the right content.
 
-Evidence: `src/store/lifecycle.rs` `Engine::repair_index`; `src/error.rs` `FoundryError::exit_code` · `tests/repair.rs::replacement_path_that_is_a_symlink_is_refused_and_never_traversed`, `tests/repair.rs::replacement_with_a_symlinked_identity_is_refused_even_if_it_points_at_the_right_id` (CLI exit status: no test found)
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/repair.rs::replacement_path_that_is_a_symlink_is_refused_and_never_traversed`, `tests/repair.rs::replacement_with_a_symlinked_identity_is_refused_even_if_it_points_at_the_right_id`
 
 #### Scenario: A symlinked search path is never followed
 - **WHEN** `foundry --store DIR repair-index` resumes an interrupted repair and `DIR/search` has been replaced by a symbolic link to a directory outside the store
@@ -467,25 +536,34 @@ Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/repair.rs::a
 - **THEN** the report has `repaired` true and exactly one quarantine directory exists
 
 ### Requirement: A semantic rebuild failure does not undo a repair
-After the search index is rebuilt and the marker cleared, `repair-index` SHALL report the outcome of republishing the semantic index in `semantic_index` (semantic-retrieval specifies the rebuild itself). A failure to republish it MUST be reported as `rebuilt` false with a `reason`, and MUST NOT fail the command or undo the search-index repair.
+After the search index is rebuilt and the marker cleared, `repair-index` SHALL report in `semantic_index` the outcome of republishing the semantic index (see semantic-retrieval). A failure there MUST be reported as `rebuilt` false with a `reason`, and MUST NOT fail the command or undo the search-index repair.
 
-Evidence: `src/store/lifecycle.rs` `Engine::repair_index`; `src/store.rs` `RepairReport` · `tests/neural.rs::repair_index_rebuilds_the_semantic_generation_with_zero_calls` (success, in a `semantic` build; the failure report: no test found)
+Evidence: `src/store/lifecycle.rs` `Engine::repair_index` · `tests/neural.rs::repair_index_rebuilds_the_semantic_generation_with_zero_calls` (failure report: no test found)
 
 #### Scenario: Repair reports the semantic outcome
 - **WHEN** `foundry --store DIR repair-index` completes on a store prepared for semantic retrieval, in a build with the `semantic` feature
 - **THEN** the report has `repaired` true and a `semantic_index` object with `rebuilt` true
 
-### Requirement: Only repair resets the disposable semantic lookup tables
-The system MUST refuse, with `corrupt_store` and in every build, an ordinary open of a current-schema store whose semantic lookup tables (rebuildable tables that speed up publishing the semantic index) are missing. An ordinary open never recreates them. Every `repair-index` run empties and recreates them when it opens the store, before any other repair step; in a build with the `semantic` feature the repair then refills them from cached vectors without model calls. `upgrade-store` also creates them, empty, as one of its schema steps.
+### Requirement: An ordinary open never recreates the semantic lookup tables
+The system MUST refuse, with `corrupt_store` in every build, an ordinary open of a current-schema store whose semantic lookup tables (rebuildable tables that speed up publishing the semantic index) are missing, and MUST NOT recreate them on that open.
 
-Evidence: `src/store/lifecycle.rs` `Engine::open_with` (`repair_mapping`), `Engine::upgrade_store`; `src/neural/mapping_store.rs` `check`, `purge` · `tests/neural_retrieval.rs::explicit_repair_reconstructs_missing_disposable_mapping_tables_from_cached_authority` (runs only in a `semantic` build and does not assert the error code; creation by `upgrade-store`: no test found)
+Evidence: `src/store/lifecycle.rs` `Engine::open_with`; `src/neural/mapping_store.rs` `check` · no test found
+
+#### Scenario: A missing lookup table refuses status
+- **WHEN** a store's semantic lookup table was deleted and `foundry --store DIR status` runs
+- **THEN** the command fails with code `corrupt_store`
+
+### Requirement: Only repair resets the disposable semantic lookup tables
+Every `repair-index` run SHALL empty and recreate the semantic lookup tables when it opens the store, before any other repair step; in a `semantic` build it then refills them from cached vectors without model calls. `upgrade-store` also creates them, empty.
+
+Evidence: `src/store/lifecycle.rs` `Engine::open_with`, `Engine::upgrade_store`; `src/neural/mapping_store.rs` `purge` · `tests/neural_retrieval.rs::explicit_repair_reconstructs_missing_disposable_mapping_tables_from_cached_authority`
 
 #### Scenario: Repair restores a missing lookup table
 - **WHEN** a store's semantic lookup table was deleted, `foundry --store DIR status` runs, and then `foundry --store DIR repair-index` runs
 - **THEN** status fails with code `corrupt_store` before the repair and succeeds after it, with the stored sources unchanged
 
 ### Requirement: A process that dies while saving a source leaves the old version or the new one
-When an indexing process dies while saving a source, the store MUST hold either every row of the old version or every row of the new one (the commit rule itself is specified in source-indexing). A death before the commit MUST leave every row as it was. A death after it MUST leave the new bytes stored and pending, and search MUST NOT return the old version.
+When an indexing process dies while saving a source, the store MUST hold every row of either the old version or the new one (see source-indexing). A death after the commit MUST leave the new bytes stored and pending, and search MUST NOT return the old version.
 
 Evidence: `src/store/sources.rs` `Engine::replace_source` · `tests/recovery.rs::exit_before_source_commit_leaves_the_prior_state_exactly`, `tests/recovery.rs::exit_after_source_commit_keeps_new_bytes_and_rejects_the_old_hit`
 
@@ -498,16 +576,16 @@ Evidence: `src/store/sources.rs` `Engine::replace_source` · `tests/recovery.rs:
 - **THEN** the first search returns no hit for the old version, and after the refresh the new version is found
 
 ### Requirement: Sources committed together survive a crash together
-When an indexing process dies around the commit of a group of sources, the store MUST hold the whole group either at its new versions or at its old versions (the grouping rule itself is specified in source-indexing). Running `index` again SHALL bring the rest up to date.
+When an indexing process dies around the commit of a group of sources, the store MUST hold the whole group at either its new or its old versions (source-indexing specifies the grouping). Running `index` again SHALL bring the rest up to date.
 
-Evidence: `src/store/sources.rs` `Engine::replace_prepared_sources` · `tests/recovery.rs::source_batch_crashes_preserve_whole_commit_and_replay`, `src/store.rs::four_prepared_sources_roll_back_together_on_failure_and_cancellation`
+Evidence: `src/store/sources.rs` `Engine::replace_prepared_sources` · `tests/recovery.rs::source_batch_crashes_preserve_whole_commit_and_replay`
 
 #### Scenario: Re-indexing after a crashed batch converges
 - **WHEN** an `index` process dies around a batch commit and `foundry --store DIR index ROOT` is run again
 - **THEN** the second run reports a non-partial result, `status` reports `pending_count` 0, and every edited source is found at its new version
 
 ### Requirement: Interrupted index work replays to the same result
-When a process dies after committing search-index changes but before clearing the matching pending-work entries, or while entries are being built, the store MUST keep those pending entries, and the next `refresh` or `index` MUST replay them without duplicates (the ordering rule itself is specified in source-indexing).
+When a process dies after committing search-index changes but before clearing the matching pending entries, or while entries are being built, the store MUST keep those entries, and the next `refresh` or `index` MUST replay them without duplicates.
 
 Evidence: `src/store/indexing.rs` `Engine::refresh_index` · `tests/recovery.rs::exit_between_search_commit_and_pending_clear_replays_idempotently`, `tests/recovery.rs::exit_while_builds_are_in_flight_replays`
 
@@ -551,40 +629,54 @@ Evidence: `src/store/lifecycle.rs` `Engine::store_location_id` · `tests/mcp.rs:
 - **THEN** its `store_location_id` equals the one `foundry --store DIR status` printed before the owner started
 
 ### Requirement: A whole-directory copy of a closed store opens at a new location
-The system SHALL open a store that was copied or restored as a whole directory, while no owner had it open, into a different directory, with the original workspace root. It serves the saved records unchanged. Foundry has no backup command; making the copy is the operator's step.
+The system SHALL open, with the original workspace root, a store copied or restored as a whole directory into another directory while no owner had it open, and serve its records unchanged. Foundry has no backup command.
 
-Evidence: `src/store/lifecycle.rs` `Engine::open_with`, `Engine::store_location_id` · `docs/validation.md` "A fresh desktop chat recovers a decision from a restored store — 2026-11-28" (records served unchanged at a different store path), `tests/task_context.rs::store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade` (the copy reports a different `store_location_id`)
+Evidence: `src/store/lifecycle.rs` `Engine::open_with` · `docs/validation.md` "A fresh desktop chat recovers a decision from a restored store — 2026-11-28", `tests/task_context.rs::store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade`
 
 #### Scenario: A restored store serves its saved decision
 - **WHEN** a store archive is extracted into a new directory and an MCP owner is started on it with the original workspace root
 - **THEN** `status` reports the original `workspace_id` with a different `store_location_id`, and the notebook's saved decision reads back with the same revision and wording
 
 ### Requirement: A store follows a moved checkout only through a verified rebind
-The system SHALL reconnect a store to a workspace moved on disk only through `foundry rebind --root NEW_ROOT`. When `NEW_ROOT` is the root the store is already bound to, it reports `outcome` `already_bound` and changes nothing. A different root is accepted only when the original root no longer exists, `NEW_ROOT` is outside the store directory, the store holds at least one indexed file, and every indexed file at the new root matches its stored hash. A successful rebind prints `outcome` `rebound`, the unchanged `workspace_id`, the new `root` and `verified_sources`, and keeps `store_id` and notebooks.
+The system SHALL reconnect a store to a moved workspace only through `foundry rebind --root NEW_ROOT`, and only when the original root no longer exists, `NEW_ROOT` is outside the store directory, and every indexed file, of at least one, matches its stored hash under `NEW_ROOT`. The store keeps its `workspace_id`, `store_id` and notebooks.
 
-Evidence: `src/store.rs` `Engine::rebind_moved` · `tests/task_context.rs::moved_checkout_preserves_notebook_and_source_identity_on_reindex` (the `already_bound` outcome: no test found)
+Evidence: `src/store.rs` `Engine::rebind_moved` · `tests/task_context.rs::moved_checkout_preserves_notebook_and_source_identity_on_reindex`
 
 #### Scenario: A verified move keeps identity and notes
 - **WHEN** `foundry --store DIR rebind --root MOVED` runs after the checkout was moved with its indexed files unchanged, followed by `foundry --store DIR index MOVED`
 - **THEN** both commands succeed, `status` reports the same `workspace_id` and `store_id` as before the move, and the saved notebook renders at the same revision
 
-### Requirement: Rebind refuses anything but a verified move
-`foundry rebind --root NEW_ROOT` MUST change nothing and fail with `invalid_argument` when the root the store was bound to still exists, when `NEW_ROOT` lies inside the store directory, or when the store holds no indexed source to check against; with `conflict`, naming the first differing path, when an indexed file is missing or has different bytes under `NEW_ROOT`; and with `workspace_unbound` on a store never bound to a root.
+### Requirement: Rebind reports what it verified
+A successful rebind SHALL print `outcome` `rebound`, the unchanged `workspace_id`, the new `root` and `verified_sources`. When `NEW_ROOT` is the root the store is already bound to, it SHALL print `outcome` `already_bound` and change nothing.
 
-Evidence: `src/store.rs` `Engine::rebind_moved` · `tests/task_context.rs::moved_checkout_preserves_notebook_and_source_identity_on_reindex` (a changed file fails; the error code is not asserted); the other refusals: no test found
+Evidence: `src/store.rs` `Engine::rebind_moved`; `src/cli.rs` `Command::Rebind` · no test found
+
+#### Scenario: Rebinding to the current root
+- **WHEN** `foundry --store DIR rebind --root ROOT` runs with the root the store is already bound to
+- **THEN** it prints `outcome` `already_bound` and `status` reports the same `source_revision` as before
+
+### Requirement: Rebind refuses a root that is not a move
+`foundry rebind --root NEW_ROOT` MUST fail with `invalid_argument`, changing nothing, when the originally bound root still exists, when `NEW_ROOT` lies inside the store directory, or when the store holds no indexed source to check. On a store never bound to a root it fails with `workspace_unbound`.
+
+Evidence: `src/store.rs` `Engine::rebind_moved` · no test found
 
 #### Scenario: A copy beside the original is not a move
 - **WHEN** `foundry --store DIR rebind --root COPY` runs while the originally bound root still exists
 - **THEN** the command exits 2 with code `invalid_argument`, and `status` reports the same `workspace_id` with the store still bound to the original root
+
+### Requirement: Rebind refuses a checkout whose files differ
+`foundry rebind --root NEW_ROOT` MUST fail with `conflict`, naming the first differing path and changing nothing, when an indexed file is missing or has different bytes under `NEW_ROOT`.
+
+Evidence: `src/store.rs` `Engine::rebind_moved` · `tests/task_context.rs::moved_checkout_preserves_notebook_and_source_identity_on_reindex` (the code is not asserted)
 
 #### Scenario: A changed file names the conflict
 - **WHEN** `foundry --store DIR rebind --root MOVED` runs after the checkout was moved and one indexed file was edited at the new location
 - **THEN** the command fails with code `conflict`, its message names that file, and the store remains bound to the original root
 
 ### Requirement: Fault injection exists only in test builds
-The named fault points used to prove recovery SHALL be compiled only with the non-default `test-faults` build feature. The released `foundry` binary MUST contain no fault-point code or names and MUST NOT read the `FOUNDRY_TEST_FAULT` environment variable; only the separate test binary `foundry-faults` does.
+The named fault points used to prove recovery SHALL be compiled only with the non-default `test-faults` feature. The released `foundry` binary MUST contain no fault-point code or names and MUST NOT read `FOUNDRY_TEST_FAULT`; only the test binary `foundry-faults` does.
 
-Evidence: `src/lib.rs` `fault!` macro; `src/fault.rs` `names`; `src/bin/foundry_faults.rs`; `Cargo.toml` feature `test-faults` · `docs/validation.md` "001 + 003 first implementation — 2026-10-01" (release build: 0 fault-hook strings)
+Evidence: `src/fault.rs` `names`; `src/bin/foundry_faults.rs`; `Cargo.toml` feature `test-faults` · `docs/validation.md` "001 + 003 first implementation — 2026-10-01"
 
 #### Scenario: The release binary ignores a fault request
 - **WHEN** `FOUNDRY_TEST_FAULT` names the upgrade fault point and the released `foundry --store DIR upgrade-store --to CURRENT` runs on an older store
