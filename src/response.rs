@@ -46,6 +46,8 @@ pub struct Freshness {
 /// stdout, or the MCP text block) and `tokens` is its exact count.
 #[derive(Debug)]
 pub struct PackedText {
+    /// Exact source bytes selected by the packer; never inferred from rendered text.
+    pub(crate) source_spans: Vec<SourceHandle>,
     pub text: String,
     pub tokens: usize,
     pub omitted: usize,
@@ -748,6 +750,7 @@ impl<'a> BudgetedText<'a> {
     fn finish(self, omitted: usize, truncated: bool) -> PackedText {
         debug_assert!(!self.text.is_empty(), "no trial was accepted");
         PackedText {
+            source_spans: Vec::new(),
             text: self.text,
             tokens: self.tokens,
             omitted,
@@ -1035,7 +1038,12 @@ fn pack(
         }
     }
     let omitted = items.len().saturating_sub(included.len());
-    Ok(packed.finish(omitted, omitted > 0))
+    let mut result = packed.finish(omitted, omitted > 0);
+    result.source_spans = included
+        .iter()
+        .filter_map(|&(i, f)| form_source(source_items.get(i)?, f))
+        .collect();
+    Ok(result)
 }
 
 /// v2 retrieve text view: header, one item naming the delivered prefix, and
@@ -1171,7 +1179,12 @@ fn pack_retrieve_impl(
                     upper = trial;
                 }
             }
-            return Ok(packed.finish(0, length < span.len()));
+            let mut result = packed.finish(0, length < span.len());
+            result.source_spans.push(SourceHandle {
+                end: out.requested.start + length as u64,
+                ..out.requested.clone()
+            });
+            return Ok(result);
         }
         failed_length = Some(length);
     }
@@ -1573,6 +1586,7 @@ fn pack_context_guarded(
 /// ([`RenderedForm::Address`]); or a directory line alone — and the one it
 /// shows.
 struct Slot {
+    sources: Vec<Option<SourceHandle>>,
     forms: Vec<String>,
     /// An ambiguous entry's second-pass form: its signature, else verbatim.
     preferred: usize,
@@ -1609,9 +1623,10 @@ impl Slot {
     /// An anchored definition's ladder.
     fn ladder(entry: &RankedItem, kind: &'static str, traced: bool) -> Self {
         let mut forms: Vec<String> = Vec::with_capacity(entry.forms.len());
+        let mut sources = Vec::new();
         let mut labels = traced.then(Vec::new);
         let (mut preferred, mut address) = (0, None);
-        for form in &entry.forms {
+        for (index, form) in entry.forms.iter().enumerate() {
             let rendered = rendered_form(entry, form);
             if rendered.is_empty() {
                 continue;
@@ -1624,9 +1639,11 @@ impl Slot {
             if let Some(labels) = labels.as_mut() {
                 labels.push(form_kind(Some(form)));
             }
+            sources.push(form_source(entry, index));
             forms.push(rendered);
         }
         Slot {
+            sources,
             address: address.or(forms.len().checked_sub(1)),
             forms,
             preferred,
@@ -1641,6 +1658,7 @@ impl Slot {
     /// A directory or door line.
     fn line(line: String, kind: &'static str, unit: Option<SourceHandle>) -> Self {
         Slot {
+            sources: Vec::new(),
             forms: vec![line],
             preferred: 0,
             address: Some(0),
@@ -2164,7 +2182,12 @@ fn pack_anchored(
         }
     }
     let omitted = outside + dropped;
-    Ok(packed.finish(omitted, omitted > 0))
+    let mut result = packed.finish(omitted, omitted > 0);
+    result.source_spans = slots
+        .iter()
+        .filter_map(|slot| slot.sources.get(slot.chosen?)?.clone())
+        .collect();
+    Ok(result)
 }
 
 /// A source item's search locator line (context-v2 § Search locator lines):
@@ -2538,6 +2561,7 @@ pub fn pack_boundaries(
         let text = format!("{}\n", serde_json::to_string(&report)?);
         if count_tokens(&text) <= budget.tokens && boundary(&text) <= BYTE_CAP {
             return Ok(PackedText {
+                source_spans: Vec::new(),
                 tokens: count_tokens(&text),
                 omitted: total - report.relations.len(),
                 truncated: report.truncated,
@@ -3029,5 +3053,10 @@ fn pack_task_evidence(
     }
     let omitted = items.len() - selected.len();
     let truncated = omitted > 0 || selected.iter().any(|&(_, f)| f > 0) || plan.discovery_limited;
-    Ok(packed.finish(omitted, truncated))
+    let mut result = packed.finish(omitted, truncated);
+    result.source_spans = selected
+        .iter()
+        .filter_map(|&(i, f)| form_source(&items[i], f))
+        .collect();
+    Ok(result)
 }

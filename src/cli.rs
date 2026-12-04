@@ -22,6 +22,12 @@ use std::{
 struct Cli {
     #[arg(long, global = true, default_value = ".context-foundry")]
     store: PathBuf,
+    /// Delegate a read to this store's advertised authenticated HTTP owner.
+    #[arg(long, global = true)]
+    shared_owner: bool,
+    /// Read the primary notebook of an explicitly related Git worktree.
+    #[arg(long, global = true, value_name = "MAIN_STORE")]
+    worktree_of: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -55,6 +61,29 @@ enum Command {
     Boundary {
         #[command(subcommand)]
         command: BoundaryCommand,
+    },
+    /// Compare admitted working files with their indexed bytes and report affected code and decisions.
+    DiffImpact {
+        #[arg(long, required = true)]
+        path: Vec<String>,
+        #[arg(long)]
+        boundary_config: Option<String>,
+        #[arg(long, default_value_t = 4096)]
+        tokens: usize,
+    },
+    /// Diagnose store identity, index coverage, and the available owner.
+    Doctor,
+    /// Serve an advertised local HTTP owner to a stdio-only MCP client.
+    OwnerStdio {
+        #[arg(long)]
+        port: u16,
+        #[arg(long)]
+        token_env: String,
+    },
+    /// Reconnect an offline store to a moved checkout after verifying indexed content.
+    Rebind {
+        #[arg(long)]
+        root: PathBuf,
     },
     /// Print v2 locator lines (one per hit) within the token budget.
     Search {
@@ -763,6 +792,135 @@ pub fn main() {
     }
 }
 
+fn shared_read(cli: &Cli, matches: &clap::ArgMatches, store_explicit: bool) -> AResult<()> {
+    let (name, sub) = matches.subcommand().expect("command");
+    let store = cli.worktree_of.as_ref().unwrap_or(&cli.store);
+    if cli.worktree_of.is_some()
+        && (store_explicit || !matches!(name, "doctor" | "status" | "task-context"))
+    {
+        return Err(FoundryError::InvalidArgument("--worktree-of uses the named primary's notebook; use this checkout's own store for source reads".into()).into());
+    }
+    let (tool, args) = match &cli.command {
+        Command::Doctor
+        | Command::Status {
+            policy_config: None,
+        } => ("status", serde_json::json!({})),
+        Command::Search {
+            query,
+            limit,
+            tokens,
+            path,
+            semantic_profile: None,
+            development_isolation: false,
+        } => {
+            let mut a = serde_json::json!({"query":query,"limit":limit,"tokens":tokens});
+            if let Some(p) = path {
+                a["path"] = serde_json::json!(p)
+            }
+            ("search", a)
+        }
+        Command::Context {
+            query,
+            tokens,
+            strategy,
+            ..
+        } => {
+            use clap::CommandFactory;
+            let parser = Cli::command();
+            let flags = parser.find_subcommand("context").expect("context parser");
+            for id in sub.ids() {
+                if !flags.get_arguments().any(|arg| arg.get_id() == id) {
+                    continue;
+                }
+                let id = id.as_str();
+                if sub.value_source(id) == Some(clap::parser::ValueSource::CommandLine)
+                    && !["query", "tokens", "strategy", "shared_owner", "store"].contains(&id)
+                {
+                    return Err(FoundryError::InvalidArgument(format!(
+                        "shared context does not accept {id}"
+                    ))
+                    .into());
+                }
+            }
+            (
+                "context",
+                serde_json::json!({"query":query,"tokens":tokens,"strategy":strategy}),
+            )
+        }
+        Command::Retrieve {
+            handle,
+            lines,
+            view,
+            tokens,
+        } => {
+            let mut a = serde_json::json!({"handle":handle,"view":view,"tokens":tokens});
+            if let Some(l) = lines {
+                a["lines"] = serde_json::json!(l)
+            }
+            ("retrieve", a)
+        }
+        Command::DiffImpact {
+            path,
+            boundary_config,
+            tokens,
+        } => {
+            let mut a = serde_json::json!({"paths":path,"tokens":tokens});
+            if let Some(c) = boundary_config {
+                a["boundary_config"] = serde_json::json!(c)
+            }
+            ("diff_impact", a)
+        }
+        Command::TaskContext => {
+            let mut bytes = Vec::new();
+            io::stdin()
+                .lock()
+                .take(crate::task_context::MAX_REQUEST_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() > crate::task_context::MAX_REQUEST_BYTES {
+                return Err(
+                    FoundryError::InvalidArgument("task request exceeds 1 MiB".into()).into(),
+                );
+            }
+            let value: serde_json::Value = serde_json::from_slice(&bytes)?;
+            let request = crate::task_context::parse(value.clone())?;
+            if !matches!(
+                request.command,
+                crate::task_context::Command::List { .. }
+                    | crate::task_context::Command::Render { .. }
+                    | crate::task_context::Command::FindDecisions { .. }
+                    | crate::task_context::Command::Peek { .. }
+                    | crate::task_context::Command::Inspect { .. }
+                    | crate::task_context::Command::ChangeBrief { .. }
+                    | crate::task_context::Command::ReviewBrief { .. }
+            ) {
+                return Err(FoundryError::InvalidArgument(
+                    "shared notebook CLI permits read operations only".into(),
+                )
+                .into());
+            }
+            ("task_context", value)
+        }
+        _ => {
+            return Err(FoundryError::InvalidArgument(
+                "unsupported shared read or local-only option".into(),
+            )
+            .into());
+        }
+    };
+    let text = crate::shared_owner::read(
+        store,
+        cli.worktree_of.is_some(),
+        tool,
+        args,
+        name == "doctor",
+    )?;
+    print!("{text}");
+    if !text.ends_with('\n') {
+        println!()
+    }
+    Ok(())
+}
+
 fn run() -> AResult<()> {
     use clap::{CommandFactory, FromArgMatches};
     // 009: the preparation budget counts from argument parsing.
@@ -773,7 +931,23 @@ fn run() -> AResult<()> {
     let store_explicit =
         matches.value_source("store") != Some(clap::parser::ValueSource::DefaultValue);
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    if cli.shared_owner || cli.worktree_of.is_some() {
+        return shared_read(&cli, &matches, store_explicit);
+    }
     match cli.command {
+        Command::OwnerStdio { port, token_env } => {
+            crate::shared_owner::serve_stdio(&cli.store, port, &token_env)?
+        }
+        Command::Doctor => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&crate::shared_owner::doctor(&cli.store)?)?
+            );
+        }
+        Command::Rebind { root } => {
+            let mut engine = Engine::open_existing(&cli.store)?;
+            println!("{}", engine.rebind_moved(&root, &live_control())?);
+        }
         Command::Semantic { action } => semantic_run(&cli.store, action, semantic_started)?,
         Command::Adapter(command) => crate::adapter_cli::run(command, cli.store, store_explicit)?,
         Command::Memory { action } => memory_run(&cli.store, action)?,
@@ -1118,6 +1292,25 @@ fn run() -> AResult<()> {
                     "tokenizer": response::TOKENIZER,
                     "truncated": packed.truncated,
                 })
+            );
+        }
+        Command::DiffImpact {
+            path,
+            boundary_config,
+            tokens,
+        } => {
+            check_token_budget(tokens)?;
+            let engine = Engine::open_existing(&cli.store)?;
+            let report =
+                engine.diff_impact(&path, boundary_config.as_deref(), true, &live_control())?;
+            print!(
+                "{}",
+                crate::diff_impact::pack(
+                    &report,
+                    Budget::request(tokens),
+                    &response::stdout_bytes
+                )?
+                .text
             );
         }
         Command::Boundary { command } => {

@@ -891,7 +891,10 @@ pub(crate) struct ChangeReader {
 
 impl ChangeReader {
     pub(crate) fn new(engine: &Engine, root: &Path) -> FResult<Self> {
-        let root = engine.verify_binding(root)?;
+        Self::at_canonical_root(engine, engine.verify_binding(root)?)
+    }
+
+    pub(crate) fn at_canonical_root(engine: &Engine, root: std::path::PathBuf) -> FResult<Self> {
         let root_fd = held::open_root(&root).map_err(OpenFailure::into_root_error)?;
         held::root_still_bound(&root_fd, &root).map_err(OpenFailure::into_root_error)?;
         Ok(Self {
@@ -990,6 +993,20 @@ impl ChangeReader {
         }
         let content = String::from_utf8(bytes).expect("source_content accepted UTF-8");
         Ok(Fetched::Body(content, named))
+    }
+    pub(crate) fn working_text(
+        &self,
+        engine: &Engine,
+        path: &str,
+        control: &Control,
+    ) -> FResult<Option<String>> {
+        match self.fetch(engine, path, control)? {
+            Fetched::Body(text, _) => Ok(Some(text)),
+            Fetched::Absent => Ok(None),
+            Fetched::Excluded => Err(FoundryError::InvalidArgument(format!(
+                "{path} is outside the text indexing policy"
+            ))),
+        }
     }
     /// Whether the named file is still the one `fetch` read.
     fn unchanged_since(&self, path: &str, read: &std::fs::Metadata) -> bool {

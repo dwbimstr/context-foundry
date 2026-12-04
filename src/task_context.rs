@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 mod capture;
 mod connections;
+mod governance;
 pub use connections::CitationChoice;
 pub use connections::{ConnectionChoice, DecisionRef, ProposalAnswer};
 use connections::{ConnectionReview, ProposalState, SourceCitation};
@@ -118,6 +119,7 @@ pub enum Command {
     Create {
         title: String,
     },
+    Handoff(Handoff),
     Apply {
         expected_revision: u64,
         edits: Vec<Edit>,
@@ -242,6 +244,50 @@ pub struct Assertion {
 pub enum Relation {
     Equals,
     NotEquals,
+}
+
+/// Atomic notebook checkpoint. Revision zero creates; later writes name the observed revision.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Handoff {
+    pub title: String,
+    pub expected_revision: u64,
+    pub decision: String,
+    pub author: String,
+    pub source: String,
+    pub question: Option<String>,
+    pub original: Option<String>,
+    pub supersedes: Option<String>,
+    #[serde(default)]
+    pub source_links: Vec<String>,
+}
+
+impl Handoff {
+    fn entry(&self, kind: Kind, words: &str) -> Entry {
+        let mut entry = Entry {
+            id: String::new(),
+            kind,
+            text: words.to_string(),
+            author: self.author.clone(),
+            provenance: self.source.clone(),
+            source_links: self.source_links.clone(),
+            supersedes: if kind == Kind::Decision {
+                self.supersedes.clone()
+            } else {
+                None
+            },
+            action_key: None,
+            assertions: Vec::new(),
+            relies_on: None,
+        };
+        entry.id = if kind == Kind::Observation {
+            entry.capture_id()
+        } else {
+            let digest = crate::digest(&serde_json::to_vec(&entry).expect("entry serializes"));
+            format!("handoff-{}", &digest[..24])
+        };
+        entry
+    }
 }
 
 /// Caller assertions with attribution; neither an observation nor a decision is
@@ -920,6 +966,7 @@ impl Engine {
         id(&request.task_id)?;
         match &request.command {
             Command::Create { .. }
+            | Command::Handoff(_)
             | Command::Apply { .. }
             | Command::Capture { .. }
             | Command::ClarifyProposal { .. }
@@ -1290,7 +1337,27 @@ impl Engine {
         }
     }
     fn task_mutate(&self, request: &Request, control: &Control) -> FResult<Value> {
-        let capture = self.capture_original(request)?;
+        let handoff = if let Command::Handoff(h) = &request.command {
+            Some(h)
+        } else {
+            None
+        };
+        let handoff_edits = handoff.map(|h| {
+            let mut edits = vec![Edit::Add {
+                entry: h.entry(Kind::Decision, &h.decision),
+            }];
+            if let Some(words) = &h.question {
+                edits.push(Edit::Add {
+                    entry: h.entry(Kind::Question, words),
+                })
+            }
+            edits
+        });
+        let mut capture = if let Some(h) = handoff {
+            h.original.as_ref().map(|s| h.entry(Kind::Observation, s))
+        } else {
+            self.capture_original(request)?
+        };
         let tx = self.db.begin_write()?;
         let mut result;
         {
@@ -1306,9 +1373,12 @@ impl Engine {
                 if existing.entry != *entry {
                     return Err(FoundryError::Conflict("capture ID already in use".into()));
                 }
-                return Ok(json!({"task_id":task.task_id,"revision":task.revision,
-                    "outcome":"existing","entry_id":entry.id,"sha256":existing.sha256,
-                    "historical":task.superseded(&entry.id),"capture_revision":existing.capture_revision.unwrap_or(0)}));
+                if handoff.is_none() {
+                    return Ok(json!({"task_id":task.task_id,"revision":task.revision,
+                        "outcome":"existing","entry_id":entry.id,"sha256":existing.sha256,
+                        "historical":task.superseded(&entry.id),"capture_revision":existing.capture_revision.unwrap_or(0)}));
+                }
+                capture = None;
             }
             if previous.as_ref().is_some_and(|t| t.proposal.is_some())
                 && !matches!(
@@ -1324,6 +1394,7 @@ impl Engine {
             }
             let title = match &request.command {
                 Command::Create { title } => Some(title.as_str()),
+                Command::Handoff(h) if h.expected_revision == 0 => Some(h.title.as_str()),
                 Command::ProposeChange { text, .. } => Some(connections::proposal_title(text)),
                 _ => None,
             };
@@ -1373,6 +1444,14 @@ impl Engine {
                     );
                 }
                 (Command::CiteSource(_) | Command::WithdrawCitation { .. }, Some(task)) => task,
+                (Command::Handoff(h), Some(task)) => {
+                    if h.title != task.title || h.expected_revision != task.revision {
+                        return Err(FoundryError::Conflict(
+                            "handoff title or revision changed; inspect and retry".into(),
+                        ));
+                    }
+                    task
+                }
                 (Command::Create { title }, Some(task)) => {
                     if &task.title == title {
                         return Ok(
@@ -1455,7 +1534,11 @@ impl Engine {
                         .summary = Some(excerpt);
                 }
             }
-            if let Command::Apply { edits, .. } = &request.command {
+            let edits = match &request.command {
+                Command::Apply { edits, .. } => Some(edits),
+                _ => handoff_edits.as_ref(),
+            };
+            if let Some(edits) = edits {
                 if edits.is_empty() || edits.len() > 32 {
                     return Err(invalid("apply requires 1..32 edits"));
                 }
@@ -1677,6 +1760,18 @@ impl Engine {
             }
             if let Command::ReviewConnection(choice) = &request.command {
                 result["disposition"] = json!(choice.disposition);
+            }
+            if let Some(edits) = &handoff_edits {
+                for edit in edits {
+                    if let Edit::Add { entry } = edit {
+                        let key = if entry.kind == Kind::Decision {
+                            "decision_entry_id"
+                        } else {
+                            "question_entry_id"
+                        };
+                        result[key] = json!(entry.id);
+                    }
+                }
             }
             if let Some((id, sha256)) = captured {
                 result["entry_id"] = json!(id);

@@ -31,16 +31,14 @@ pub enum AdapterCommand {
         #[arg(long)]
         experimental_task_context: bool,
         /// Rank a small set of saved decisions locally after a title-blind lookup misses.
-        #[arg(
-            long,
-            value_name = "FILE",
-            requires = "experimental_task_context",
-            conflicts_with = "semantic_profile"
-        )]
+        #[arg(long, value_name = "FILE", requires = "experimental_task_context")]
         decision_semantic_profile: Option<PathBuf>,
         /// Admit a verified restored copy for explicit desktop session switching (shared HTTP only).
         #[arg(long, value_name = "MANIFEST", requires = "experimental_task_context")]
         desktop_restore: Option<PathBuf>,
+        /// Publish owner-only connection metadata for explicit local CLI readers.
+        #[arg(long)]
+        advertise_owner: bool,
         /// Watch the admitted primary repository for source changes.
         #[arg(long)]
         watch: bool,
@@ -156,7 +154,7 @@ pub enum AdapterCommand {
         )]
         remove_config: Option<PathBuf>,
         /// Print shared-HTTP configuration for this IPv4 loopback port.
-        #[arg(long = "http-port")]
+        #[arg(long = "http-port", visible_alias = "shared-http")]
         http_port: Option<u16>,
         /// Environment variable NAME the host reads the bearer token from.
         #[arg(long = "token-env")]
@@ -276,6 +274,7 @@ fn serve_mcp(
     bind: Option<String>,
     auth_token_env: Option<String>,
     desktop_restore: Option<PathBuf>,
+    advertise_owner: bool,
 ) -> AResult<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -283,6 +282,12 @@ fn serve_mcp(
         .map_err(|e| FoundryError::Internal(e.into()))?;
     match transport {
         "stdio" => {
+            if advertise_owner {
+                return Err(FoundryError::InvalidArgument(
+                    "--advertise-owner requires streamable-http".into(),
+                )
+                .into());
+            }
             if desktop_restore.is_some() {
                 return Err(FoundryError::InvalidArgument(
                     "--desktop-restore requires shared HTTP".into(),
@@ -309,6 +314,9 @@ fn serve_mcp(
             let port = parse_loopback_bind(&bind)?;
             runtime.block_on(async move {
                 let shutdown = tokio_util::sync::CancellationToken::new();
+                let store_path = options.store.clone();
+                let root_path = options.root.clone();
+                let env_name = token_env.clone();
                 let serve = crate::mcp::serve_desktop_http(
                     options,
                     crate::mcp::HttpOptions {
@@ -320,6 +328,16 @@ fn serve_mcp(
                     desktop_restore.as_deref(),
                 )
                 .await?;
+                let _advertised = if advertise_owner {
+                    Some(crate::shared_owner::Advertisement::publish(
+                        &store_path,
+                        &root_path,
+                        serve.address,
+                        env_name,
+                    )?)
+                } else {
+                    None
+                };
                 // One machine-readable line so a launcher can learn a port-0 bind.
                 println!(
                     "{}",
@@ -368,6 +386,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
     match command {
         AdapterCommand::Mcp {
             desktop_restore,
+            advertise_owner,
             retrieval_trace_dir,
             experimental_behavior_context,
             experimental_task_context,
@@ -394,7 +413,17 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             for raw in &reference {
                 references.push(crate::roots::parse_reference(raw)?);
             }
-            let decision_only = decision_semantic_profile.is_some();
+            let decision_fallback = decision_semantic_profile.is_some();
+            let share_with_code = semantic_profile.is_some() && decision_fallback;
+            if let (Some(code), Some(decision)) = (&semantic_profile, &decision_semantic_profile)
+                && code != decision
+                && !matches!((code.canonicalize(), decision.canonicalize()), (Ok(a), Ok(b)) if a == b)
+            {
+                return Err(FoundryError::InvalidArgument(
+                    "code and decision lookup must select the same semantic profile".into(),
+                )
+                .into());
+            }
             let options = crate::mcp::ServerOptions {
                 store,
                 root,
@@ -406,7 +435,8 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                     .map(|profile| crate::mcp::SemanticServing {
                         cache_cap_bytes: semantic_cache_cap,
                         maintain: semantic_maintain,
-                        decision_fallback: decision_only,
+                        decision_fallback,
+                        share_with_code,
                         ..crate::mcp::SemanticServing::new(profile, development_isolation)
                     }),
                 knowledge: knowledge_profile.map(|profile| {
@@ -426,7 +456,14 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 experimental_task_context,
                 watch,
             };
-            serve_mcp(options, &transport, bind, auth_token_env, desktop_restore)?
+            serve_mcp(
+                options,
+                &transport,
+                bind,
+                auth_token_env,
+                desktop_restore,
+                advertise_owner,
+            )?
         }
         AdapterCommand::Bootstrap {
             root,

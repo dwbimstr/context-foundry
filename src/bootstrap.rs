@@ -308,12 +308,7 @@ pub fn apply(
     } else {
         Engine::initialize(&store, &root_canonical)?
     };
-    let expected = crate::workspace_id_for_root(&root_canonical)?;
-    match engine.workspace_id() {
-        None => return Err(FoundryError::WorkspaceUnbound),
-        Some(bound) if bound != expected => return Err(FoundryError::WrongWorkspace),
-        Some(_) => {}
-    }
+    let expected = engine.verified_workspace_for_root(&root_canonical)?;
     if semantic.is_some()
         && !components.iter().any(|c| c == "lexical")
         && engine.status()?.scan_state != "complete"
@@ -657,6 +652,8 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
 - When asked to switch desktop stores, use desktop_store describe and select
   only the requested location. Open a new chat for the new binding and verify
   its status and saved decision. Existing chats retain their original binding.
+- Before reindexing an edited file, diff_impact compares the named working paths to the admitted snapshot. Cite governing entries and distinguish syntax candidates from compiler references. A gov: stale_link on a source read needs review.
+- When asked to save a handoff, task_context handoff saves an attributed decision, original and open question together. Reopen the notebook with render.
 - For “what changed since my last review?”, start with workspace task_context and
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
   request, using the final review_token with mark_reviewed.
@@ -755,11 +752,21 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
 /// `bearer_token_env_var` from the environment. OMP's config is built as a
 /// JSON value and serialized, so every path and name is escaped correctly.
 pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
-    if !matches!(info.host.as_str(), "chatgpt-desktop" | "codex" | "omp") {
+    if !matches!(
+        info.host.as_str(),
+        "chatgpt-desktop"
+            | "codex"
+            | "omp"
+            | "claude-desktop"
+            | "claude-code"
+            | "opencode"
+            | "cursor"
+            | "antigravity"
+    ) {
         return Err(AdapterError::named(
             "host_unsupported",
             format!(
-                "`{}` is not an implemented host; supported: chatgpt-desktop, codex, omp",
+                "`{}` is not an implemented host; supported: chatgpt-desktop, codex, omp, claude-desktop, claude-code, opencode, cursor, antigravity",
                 info.host
             ),
         ));
@@ -779,6 +786,33 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     let mut launch = vec![binary.clone()];
     launch.extend(args.iter().cloned());
     match info.host.as_str() {
+        "claude-desktop" | "claude-code" | "opencode" | "cursor" | "antigravity" => {
+            let args = if let (Some(port), Some(env)) = (info.http_port, info.token_env.as_ref()) {
+                launch.push("--advertise-owner".into());
+                vec![
+                    "--store".into(),
+                    store.display().to_string(),
+                    "owner-stdio".into(),
+                    "--port".into(),
+                    port.to_string(),
+                    "--token-env".into(),
+                    env.clone(),
+                ]
+            } else {
+                args
+            };
+            let config = if info.host == "opencode" {
+                let mut command = vec![binary];
+                command.extend(args);
+                serde_json::json!({"mcp":{"context-foundry":{"type":"local","command":command,"enabled":true}}})
+            } else {
+                serde_json::json!({"mcpServers":{"context-foundry":{"command":binary,"args":args}}})
+            };
+            let config_text = serde_json::to_string_pretty(&config)
+                .map_err(|e| FoundryError::Internal(e.into()))?
+                + "\n";
+            Ok(PrintedConfig{host:info.host.clone(),owned_block:config_text.clone(),config_text,json_native:true,launch,instructions,capability_note:"JSON stdio registration. With shared HTTP, the stdio bridge verifies the local owner's store and inherits its named token from the host environment.".into()})
+        }
         "omp" => {
             let server = match (info.http_port, info.token_env.as_deref()) {
                 (Some(port), Some(token_env)) => serde_json::json!({
@@ -850,6 +884,8 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     }
 }
 
+mod json_config;
+
 fn occurrences(haystack: &[u8], needle: &[u8]) -> Vec<usize> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -887,11 +923,14 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> AResult<()> {
             name.to_string_lossy(),
             uuid::Uuid::new_v4().simple()
         ));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
         {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&candidate) {
             Ok(file) => {
                 created = Some((candidate, file));
                 break None;
@@ -930,9 +969,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> AResult<()> {
 pub fn apply_owned_block(path: &Path, owned_block: &str, json_native: bool) -> AResult<()> {
     let manual = |detail: &str| AdapterError::named("manual_integration_required", detail);
     if json_native {
-        return Err(manual(
-            "JSON-native host configuration has no byte-preserving owned block; insert the printed object with existing authorization",
-        ));
+        return json_config::apply(path, owned_block);
     }
     let existing = read_host_config(path)?;
     match owned_lines(&existing).map_err(manual)? {
@@ -1042,6 +1079,12 @@ fn owned_lines(bytes: &[u8]) -> Result<Option<OwnedLines>, &'static str> {
 /// refuses without writing. The removed block is echoed to stderr, so an
 /// edit made inside the markers is not lost silently.
 pub fn remove_owned_block(path: &Path) -> AResult<bool> {
+    if json_config::receipt_path(path)?
+        .try_exists()
+        .map_err(FoundryError::from)?
+    {
+        return json_config::remove(path);
+    }
     let existing = read_host_config(path)?;
     let Some(owned) = owned_lines(&existing)
         .map_err(|detail| AdapterError::named("manual_integration_required", detail))?

@@ -33,6 +33,7 @@ pub mod cli;
 pub mod config;
 pub mod control;
 pub mod decision_model;
+mod diff_impact;
 pub mod error;
 #[cfg(feature = "test-faults")]
 pub mod fault;
@@ -56,6 +57,7 @@ pub mod response;
 pub mod retrieval_trace;
 pub mod roots;
 pub mod scip;
+mod shared_owner;
 pub mod store;
 pub mod syntax;
 pub mod task_context;

@@ -5,7 +5,9 @@
 
 ## Current status
 
-**Updated 2026-12-02.** This section owns current status. Dated entries below
+A code read can now return its saved review rule. A pre-commit comparison names the affected code, callers, tests and governing entries. The shared owner serves code and decision semantics with one local worker, and a single handoff call saves the decision and open question together. The desktop, CLI, worktree and host-configuration checks are recorded in [code and notebook review](validation.md#code-and-notebook-review-on-one-owner--2026-12-03).
+
+**Updated 2026-12-03.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
@@ -13,13 +15,14 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
-**Local agent edits, December 2.** On two disposable archive repairs the pilot
+**Local agent edits, December 2–3.** On two disposable archive repairs the pilot
 host found the current decision among 128 notebooks from the proposal key in
 the file. Only the Selective arm received it. With a larger output allowance
 and one offline test result, none of the three arms produced a fully correct
-repair. Keep the selected bundled T006 design open. A local editor still
-needs to demonstrate it can apply the recovered decision on these development
-cases before the results can inform the pilot size.
+repair. Giving the rule directly to the same editor on the reader case
+produced the same final file as Ordinary and Passive. It still rejected a
+valid historical receipt. The three-arm T006 design remains unfrozen.
+[Direct-rule control](validation.md#giving-the-archive-reader-rule-directly-to-the-editor--2026-12-03) ·
 [Edit results and design recommendation](validation.md#finding-an-archive-decision-before-a-local-edit--2026-12-02).
 
 **Full-store follow-ups, December 1.** The same five-question desktop handoff

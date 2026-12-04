@@ -2195,6 +2195,50 @@ fn connect_prints_parseable_codex_configuration_with_policy_and_timeouts() {
 }
 
 #[test]
+fn managed_json_install_preserves_other_members_and_refuses_foreign_or_edited_entries() {
+    use context_foundry::bootstrap::{apply_owned_block, connect, remove_owned_block};
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    let path = dir.path().join("config.json");
+    for host in [
+        "claude-code",
+        "claude-desktop",
+        "cursor",
+        "antigravity",
+        "omp",
+        "opencode",
+    ] {
+        let printed = connect(&connect_info(host, &root, dir.path().join("store"))).unwrap();
+        let collection = if host == "opencode" {
+            "mcp"
+        } else {
+            "mcpServers"
+        };
+        let original =
+            format!("{{ \"{collection}\" : {{ \"other\" : {{}} }}, \"note\" : 42 }}\r\n");
+        std::fs::write(&path, &original).unwrap();
+        apply_owned_block(&path, &printed.owned_block, true).unwrap();
+        let managed = std::fs::read_to_string(&path).unwrap();
+        assert!(managed.contains("\"other\" : {}"));
+        apply_owned_block(&path, &printed.owned_block, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), managed);
+        let modified = managed.replace("/usr/local/bin/foundry", "/operator/edited");
+        std::fs::write(&path, &modified).unwrap();
+        assert!(remove_owned_block(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), modified);
+        std::fs::write(&path, managed.replace("42", "43")).unwrap();
+        assert!(remove_owned_block(&path).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            original.replace("42", "43")
+        );
+        std::fs::write(&path, &printed.config_text).unwrap();
+        assert!(apply_owned_block(&path, &printed.owned_block, true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), printed.config_text);
+    }
+}
+
+#[test]
 fn connect_refuses_unknown_hosts_with_the_named_code() {
     let dir = tempfile::tempdir().unwrap();
     let root = hostile_root(dir.path());

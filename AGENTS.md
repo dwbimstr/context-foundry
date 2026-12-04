@@ -36,6 +36,13 @@ boundaries and existing authorization; do not ask again for already selected wor
   original when the operator asks or when a material detail is missing. For a handoff
   about what can proceed or ship, request `reader_view: true` and cite
   evidence for each action.
+- For a review of named working files before reindexing, use `diff_impact`.
+  Cite the changed units, distinguish syntax candidates from compiler references,
+  and follow linked notebook entries. A `gov:` line on a source read identifies
+  its governing entry. Treat `stale_link` as a request to recheck the citation.
+- When asked to save a handoff, `task_context` with `op: handoff` records
+  an attributed decision and optional original, open question and source handles
+  in one revision. Use `render` for a bounded readback.
 - When OMP mounts MCP tools as shell commands, read the mounted tool's
   `--help` before its first call. Pass the complete request with `-j`, for example
   `-j '{"workspace_id":"…","task_id":"…","command":{"op":"change_brief","reader_view":true}}' | jq .`.

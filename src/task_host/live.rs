@@ -15,7 +15,7 @@ use serde_json::json;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Config {
     pub url: String,
@@ -45,6 +45,40 @@ impl Config {
         Ok(())
     }
 }
+impl Config {
+    pub(crate) fn credentials(&self) -> FResult<(String, reqwest::Client)> {
+        self.validate()?;
+        let token = std::env::var(&self.token_env).map_err(|_| invalid())?;
+        if token.is_empty() || token.len() > 4096 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(invalid());
+        }
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(2))
+            .build()
+            .map_err(|_| invalid())?;
+
+        Ok((token, http))
+    }
+    pub(crate) async fn connect(
+        &self,
+        token: &str,
+        http: &reqwest::Client,
+    ) -> FResult<RunningService<rmcp::RoleClient, ()>> {
+        let mut config = StreamableHttpClientTransportConfig::with_uri(self.url.clone())
+            .auth_header(token.to_owned());
+        config.max_concurrent_requests = 1;
+        config.control_request_timeout = Duration::from_secs(2);
+        config.session_recovery_timeout = Duration::from_secs(2);
+        // Our owner sends bounded SSE tool replies. JSON initialization
+        // replies are trusted owner protocol metadata, never provider data.
+        config.max_sse_event_size = 2 * super::MAX_PACKET_BYTES;
+        let transport = StreamableHttpClientTransport::with_client(http.clone(), config);
+
+        ().serve(transport).await.map_err(|_| invalid())
+    }
+}
 struct State {
     client: Option<RunningService<rmcp::RoleClient, ()>>,
     revision: u64,
@@ -57,17 +91,7 @@ pub(crate) struct Owner {
 }
 impl Owner {
     pub fn new(config: Config, anchor: &Packet) -> FResult<Self> {
-        config.validate()?;
-        let token = std::env::var(&config.token_env).map_err(|_| invalid())?;
-        if token.is_empty() || token.len() > 4096 || !token.bytes().all(|b| b.is_ascii_graphic()) {
-            return Err(invalid());
-        }
-        let http = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(2))
-            .build()
-            .map_err(|_| invalid())?;
+        let (token, http) = config.credentials()?;
         Ok(Self {
             config,
             token,
@@ -86,18 +110,7 @@ impl Owner {
         let mut client = state.client.take();
         let result = tokio::time::timeout(Duration::from_secs(5), async {
             if client.is_none() {
-                let mut config =
-                    StreamableHttpClientTransportConfig::with_uri(self.config.url.clone())
-                        .auth_header(self.token.clone());
-                config.max_concurrent_requests = 1;
-                config.control_request_timeout = Duration::from_secs(2);
-                config.session_recovery_timeout = Duration::from_secs(2);
-                // Our owner sends bounded SSE tool replies. JSON initialization
-                // replies are trusted owner protocol metadata, never provider data.
-                config.max_sse_event_size = 2 * super::MAX_PACKET_BYTES;
-                let transport =
-                    StreamableHttpClientTransport::with_client(self.http.clone(), config);
-                client = Some(().serve(transport).await.map_err(|_| invalid())?);
+                client = Some(self.config.connect(&self.token, &self.http).await?);
             }
             let args = json!({"workspace_id":anchor.view["workspace_id"],
                 "task_id":anchor.view["task_id"],"command":{"op":"render","max_bytes":262144}});
