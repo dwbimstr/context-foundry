@@ -672,9 +672,7 @@ impl Engine {
                 &mut reference_files,
             ) {
                 Ok(found) => found,
-                Err(FoundryError::InvalidArgument(reason))
-                    if reason.starts_with("no_compiler_definition:") =>
-                {
+                Err(error) if error.is_missing_compiler_definition() => {
                     plan.compiler_skipped_seeds += 1;
                     continue;
                 }

@@ -4090,7 +4090,10 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
     use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
     let e = env();
     let file = e.root.join("archive.rs");
-    let original = "fn archive_guard() -> bool { true }\nfn unrelated() {}\n";
+    let original = concat!(
+        "fn archive_guard() -> bool { true }\nfn unrelated() {}\n",
+        "struct Archive;\nimpl Archive {\n    fn approved(&self) -> bool { true }\n}\n",
+    );
     std::fs::write(&file, original).unwrap();
     std::fs::write(e.root.join("flow.rs"), "fn submit() -> bool { crate::archive_guard() }\n#[test]\nfn approval_test() { assert!(crate::archive_guard()); }\n").unwrap();
     let index = || {
@@ -4196,6 +4199,20 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
                 serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap();
             assert_eq!(report["linked_entries_to_review"][0]["entry_id"], "retain");
             assert_eq!(report["files"][1]["state"], "unchanged");
+            let indexed = report["files"][0]["indexed_units"].as_array().unwrap();
+            assert!(
+                indexed.iter().any(|u| u["name"] == "Archive"
+                    && u["compiler_coverage"] == "no_compiler_definition")
+            );
+            assert!(indexed.iter().any(
+                |u| u["name"] == "Archive::approved" && u["compiler_coverage"] == "unavailable"
+            ));
+            assert!(
+                report["files"][0]["working_units"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("Archive::approved"))
+            );
             let calls = report["callers_and_tests"].as_array().unwrap();
             assert!(
                 calls

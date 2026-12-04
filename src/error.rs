@@ -157,6 +157,10 @@ pub struct PartialIndexCounts {
 }
 
 impl FoundryError {
+    pub(crate) fn is_missing_compiler_definition(&self) -> bool {
+        matches!(self, Self::InvalidArgument(reason) if reason.starts_with("no_compiler_definition:"))
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::InvalidArgument(_) => "invalid_argument",
