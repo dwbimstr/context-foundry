@@ -1,5 +1,61 @@
 # Validation
 
+## Rust impl comparisons on the everyday project owner — 2026-12-03
+
+The project-only restart replaced `52e86da` with `f5b4684` from a
+locked offline build (SHA-256
+`cabde74011c5a82d88e86967d23a50a4bacf4df4adcac25759b6587a1440c66d`).
+The launcher kept the same store, endpoint and decision profile. All five
+other Foundry server processes retained their PIDs. A fresh ChatGPT desktop
+project chat used the ordinary project connection. Its session and selected
+location both matched the original. The index was ready at source revision
+687 with 432 sources, zero pending, and decision semantics ready.
+
+| Fresh-chat read | Result |
+| --- | --- |
+| `diff_impact` on `src/mcp/tools.rs` | The original 3,000-token request returned `budget_too_small` with a minimum of 3,260. One retry at 3,260 returned `modified` and `partial: true`. The enclosing `FoundryMcp` row reported `no_compiler_definition`. Its `desktop_store` method reported `unavailable` compiler coverage. The working units included `FoundryMcp::diff_impact`. The report included syntax-based caller and test candidates. |
+| Ordinary `context` and `retrieve` on `Engine::store_location_id` | Both returned the same current `gov:` citation on `src/store/lifecycle.rs` lines 388–390. The saved requirement `restore-location-handoff / restore-location-check`, revision 108, was attributed to Foundry implementation review. It says “Before resuming, compare the CLI and desktop store_location_id as well as the workspace ID. Check the recovered decision separately.” |
+
+The MCP regression failed on the prior build with the compiler-definition
+error. It passed on the repair with the enclosing block, method, linked rule
+and syntax caller evidence in the report. All 51 task-context tests passed,
+along with the focused direct compiler-reference contract, Clippy, formatting
+and the core compile check. The fresh chat made read-only calls against the
+existing index. The rollout used no paid run.
+
+## Everyday ChatGPT project rollout — 2026-12-03
+
+The project owner moved from `4d977f1` to `52e86da`. A locked, offline
+default-feature build produced the installed executable with SHA-256
+`5186677e3957a2105ea1b6579cac1808a29612f82ea69b23abf95e19ec674d42`.
+Only the project listener restarted. Its four peer Foundry processes kept
+their PIDs. The project allowlist gained `diff_impact`. The endpoint,
+decision-only Gemma profile and verified restore registration were preserved.
+
+A fresh ChatGPT desktop project chat used the everyday connection. Its
+workspace ID matched the pre-restart ID. Its session, selected and original
+store locations matched, with the index at revision 687, 432 sources, zero
+pending and decision semantics ready. The following reads used existing
+source and notebook data. No reindex, review mark or paid run was needed.
+
+| Fresh-chat read | Observed result on `52e86da` |
+| --- | --- |
+| `context` then `retrieve` on `Engine::store_location_id` | Both returned the same current `gov:` citation on `src/store/lifecycle.rs` lines 388–390. The entry was `restore-location-handoff / restore-location-check`, revision 108, attributed to Foundry implementation review. Its rule says “Before resuming, compare the CLI and desktop store_location_id as well as the workspace ID. Check the recovered decision separately.” |
+| `diff_impact` on `src/adapter_cli.rs` | A retry after a transient busy response returned `modified` and `partial: true`. The report named `serve_mcp` and `run` among the overlapping units. Compiler coverage was unavailable. |
+| `diff_impact` on `tests/install.rs` | Returned `unchanged` and `partial: false`. |
+| `diff_impact` on `src/mcp/tools.rs` | Failed with `no_compiler_definition: the handle names no definition unit`. The caller received no report for the path. |
+
+The same failure reproduced in an isolated checkout using the exact indexed
+`src/mcp/tools.rs` bytes from `520f828` and working bytes from `52e86da`.
+Changing a boolean inside a three-line Rust `impl` also reproduced it.
+On that fixture, a direct `references` call for the enclosing `impl`
+(bytes 14–67) returned `no_compiler_definition`. The same call for the
+contained method (bytes 27–65) succeeded with `coverage:unavailable`.
+The equivalent free-function edit returned a diff report. The diff walks
+both spans and propagates the enclosing unit's error before returning any
+method evidence. The [installed repair and fresh-chat replay](#rust-impl-comparisons-on-the-everyday-project-owner--2026-12-03)
+closed this failure.
+
 ## Code and notebook review on one owner — 2026-12-03
 
 A fresh ChatGPT desktop project chat used a temporary connection to a disposable

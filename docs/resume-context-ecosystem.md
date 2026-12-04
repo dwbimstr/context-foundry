@@ -7,6 +7,13 @@
 
 A code read can now return its saved review rule. A pre-commit comparison names the affected code, callers, tests and governing entries. The shared owner serves code and decision semantics with one local worker, and a single handoff call saves the decision and open question together. The desktop, CLI, worktree and host-configuration checks are recorded in [code and notebook review](validation.md#code-and-notebook-review-on-one-owner--2026-12-03).
 
+The everyday ChatGPT project runs `f5b4684` on the original store with
+its decision-only Gemma profile. A fresh chat compared `src/mcp/tools.rs`
+at the reported minimum of 3,260 tokens. The partial report retained the
+Rust `impl`, its methods and syntax-based caller and test candidates.
+Both ordinary code reads returned the same current restore requirement.
+[Installed repair and fresh-chat replay](validation.md#rust-impl-comparisons-on-the-everyday-project-owner--2026-12-03).
+
 **Updated 2026-12-03.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
@@ -83,8 +90,8 @@ and the owner's deferred gateway proof on its first answer.
 [Checks and limits](validation.md#governing-clauses-and-client-selected-readers--2026-11-30) ·
 [Client settings and roundup rationale](context-ecosystem-plan.md#from-a-saved-decision-to-the-next-correct-action).
 
-**Desktop store selection, November 30.** The shared project owner runs
-`11c0f36` and admits the verified restore alongside the original. An operator
+**Desktop store selection, November 30.** The shared project owner ran
+`11c0f36` and admitted the verified restore alongside the original. An operator
 can select either for new chats. A fresh project chat opened the restored
 directory and recovered the owner's decision at notebook revision 106. The
 operator returned new sessions to the original.

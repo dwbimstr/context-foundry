@@ -196,6 +196,10 @@ that inherited registration in the trusted project's configuration and register
 the HTTP URL under `context-foundry-project`. This keeps the demo available
 elsewhere and avoids combining inherited stdio arguments with the project URL.
 Keep the project's existing tool approval settings on the HTTP registration.
+If the project lists `enabled_tools`, include `diff_impact` there for
+pre-commit review. Open a fresh project chat after a catalog change. Check
+that `status.store_location_id` matches the original location reported by
+`desktop_store describe` when verifying a rollout on the original store.
 
 For a desktop app already running without the bearer in its environment, set
 `http_headers_helper` to an absolute path to a private local executable that
@@ -283,10 +287,12 @@ foundry --store "$STORE" mcp --root "$ROOT" --experimental-task-context \
 ```
 
 Use absolute paths for the executable, store, root and profile in the desktop
-project's launch configuration. These are **server** arguments. The current
-`connect` command can forward a source `--semantic-profile`, but takes no
-`--decision-semantic-profile` option. The MCP owner accepts one of those two
-profiles per launch. Restart the configured server after changing its arguments.
+project's launch configuration. Both `connect` and `mcp` accept
+`--decision-semantic-profile` for decision lookup and `--semantic-profile`
+for code lookup. To enable both, pass the same profile to both flags so the
+owner shares one worker. Code-linked `gov:` citations and `diff_impact`
+work with the project's existing decision-only profile. Restart the project
+owner after changing its launch arguments.
 In the project chat, call `status` and confirm the expected `workspace_id` and
 `decision_semantic: ready`. A synthetic fallback has its own workspace ID.
 
