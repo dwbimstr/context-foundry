@@ -80,7 +80,7 @@ Evidence: src/learning.rs `Engine::record_learning_feedback` · tests/learning_d
 ### Requirement: A changed state or option order is a new example
 A row whose `state` or option order differs from an earlier row of the same task MUST be stored as a separate example with its own `example_id`. It is never treated as a correction of the earlier row.
 
-Evidence: src/learning/feedback.rs `FeedbackRowV4::example_id` · tests/learning_data.rs::one_query_under_two_composed_states_is_two_examples
+Evidence: src/learning/feedback.rs `FeedbackRowV4::example_id` · tests/learning_data.rs::one_query_under_two_composed_states_is_two_examples, tests/learning_data.rs::input_and_example_digests_bind_order_task_and_exact_bytes
 
 #### Scenario: One query under two graph states
 - **WHEN** the same task and query are recorded once with a state saying `graph: complete` and once with `graph: partial`
@@ -143,7 +143,7 @@ Evidence: src/learning/prep.rs `collect_eligible` · tests/learning_data.rs::leg
 ### Requirement: compose-state prints the state the model would see
 `foundry learning compose-state --query TEXT` SHALL print exactly the composed state and one line feed: the query unchanged, then a line `graph: complete` or `graph: partial`, then locator lines. It MUST NOT print handles or source text. A served policy composes its input the same way.
 
-Evidence: src/learning/state.rs `Engine::compose_route_state` · tests/learning_data.rs::the_cli_prints_exactly_the_state_and_one_lf
+Evidence: src/learning/state.rs `Engine::compose_route_state` · tests/learning_data.rs::the_cli_prints_exactly_the_state_and_one_lf, tests/learning_data.rs::a_composed_state_becomes_a_row_the_dataset_path_accepts
 
 #### Scenario: Query matching nothing
 - **WHEN** the query matches no indexed unit in a store with a complete current graph
@@ -152,7 +152,7 @@ Evidence: src/learning/state.rs `Engine::compose_route_state` · tests/learning_
 ### Requirement: At most three locator lines
 The state SHALL name at most three top lexical matches for the query, in ranking order, each as one line `<path> <kind> <name>`.
 
-Evidence: src/learning/state.rs `STATE_LOCATORS` · tests/learning_data.rs::at_most_three_locator_lines_are_named
+Evidence: src/learning/state.rs `STATE_LOCATORS` · tests/learning_data.rs::at_most_three_locator_lines_are_named, tests/learning_data.rs::three_locator_lines_follow_the_two_tier_order_byte_exact, tests/learning_data.rs::one_locator_line_names_the_single_matching_unit, tests/learning_data.rs::zero_locator_lines_leave_the_query_and_the_graph_line
 
 #### Scenario: Query naming four functions
 - **WHEN** the query names four functions defined in four files
@@ -161,7 +161,7 @@ Evidence: src/learning/state.rs `STATE_LOCATORS` · tests/learning_data.rs::at_m
 ### Requirement: The graph line claims no more than was proved
 The `graph:` line SHALL say `complete` only when every selected compiler graph producer has a snapshot for the current source revision that finished completely and whose import report says coverage is complete. Otherwise, with at least one current snapshot, it SHALL say `partial`.
 
-Evidence: src/learning/state.rs `graph_coverage` · tests/learning_data.rs::both_coverage_values_come_from_the_real_import
+Evidence: src/learning/state.rs `graph_coverage` · tests/learning_data.rs::both_coverage_values_come_from_the_real_import, src/learning/state.rs::tests::anything_short_of_proven_complete_is_partial
 
 #### Scenario: One producer with partial coverage
 - **WHEN** two graph producers are imported for the same revision and one reports partial coverage
@@ -180,6 +180,15 @@ Evidence: src/learning/state.rs `graph_coverage` · tests/learning_data.rs::no_c
 - **WHEN** a source file changes after the graph was imported
 - **THEN** `compose-state` refuses with `graph_stale`
 
+### Requirement: The graph coverage word is proven or partial
+The state's graph line SHALL say complete only when a complete snapshot has a complete matching report; anything less, including a stale sibling producer, SHALL be partial, the worst producer deciding.
+
+Evidence: src/learning/state.rs `graph_coverage` · src/learning/state.rs::tests::complete_requires_a_complete_snapshot_and_a_complete_matching_report, ::the_worst_producer_decides_and_a_stale_sibling_is_partial
+
+#### Scenario: One producer incomplete
+- **WHEN** one of two graph producers for the revision reported an incomplete import
+- **THEN** the composed state's graph line says partial
+
 ### Requirement: A composed state is refused, not truncated
 A composed state larger than 16 KiB MUST be refused with `state_too_large`. A blank query, or one longer than the search query limit, MUST be refused with `invalid_argument`.
 
@@ -192,7 +201,7 @@ Evidence: src/learning/state.rs `guard_state_size` · src/learning/state.rs::tes
 ### Requirement: Indexed text cannot forge a state line
 Any ASCII control character other than tab in a locator's path or name MUST be replaced with `?` before it enters the state, so indexed text cannot add a second `graph:` line or an extra locator line.
 
-Evidence: src/learning/state.rs `Engine::compose_route_state` · tests/learning_data.rs::indexed_text_cannot_forge_a_graph_line_or_a_locator
+Evidence: src/learning/state.rs `Engine::compose_route_state` · tests/learning_data.rs::indexed_text_cannot_forge_a_graph_line_or_a_locator, src/learning/state.rs::tests::locator_text_cannot_forge_structure
 
 #### Scenario: Heading containing an encoded line break
 - **WHEN** an indexed Markdown heading decodes to a line break followed by `graph: forged` and a query matches it
@@ -210,6 +219,15 @@ Evidence: src/learning/run_policy.rs `LearningPolicy::load` · tests/learning_da
 #### Scenario: Oversized policy
 - **WHEN** the policy file is larger than 64 KiB
 - **THEN** it is refused with `policy_invalid` without being read in full
+
+### Requirement: Learning JSON refuses repeated keys at any depth
+Rows, run policies and their nested objects SHALL be parsed strictly: a key repeated at any depth MUST be refused.
+
+Evidence: src/learning/strict.rs `strict_json` · tests/learning_data.rs::duplicate_json_keys_are_rejected_in_rows_policies_and_nested_objects
+
+#### Scenario: Repeated nested key
+- **WHEN** a run policy repeats a key inside a nested object
+- **THEN** it is refused with `policy_invalid`
 
 ### Requirement: Run policy limits are refused, never clamped
 The run policy MUST give `max_steps` from 1 to 1000000, `wall_seconds` from 1 to 7200, `memory_bytes` from 4 GiB to 8 GiB, `output_bytes` from 128 MiB to 2 GiB, `cpu_threads` from 1 to 4 and an absolute `isolation_profile` path. A value outside its range MUST be refused with `policy_invalid`.
@@ -259,7 +277,7 @@ Evidence: src/learning/prep.rs `check` · tests/learning_data.rs::the_tokenizer_
 ### Requirement: Model input is never truncated
 Each row SHALL be turned into model input by one renderer shared by preparation, training and serving. A state over 16 KiB MUST be refused with `state_too_large` before tokenization and an input longer than 1024 tokens with `input_too_long`; nothing is shortened to fit.
 
-Evidence: src/decision_model.rs `Renderer::render` · tests/learning_data.rs::a_state_over_16_kib_is_refused_before_tokenization (at the renderer; no test drives it through `learning prepare`)
+Evidence: src/decision_model.rs `Renderer::render` · tests/learning_data.rs::a_state_over_16_kib_is_refused_before_tokenization (at the renderer; no test drives it through learning prepare)
 
 #### Scenario: State under the byte limit but over the token limit
 - **WHEN** `learning prepare` reaches a consenting row whose state is under 16 KiB but renders to more than 1024 tokens
@@ -304,7 +322,7 @@ Evidence: src/learning.rs `Manifest` · tests/learning_data.rs::dataset_identity
 ### Requirement: A group's split is fixed by its ID
 Each group SHALL be assigned to a split by a fixed rule on the SHA-256 of its group ID (the first eight bytes as a number, modulo 10: 0 is `evaluation`, 1 is `calibration`, anything else is `train`). All rows of a group share its split, and preparing the same rows again gives identical files.
 
-Evidence: src/learning.rs `split_of` · tests/learning_data.rs::prepare_is_deterministic_and_group_assignments_never_move
+Evidence: src/learning.rs `split_of` · tests/learning_data.rs::prepare_is_deterministic_and_group_assignments_never_move, tests/learning_data.rs::split_rule_is_first_eight_bytes_big_endian_mod_ten
 
 #### Scenario: Preparing twice
 - **WHEN** the same rows are prepared into two directories
@@ -433,7 +451,7 @@ Evidence: src/learning/prep.rs `occupied_reads_back_as` · tests/learning_data.r
 ### Requirement: A repeat round with nothing new writes nothing
 With `--parent MANIFEST`, when every consenting row is already covered by a valid parent, `learning prepare` SHALL print `outcome: "no_new_data"` with the parent's manifest hash, exit with code 0 and create no output.
 
-Evidence: src/learning/prep.rs `PrepareOutcome::NoNewData` · tests/learning_data.rs::the_operator_cli_records_prepares_and_checks_end_to_end
+Evidence: src/learning/prep.rs `PrepareOutcome::NoNewData` · tests/learning_data.rs::the_operator_cli_records_prepares_and_checks_end_to_end, tests/learning_data.rs::zero_new_rows_with_a_valid_base_is_no_new_data
 
 #### Scenario: Nothing new since the parent
 - **WHEN** `learning prepare --parent` is run and no row was added since the parent was prepared
@@ -508,7 +526,7 @@ Evidence: src/learning/prep.rs `verify_lineage` · tests/learning_data.rs::a_thi
 ### Requirement: A parent from a different model function is refused
 A parent prepared for a different model function, for example with a tokenizer configuration that hashes differently, MUST be refused with `base_model_changed`.
 
-Evidence: src/learning/prep.rs `load_parent` · tests/learning_data.rs::a_parent_from_another_workspace_or_function_is_refused
+Evidence: src/learning/prep.rs `load_parent` · tests/learning_data.rs::a_parent_from_another_workspace_or_function_is_refused, src/decision_model.rs::tests::function_digest_is_stable_and_binds_the_tokenizer
 
 #### Scenario: Tokenizer configuration changed since the parent
 - **WHEN** `--parent` names a dataset of this workspace that was prepared with a different tokenizer configuration
@@ -575,7 +593,7 @@ Evidence: src/learning/train.rs `train` · tests/learning_worker.rs::without_dev
 ### Requirement: Training and serving exist only on macOS builds with the tokenizer
 On a platform other than macOS, `learning train` MUST refuse with `isolation_unavailable` whatever the flags, and a served policy reports the same reason. A build without the `semantic` feature has no tokenizer and refuses preparation, checking and training with `learning_unavailable`.
 
-Evidence: src/learning/train.rs `train`, src/learning.rs `load_renderer`, src/policy.rs `Policy::start` · no test found
+Evidence: src/learning/train.rs `train`; src/learning.rs `load_renderer`; src/policy.rs `Policy::start` · no test found
 
 #### Scenario: Training on Linux
 - **WHEN** `foundry learning train --development-isolation` is run on a Linux build with otherwise valid inputs
@@ -669,7 +687,7 @@ Evidence: src/learning/eval.rs `project_query` · tests/learning_worker.rs::an_e
 ### Requirement: Training runs exactly the requested number of updates
 A training run SHALL perform exactly `max_steps` updates, visiting the train rows one at a time in an order fixed by the policy seed and starting a new pass when the rows run out.
 
-Evidence: src/learning/train.rs `epoch_order` · tests/learning_worker.rs::one_rows_and_rows_plus_one_steps_run_exactly_that_many_updates
+Evidence: src/learning/train.rs `epoch_order` · tests/learning_worker.rs::one_rows_and_rows_plus_one_steps_run_exactly_that_many_updates, src/learning/train.rs::tests::epochs_visit_every_row_once_in_a_seeded_order
 
 #### Scenario: One step more than the row count
 - **WHEN** the policy sets `max_steps` to the number of train rows plus one
@@ -711,10 +729,19 @@ Evidence: src/learning/eval.rs `fit_temperature` · tests/learning_worker.rs::a_
 - **WHEN** the worker returns a non-finite value for a calibration row
 - **THEN** `learning train` fails with `calibration_failed`, exit code 1, and publishes nothing
 
+### Requirement: Temperature ties take the lowest value
+When several temperatures fit the calibration rows equally well, the fit SHALL choose the lowest, and the fit SHALL be able to choose either end of the grid.
+
+Evidence: src/learning/eval.rs `fit_temperature` · src/learning/eval.rs::tests::exact_ties_take_the_lowest_temperature, ::the_fit_reaches_both_grid_edges
+
+#### Scenario: Two temperatures tie
+- **WHEN** every temperature on the grid gives exactly the same calibration loss
+- **THEN** the candidate's temperature is 0.5
+
 ### Requirement: Inherited or out-of-range temperatures are refused
 Wherever a candidate is read, a manifest carrying any temperature besides the one fitted value, such as a per-option table, MUST be refused with `inherited_temperature`, and a temperature below 0.5 or off the k/20 grid with `temperature_invalid`.
 
-Evidence: src/learning/candidate.rs `parse_manifest` · tests/learning_worker.rs::the_real_upstream_bucket_temperatures_and_a_scalar_below_half_are_refused
+Evidence: src/learning/candidate.rs `parse_manifest` · tests/learning_worker.rs::the_real_upstream_bucket_temperatures_and_a_scalar_below_half_are_refused, src/learning/candidate.rs::tests::any_temperature_beside_the_one_scalar_is_inherited
 
 #### Scenario: Incumbent with a per-option temperature table
 - **WHEN** `--incumbent` names a candidate whose manifest also carries `temperature_by_options`
@@ -723,7 +750,7 @@ Evidence: src/learning/candidate.rs `parse_manifest` · tests/learning_worker.rs
 ### Requirement: A prediction is accepted at or above the threshold, unrounded
 In evaluation and in serving, a prediction SHALL be accepted exactly when its largest probability, compared without rounding, is at least the threshold. An exact tie between the two options goes to `graph`.
 
-Evidence: src/learning/eval.rs `decide` · src/learning/eval.rs::tests::the_threshold_is_compared_unrounded, src/policy.rs::tests::an_exact_tie_takes_the_lexicographically_smallest_option
+Evidence: src/learning/eval.rs `decide` · src/learning/eval.rs::tests::the_threshold_is_compared_unrounded, src/policy.rs::tests::an_exact_tie_takes_the_lexicographically_smallest_option, src/policy.rs::tests::the_threshold_reads_the_unrounded_maximum_not_the_reported_confidence
 
 #### Scenario: Probability just under the threshold
 - **WHEN** a candidate is evaluated at threshold 0.8 and a row's larger probability is 0.79999
@@ -750,7 +777,7 @@ Evidence: src/learning/eval.rs `evaluate` · src/learning/eval.rs::tests::an_eli
 ### Requirement: The report states delivered evidence only when every row carries it
 The report SHALL include an `economics` section only when every evaluation row is a `task_checker` row whose `label_evidence` is a JSON object giving, for both options, a boolean `pass` and an integer `tokens`. Otherwise the section is null.
 
-Evidence: src/learning/eval.rs `option_evidence`, `economics` · src/learning/eval.rs::tests::economics_need_evidence_on_every_row_and_count_each_arm
+Evidence: src/learning/eval.rs `option_evidence`, `economics` · src/learning/eval.rs::tests::economics_need_evidence_on_every_row_and_count_each_arm, src/learning/eval.rs::tests::only_task_checker_json_with_both_options_carries_economics_evidence
 
 #### Scenario: One evaluation row without checker evidence
 - **WHEN** one evaluation row was labeled by an operator with free-text evidence and `learning train` completes
@@ -778,6 +805,24 @@ Evidence: src/learning/train.rs `macos::run` · tests/learning_worker.rs::the_wa
 - **WHEN** the worker process exits during the run
 - **THEN** training fails with `worker_failed` and nothing is published
 
+### Requirement: Non-finite training values stop the run at once
+A non-finite loss or gradient reported by the worker MUST stop the run immediately with `nonfinite_loss` or `nonfinite_gradient`, publishing nothing.
+
+Evidence: src/learning/train.rs `macos::run` · tests/learning_worker.rs::nonfinite_loss_or_gradient_is_refused_immediately
+
+#### Scenario: Loss becomes NaN
+- **WHEN** the worker reports a loss that is not a finite number
+- **THEN** `learning train` fails with `nonfinite_loss`, exit code 1, and no candidate exists
+
+### Requirement: Worker replies must be fresh, single and in time
+A duplicate, stale or drifted worker reply MUST end the run, and a final save reply that is repeated, arrives after the wall clock or loses its memory measurement MUST publish nothing.
+
+Evidence: src/learning/train.rs `macos::run` · tests/learning_worker.rs::duplicate_stale_or_drifted_replies_are_terminal, ::a_duplicate_final_saved_reply_publishes_nothing, ::a_valid_final_saved_reply_after_the_wall_clock_is_refused
+
+#### Scenario: Final save after the wall clock
+- **WHEN** the worker's otherwise valid final save reply arrives after `wall_seconds`
+- **THEN** the run fails and no candidate directory exists
+
 ### Requirement: Saved weights are validated before publication
 The saved weights MUST hold exactly the trainable tensors as finite 32-bit floats with the hash the worker reported, and the untrained parts of the model MUST be unchanged. A violation fails the run with `artifact_invalid`, `nonfinite_weight` or `frozen_encoder_changed`.
 
@@ -791,10 +836,19 @@ Evidence: src/learning/candidate.rs `validate_head` · tests/learning_worker.rs:
 - **WHEN** the saved weights contain a non-finite value
 - **THEN** training fails with `nonfinite_weight`
 
+### Requirement: The weights file header is checked exactly
+The saved weights file's header SHALL round-trip and name exactly the trainable tensor set; a malformed header MUST be refused.
+
+Evidence: src/decision_model.rs `safetensors` · src/decision_model.rs::tests::the_safetensors_header_round_trips_and_checks_the_exact_set, ::malformed_safetensors_headers_are_refused
+
+#### Scenario: Header names an extra tensor
+- **WHEN** a saved weights header lists a tensor outside the trainable set
+- **THEN** the weights are refused and nothing is published
+
 ### Requirement: The candidate is held to the output ceiling
 The whole candidate, manifest included, MUST fit within the run policy's `output_bytes`. A larger candidate MUST be refused with `output_limit` before anything is written to the destination.
 
-Evidence: src/learning/candidate.rs `write` · src/learning/candidate.rs::tests::the_output_ceiling_counts_the_manifest_and_refuses_one_byte_over
+Evidence: src/learning/candidate.rs `write` · src/learning/candidate.rs::tests::the_output_ceiling_counts_the_manifest_and_refuses_one_byte_over, tests/learning_worker.rs::the_output_quota_is_enforced_per_file_and_in_total
 
 #### Scenario: Candidate one byte over
 - **WHEN** the candidate's files total one byte more than `output_bytes`
@@ -931,7 +985,7 @@ Evidence: src/policy.rs `PolicyConfig::parse` · src/policy.rs::tests::config_v2
 ### Requirement: A config must still match the candidate it names
 At start, a config whose candidate hash, model function, report hash or threshold no longer matches the candidate on disk MUST be treated as `policy_config_invalid`. The threshold cannot be edited to reuse a candidate's eligibility.
 
-Evidence: src/policy.rs `verify_config` · tests/policy.rs::invalid_configs_and_failed_starts_keep_deterministic_routing
+Evidence: src/policy.rs `verify_config` · tests/policy.rs::invalid_configs_and_failed_starts_keep_deterministic_routing, tests/policy.rs::the_worker_refuses_a_request_for_another_candidate
 
 #### Scenario: Threshold edited by hand
 - **WHEN** a selected config's `threshold` is changed and an owner is started with it
@@ -1028,7 +1082,7 @@ Evidence: src/learning/serve.rs `Refused::Busy` · tests/policy.rs::timeouts_fal
 ### Requirement: A prediction never uses up the request's time
 A prediction SHALL wait at most 2 seconds or half the time left before the request's read deadline, whichever is shorter. When that wait would be under 50 milliseconds nothing is sent and the reason is `policy_insufficient_time`.
 
-Evidence: src/learning/serve.rs `PREDICT_CEILING`, `PREDICT_FLOOR` · tests/policy.rs::a_short_read_deadline_still_delivers_the_baseline
+Evidence: src/learning/serve.rs `PREDICT_CEILING`, `PREDICT_FLOOR` · tests/policy.rs::a_short_read_deadline_still_delivers_the_baseline, src/learning/serve.rs::tests::the_wait_leaves_the_fallback_half_the_remaining_time_or_is_skipped
 
 #### Scenario: Slow prediction under a short deadline
 - **WHEN** a prediction would take 3 seconds and the request's read deadline is 800 milliseconds away
@@ -1037,7 +1091,7 @@ Evidence: src/learning/serve.rs `PREDICT_CEILING`, `PREDICT_FLOOR` · tests/poli
 ### Requirement: A timed-out prediction affects only its own request
 A prediction not delivered within its wait MUST make only that request fall back, with `route:fallback:policy_timeout`. Its late reply is discarded and never used for another request.
 
-Evidence: src/learning/serve.rs `PolicyWorker` · tests/policy.rs::a_reply_read_but_not_published_by_the_ceiling_is_one_timeout
+Evidence: src/learning/serve.rs `PolicyWorker` · tests/policy.rs::a_reply_read_but_not_published_by_the_ceiling_is_one_timeout, tests/policy.rs::a_reply_published_after_its_ceiling_is_a_timeout_whoever_locks_first
 
 #### Scenario: Late reply followed by a fresh request
 - **WHEN** a prediction times out, its reply arrives later, and a new `auto` context is then requested
@@ -1059,7 +1113,7 @@ Evidence: src/learning/serve.rs `TIMEOUT_LIMIT` · tests/policy.rs::timeouts_fal
 ### Requirement: An invalid reply ends the policy until restart
 A reply that does not name the loaded candidate and the request's exact input, has a wrong, missing or extra field, gives probabilities that are out of range or do not sum to 1, or states a choice or confidence that does not follow from them MUST grant no route and stop the worker.
 
-Evidence: src/policy.rs `validate_reply` · tests/policy.rs::malformed_or_wrong_identity_replies_are_terminal_and_grant_nothing
+Evidence: src/policy.rs `validate_reply` · tests/policy.rs::malformed_or_wrong_identity_replies_are_terminal_and_grant_nothing, src/policy.rs::tests::a_malformed_distribution_or_choice_never_validates
 
 #### Scenario: Probabilities that do not sum to one
 - **WHEN** the worker's reply gives probabilities summing to 0.9
