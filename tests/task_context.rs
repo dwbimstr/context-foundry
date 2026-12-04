@@ -4583,6 +4583,21 @@ async fn a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed(
             .map(|link| json!({"handle":link,"status":"stale"}))
             .collect::<Vec<_>>()
     );
+    // The plain view says that it dropped the detail, inside the same budget.
+    let render = |max_bytes: usize| call(&engine, json!({"op":"render","max_bytes":max_bytes}));
+    let mut bare = plain.clone();
+    bare.as_object_mut().unwrap().remove("link_detail");
+    let plain_bytes = bare.to_string().len();
+    let marked = render(plain_bytes + 40).unwrap();
+    assert_eq!(marked["link_detail"], "omitted_for_max_bytes");
+    assert_eq!(links(&marked), links(&bare));
+    let detailed = render(view.to_string().len() + 1).unwrap();
+    assert_eq!(links(&detailed), shown);
+    assert!(detailed.get("link_detail").is_none());
+    for max_bytes in [plain_bytes - 1, plain_bytes + 1] {
+        let refused = render(max_bytes).unwrap_err().to_string();
+        assert!(refused.contains("explicitly fold or deselect"), "{refused}");
+    }
     let review = engine
         .task_context(
             &task_context::parse(json!({"workspace_id":e.wid,

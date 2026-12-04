@@ -118,7 +118,11 @@ file has left the index has status `missing` and no `bytes`. A stale link
 into a file whose stored chunks are damaged is `unchecked`. Byte-capped
 briefs, review digests and the gateway's
 [live task view](adapter-economics.md#live-owner-synchronization--2026-10-10)
-keep the handle and status alone.
+keep the handle and status alone. When the view with link detail does not fit
+`render`'s `max_bytes`, `render` returns each link with its handle and status
+alone and adds `link_detail: "omitted_for_max_bytes"`. The marker counts
+against the budget; when the plain view and its marker do not fit, `render`
+refuses. The live task view drops the marker with the detail.
 
 A moved link is still stale and authorizes nothing. Its rule stays out of
 decision candidates, and every operation that requires a fresh link still

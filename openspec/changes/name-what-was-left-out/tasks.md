@@ -29,9 +29,10 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 5. render marks the plain-link fallback
 
-- [ ] 5.1 Write the smallest check that fails today: extend `a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed`. Render with a `max_bytes` that fits the plain view plus 40 bytes but not the detailed view, and assert `link_detail: "omitted_for_max_bytes"`. At the detailed size, assert no key. At the plain size minus one byte, assert the existing refusal. Confirm the first assertion fails.
-- [ ] 5.2 Implement D6 in `src/task_context.rs`. Verify that 5.1 and `atomic_edits_cas_protection_and_scope_survive_failed_batches` pass.
-- [ ] 5.3 Add the marker to the link section of `specs/003-agent-retrieval-context/contracts/shared-source-review.md` (anchor `#a-code-link-after-an-indexed-edit`). Verify with `node scripts/check-links.mjs`.
+- [x] 5.1 Write the smallest check that fails today: extend `a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed`. Render with a `max_bytes` that fits the plain view plus 40 bytes but not the detailed view, and assert `link_detail: "omitted_for_max_bytes"`. At the detailed size, assert no key. At the plain size minus one byte, assert the existing refusal. Confirm the first assertion fails.
+- [x] 5.2 Implement D6 in `src/task_context.rs`. Verify that 5.1 and `atomic_edits_cas_protection_and_scope_survive_failed_batches` pass.
+  - Note (apply, 2026-12-04): the gateway's live task view (`src/task_host/live.rs` `plain_links`) renders at 262,144 bytes and digests the view against what `export_host` carries. It now drops `link_detail` with the link detail, so the live view stays unchanged as the proposal requires; `a_resolved_view_keeps_the_links_an_export_digests` covers it.
+- [x] 5.3 Add the marker to the link section of `specs/003-agent-retrieval-context/contracts/shared-source-review.md` (anchor `#a-code-link-after-an-indexed-edit`). Verify with `node scripts/check-links.mjs`.
 
 ## 6. The gov partial line names its reasons
 

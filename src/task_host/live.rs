@@ -164,7 +164,11 @@ impl Owner {
 /// `render` adds display detail to a link that is not fresh or was
 /// re-confirmed. The packet is digested and metered against the anchor's
 /// allowance, so it keeps what `export_host` carries: handle and status.
+/// The marker for detail that did not fit describes detail the packet never has.
 fn plain_links(view: &mut serde_json::Value) {
+    if let Some(view) = view.as_object_mut() {
+        view.remove("link_detail");
+    }
     let entries = view.get_mut("entries").and_then(|e| e.as_array_mut());
     for entry in entries.into_iter().flatten() {
         let links = entry.get_mut("source_links").and_then(|l| l.as_array_mut());
@@ -199,6 +203,8 @@ mod tests {
             {"handle":"b.rs#0-3@h.w","status":"fresh","cited":"b.rs#5-8@g.w",
                 "confirmed_by":"Records lead","confirmed_revision":2,"basis":"identical_bytes"}
         ]));
+        // A view too large for its detail marks the cut; an export has no detail.
+        rendered["link_detail"] = json!("omitted_for_max_bytes");
         assert_ne!(rendered, exported);
         plain_links(&mut rendered);
         assert_eq!(rendered, exported);
