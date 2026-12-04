@@ -32,7 +32,7 @@ Evidence: `src/adapter_cli.rs` `AdapterCommand::Gateway` and `AdapterCommand::Ga
 ### Requirement: Strict version 1 configuration file
 The configuration SHALL be one strict JSON object of at most 64 KiB with `v: 1`. A file that is larger, repeats a key, has trailing data, nests deeper than 64 levels, is not UTF-8, has an unknown key or names another version MUST be refused with `invalid_argument`.
 
-Evidence: `src/gateway.rs` `parse_config`, `strict_parse` · `tests/gateway.rs::config_refusals_name_their_codes_and_create_nothing`
+Evidence: `src/gateway.rs` `parse_config`, `strict_parse` · `tests/gateway.rs::config_refusals_name_their_codes_and_create_nothing`; `src/gateway.rs::tests::strict_parse_rejects_duplicates_trailing_data_and_depth_over_64`
 
 #### Scenario: Unknown configuration key
 - **WHEN** `foundry gateway --config FILE` is run with a configuration that has an extra key
@@ -53,6 +53,24 @@ Evidence: `src/gateway.rs` `parse_config` · `src/gateway.rs::tests::config_acce
 
 #### Scenario: Relative run directory
 - **WHEN** the configuration sets `run_dir` to a relative path
+- **THEN** `foundry gateway` exits unsuccessfully with error code `invalid_argument`
+
+### Requirement: An optional task view packet is checked at start
+The configuration MAY give `task_view`: an absolute path to a regular file, not a symbolic link, holding one valid strict-JSON task view packet of at most 1 MiB. Any other value MUST be refused with `invalid_argument`.
+
+Evidence: `src/gateway.rs` `parse_config` · `tests/gateway.rs::exported_view_applies_at_final_bytes_refuses_broken_bindings_and_replays_after_restart` (accepted packet only)
+
+#### Scenario: A relative packet path
+- **WHEN** the configuration sets `task_view` to a relative path
+- **THEN** `foundry gateway` exits unsuccessfully with error code `invalid_argument`
+
+### Requirement: An optional task view owner needs a packet and its own token name
+The configuration MAY give `task_view_owner`: a loopback MCP URL and a token variable name. It MUST be refused with `invalid_argument` when no `task_view` is given or when its token variable is `credential_env` or `FOUNDRY_GATEWAY_TOKEN`.
+
+Evidence: `src/gateway.rs` `parse_config` · no test found
+
+#### Scenario: An owner without a packet
+- **WHEN** the configuration gives `task_view_owner` and no `task_view`
 - **THEN** `foundry gateway` exits unsuccessfully with error code `invalid_argument`
 
 ### Requirement: A refused configuration creates nothing
@@ -271,7 +289,7 @@ Evidence: `src/gateway.rs` `chat`, `admit_slot_with` · `tests/gateway.rs::a_sec
 - **AND** the upstream received only the first request and `/health` still reports one attempt
 
 ### Requirement: The slot is held until the receipt is recorded
-The generation slot SHALL be taken after the header checks and held through reading the body, validation, the upstream exchange and the recording of the receipt. It SHALL be free for the next request as soon as that receipt is recorded.
+The generation slot SHALL be taken after the origin, host and bearer checks and before the encoding and content-type checks, and held through reading the body, validation, the upstream exchange and the recording of the receipt. It SHALL be free for the next request as soon as that receipt is recorded.
 
 Evidence: `src/gateway.rs` `finalize`, `Attempt` · `tests/gateway.rs::a_second_concurrent_post_is_busy_and_never_sent_upstream`
 
