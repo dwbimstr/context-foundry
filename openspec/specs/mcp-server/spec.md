@@ -40,13 +40,18 @@ Evidence: src/adapter_cli.rs `serve_mcp` and `parse_loopback_bind` · no test fo
 - **THEN** the command exits with an `unsupported_mode` error naming the two supported transports
 
 ### Requirement: Serving never creates a store
-The owner SHALL open an existing store at startup and MUST NOT create one. Startup MUST fail before serving with `store_not_found` when the `--store` directory is missing, and with `wrong_workspace` when that store belongs to a root other than `--root`. A missing or foreign store named with `--reference ROOT=STORE`, the option that admits an extra root with its own store, does not stop startup; that case belongs to multi-root-context. Refusals for a store written by another schema version are specified in store-recovery and apply here unchanged.
+The owner SHALL open an existing store at startup and MUST NOT create one. When the `--store` directory is missing, startup MUST fail with `store_not_found` before serving. Refusals for a store written by another schema version are specified in store-recovery and apply here unchanged.
 
-Evidence: src/mcp/startup.rs `open_owner` · tests/multiroot.rs::admission_refuses_before_serving_with_named_codes, tests/mcp.rs::wrong_startup_root_is_refused_and_foreign_text_never_widens_scope
+Evidence: src/mcp/startup.rs `open_owner` · tests/multiroot.rs::admission_refuses_before_serving_with_named_codes
 
 #### Scenario: A store that was never created
 - **WHEN** the operator starts the `mcp` command with a `--store` directory that does not exist
 - **THEN** the command exits with a `store_not_found` error on standard error
+
+### Requirement: Serving refuses a store indexed from another root
+Startup MUST fail before serving with `wrong_workspace` when the `--store` store was indexed from a root other than `--root`. A missing or foreign store named with `--reference ROOT=STORE`, the option that admits an extra root with its own store, does not stop startup; that case belongs to multi-root-context.
+
+Evidence: src/mcp/startup.rs `open_owner` · tests/mcp.rs::wrong_startup_root_is_refused_and_foreign_text_never_widens_scope
 
 #### Scenario: The wrong root for a store
 - **WHEN** the operator starts the `mcp` command with a `--root` other than the one the store was indexed from
@@ -66,13 +71,18 @@ Evidence: src/mcp/startup.rs `open_owner` · tests/mcp.rs::a_server_launched_fro
 - **THEN** the call returns an `invalid_argument` error
 
 ### Requirement: One owner per store
-While an owner serves a store, every other attempt to open that store as a primary store (a second `mcp` owner on either transport, or a CLI command that opens the store) MUST fail with `store_busy`, marked retryable, and exit code 3. The running owner keeps serving; there is no takeover and no waiting for the lock. A store named with `--reference` that another owner holds does not stop startup; that case belongs to multi-root-context.
+While an owner serves a store, a second `mcp` owner for that store, on either transport, MUST fail at startup with `store_busy`, marked retryable, and exit code 3. The running owner keeps serving. There is no takeover, and the second process does not wait for the first to exit.
 
 Evidence: src/mcp/startup.rs `open_owner` · tests/mcp.rs::second_store_owner_is_refused, tests/mcp.rs::every_second_owner_is_refused_as_store_busy_while_the_http_owner_runs
 
 #### Scenario: A second server on the same store
 - **WHEN** a second `foundry --store DIR mcp --root ROOT`, on either transport, is started while the first is still running
 - **THEN** the second exits with code 3 and a `store_busy` error whose `retryable` is true
+
+### Requirement: CLI commands cannot open a served store
+While an owner serves a store, a CLI command that opens that store as its primary store MUST fail with `store_busy` and exit code 3, and the owner MUST keep serving unchanged. A store named with `--reference` that another owner holds does not stop an owner's startup; that case belongs to multi-root-context.
+
+Evidence: src/error.rs `FoundryError::StoreBusy` · tests/mcp.rs::every_second_owner_is_refused_as_store_busy_while_the_http_owner_runs
 
 #### Scenario: CLI commands against a served store
 - **WHEN** the operator runs CLI `status` or CLI `index` on a store that an HTTP owner is serving
@@ -211,7 +221,7 @@ Evidence: src/mcp/tools.rs `get_info`, src/bootstrap.rs `task_aware_instructions
 - **THEN** the `instructions` field also contains the guidance on reopening saved work after chat compaction and on waiting for the operator's choice before editing
 
 ### Requirement: The default tool list
-Without extra flags, `tools/list` SHALL return exactly `search`, `context`, `retrieve`, `index`, `status`, `references` and `memory`, each with its fixed description. The serialized listing MUST stay within 1000 tokens as counted by OpenAI's `o200k_base` tokenizer, which Foundry uses for its token counts.
+Without extra flags, `tools/list` SHALL return exactly `search`, `context`, `retrieve`, `index`, `status`, `references` and `memory`, each with its fixed description. The serialized listing MUST stay within 1000 tokens counted with OpenAI's `o200k_base` tokenizer.
 
 Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::stdio_lists_the_seven_tool_catalog_and_serves_it, tests/mcp.rs::the_catalog_and_instructions_are_exact_and_tools_list_stays_within_1000_tokens
 
@@ -242,7 +252,7 @@ Evidence: src/mcp/tools.rs `FoundryMcp::for_session`, `context` · tests/memory.
 - **THEN** the call returns an `unsupported_mode` error, and the same call without `include_memory` succeeds
 
 ### Requirement: The task-context flag adds the notebook tools
-Only with `--experimental-task-context` SHALL the owner list `task_context` (project notebooks) and `diff_impact` (comparing working files with the indexed snapshot). Without the flag neither tool is listed. The listed `task_context` entry, description and input schema together, MUST serialize to fewer than 15,000 bytes.
+Only with `--experimental-task-context` SHALL the owner list `task_context` (project notebooks) and `diff_impact` (comparing working files with the indexed snapshot). Without the flag neither tool is listed.
 
 Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/task_context.rs::experimental_mcp_tool_is_opt_in_and_matches_cli_state, tests/task_context.rs::source_reads_discover_only_current_linked_rules_and_flag_drift
 
@@ -250,39 +260,72 @@ Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/task_context.rs::e
 - **WHEN** a client lists tools on a server launched without the flag and on one launched with `--experimental-task-context`
 - **THEN** `task_context` appears only in the second list
 
-#### Scenario: The notebook tool entry stays small
-- **WHEN** a client lists tools on a server launched with `--experimental-task-context`
-- **THEN** the serialized `task_context` entry is shorter than 15,000 bytes
-
 #### Scenario: Calling diff_impact with the flag
 - **WHEN** a client of a server launched with the flag calls `diff_impact` naming edited files
 - **THEN** the call succeeds
 
-### Requirement: The task-context flag adds task arguments to existing tools
-Only with `--experimental-task-context` SHALL `context`, `retrieve` and `index` list their task arguments, such as `task_id` and `task_revision` on `context`. Without the flag, a call that gives `task_id` together with `task_revision`, or gives `no_governance` or `boundary`, MUST be refused as `unsupported_mode`. Giving only one of `task_id` and `task_revision` is refused as `invalid_argument`.
+### Requirement: The notebook tool entry stays small
+The listed `task_context` entry, its description and input schema together, MUST serialize to fewer than 15,000 bytes, so that adding the notebook tool does not crowd a host's tool catalog.
 
-Evidence: src/mcp/tools.rs `for_session`, `read_governance` · tests/task_retrieval.rs::mcp_advertises_only_opted_in_task_context_and_matches_cli_delivery (listing of `task_revision`, `compose_evidence`, `compact_evidence`, `boundary_config` and `no_governance`, and the `no_governance` and `boundary` refusals: no test found)
+Evidence: src/mcp/tools.rs `task_context` · tests/task_context.rs::experimental_mcp_tool_is_opt_in_and_matches_cli_state
+
+#### Scenario: Measuring the notebook tool entry
+- **WHEN** a client lists tools on a server launched with `--experimental-task-context`
+- **THEN** the serialized `task_context` entry is shorter than 15,000 bytes
+
+### Requirement: The task-context flag adds task arguments to context
+Only with `--experimental-task-context` SHALL `context` list its task arguments: `task_id`, `task_revision`, `compose_evidence`, `compact_evidence` and `boundary_config`.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/task_retrieval.rs::mcp_advertises_only_opted_in_task_context_and_matches_cli_delivery, tests/task_evidence.rs::mcp_composition_is_advertised_only_when_enabled_and_uses_real_result_budget
+
+#### Scenario: Task arguments with the flag
+- **WHEN** a client of a server launched with the flag lists tools and calls `context` with a valid `task_id` and `task_revision`
+- **THEN** the listed `context` schema includes `task_id`, `compose_evidence` and `compact_evidence`, and the call succeeds within its token budget
+
+### Requirement: The task-context flag adds governance and boundary arguments
+Only with `--experimental-task-context` SHALL `context` and `retrieve` list `no_governance`, which omits the notebook rules linked to delivered source, and `index` list `boundary`.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · no test found
+
+#### Scenario: Listing with the flag
+- **WHEN** a client lists tools on a server launched with `--experimental-task-context`
+- **THEN** the `retrieve` schema has a `no_governance` property and the `index` schema has a `boundary` property
+
+### Requirement: Task arguments are refused without the flag
+Without `--experimental-task-context`, a `context` call that gives `task_id` with `task_revision`, a `context` or `retrieve` call that gives `no_governance`, and an `index` call that gives `boundary` MUST be refused as `unsupported_mode`.
+
+Evidence: src/mcp/tools.rs `context`, `read_governance`, `index` · tests/task_retrieval.rs::mcp_advertises_only_opted_in_task_context_and_matches_cli_delivery (`no_governance`: no test found)
 
 #### Scenario: Task arguments without the flag
 - **WHEN** a client of a server launched without the flag calls `context` with `task_id` and `task_revision`
 - **THEN** the listed `context` schema has no `task_id` property and the call returns an `unsupported_mode` error
 
-#### Scenario: Task arguments with the flag
-- **WHEN** a client of a server launched with the flag lists tools and calls `context` with a valid `task_id` and `task_revision`
-- **THEN** the listed `context` schema includes `task_id`, `task_revision`, `compose_evidence`, `compact_evidence`, `boundary_config` and `no_governance`, and the call succeeds within its token budget
-
 #### Scenario: Governance and boundary arguments without the flag
 - **WHEN** a client of a server launched without the flag calls `retrieve` with `no_governance: true`, or `index` with a `boundary` object
 - **THEN** each call returns an `unsupported_mode` error
 
-### Requirement: Other launch options extend the tool list only when set
-`desktop_store` SHALL be listed only on an HTTP owner launched with `--desktop-restore MANIFEST`, a flag that itself requires `--experimental-task-context`. The `index` argument `knowledge` and the `context` argument `include_briefs` SHALL be listed only with `--knowledge-profile FILE`.
+### Requirement: Task id and revision come together
+A `context` call that gives only one of `task_id` and `task_revision`, a `task_id` that is not 1 to 128 letters, digits, `_` or `-`, or a revision below 1 MUST be refused with `invalid_argument`, with or without the flag.
 
-Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection, tests/knowledge.rs::mcp_opt_in_watching_generates_changed_areas_and_delivers_exact_derived_context
+Evidence: src/mcp/tools.rs `context` · tests/task_retrieval.rs::mcp_advertises_only_opted_in_task_context_and_matches_cli_delivery
+
+#### Scenario: Half of a task pair
+- **WHEN** a client of a server launched with the flag calls `context` with `task_id` but no `task_revision`, or with `task_revision` and a null `task_id`
+- **THEN** the call returns an `invalid_argument` error
+
+### Requirement: The desktop store tool needs a restore manifest
+`desktop_store` SHALL be listed only on an HTTP owner launched with `--desktop-restore MANIFEST`, a flag that itself requires `--experimental-task-context`.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection
 
 #### Scenario: A restored store is admitted
 - **WHEN** a client of an HTTP owner launched with `--experimental-task-context --desktop-restore MANIFEST` calls `desktop_store` with `{"op":"describe"}`
 - **THEN** the call succeeds and reports the original and selected store locations
+
+### Requirement: Knowledge arguments need a knowledge profile
+The `index` argument `knowledge` and the `context` argument `include_briefs` SHALL be listed only with `--knowledge-profile FILE`.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/knowledge.rs::mcp_opt_in_watching_generates_changed_areas_and_delivers_exact_derived_context
 
 #### Scenario: A knowledge profile is configured
 - **WHEN** a client lists tools on a server launched with `--knowledge-profile FILE`
@@ -298,18 +341,27 @@ Evidence: src/mcp/tools.rs `FoundryMcp` tool declarations · tests/mcp.rs::mcp_o
 - **THEN** each call fails as an unknown tool and the store's feedback tables stay empty
 
 ### Requirement: Tools declare whether they write
-Each listed tool SHALL carry the standard MCP annotations that hosts use for approval prompts. `search`, `context`, `retrieve`, `status`, `references` and `diff_impact` MUST be marked read-only; `index` MUST be marked as writing but not destructive; `memory`, `task_context` and `desktop_store` are marked as writing. With `--knowledge-profile FILE`, `index` is instead listed with `idempotentHint` false and `openWorldHint` true, and a different description, because it can then start generation through the configured endpoint.
+Each listed tool SHALL carry standard MCP annotations. `search`, `context`, `retrieve`, `status`, `references` and `diff_impact` MUST be marked read-only; `index` MUST be marked as writing but not destructive; `memory`, `task_context` and `desktop_store` are marked as writing.
 
-Evidence: src/mcp/tools.rs `#[tool]` annotations, `FoundryMcp::for_session` · tests/mcp.rs::tool_annotations_declare_read_only_and_closed_world_semantics (annotations of `references`, `diff_impact`, `memory`, `task_context` and `desktop_store`, and the knowledge-profile variant of `index`: no test found)
+Evidence: src/mcp/tools.rs tool attributes · tests/mcp.rs::tool_annotations_declare_read_only_and_closed_world_semantics (`references`, `diff_impact`, `memory`, `task_context`, `desktop_store`: no test found)
 
 #### Scenario: Reading the annotations
 - **WHEN** a client lists tools on a default launch
 - **THEN** `search`, `context`, `retrieve` and `status` have `readOnlyHint` true and `openWorldHint` false, and `index` has `readOnlyHint` false, `destructiveHint` false, `idempotentHint` true and `openWorldHint` false
 
-### Requirement: Arguments are validated strictly
-`search`, `context`, `retrieve`, `index`, `status` and `references` MUST refuse with `invalid_argument` an argument they do not define, a missing required argument, a value of the wrong type or outside its range, and an optional argument given as `null` instead of omitted. The two tools added by `--experimental-task-context`, `diff_impact` and `task_context`, refuse unknown and mistyped arguments but read a `null` optional argument as omitted.
+### Requirement: A knowledge profile changes the index annotations
+With `--knowledge-profile FILE`, `index` SHALL be listed with `idempotentHint` false, `openWorldHint` true and a description that mentions knowledge maintenance, because it can then start generation through the configured endpoint.
 
-Evidence: src/mcp.rs `unknown_fields`, `required_str`, `optional_u64`, `optional_str`; src/mcp/tools.rs `diff_impact`, src/task_context.rs `parse` · tests/mcp.rs::malformed_and_unknown_arguments_return_bounded_contract_errors, tests/mcp.rs::every_tool_refuses_bad_arguments_with_invalid_argument_and_no_mutation (`references`, and the `null` handling of `diff_impact` and `task_context`: no test found)
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · no test found
+
+#### Scenario: Listing index with a knowledge profile
+- **WHEN** a client lists tools on a server launched with `--knowledge-profile FILE`
+- **THEN** `index` has `idempotentHint` false and `openWorldHint` true
+
+### Requirement: Arguments are validated strictly
+`search`, `context`, `retrieve`, `index`, `status` and `references` MUST refuse with `invalid_argument` an undefined argument, a missing required one, a mistyped or out-of-range value, and an optional argument given as `null`.
+
+Evidence: src/mcp.rs `unknown_fields`, `required_str`, `optional_u64` · tests/mcp.rs::malformed_and_unknown_arguments_return_bounded_contract_errors, tests/mcp.rs::every_tool_refuses_bad_arguments_with_invalid_argument_and_no_mutation (`references`: no test found)
 
 #### Scenario: An unknown argument
 - **WHEN** a client calls `status` with `{"anything": true}` or `search` with `{"query":"x","extra":1}`
@@ -322,6 +374,15 @@ Evidence: src/mcp.rs `unknown_fields`, `required_str`, `optional_u64`, `optional
 #### Scenario: A null optional argument
 - **WHEN** a client calls `search` with `{"query":"x","limit":null}`
 - **THEN** the call returns an `invalid_argument` error
+
+### Requirement: The notebook tools read a null optional argument as omitted
+`diff_impact` and `task_context`, listed with `--experimental-task-context`, MUST refuse unknown and mistyped arguments with `invalid_argument`, but SHALL read an optional argument given as `null` as if it were omitted.
+
+Evidence: src/mcp/tools.rs `diff_impact`; src/task_context.rs `parse` · no test found
+
+#### Scenario: A null optional argument to diff_impact
+- **WHEN** a client of a server launched with the flag calls `diff_impact` with an optional argument set to `null`
+- **THEN** the call behaves as if that argument were absent
 
 ### Requirement: Validation happens before any work
 Argument validation MUST complete before a call competes for the store, so an invalid call is reported as `invalid_argument` even while another operation is running, and it MUST change nothing in the store.
@@ -345,27 +406,37 @@ Evidence: src/mcp/tools.rs `ServerHandler::call_tool` · tests/mcp.rs::malformed
 - **WHEN** a client calls a tool named `no_such_tool`
 - **THEN** the client receives a protocol-level error rather than a tool result
 
-### Requirement: A successful result is one bounded text block
-A successful tool call SHALL return exactly one text block with `isError` false and no `structuredContent` or `resultType` field. For `search`, `context`, `retrieve`, `references`, the reports of `index` (for a source index and for an import of a compiler-generated SCIP symbol index), `memory` and, with `--experimental-task-context`, `task_context` and `diff_impact`, the serialized result, including JSON escaping, MUST NOT exceed 256 KiB. Such a result is never sent oversized or cut short: the token-budgeted reads shrink their output to fit, and `index`, `memory` and `task_context` return a `budget_too_small` error, not retryable, instead. `status`, `desktop_store` and the `index` control replies are small fixed-shape objects with no separate check.
+### Requirement: A successful result is one text block
+A successful tool call SHALL return exactly one text block with `isError` false and no `structuredContent` or `resultType` field.
 
-Evidence: src/mcp.rs `text_result`, `emitted_bytes`, `OUTPUT_BYTE_CAP`; src/mcp/tools.rs `index`, `index_scip`, `memory_op` · tests/mcp.rs::raw_emitted_results_are_typed_counted_and_within_every_budget, tests/mcp.rs::the_mcp_byte_cap_measures_the_escaped_result_not_the_text (the `budget_too_small` refusal of an oversized `index`, `memory` or `task_context` result: no test found)
+Evidence: src/mcp.rs `text_result` · tests/mcp.rs::raw_emitted_results_are_typed_counted_and_within_every_budget
 
 #### Scenario: Inspecting the raw result
 - **WHEN** a client captures the raw JSON result of a successful `search`, `context` or `retrieve` call
 - **THEN** it begins with a `content` array holding one `text` block, ends with `"isError":false`, contains neither `resultType` nor `structuredContent`, and is at most 256 KiB long
+
+### Requirement: A result is never larger than 256 KiB
+The serialized result, JSON escaping included, of `search`, `context`, `retrieve`, `references`, `memory`, the `index` reports and, with the flag, `task_context` and `diff_impact` MUST NOT exceed 256 KiB. Budgeted reads shrink to fit; `index`, `memory` and `task_context` return `budget_too_small`, not retryable, instead.
+
+Evidence: src/mcp.rs `OUTPUT_BYTE_CAP` · tests/mcp.rs::the_mcp_byte_cap_measures_the_escaped_result_not_the_text (the `budget_too_small` refusal: no test found)
 
 #### Scenario: A report larger than the cap
 - **WHEN** a `memory` or `task_context` call would return JSON whose serialized result exceeds 256 KiB
 - **THEN** the call returns a `budget_too_small` error whose `retryable` is false
 
 ### Requirement: A failed call is one bounded error object
-A refused or failed tool call SHALL return `isError` true with one text block holding JSON with `code`, `message` and `retryable`. The serialized result MUST NOT exceed 1024 bytes; the message is shortened to fit. When an `index` call ends incomplete (codes `cancelled`, `deadline_exceeded` or `index_incomplete`), the object also has a `partial` member holding counts only: `changed`, `unchanged`, `deleted`, `excluded`, `failed`, `pending_sources`, `scan_complete` and `deletions_deferred`. File-level failure samples are written to standard error, at most 20 lines, never into the error object.
+A refused or failed tool call SHALL return `isError` true with one text block holding JSON with `code`, `message` and `retryable`. The serialized result MUST NOT exceed 1024 bytes; the message is shortened to fit.
 
-Evidence: src/mcp.rs `error_result`, src/error.rs `FoundryError::bounded_rendered`, `PartialIndexCounts`, src/mcp/tools.rs `index` · tests/mcp.rs::malformed_and_unknown_arguments_return_bounded_contract_errors, tests/response.rs::error_cap_applies_to_the_final_rendering_and_always_terminates (the `partial` member over MCP: no test found; the same error object on the CLI: tests/cli.rs::cli_partial_index_report_on_stdout_with_nonzero_exit)
+Evidence: src/mcp.rs `error_result`; src/error.rs `FoundryError::bounded_rendered` · tests/mcp.rs::malformed_and_unknown_arguments_return_bounded_contract_errors, tests/response.rs::error_cap_applies_to_the_final_rendering_and_always_terminates
 
 #### Scenario: Reading an error
 - **WHEN** a client makes a tool call that is refused for a bad argument
 - **THEN** the result has `isError` true, its text parses as JSON with `code` `invalid_argument`, and the serialized result is at most 1024 bytes
+
+### Requirement: An incomplete index error carries counts only
+When an `index` call ends `cancelled`, `deadline_exceeded` or `index_incomplete`, its error object SHALL also hold a `partial` member of counts: `changed`, `unchanged`, `deleted`, `excluded`, `failed`, `pending_sources`, `scan_complete` and `deletions_deferred`. File failure samples go to standard error, at most 20 lines, never into the error object.
+
+Evidence: src/error.rs `PartialIndexCounts` · tests/cli.rs::cli_partial_index_report_on_stdout_with_nonzero_exit (over MCP: no test found)
 
 #### Scenario: An index that ends incomplete
 - **WHEN** an `index` call finishes with one file it could not read
@@ -385,9 +456,9 @@ Evidence: src/error.rs `FoundryError::retryable`, src/mcp.rs `OpError` · tests/
 - **THEN** the error has `code` `deadline_exceeded` and `retryable` true
 
 ### Requirement: One operation runs at a time and none wait
-The owner SHALL run at most one store operation at a time per served store, across all clients and sessions. A valid call that needs the store and arrives while another call's operation runs MUST be refused at once with `busy`, never queued. This includes `status`. Calls that only control a background task or report the owner's own selection answer without taking the store: `index` with `knowledge` (with `--knowledge-profile`), `index` with `semantic` while semantic preparation is running (with `--semantic-profile`), and `desktop_store` `describe` or a return to the original store (with `--desktop-restore`). With `--desktop-restore` the original and the restored store each have their own single slot.
+The owner SHALL run at most one store operation at a time per served store, across all clients and sessions. A valid call that needs the store and arrives while another call's operation runs MUST be refused at once with `busy`, never queued. This includes `status`.
 
-Evidence: src/mcp.rs `run_op`, `take_engine_slot`; src/mcp/tools.rs `index`, `index_semantic`; src/mcp/desktop.rs `Stores::handle` · tests/mcp.rs::concurrent_engine_calls_one_executes_one_busy, tests/mcp.rs::http_dropped_stream_keeps_slot_and_overload_keeps_control_traffic_serviceable (the control calls that skip the slot: no test found)
+Evidence: src/mcp.rs `run_op`, `take_engine_slot` · tests/mcp.rs::concurrent_engine_calls_one_executes_one_busy, tests/mcp.rs::http_dropped_stream_keeps_slot_and_overload_keeps_control_traffic_serviceable
 
 #### Scenario: Status during an index
 - **WHEN** a client calls `status` while a long `index` call is still running
@@ -397,14 +468,28 @@ Evidence: src/mcp.rs `run_op`, `take_engine_slot`; src/mcp/tools.rs `index`, `in
 - **WHEN** forty `status` requests are sent over HTTP while an `index` call holds the store
 - **THEN** every request resolves promptly as either a `busy` tool error or a 503 response, and none returns status data
 
-### Requirement: A call waits for a short background step
-When the store is held for one step of the owner's own background maintenance, such as the `--watch` file watcher, a tool call SHALL wait for that step, bounded by its own deadline, instead of returning `busy`. No further background step starts while a call waits or runs, and none starts once owner shutdown has begun. A call whose deadline passes, or that is cancelled, while it waits MUST NOT start: it returns `deadline_exceeded` or `cancelled` and changes nothing.
+### Requirement: Control calls answer without taking the store
+Calls that only control a background task or report the owner's own selection SHALL answer without taking the store: `index` with `knowledge` (with `--knowledge-profile`), `index` with `semantic` while semantic preparation runs (with `--semantic-profile`), and `desktop_store` `describe` or a return to the original store. With `--desktop-restore` each store has its own slot.
 
-Evidence: src/mcp.rs `take_engine_slot`, src/mcp/owners.rs `try_driver_slot` · src/mcp.rs::tests::foreground_waits_for_a_watch_step_and_blocks_further_source_work, src/mcp.rs::tests::foreground_unwind_releases_accounting_and_shutdown_never_resumes_watch, and, built only with the `semantic` and `test-faults` features, src/mcp.rs::tests::a_foreground_operation_waits_for_the_drivers_store_step, src/mcp.rs::tests::a_write_cancelled_at_the_slot_handoff_commits_nothing, src/mcp.rs::tests::a_slot_another_operation_holds_is_still_busy_at_once
+Evidence: src/mcp/tools.rs `index`, `index_semantic`; src/mcp/desktop.rs `Stores::handle` · no test found
+
+#### Scenario: Describing the desktop store during an index
+- **WHEN** a client of an owner launched with `--desktop-restore` calls `desktop_store` with `{"op":"describe"}` while an `index` call holds the store
+- **THEN** the call returns the store locations instead of `busy`
+
+### Requirement: A call waits for a short background step
+When the store is held for one step of the owner's background maintenance, such as the `--watch` watcher, a tool call SHALL wait for that step within its own deadline instead of returning `busy`. No further background step starts while a call waits or runs, or after shutdown begins.
+
+Evidence: src/mcp.rs `take_engine_slot` · src/mcp.rs::tests::foreground_waits_for_a_watch_step_and_blocks_further_source_work, src/mcp.rs::tests::foreground_unwind_releases_accounting_and_shutdown_never_resumes_watch
 
 #### Scenario: A call arrives during a background step
 - **WHEN** a client calls a tool on an owner launched with `--watch` at the moment the watcher is writing one changed file
 - **THEN** the call succeeds after that step instead of returning `busy`
+
+### Requirement: A call that expires while waiting does not start
+A call whose deadline passes, or that is cancelled, while it waits for a background step MUST NOT start: it returns `deadline_exceeded` or `cancelled` and changes nothing.
+
+Evidence: src/mcp/owners.rs `try_driver_slot` · src/mcp.rs::tests::a_foreground_operation_waits_for_the_drivers_store_step, src/mcp.rs::tests::a_write_cancelled_at_the_slot_handoff_commits_nothing (both built only with the `semantic` and `test-faults` features)
 
 #### Scenario: The deadline passes during the wait
 - **WHEN** a call with 100 ms left arrives while a background step holds the store for longer than that
@@ -415,28 +500,46 @@ Evidence: src/mcp.rs `take_engine_slot`, src/mcp/owners.rs `try_driver_slot` · 
 - **THEN** the call returns `cancelled` and a following `get` of that record returns `not_found`
 
 ### Requirement: Reads have a five-second deadline
-Every tool call that uses the store, other than `index`, SHALL run under one 5,000 ms deadline, counted from the moment its arguments have passed validation. A read that passes it MUST return `deadline_exceeded`, never a success. A write through `memory` or `task_context` is stopped by the same deadline only before it commits; once its change is committed the call returns its result even if the deadline has passed, so a saved change is never reported as a failure. The deadline is cooperative: the call returns only when its current internal step returns.
+Every tool call that uses the store, except `index`, SHALL run under a 5,000 ms deadline that starts once its arguments are valid; a read past it MUST return `deadline_exceeded`, never a success. The deadline is cooperative: the call returns once its current step does.
 
-Evidence: src/mcp.rs `READ_DEADLINE`, `run_op` (its `check_after` argument), src/mcp/tools.rs `expired`, `memory_op` · tests/mcp.rs::a_context_stalled_past_the_deadline_returns_deadline_exceeded_and_holds_the_slot, tests/mcp.rs::a_retrieve_stalled_past_the_deadline_returns_deadline_exceeded_and_holds_the_slot (a write that commits after the deadline: no test found)
+Evidence: src/mcp.rs `READ_DEADLINE` · tests/mcp.rs::a_context_stalled_past_the_deadline_returns_deadline_exceeded_and_holds_the_slot, tests/mcp.rs::a_retrieve_stalled_past_the_deadline_returns_deadline_exceeded_and_holds_the_slot
 
 #### Scenario: A read that stalls past the deadline
 - **WHEN** a `context` or `retrieve` call is held inside the store for longer than five seconds
 - **THEN** the call returns `deadline_exceeded` once the stalled step returns, not before
 - **AND** concurrent `status` calls return `busy` both before and after the five-second mark, and `status` succeeds as soon as the stalled call has returned
 
-### Requirement: Index takes its own timeout
-The `index` tool SHALL accept an optional `timeout_ms` from 1 to 1,200,000, default 30,000, and MUST refuse other values with `invalid_argument`. When the timeout passes, indexing stops after the batch in progress has been committed, keeps the work already committed, and the call returns a `deadline_exceeded` error whose JSON also carries a `partial` object of counts.
+### Requirement: A committed write is never reported as expired
+A write through `memory` or `task_context` SHALL be stopped by the read deadline only before it commits. Once its change is committed the call MUST return its result even if the deadline has passed, so a saved change is never reported as a failure.
 
-Evidence: src/mcp/tools.rs `index`, src/mcp.rs `INDEX_TIMEOUT_RANGE`, src/ingest.rs `index_error` · tests/mcp.rs::every_tool_refuses_bad_arguments_with_invalid_argument_and_no_mutation (expiry of a source index over MCP: no test found; the bounded `partial` error shape: tests/response.rs::error_cap_applies_to_the_final_rendering_and_always_terminates)
+Evidence: src/mcp.rs `run_op` (its `check_after` argument); src/mcp/tools.rs `memory_op` · no test found
+
+#### Scenario: A write that commits late
+- **WHEN** a `memory` put commits after the five-second deadline has passed
+- **THEN** the call returns the saved record, not `deadline_exceeded`
+
+### Requirement: Index takes its own timeout
+The `index` tool SHALL accept an optional `timeout_ms` from 1 to 1,200,000, default 30,000, and MUST refuse other values with `invalid_argument`.
+
+Evidence: src/mcp.rs `INDEX_TIMEOUT_RANGE` · tests/mcp.rs::every_tool_refuses_bad_arguments_with_invalid_argument_and_no_mutation
 
 #### Scenario: A timeout outside the range
 - **WHEN** a client calls `index` with `timeout_ms` of 0 or 1,200,001
 - **THEN** the call returns an `invalid_argument` error
 
-### Requirement: Cancellation stops work at the next checkpoint
-An MCP cancellation of a running call, an HTTP DELETE or expiry of its session, or owner shutdown SHALL stop the operation at its next checkpoint: a point where the operation checks whether it should stop, which for indexing comes after the batch in progress has been committed. Other calls get `busy` until it has stopped. A cancelled read never returns a success.
+### Requirement: An index timeout keeps committed work
+When the `index` timeout passes, indexing SHALL stop after the batch in progress has been committed, keep the work already committed, and return a `deadline_exceeded` error whose JSON also carries a `partial` object of counts.
 
-Evidence: src/mcp.rs `run_op`, `CancelHub`, src/control.rs `Control::check`, src/mcp/tools.rs `expired` · tests/mcp.rs::cancelled_index_keeps_committed_work_and_releases_the_slot, tests/mcp.rs::http_dropped_stream_keeps_slot_and_overload_keeps_control_traffic_serviceable (DELETE), tests/mcp.rs::stdio_eof_mid_index_cancels_and_exits_after_the_current_transaction and tests/mcp.rs::owner_termination_cancels_work_and_exits_after_the_current_transaction (shutdown) (cancellation by session expiry, and a cancelled read returning `cancelled`: no test found)
+Evidence: src/mcp/tools.rs `index`; src/ingest.rs `index_error` · no test found over MCP; the error shape: tests/response.rs::error_cap_applies_to_the_final_rendering_and_always_terminates
+
+#### Scenario: A short timeout on a large workspace
+- **WHEN** a client calls `index` with `timeout_ms` 1 on a workspace with many changed files
+- **THEN** the call returns a `deadline_exceeded` error whose JSON holds a `partial` object of counts, and sources committed before the timeout stay indexed
+
+### Requirement: Cancellation stops work at the next checkpoint
+An MCP cancellation of a running call, an HTTP DELETE of its session, or owner shutdown SHALL stop the operation at its next checkpoint, which for indexing comes after the batch in progress has been committed. Other calls get `busy` until it has stopped.
+
+Evidence: src/mcp.rs `CancelHub`; src/control.rs `Control::check` · tests/mcp.rs::cancelled_index_keeps_committed_work_and_releases_the_slot, tests/mcp.rs::http_dropped_stream_keeps_slot_and_overload_keeps_control_traffic_serviceable
 
 #### Scenario: Cancelling an index over stdio
 - **WHEN** a client cancels a running `index` call and then polls `status`
@@ -446,6 +549,15 @@ Evidence: src/mcp.rs `run_op`, `CancelHub`, src/control.rs `Control::check`, src
 #### Scenario: Deleting the session over HTTP
 - **WHEN** a client sends DELETE for the session whose `index` call is running
 - **THEN** the DELETE succeeds, the index stops before finishing, and a new session's `status` shows a partial source count with the scan not complete
+
+### Requirement: A cancelled or expired read never succeeds
+When a read is cancelled, including by expiry of its HTTP session, it MUST return `cancelled` instead of a success.
+
+Evidence: src/mcp.rs `run_op`; src/mcp/tools.rs `expired` · no test found
+
+#### Scenario: Cancelling a read
+- **WHEN** a client cancels a running `context` call before it returns
+- **THEN** the call does not return a successful result
 
 ### Requirement: Losing the response stream does not release running work
 On HTTP, a client that disconnects from the response stream of a running call MUST NOT thereby free the store or the call's place among the 16 requests the owner handles at once (see "HTTP handles at most sixteen requests at once"). The operation continues to its own deadline or until it is cancelled.
@@ -467,13 +579,13 @@ Evidence: src/mcp/transport.rs `admit_stdio_item` · src/mcp/transport.rs::tests
 - **AND** a cancellation notification sent while sixteen are in flight is still accepted
 
 ### Requirement: HTTP handles at most sixteen requests at once
-On HTTP, a POST whose requests would exceed 16 in flight across all sessions MUST be answered 503 with `Retry-After: 1`. Notifications, client responses, GET streams and DELETE never count, so a client can always cancel or close.
+On HTTP, a POST whose requests would exceed 16 in flight across all sessions MUST be answered 503. Notifications, client responses, GET streams and DELETE never count, so a client can always cancel or close.
 
-Evidence: src/mcp/transport.rs `auth_admission_gate`, `count_jsonrpc_requests`, `refusal` · src/mcp/transport.rs::tests::http_gate_refuses_requests_at_capacity_but_passes_control_traffic (status 503 and control traffic), tests/mcp.rs::http_dropped_stream_keeps_slot_and_overload_keeps_control_traffic_serviceable (recovery) (the 503 body and `Retry-After` header: no test found)
+Evidence: src/mcp/transport.rs `auth_admission_gate`, `count_jsonrpc_requests` · src/mcp/transport.rs::tests::http_gate_refuses_requests_at_capacity_but_passes_control_traffic, tests/mcp.rs::http_dropped_stream_keeps_slot_and_overload_keeps_control_traffic_serviceable
 
 #### Scenario: A request at capacity
 - **WHEN** sixteen requests are in flight and an authenticated client posts another request or a batch of requests
-- **THEN** the response has status 503 and body `{"error":"handler_admission_exceeded"}`
+- **THEN** the response has status 503
 
 #### Scenario: Control traffic at capacity
 - **WHEN** sixteen requests are in flight and an authenticated client posts a `notifications/cancelled` message, opens a GET stream or sends DELETE
@@ -482,6 +594,15 @@ Evidence: src/mcp/transport.rs `auth_admission_gate`, `count_jsonrpc_requests`, 
 #### Scenario: Capacity recovers
 - **WHEN** the in-flight requests have finished and a client sends sixteen further `status` requests
 - **THEN** none is answered 503
+
+### Requirement: An HTTP capacity refusal says when to retry
+A 503 capacity refusal SHALL carry the body `{"error":"handler_admission_exceeded"}` and the header `Retry-After: 1`.
+
+Evidence: src/mcp/transport.rs `refusal` · no test found
+
+#### Scenario: Reading a capacity refusal
+- **WHEN** a POST is refused because sixteen requests are in flight
+- **THEN** the response body is `{"error":"handler_admission_exceeded"}` and `Retry-After` is `1`
 
 ### Requirement: At most sixteen HTTP sessions are live
 The HTTP owner MUST refuse an `initialize` that would create a seventeenth live session. A session's place is freed by DELETE or after it has been idle for the keep-alive period, 300 seconds for an owner launched by the `mcp` command.
@@ -501,9 +622,9 @@ Evidence: src/mcp/transport.rs `CappedSessionManager` · tests/mcp.rs::http_caps
 - **THEN** the new session is admitted
 
 ### Requirement: The status tool reports the served store
-`status` SHALL return one JSON object describing the store of the launch root: schema version; workspace identity (a hash naming the root the store was indexed from); store location identity (a hash of the store directory's path); source revision (a counter that rises with each saved source change); the source count and the pending count (sources waiting to be indexed, see source-indexing); and the state of the search index and of the last scan. Its only argument is the optional boolean `semantic_audit`.
+`status` SHALL return one JSON object for the launch root's store: schema version, workspace identity (a hash of the indexed root), store location identity (a hash of the store path), source revision (raised by each saved source change), source and pending counts, and search index and last scan state. Its only argument is the optional boolean `semantic_audit`.
 
-Evidence: src/mcp/tools.rs `status`, src/store.rs `StoreStatus` · tests/mcp.rs::stdio_lists_the_seven_tool_catalog_and_serves_it, tests/mcp.rs::malformed_and_unknown_arguments_return_bounded_contract_errors
+Evidence: src/mcp/tools.rs `status`; src/store.rs `StoreStatus` · tests/mcp.rs::stdio_lists_the_seven_tool_catalog_and_serves_it
 
 #### Scenario: Status on a default launch
 - **WHEN** a client calls `status` with no arguments
@@ -514,7 +635,7 @@ Evidence: src/mcp/tools.rs `status`, src/store.rs `StoreStatus` · tests/mcp.rs:
 - **THEN** the call returns an `invalid_argument` error
 
 ### Requirement: Status sections follow the launch options
-`status` SHALL always include a `policy` section, and SHALL include a `roots` list only when extra roots were admitted at launch and a `watch` section only with `--watch`. Sections for other optional features appear only when that feature was configured at launch.
+`status` SHALL always include a `policy` section, and SHALL include a `roots` list only when extra roots were admitted at launch and a `watch` section only with `--watch`.
 
 Evidence: src/mcp/tools.rs `status` · tests/multiroot.rs::a_busy_reference_shows_coverage_while_others_serve, tests/watch.rs::shared_http_watches_only_primary_and_failed_bind_releases_store, tests/policy.rs::the_mcp_owner_serves_routes_reports_and_rolls_back_by_restart
 
