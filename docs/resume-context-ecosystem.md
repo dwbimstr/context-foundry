@@ -22,6 +22,17 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Whole-chat usage of the two desktop chats, December 4.** Foundry's existing Codex
+import read both December 1 desktop chats:
+- the 57-read chat used 336,882 input tokens, 96% of them cached;
+- the 11-read chat used 187,577.
+
+At first it could not count their Foundry reads. Codex Desktop had logged them
+inside a code-mode `exec`, which the recipe did not read. On the owner's choice,
+`codex-v1` now counts each nested call once: 57 and 11 Foundry calls, matching
+the recorded reads.
+[Receipt](validation.md#host-usage-of-the-two-recorded-desktop-chats--2026-12-04).
+
 **Replies that say what they left out, December 4.** On branch
 `experimental/name-what-was-left-out`, decision recall now:
 - returns a whole constraint;

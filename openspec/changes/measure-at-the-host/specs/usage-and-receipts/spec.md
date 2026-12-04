@@ -47,6 +47,27 @@ Evidence: src/usage.rs `import_session` · tests/usage.rs::oversize_file_refuses
 
 ## ADDED Requirements
 
+### Requirement: Codex code-mode MCP calls are counted once
+For `--host codex`, the import SHALL count each `McpToolCall` item of an `event_msg` `item_completed` event once, under `<server>.<tool>`, in a row marked `nested`, with that item's result text. It MUST NOT count an item already counted as a top-level call, and MUST NOT add nested result bytes to the wrapper's row.
+
+Evidence: src/usage.rs `import_codex`, `mcp_tool_call`, `Tools::nested` · tests/usage.rs::codex_counts_mcp_calls_nested_in_code_mode_once
+
+#### Scenario: Foundry reads inside a code-mode exec
+- **WHEN** a Codex Desktop record holds one `exec` call and, inside it, two `McpToolCall` items for `fixture-foundry.task_context`, one of them logged twice
+- **THEN** `tools["fixture-foundry.task_context"]` reports `calls: 2` and `nested: true`, and `tools.exec` reports only its own output
+
+#### Scenario: A mirrored top-level call
+- **WHEN** an `McpToolCall` item has the same id as a top-level `function_call` named `js`
+- **THEN** only `tools.js` counts it, and no nested row is added for it
+
+#### Scenario: A repeated item id
+- **WHEN** one `McpToolCall` item id appears on two lines
+- **THEN** its row counts it once
+
+#### Scenario: An item without a server
+- **WHEN** an `McpToolCall` item has no `server`
+- **THEN** no row counts it and `unparsed_lines` is 1
+
 ### Requirement: Operator turns are counted
 Every recipe SHALL report `operator_turns`, the messages the operator typed into the main chat. Tool results, injected context, compaction summaries, background notifications and sub-agent prompts MUST NOT count.
 

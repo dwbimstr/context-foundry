@@ -233,7 +233,7 @@ counters only:
  "assistant_messages","usage_records",
  "provider_usage":{"input_tokens","cached_input_tokens","cache_write_tokens","output_tokens","reasoning_tokens","total_tokens"},
  "missing":{"<category>":<records lacking it>},"complete":bool,
- "tools":{"<name>":{"calls","result_bytes","result_o200k_estimate"}},
+ "tools":{"<name>":{"calls","result_bytes","result_o200k_estimate","nested":true?}},
  "unattributed_results","unparsed_lines"}
 ~~~
 
@@ -262,6 +262,19 @@ tokenizer.
   from `session_meta.cli_version`. Tool results are `response_item`
   `function_call_output`/`custom_tool_call_output` entries joined by `call_id` to
   `function_call`/`custom_tool_call` names.
+
+  In code mode, Codex Desktop runs MCP calls inside a wrapper call such as `exec`. It
+  logs each one as an `event_msg` `item_completed` item of type `McpToolCall`, with
+  `id`, `server`, `tool` and `result.content`. Each such call is counted under
+  `<server>.<tool>` in a row marked `"nested":true`; `result_bytes` is the text of its
+  result.
+  - Counting rules: a repeated item id counts once. An item whose id is also a
+    top-level `call_id` mirrors a call already counted, and is skipped. An
+    `McpToolCall` without an id, server or tool counts in `unparsed_lines`.
+  - What the bytes mean: a nested result reached the wrapper's runtime, not
+    necessarily the model. The model saw the wrapper's own output, which stays in the
+    wrapper's row. Never add nested bytes to the wrapper's bytes.
+  - Owner decision, 2026-12-04: "Amend codex-v1 (A)".
 
 ### Payload measurement
 

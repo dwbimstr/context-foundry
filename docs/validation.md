@@ -1,5 +1,78 @@
 # Validation
 
+## Host usage of the two recorded desktop chats — 2026-12-04
+
+Step 1 of the OpenSpec change `measure-at-the-host`. No code changed. The
+installed binary `13adaec` ran `foundry usage import --host codex --session FILE`
+on the Codex Desktop records of the two five-question chats. Both chats ran on
+2026-12-01 against the 128-notebook store:
+- [the 57-read chat](#full-notebook-store-and-reader-catalog--2026-12-01), started 07:32 local;
+- [the 11-read chat](#bounded-follow-ups-on-the-grown-store--2026-12-01), started 08:22 local.
+
+Both records stay where Codex wrote them; none was copied into the tree. Both
+imports exited 0 with `complete: true`, `unparsed_lines: 0` and nothing on
+standard error. The host was Codex 0.171.0-alpha.13.2, with one model in each
+chat.
+
+| | 57-read chat | 11-read chat |
+| --- | --- | --- |
+| `session_sha256` | `8dc5be273c690f582b08235de1632f3322fb613ba6d8bec664ff1bea0d7c8164` | `cd57938733f410d02ea84fa5992769a9bf74555a40eb65d51aa7aa7ce3d93442` |
+| Input tokens, whole chat | 336,882 | 187,577 |
+| Of which cached | 324,992 | 179,456 |
+| Output tokens (reasoning) | 3,986 (1,422) | 2,219 (752) |
+| `assistant_messages` / `usage_records` | 3 / 1 | 2 / 1 |
+| `tools` as the recipe reports them | `exec`: 9 calls, 27,222 result bytes | `exec`: 5 calls, 18,494 result bytes |
+| `unattributed_results` | 1 | 1 |
+| Foundry MCP calls in the record, counted separately | 57: `status` 1, `task_context` 56, all completed | 11: `status` 1, `task_context` 10, all completed |
+
+The token totals equal the last cumulative `token_count` event in each record,
+checked separately.
+
+**Finding: the check fails.** Task 1.1 passes only if the Foundry tool calls in
+`tools` equal the 11 recorded reads. They do not. Codex Desktop ran these chats
+in code mode: the model wrote 9 and 5 `exec` calls, and its Foundry MCP calls
+ran inside them. The record logs each of those calls as an `item_completed`
+event with an `McpToolCall` item. `codex-v1` reads only top-level
+`function_call` and `custom_tool_call` entries, so it attributes every result to
+`exec` and counts no Foundry call. The 57 and 11 calls above are a separate
+count of those `McpToolCall` items; no recipe produced them. As the change's
+design requires, group 1 stops here.
+
+**Amended recipe.** The owner chose to amend `codex-v1` in place (2026-12-04,
+“Amend codex-v1 (A)”). The recipe now counts each `McpToolCall` item once as
+`<server>.<tool>`, in a row marked `nested`. It skips an item whose id is also a
+top-level call, because that call is already counted. The new test
+`codex_counts_mcp_calls_nested_in_code_mode_once` failed before the change.
+
+The amended debug build at the branch head re-imported both records:
+
+| | 57-read chat | 11-read chat |
+| --- | --- | --- |
+| `context-foundry-capacity-check.status` | 1 call, 407 result bytes | 1 call, 423 result bytes |
+| `context-foundry-capacity-check.task_context` | 56 calls, 32,971 result bytes | 10 calls, 7,417 result bytes |
+| `exec` and token figures | Unchanged | Unchanged |
+
+Both now match the recorded reads, 57 and 11. They also match exactly a
+separate count of distinct, unmirrored `McpToolCall` items, by name, calls and
+bytes. One more Codex record on the Mac was re-imported, from a session where
+`js` calls are also logged as MCP items. Its 25 items all mirror top-level `js`
+calls; it gained no row, and nothing was counted twice.
+
+Nested bytes are what the `exec` runtime received from Foundry. The model saw
+`exec`'s own output: 27,222 and 18,494 bytes.
+
+Local gates on clean `bf73060` (17:18–17:33 local), Rust 1.97.1 and 1.90.0: all
+eight gates exit 0; **1,372 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 134 passed, 1 ignored. Log SHA-256 prefixes: Clippy `0d623f9a…`,
+test `2f4399f9…`, pilot Clippy `42d34e80…`, pilot tests `934ed10b…`, MSRV check
+`75c83224…`, MSRV Clippy `116bff76…`, MSRV pilot check `208131bd…`. Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
+These figures describe two chats, one each, run on different binaries and
+catalogs. They are not a measured saving. Both chats show one typed operator
+message, which carried all five questions. No model ran, and no paid call was
+made.
+
 ## Naming what was left out on the everyday project owner — 2026-12-04
 
 The project owner moved from `33e4173` to `13adaec`, the gated head of the
