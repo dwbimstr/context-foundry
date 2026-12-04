@@ -3756,6 +3756,94 @@ fn source_review_pages_all_claims_and_rejects_changed_snapshot_or_question() {
 }
 
 #[test]
+fn source_review_marks_a_cut_claim_and_dependency() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let run = |task: &str, cmd: Value| {
+        let req = json!({"workspace_id":e.wid,"task_id":task,"command":cmd});
+        engine
+            .task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+            .unwrap()
+    };
+    let sized = |head: &str, bytes: usize| {
+        let mut text = head.to_owned();
+        while text.len() < bytes {
+            text.push_str(" Spare.");
+        }
+        text.truncate(bytes);
+        text
+    };
+    let constraint = sized("Seal the kiln vents nightly.", 600);
+    let decision = sized("The depot retains the register after a transfer.", 700);
+    let short = "Keep the orchard ledger dry.";
+    let revision = apply(
+        &engine,
+        create(&engine),
+        json!([
+            add("vents", "constraint", &constraint),
+            add("depot", "decision", &decision),
+            add("dry", "constraint", short)
+        ]),
+    )
+    .unwrap()["revision"]
+        .clone();
+    let reference = run(
+        "investigation",
+        json!({"op":"decision_uses","entry_id":"depot","expected_revision":revision}),
+    )["decision_ref"]
+        .clone();
+    let museum = run("museum", json!({"op":"create","title":"Museum transfer"}));
+    let note = run(
+        "museum",
+        json!({"op":"capture","source":"Curator minutes","text":"Review each collection.","expected_revision":museum["revision"]}),
+    );
+    let mut rely = add("archive", "requirement", "Archive the orchard ledger.");
+    rely["entry"]["relies_on"] = reference;
+    let museum = run(
+        "museum",
+        json!({"op":"apply","expected_revision":note["revision"],"edits":[rely]}),
+    );
+    run(
+        "investigation",
+        json!({"op":"cite_source","expected_revision":revision,"entry_id":"vents","origin_task_id":"museum","origin_entry_id":note["entry_id"],"capture_revision":note["capture_revision"],"quote":"Review each collection.","author":"Curator"}),
+    );
+    run(
+        "museum",
+        json!({"op":"capture","source":"Curator minutes","text":"Skip the collection review.","expected_revision":museum["revision"],"supersedes":note["entry_id"]}),
+    );
+    let request = task_context::parse(json!({"workspace_id":e.wid,
+        "command":{"op":"source_review","text":"Where is the orchard ledger kept?"}}))
+    .unwrap();
+    let review = engine
+        .task_context(&request, &Control::unbounded())
+        .unwrap();
+    let claims = review["claims"].as_array().unwrap();
+    let find = |id: &str| {
+        claims
+            .iter()
+            .find(|c| c["claim"]["entry_id"] == id)
+            .unwrap_or_else(|| panic!("{id}: {review}"))
+    };
+    let vents = find("vents");
+    assert_eq!(vents["review_status"], "needs_review");
+    let cut = &vents["claim"];
+    assert_eq!(cut["quote"], &constraint[..512]);
+    assert_eq!(cut["original_bytes"], 600);
+    assert_eq!(cut["quote_complete"], false);
+    let archive = find("archive");
+    assert!(archive["claim"].get("original_bytes").is_none());
+    assert!(archive["claim"].get("quote_complete").is_none());
+    let dependency = &archive["declared_dependency"]["decision"];
+    assert_eq!(dependency["quote"], &decision[..512]);
+    assert_eq!(dependency["original_bytes"], 700);
+    assert_eq!(dependency["quote_complete"], false);
+    let dry = &find("dry")["claim"];
+    assert_eq!(dry["quote"], short);
+    assert!(dry.get("original_bytes").is_none());
+    assert!(dry.get("quote_complete").is_none());
+}
+
+#[test]
 fn archive_move_is_atomic_across_abrupt_exit() {
     for mode in ["archive-before", "archive-after"] {
         let e = env();

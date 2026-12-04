@@ -11,9 +11,9 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 2. source_review flags a cut claim and dependency quote
 
-- [ ] 2.1 Write the smallest check that fails today: add `source_review_marks_a_cut_claim_and_dependency` to `tests/task_context.rs`. Give a 600-byte constraint a citation, edit the cited original, and assert that the returned `claim` has `original_bytes: 600` and `quote_complete: false`. A requirement that relies on a decision of more than 512 bytes must show the same keys on `declared_dependency.decision`. A short claim must show neither. Confirm it fails.
-- [ ] 2.2 Implement D3 in `src/task_context/connections/source_review.rs`. Verify that 2.1 and `shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit` pass.
-- [ ] 2.3 Add one sentence on the two keys to the source-review part of `specs/003-agent-retrieval-context/contracts/shared-source-review.md`. Verify with `node scripts/check-links.mjs`.
+- [x] 2.1 Write the smallest check that fails today: add `source_review_marks_a_cut_claim_and_dependency` to `tests/task_context.rs`. Give a 600-byte constraint a citation, edit the cited original, and assert that the returned `claim` has `original_bytes: 600` and `quote_complete: false`. A requirement that relies on a decision of more than 512 bytes must show the same keys on `declared_dependency.decision`. A short claim must show neither. Confirm it fails.
+- [x] 2.2 Implement D3 in `src/task_context/connections/source_review.rs`. Verify that 2.1 and `shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit` pass.
+- [x] 2.3 Add one sentence on the two keys to the source-review part of `specs/003-agent-retrieval-context/contracts/shared-source-review.md`. Verify with `node scripts/check-links.mjs`.
 
 ## 3. Matches beyond the two candidates are named
 

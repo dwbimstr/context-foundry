@@ -286,6 +286,9 @@ at workspace scope and follow its pages. A claim with
 decision. Quote that claim and identify the old entry it references. A
 replacement can have zero current dependents while an older rule still has
 work awaiting review. The operator decides whether to revise that work.
+A claim, or the decision under `declared_dependency.decision`, quotes at most
+its first 512 bytes; a longer entry adds `original_bytes` and
+`quote_complete: false`, and `peek` reads the rest.
 
 When the operator starts with one current decision, `decision_uses`
 shows its directly cited originals' status and one changed source when
