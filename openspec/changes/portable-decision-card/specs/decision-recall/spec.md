@@ -1,0 +1,109 @@
+# Spec Delta: decision-recall
+
+## ADDED Requirements
+
+### Requirement: decision_card returns one current decision as a frozen card
+`decision_card`, sent through `foundry task-context` with the notebook's current `expected_revision` and a decision's `entry_id`, SHALL return `card` and `card_sha256`. The card holds the ids, notebook revision, identity token and revision, text, author, source, entry digest and links of that decision only, never another entry, view, checkpoint or original.
+
+Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed
+
+#### Scenario: A card for a decision in a busy notebook
+- **WHEN** a notebook holds a requirement, an observation and a decision, and a caller sends `decision_card` for the decision
+- **THEN** the card's `text` is the decision's words, its `decision_token` equals the `decision_ref` token `decision_uses` returns, and no other entry's text appears in the reply
+
+### Requirement: Each card link carries what is needed to find its bytes
+Each card link SHALL give the effective `handle` (as last re-confirmed, otherwise as cited), its `path`, `start` and `end` byte offsets, `file_sha32` (the first 32 hex digits of the indexed file's SHA-256) and an `anchor` with the span's `len`, the SHA-256 of the span's bytes and up to its first 48 bytes cut at a character boundary.
+
+Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed
+
+#### Scenario: A link saved before anchors existed
+- **WHEN** a decision's fresh link has no stored anchor and a caller takes its card
+- **THEN** the card link still carries an anchor whose `sha256` is the digest of the bytes at `start..end` in the indexed file, and the notebook's revision is unchanged
+
+### Requirement: The card says it is a frozen copy
+The card SHALL carry `format: "foundry.decision_card.v1"`, `scope: "exported_decision_snapshot"`, `source_freshness: "fresh_at_export"` and a fixed `limitations` list: a copy at the named revision, not the live store; later changes show only through `recheck_card`; not proof that anyone read it.
+
+Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed
+
+#### Scenario: The label is present
+- **WHEN** a caller takes any card
+- **THEN** its `scope` is `exported_decision_snapshot` and its `limitations` list is non-empty and identical for every card
+
+### Requirement: The card digest is over a stated canonical byte form
+`card_sha256` SHALL be the SHA-256 of the card serialized by RFC 8785: keys sorted, no whitespace, RFC 8785 string escaping. A card MUST hold only objects, arrays, strings and integers from 0 to 2^53-1; an absent optional field is omitted, never null. The same card SHALL give the same digest in every build.
+
+Evidence (proposed): src/task_context/card.rs `canonical_bytes` · src/task_context/card.rs::tests::a_fixed_card_has_a_pinned_digest
+
+#### Scenario: A reader in another language recomputes the digest
+- **WHEN** a reader parses a card, writes it back with sorted keys and no whitespace, and hashes the bytes
+- **THEN** the digest equals `card_sha256`
+
+#### Scenario: Key order in the input does not matter
+- **WHEN** the same fixed card is built with its keys in reverse alphabetical order
+- **THEN** its digest equals the pinned literal in the unit test
+
+### Requirement: decision_card refuses what decision_uses refuses
+`decision_card` SHALL fail with a conflict for a stale `expected_revision`, invalid argument for a superseded decision or an entry that is not a selected decision, not found for an unknown entry, and stale handle when any link is not fresh. A refusal MUST NOT change the notebook.
+
+Evidence (proposed): src/task_context/card.rs, src/task_context/connections/dependents.rs · tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed
+
+#### Scenario: A superseded decision has no card
+- **WHEN** a later decision supersedes the one named and a caller sends `decision_card` for it
+- **THEN** the call fails with an invalid-argument error and no card is returned
+
+#### Scenario: A decision whose code moved has no card
+- **WHEN** the file a decision links to was reindexed with lines added above the span, and the link was not re-confirmed
+- **THEN** `decision_card` fails with a stale-handle error
+
+### Requirement: Only the command line produces a card
+The MCP `task_context` tool SHALL refuse `decision_card` with `unsupported_mode` and the message `task export uses CLI`. Through `--shared-owner` or `--worktree-of`, `task-context` SHALL refuse it with a message containing `read operations only`.
+
+Evidence (proposed): src/mcp/tools.rs `task_context`, src/cli.rs `shared_read` · tests/task_context.rs::a_decision_card_is_taken_only_on_the_command_line
+
+#### Scenario: A card requested over MCP
+- **WHEN** an MCP client on a server started with `--experimental-task-context` calls `task_context` with `{"op":"decision_card", ...}`
+- **THEN** the call fails with `unsupported_mode` and the message `task export uses CLI`
+
+### Requirement: A worker can check a card's links against its commit without Foundry
+With the file's bytes at its own commit, a reader SHALL reach `current` when the file's SHA-256 starts with `file_sha32` and bytes `start..end` match the anchor digest; else `moved` when exactly one run of `len` bytes starting with the anchor head matches, `repeated` when several do, `changed` when none do, `missing` when the file is absent.
+
+Evidence (proposed): tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed (card, bytes, SHA-256 only)
+
+#### Scenario: Lines added above the linked span
+- **WHEN** the engine is dropped and the checker is given the card and the fixture file with two lines inserted above the span
+- **THEN** the checker reports the link `moved` with the span's new byte range
+
+#### Scenario: The linked span was edited
+- **WHEN** the checker is given the card and a file in which one byte inside the span changed
+- **THEN** the checker reports the link `changed`
+
+### Requirement: recheck_card names which members of a held card moved
+`recheck_card`, sent to the card's notebook with the card and `card_sha256`, SHALL report the decision as `current`, `superseded` (naming its successor), `deselected`, `recreated` (token differs) or `missing`, and each link by handle as `fresh`, `missing`, or stale with `moved` (and current handle), `repeated`, `changed` or `unchecked`.
+
+Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_card_recheck_names_the_members_that_moved
+
+#### Scenario: An unrelated edit in the same notebook
+- **WHEN** a caller holds cards for decisions A and B of one notebook, adds an unrelated observation, then rechecks both
+- **THEN** both decisions read `current` and every link reads `fresh`
+
+#### Scenario: One decision superseded and one link moved
+- **WHEN** decision A is superseded by A2 and B's linked span moved within its reindexed file, and the caller rechecks both cards
+- **THEN** A reads `superseded` naming A2, B reads `current`, and B's link reads `moved` with its current handle
+
+### Requirement: recheck_card refuses an altered or foreign card
+`recheck_card` SHALL fail with invalid argument when `card_sha256` is not the digest of the card's canonical bytes, the card is not a well-formed `foundry.decision_card.v1`, or its notebook is not the request's, and with wrong workspace for another workspace. It needs no `expected_revision` and returns no decision text.
+
+Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_card_recheck_names_the_members_that_moved
+
+#### Scenario: A card whose text was edited after export
+- **WHEN** a caller changes one character of a card's `text` and sends it to `recheck_card` with the original `card_sha256`
+- **THEN** the call fails with an invalid-argument error and the reply contains no decision text
+
+### Requirement: recheck_card is a read on every route
+`recheck_card` SHALL be answered by `foundry task-context`, by the MCP `task_context` tool when the server runs with `--experimental-task-context`, and through `--shared-owner` or `--worktree-of`, and MUST NOT change a notebook on any of them.
+
+Evidence (proposed): src/mcp/tools.rs `task_context`, src/cli.rs `shared_read` · tests/task_context.rs::a_decision_card_is_taken_only_on_the_command_line
+
+#### Scenario: A recheck over MCP
+- **WHEN** an MCP client sends `recheck_card` with a card taken on the command line
+- **THEN** the call returns the per-member states and the notebook's revision is unchanged

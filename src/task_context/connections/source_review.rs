@@ -570,6 +570,17 @@ impl Task {
     }
 }
 
+/// Quote the head of an entry; `peek` pages the rest. A cut quote says so.
+fn head_citation(task: &Task, item: &StoredEntry, links: Vec<Value>) -> Value {
+    let original = &item.entry.text;
+    let mut quote = citation(task, item, 0, prefix(original, PASSAGE_BYTES), links);
+    if original.len() > PASSAGE_BYTES {
+        quote["original_bytes"] = json!(original.len());
+        quote["quote_complete"] = json!(false);
+    }
+    quote
+}
+
 /// Follow the feature's existing documented decision reference. A recreated
 /// same-name decision has a different token and cannot inherit the old support.
 fn decision_supports(
@@ -597,13 +608,7 @@ fn decision_supports(
         "decision_source_changed"
     });
     via["feature"] = json!(owner.title);
-    via["decision"] = citation(
-        &owner,
-        decision,
-        0,
-        prefix(&decision.entry.text, PASSAGE_BYTES),
-        links,
-    );
+    via["decision"] = head_citation(&owner, decision, links);
     let mut supports = Vec::new();
     for link in owner
         .active_citations()
@@ -740,7 +745,7 @@ impl Engine {
                     };
                     // Only a claim that is shown has its links located.
                     let links = located_links(&tx, entry, &mut sources)?;
-                    claims.push(json!({"feature":feature.title,"claim":citation(&feature,entry,0,prefix(&entry.entry.text,PASSAGE_BYTES),links),
+                    claims.push(json!({"feature":feature.title,"claim":head_citation(&feature,entry,links),
                         "review_status":why,"question_match":matching,"supports":supports,"declared_dependency":dependency}));
                 }
                 position = Some(format!("{}:{}", key.value(), entry.entry.id));

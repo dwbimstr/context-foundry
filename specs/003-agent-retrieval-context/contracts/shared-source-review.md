@@ -118,7 +118,11 @@ file has left the index has status `missing` and no `bytes`. A stale link
 into a file whose stored chunks are damaged is `unchecked`. Byte-capped
 briefs, review digests and the gateway's
 [live task view](adapter-economics.md#live-owner-synchronization--2026-10-10)
-keep the handle and status alone.
+keep the handle and status alone. When the view with link detail does not fit
+`render`'s `max_bytes`, `render` returns each link with its handle and status
+alone and adds `link_detail: "omitted_for_max_bytes"`. The marker counts
+against the budget; when the plain view and its marker do not fit, `render`
+refuses. The live task view drops the marker with the detail.
 
 A moved link is still stale and authorizes nothing. Its rule stays out of
 decision candidates, and every operation that requires a fresh link still
@@ -203,6 +207,9 @@ Offer at most one different saved decision for comparison. A decision
 reached through a declared requirement, independently matched candidates,
 an explicit promise or an indexed passage keeps the ordinary route.
 The owner ranks only selected, current decisions with valid indexed links.
+When its scan finishes, `semantic_stale_omitted` counts the decisions it
+skipped, before or after scoring, for a link that is not fresh; it names none
+of them and is absent when the count is zero or on `passage_budget`.
 It compares the operator’s unchanged question to the first 512 UTF-8 bytes
 of each decision, ending at a character boundary. A decision may offer one
 additional passage for ranking. Use the newest active citation bearing the
@@ -286,6 +293,9 @@ at workspace scope and follow its pages. A claim with
 decision. Quote that claim and identify the old entry it references. A
 replacement can have zero current dependents while an older rule still has
 work awaiting review. The operator decides whether to revise that work.
+A claim, or the decision under `declared_dependency.decision`, quotes at most
+its first 512 bytes; a longer entry adds `original_bytes` and
+`quote_complete: false`, and `peek` reads the rest.
 
 When the operator starts with one current decision, `decision_uses`
 shows its directly cited originals' status and one changed source when
@@ -341,13 +351,16 @@ evidence cannot establish that interpretation.
 
 ## Delivering the condition that governs an action
 
-A saved decision can match the user's question in one sentence and establish
-the required approval in the next. For `find_decisions`, preserve the existing
-candidate selection and matched words. Deliver the complete original for a
-current decision of at most 512 UTF-8 bytes, including its source and revision.
-For longer decisions, identify a partial quotation, keep its exact byte range
-and give the reader the coordinates to `peek` the original within the usual
-budget. Preserve existing source-review flags and the matched spans used to
+A saved decision, requirement or constraint can match the user's question in
+one sentence and establish the required approval in the next. For
+`find_decisions`, preserve the existing candidate selection and matched words:
+the matched passage, not the delivered quote, decides admission and rank, also
+for a declared reason. Deliver the complete original for a current decision,
+requirement or constraint of at most 512 UTF-8 bytes, including its source and
+revision; the same applies to a requirement under `via_requirement`. For longer
+entries, identify a partial quotation with `original_bytes` and
+`quote_complete: false`, keep its exact byte range and give the reader the
+coordinates to `peek` the original within the usual budget. Preserve existing source-review flags and the matched spans used to
 confirm connections. An unrelated quote can never authorize an action.
 
 The client chooses its answer model. A core installation can return the same

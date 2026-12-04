@@ -1813,8 +1813,10 @@ impl Engine {
                         }
                         result = render_view(&tx, &task, None, Some(&mut LinkSources::default()))?;
                         // Link detail yields to the caller's budget before the view does.
+                        // The marker counts against the budget: the cut is never silent.
                         if crate::json_len(&result)? + 1 > *max_bytes {
                             result = render_view(&tx, &task, None, None)?;
+                            result["link_detail"] = json!("omitted_for_max_bytes");
                         }
                         if crate::json_len(&result)? + 1 > *max_bytes {
                             return Err(invalid(

@@ -607,7 +607,11 @@ Return both attributed passages with exact byte ranges. Recheck the declaration,
 decision identity, selection and indexed handles in the same transaction.
 A changed or forgotten decision cannot be revived by an old declaration.
 
-Keep the two-result limit. Check at most eight wording-matched declarations,
+Keep the two-result limit. A workspace lookup names up to four further
+entries that met the bar but fell outside the two in `more_matches`, strongest
+first. Each carries `task_id`, `title`, `entry_id` and `kind`, as in `withheld`,
+and never its text. The key is absent when nothing was displaced, and
+`matching` still counts every match. Check at most eight wording-matched declarations,
 report how many fell outside the shortlist, and count each admitted entry once.
 Prefer a lead covering more distinct query terms. Two terms in a long question
 need a matching phrase, sufficient query coverage, or additional evidence

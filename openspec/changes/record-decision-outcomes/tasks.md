@@ -1,0 +1,32 @@
+# Tasks
+
+Before 1.1: the owner selects this slice and confirms the choices listed in proposal.md (one-way store format, annotate only, any attributed caller). Re-run `find_decisions` for this change if any decision was saved since 2026-12-04.
+
+## 1. Record an outcome beside a rule
+
+- [ ] 1.1 Add `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` to `tests/task_context.rs`, starting with one step: on a real store, `foundry task-context` `record_outcome` with a fresh handle, `result: "failed"` and a digest replies `outcome: "committed"`. Verify it fails today with an unknown-operation error (`cargo test --test task_context recorded_outcomes`).
+- [ ] 1.2 Add `Command::RecordOutcome`, the `OutcomeRecord` list on `StoredEntry` and `Task::record_outcome` (rule-only entries, `verified_link_span`, `Anchor::of`, result and digest rules, text bounds, eight per entry, `existing` on an exact repeat); verify 1.1 passes and the test's export step shows the entry unchanged apart from the added record.
+- [ ] 1.3 Add `outcome_records_refuse_what_they_cannot_attribute`: a non-rule entry, a superseded decision, a captured original, a stale handle, `passed` without a digest, an unknown result, a blank author, an oversized check label, a stale revision, and a hand-damaged stored record; verify each refusal and that the revision does not advance.
+- [ ] 1.4 Extend `link_state_valid` (or its neighbour) to validate stored outcome records, and list them under `outcomes` in `inspect` and CLI `export`; verify with the damaged-record step of 1.3 and an `inspect` step after a ninth record.
+- [ ] 1.5 Add the `record_outcome` branch to `src/mcp/task_context.schema.json` and the operation enum; verify `experimental_mcp_tool_is_opt_in_and_matches_cli_state` still passes and an MCP call without `--experimental-task-context` gets no tool.
+- [ ] 1.6 Add one paragraph on outcome records to [spec 008](../../../specs/008-scoped-durable-memory/spec.md) next to the existing caller-assertion wording, stating `caller_report` and that Foundry runs no check; verify `node scripts/check-links.mjs`.
+
+## 2. Show the outcome where the rule is read
+
+- [ ] 2.1 Extend the 1.1 test: after recording `failed`, `find_decisions` in the decision's words returns a candidate with `check_outcome.state: "failed"`. Verify this step fails before 2.2 (no `check_outcome` key).
+- [ ] 2.2 Derive the state for the latest record (fresh: result, `inconclusive` for `not_run`; not fresh: `needs_review` plus `bytes`) in one helper beside `located_links`; add `check_outcome` to the candidate in `src/task_context/connections.rs` and to the row in `src/task_context/governance.rs`; verify 2.1 passes.
+- [ ] 2.3 Extend the test: a stdio `foundry mcp --experimental-task-context` `retrieve` of the linked function carries the `gov:` row with `check_outcome`; edit the checked function and reindex, and both reads show `needs_review` with `bytes: "changed"`; record `passed` against the new bytes and both read `passed` while `inspect` keeps the `failed` record; a `not_run` record reads `inconclusive`. Verify the test passes.
+- [ ] 2.4 Extend the test with the unchanged cases: a rule with no record gives byte-identical candidate and `gov:` row to a build without outcomes (compare against a fixed expected JSON), a `failed` best match is still first with the same `matching`, a rule whose own link is stale stays in `withheld` despite a `passed` record, and a moved rule keeps its `moved_link` status. Verify the test passes and the existing rule-link tests pass unchanged.
+- [ ] 2.5 Add the `record_outcome` sentence to the `task_context` server instructions in `src/mcp/tools.rs` and `src/bootstrap.rs`, and a short "Outcome records" section to the [shared source review contract](../../../specs/003-agent-retrieval-context/contracts/shared-source-review.md); verify the instruction-text tests and `node scripts/check-links.mjs`.
+
+## 3. Real-consumer replay and receipt
+
+- [ ] 3.1 On a disposable store under `runs/` (not `/private/tmp`), built from the current branch head before group 1, send `record_outcome` through `foundry task-context`; verify it is refused as an unknown operation. Keep the reply as the before state.
+- [ ] 3.2 Run `scripts/gates.sh . OUTDIR` on the clean tree; verify every `GATE` line exits 0 and keep the log digests.
+- [ ] 3.3 No-model replay on a fresh disposable store: index a copy holding the retained 2026-12-03 files, save the archive reader rule linked to its guard, record the direct-rule control's final file as `failed` and the reference implementation as `passed`, each with the SHA-256 of the existing CLI regression output, using `foundry task-context` and a stdio `foundry mcp` server. Verify that a fresh `find_decisions` and one `retrieve` of each file tell the two apart, and that an edit plus reindex turns the record `needs_review`.
+- [ ] 3.4 Record a dated receipt in `docs/validation.md` (commit, toolchains, `GATE` lines, test totals, log SHA-256s, the replay table, and "Not done": no model ran, no ChatGPT chat read the field, everyday owner not upgraded, native macOS acceptance not run, self-review only), and point `docs/resume-context-ecosystem.md` at it; verify `node scripts/check-links.mjs`.
+
+## Workflow follow-up
+
+- Install on the everyday project owner only after the owner accepts the one-way format, with a store copy taken while no process holds it.
+- Archive this change only after the gates pass and the receipt is in `docs/validation.md`.

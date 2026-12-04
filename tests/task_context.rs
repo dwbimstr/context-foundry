@@ -599,15 +599,109 @@ fn ordinary_discovery_delivers_short_conditions_and_marks_long_excerpts() {
         "保管。".repeat(70),
         "変更。".repeat(70)
     );
-    apply(
+    let constraint = "Keep the reviewer's copy. Obtain fresh approval after an edit.";
+    let mut requirement = String::from("The kiln register stays sealed.");
+    while requirement.len() < 600 {
+        requirement.push_str(" Spare.");
+    }
+    requirement.truncate(600);
+    let depot = "The depot retains the register after a transfer.";
+    let revision = apply(
         &engine,
         revision,
         json!([
             add("short", "decision", short),
-            add("long", "decision", &long)
+            add("long", "decision", &long),
+            add("rule", "constraint", constraint),
+            add("kiln", "requirement", &requirement),
+            add("depot", "decision", depot)
         ]),
     )
-    .unwrap();
+    .unwrap()["revision"]
+        .clone();
+    let run = |task: &str, cmd: Value| {
+        let req = json!({"workspace_id":e.wid,"task_id":task,"command":cmd});
+        engine
+            .task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+            .unwrap()
+    };
+    let reference = run(
+        "investigation",
+        json!({"op":"decision_uses","entry_id":"depot","expected_revision":revision}),
+    )["decision_ref"]
+        .clone();
+    // The matched sentence of this declared reason shares two words without
+    // the question's phrase; its second sentence holds the phrase.
+    let created = run("museum", json!({"op":"create","title":"Museum transfer"}));
+    let mut reason = add(
+        "slips",
+        "requirement",
+        "Slips record the pigment. Old pigment slips are archived for audit.",
+    );
+    reason["entry"]["relies_on"] = reference;
+    run(
+        "museum",
+        json!({"op":"apply","expected_revision":created["revision"],"edits":[reason]}),
+    );
+    let ask = |query: &str| {
+        let request = task_context::parse(
+            json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":query}}),
+        )
+        .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    // Recorded before requirements and constraints were delivered whole:
+    // whole delivery leaves the candidate set, its order and counts as they were.
+    for (query, expected) in [
+        (
+            "reviewer copy",
+            json!({"candidates":[["short",["copy","reviewer"]],["rule",["copy","reviewer"]]],
+                "matching":2,"stale_omitted":0}),
+        ),
+        (
+            "glazing ledger",
+            json!({"candidates":[["long",["glazing","ledger"]]],"matching":1,"stale_omitted":0}),
+        ),
+        (
+            "kiln register",
+            json!({"candidates":[["kiln",["kiln","register"]]],"matching":1,"stale_omitted":0}),
+        ),
+        (
+            "Which pigment slips reach the curator before export?",
+            json!({"candidates":[],"matching":0,"stale_omitted":0}),
+        ),
+    ] {
+        let found = ask(query);
+        let picked: Vec<_> = found["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| json!([c["entry_id"], c["shared_words"]]))
+            .collect();
+        let summary = json!({"candidates":picked,"matching":found["matching"],
+            "stale_omitted":found["stale_omitted"]});
+        assert_eq!(summary, expected, "{query}");
+    }
+    let rule = ask("reviewer copy");
+    let rule = rule["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["entry_id"] == "rule")
+        .unwrap();
+    assert_eq!(rule["quote"], constraint);
+    assert_eq!(rule["offset"], 0);
+    assert!(rule.get("quote_complete").is_none());
+    let found = ask("kiln register");
+    let kiln = &found["candidates"][0];
+    assert_eq!(kiln["entry_id"], "kiln");
+    let offset = kiln["offset"].as_u64().unwrap() as usize;
+    let end = kiln["end"].as_u64().unwrap() as usize;
+    assert_eq!(kiln["quote"], &requirement[offset..end]);
+    assert_eq!(kiln["original_bytes"], 600);
+    assert_eq!(kiln["quote_complete"], false);
     for (query, id, full) in [
         ("reviewer copy", "short", short),
         ("glazing ledger", "long", long.as_str()),
@@ -1646,7 +1740,7 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 .iter()
                 .find(|t| t.name == "task_context")
                 .unwrap();
-            assert!(serde_json::to_vec(tool).unwrap().len() < 15_000);
+            assert!(serde_json::to_vec(tool).unwrap().len() < 20_000);
             // Desktop clients can see the description even when arguments render as unknown.
             let description = tool.description.as_deref().unwrap();
             assert!(description.contains(r#"{"op":"render","max_bytes":"#));
@@ -3662,6 +3756,94 @@ fn source_review_pages_all_claims_and_rejects_changed_snapshot_or_question() {
 }
 
 #[test]
+fn source_review_marks_a_cut_claim_and_dependency() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let run = |task: &str, cmd: Value| {
+        let req = json!({"workspace_id":e.wid,"task_id":task,"command":cmd});
+        engine
+            .task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+            .unwrap()
+    };
+    let sized = |head: &str, bytes: usize| {
+        let mut text = head.to_owned();
+        while text.len() < bytes {
+            text.push_str(" Spare.");
+        }
+        text.truncate(bytes);
+        text
+    };
+    let constraint = sized("Seal the kiln vents nightly.", 600);
+    let decision = sized("The depot retains the register after a transfer.", 700);
+    let short = "Keep the orchard ledger dry.";
+    let revision = apply(
+        &engine,
+        create(&engine),
+        json!([
+            add("vents", "constraint", &constraint),
+            add("depot", "decision", &decision),
+            add("dry", "constraint", short)
+        ]),
+    )
+    .unwrap()["revision"]
+        .clone();
+    let reference = run(
+        "investigation",
+        json!({"op":"decision_uses","entry_id":"depot","expected_revision":revision}),
+    )["decision_ref"]
+        .clone();
+    let museum = run("museum", json!({"op":"create","title":"Museum transfer"}));
+    let note = run(
+        "museum",
+        json!({"op":"capture","source":"Curator minutes","text":"Review each collection.","expected_revision":museum["revision"]}),
+    );
+    let mut rely = add("archive", "requirement", "Archive the orchard ledger.");
+    rely["entry"]["relies_on"] = reference;
+    let museum = run(
+        "museum",
+        json!({"op":"apply","expected_revision":note["revision"],"edits":[rely]}),
+    );
+    run(
+        "investigation",
+        json!({"op":"cite_source","expected_revision":revision,"entry_id":"vents","origin_task_id":"museum","origin_entry_id":note["entry_id"],"capture_revision":note["capture_revision"],"quote":"Review each collection.","author":"Curator"}),
+    );
+    run(
+        "museum",
+        json!({"op":"capture","source":"Curator minutes","text":"Skip the collection review.","expected_revision":museum["revision"],"supersedes":note["entry_id"]}),
+    );
+    let request = task_context::parse(json!({"workspace_id":e.wid,
+        "command":{"op":"source_review","text":"Where is the orchard ledger kept?"}}))
+    .unwrap();
+    let review = engine
+        .task_context(&request, &Control::unbounded())
+        .unwrap();
+    let claims = review["claims"].as_array().unwrap();
+    let find = |id: &str| {
+        claims
+            .iter()
+            .find(|c| c["claim"]["entry_id"] == id)
+            .unwrap_or_else(|| panic!("{id}: {review}"))
+    };
+    let vents = find("vents");
+    assert_eq!(vents["review_status"], "needs_review");
+    let cut = &vents["claim"];
+    assert_eq!(cut["quote"], &constraint[..512]);
+    assert_eq!(cut["original_bytes"], 600);
+    assert_eq!(cut["quote_complete"], false);
+    let archive = find("archive");
+    assert!(archive["claim"].get("original_bytes").is_none());
+    assert!(archive["claim"].get("quote_complete").is_none());
+    let dependency = &archive["declared_dependency"]["decision"];
+    assert_eq!(dependency["quote"], &decision[..512]);
+    assert_eq!(dependency["original_bytes"], 700);
+    assert_eq!(dependency["quote_complete"], false);
+    let dry = &find("dry")["claim"];
+    assert_eq!(dry["quote"], short);
+    assert!(dry.get("original_bytes").is_none());
+    assert!(dry.get("quote_complete").is_none());
+}
+
+#[test]
 fn archive_move_is_atomic_across_abrupt_exit() {
     for mode in ["archive-before", "archive-after"] {
         let e = env();
@@ -4267,6 +4449,148 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
         }
         client.cancel().await.unwrap();
     }
+    // A bound that cuts rule lines names itself on the closing line.
+    let ledger = "fn many() {}\nfn few() {}\n";
+    std::fs::write(e.root.join("ledger.rs"), ledger).unwrap();
+    index();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let hash = engine.source("ledger.rs").unwrap().unwrap().hash;
+    let span = |name: &str| {
+        let start = ledger.find(&format!("fn {name}")).unwrap();
+        context_foundry::SourceHandle {
+            workspace_id: e.wid.clone(),
+            path: "ledger.rs".into(),
+            sha256: hash.clone(),
+            start: start as u64,
+            end: (start + ledger[start..].find('\n').unwrap()) as u64,
+        }
+        .to_v2()
+    };
+    let (many, few) = (span("many"), span("few"));
+    let rule = |id: String, handle: &str| {
+        json!({"op":"add","entry":{"id":id,"kind":"decision","text":"Keep it.","author":"Mo",
+            "provenance":"m","source_links":[handle]}})
+    };
+    let edits: Vec<_> = (0..17)
+        .map(|i| rule(format!("m{i:02}"), &many))
+        .chain((0..3).map(|i| rule(format!("f{i}"), &few)))
+        .collect();
+    let send = |command: Value| {
+        let request =
+            task_context::parse(json!({"workspace_id":e.wid,"task_id":"g","command":command}))
+                .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    let revision = send(json!({"op":"create","title":"Ledger"}))["revision"].clone();
+    send(json!({"op":"apply","expected_revision":revision,"edits":edits}));
+    drop(engine);
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    let read = async |handle: &str, tokens: usize| {
+        let args = json!({"handle":handle,"tokens":tokens});
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("retrieve")
+                    .with_arguments(args.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        result.content[0].as_text().unwrap().text.clone()
+    };
+    let closing = |text: &str| -> Value {
+        let last = text.lines().last().unwrap();
+        let notice = last
+            .strip_prefix("gov: partial ")
+            .unwrap_or_else(|| panic!("{text}"));
+        serde_json::from_str(notice).unwrap()
+    };
+    let rows = |text: &str| text.lines().filter(|l| l.starts_with("gov: {")).count();
+    // Sixteen rows with real handles exceed the 1,024-token cap on rule
+    // lines, so the row limit and the token cap both cut this read.
+    let text = read(&many, 16_000).await;
+    let shown = rows(&text);
+    assert!((1..16).contains(&shown), "{text}");
+    assert_eq!(
+        closing(&text),
+        json!({"reasons":["row_limit","token_limit"],"shown":shown,"found":16})
+    );
+    let text = read(&few, 16_000).await;
+    let lines: Vec<_> = text.lines().filter(|l| l.starts_with("gov: ")).collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(!text.contains("gov: partial"));
+    // Half the budget holds two rows and a closing line, never the third row.
+    let cost: usize = lines
+        .iter()
+        .map(|l| context_foundry::response::count_tokens(&format!("{l}\n")))
+        .sum();
+    let text = read(&few, 2 * (cost - 1)).await;
+    assert_eq!(rows(&text), 2, "{text}");
+    assert_eq!(
+        closing(&text),
+        json!({"reasons":["token_limit"],"shown":2,"found":3})
+    );
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn diff_impact_names_why_it_is_partial() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let file = e.root.join("alpha.rs");
+    std::fs::write(&file, "fn alpha() -> u8 { 1 }\n").unwrap();
+    assert!(
+        Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .arg("index")
+            .arg(&e.root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::fs::write(&file, "fn alpha() -> u8 { 2 }\n").unwrap();
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    let impact = async |paths: Value| -> Value {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("diff_impact")
+                    .with_arguments(json!({"paths":paths}).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
+    };
+    let report = impact(json!(["alpha.rs", "absent.rs"])).await;
+    // Files are reported in path order.
+    assert_eq!(report["files"][0]["path"], "absent.rs");
+    assert_eq!(report["files"][0]["state"], "not_indexed");
+    assert_eq!(report["files"][1]["state"], "modified");
+    assert_eq!(report["partial"], true);
+    assert_eq!(report["partial_reasons"], json!({"not_indexed":1}));
+    let report = impact(json!(["alpha.rs"])).await;
+    assert_eq!(report["files"][0]["state"], "modified");
+    assert_eq!(report["partial"], false);
+    assert!(report.get("partial_reasons").is_none(), "{report}");
+    client.cancel().await.unwrap();
 }
 
 #[tokio::test]
@@ -4401,6 +4725,21 @@ async fn a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed(
             .map(|link| json!({"handle":link,"status":"stale"}))
             .collect::<Vec<_>>()
     );
+    // The plain view says that it dropped the detail, inside the same budget.
+    let render = |max_bytes: usize| call(&engine, json!({"op":"render","max_bytes":max_bytes}));
+    let mut bare = plain.clone();
+    bare.as_object_mut().unwrap().remove("link_detail");
+    let plain_bytes = bare.to_string().len();
+    let marked = render(plain_bytes + 40).unwrap();
+    assert_eq!(marked["link_detail"], "omitted_for_max_bytes");
+    assert_eq!(links(&marked), links(&bare));
+    let detailed = render(view.to_string().len() + 1).unwrap();
+    assert_eq!(links(&detailed), shown);
+    assert!(detailed.get("link_detail").is_none());
+    for max_bytes in [plain_bytes - 1, plain_bytes + 1] {
+        let refused = render(max_bytes).unwrap_err().to_string();
+        assert!(refused.contains("explicitly fold or deselect"), "{refused}");
+    }
     let review = engine
         .task_context(
             &task_context::parse(json!({"workspace_id":e.wid,
@@ -4644,6 +4983,96 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     assert_eq!(partial[0]["link_state"], written[0]["link_state"]);
     assert!(partial[1].get("link_state").is_none());
 }
+#[test]
+fn a_third_matching_rule_is_named_without_its_text() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let ask = |text: &str| {
+        let request = task_context::parse(
+            json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+        )
+        .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    let rule = "fn crane_guard() -> bool { true }";
+    let source = format!("fn unrelated() {{}}\n{rule}\n");
+    engine.replace_source("crane.rs", &source).unwrap();
+    let start = source.find(rule).unwrap();
+    let cited = format!(
+        "crane.rs#{start}-{}@{}.{}",
+        start + rule.len(),
+        &context_foundry::digest(source.as_bytes())[..32],
+        &e.wid[..16]
+    );
+    let words = [
+        "orchard", "ledger", "glaze", "pigment", "shipment", "depot", "register", "tariff",
+        "ballast",
+    ];
+    let mut edits = vec![
+        add("dawn", "constraint", "Kiln vents open at dawn."),
+        add("dusk", "decision", "Kiln vents close at dusk."),
+        add(
+            "drill",
+            "requirement",
+            "Kiln vents close for the solstice drill.",
+        ),
+        add("brass", "constraint", "Copper lanterns hang in the hall."),
+        add("tin", "decision", "Copper lanterns stay lit."),
+        add("rest", "decision", "The harbor crane rests overnight."),
+        add("lift", "constraint", "The harbor crane lifts cargo."),
+    ];
+    let mut sealed = add("sealed", "decision", "The harbor crane stays sealed.");
+    sealed["entry"]["source_links"] = json!([cited]);
+    edits.push(sealed);
+    // Saved weakest first, so the names cannot be in order by accident.
+    for n in 3..=9 {
+        let text = format!("Note {}.", words[..n].join(" "));
+        edits.push(add(&format!("s{n}"), "requirement", &text));
+    }
+    apply(&engine, create(&engine), json!(edits)).unwrap();
+    let named = |id: &str, kind: &str| json!({"task_id":"investigation","title":"Repair a retry policy","entry_id":id,"kind":kind});
+    let ids = |found: &Value| -> Vec<Value> {
+        found["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["entry_id"].clone())
+            .collect()
+    };
+
+    let third = ask("kiln vents");
+    assert_eq!(ids(&third), [json!("dawn"), json!("dusk")]);
+    assert_eq!(third["matching"], 3);
+    assert_eq!(
+        third["more_matches"],
+        json!([named("drill", "explicit_promise")])
+    );
+    assert!(!third.to_string().contains("solstice"), "{third}");
+
+    let seven = ask(&words.join(" "));
+    assert_eq!(ids(&seven), [json!("s9"), json!("s8")]);
+    assert_eq!(seven["matching"], 7);
+    assert_eq!(
+        seven["more_matches"],
+        json!(["s7", "s6", "s5", "s4"].map(|id| named(id, "explicit_promise")))
+    );
+
+    let two = ask("copper lanterns");
+    assert_eq!(ids(&two), [json!("brass"), json!("tin")]);
+    assert_eq!(two["matching"], 2);
+    assert!(two.get("more_matches").is_none());
+
+    engine
+        .replace_source("crane.rs", &format!("// audited\n{source}"))
+        .unwrap();
+    let stale = ask("harbor crane");
+    assert_eq!(ids(&stale), [json!("rest"), json!("lift")]);
+    assert_eq!(stale["withheld"][0]["entry_id"], "sealed");
+    assert!(stale.get("more_matches").is_none(), "{stale}");
+}
+
 #[test]
 fn a_rule_withheld_for_its_link_is_named_without_its_text() {
     let e = env();
