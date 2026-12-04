@@ -507,6 +507,7 @@ fn named_feature_recovers_decisions_when_the_operator_remembers_only_the_title()
     let scoped = ask(Some("  REPAIR A RETRY POLICY  "));
     assert_eq!(scoped["basis"], "operator_named_feature");
     assert!(scoped["clarification"].is_string());
+    assert!(scoped.get("withheld").is_none());
     assert_eq!(scoped["candidates"].as_array().unwrap().len(), 1);
     assert_eq!(scoped["candidates"][0]["entry_id"], "green");
     assert_eq!(scoped["candidates"][0]["quote"], "Use green labels.");
@@ -798,6 +799,8 @@ fn keep_copy(edited: bool) -> bool { edited }",
         .unwrap();
     assert_eq!(found["matching"], 2);
     assert!(found["clarification"].as_str().unwrap().ends_with('?'));
+    // Fresh links withhold nothing, so the reply has no key for it.
+    assert!(found.get("withheld").is_none());
     let matched = found["candidates"]
         .as_array()
         .unwrap()
@@ -4623,4 +4626,164 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     assert_eq!(partial[3]["view"]["selected"], true);
     assert_eq!(partial[0]["link_state"], written[0]["link_state"]);
     assert!(partial[1].get("link_state").is_none());
+}
+#[test]
+fn a_rule_withheld_for_its_link_is_named_without_its_text() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let run = |task: Option<&str>, cmd: Value| {
+        let mut request = json!({"workspace_id":e.wid,"command":cmd});
+        if let Some(id) = task {
+            request["task_id"] = json!(id);
+        }
+        engine
+            .task_context(
+                &task_context::parse(request).unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+    let ask = |text: &str, title: Option<&str>| {
+        let mut cmd = json!({"op":"find_decisions","text":text});
+        if let Some(title) = title {
+            cmd["feature_title"] = json!(title);
+        }
+        run(None, cmd)
+    };
+    let rule = "fn export_guard(record: &Record) -> bool { record.sealed }";
+    let source = format!("fn unrelated() {{}}\n{rule}\n");
+    let handle = |body: &str| {
+        let start = body.find(rule).unwrap();
+        format!(
+            "export.rs#{start}-{}@{}.{}",
+            start + rule.len(),
+            &context_foundry::digest(body.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    engine.replace_source("export.rs", &source).unwrap();
+    let cited = handle(&source);
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    // Saved out of rank order, so the list cannot be in order by accident.
+    let edits: Vec<Value> = [
+        ("sealed", sealed),
+        ("two", "The harbor crane rests."),
+        ("four", "The harbor crane may lift cargo."),
+        (
+            "seven",
+            "The harbor crane may lift frozen cargo during a night storm.",
+        ),
+        ("five", "The harbor crane may lift frozen cargo."),
+        ("six", "The harbor crane may lift frozen cargo at night."),
+    ]
+    .into_iter()
+    .map(|(id, text)| {
+        let mut entry = add(id, "decision", text);
+        entry["entry"]["source_links"] = json!([cited]);
+        entry
+    })
+    .collect();
+    let saved = apply(&engine, create(&engine), json!(edits)).unwrap();
+    // Another feature explains in its own words why it relies on the rule.
+    let reference = run(
+        Some("investigation"),
+        json!({"op":"decision_uses","entry_id":"sealed","expected_revision":saved["revision"]}),
+    )["decision_ref"]
+        .clone();
+    let museum = run(
+        Some("museum"),
+        json!({"op":"create","title":"Museum transfer"}),
+    );
+    let mut relying = add(
+        "curator",
+        "requirement",
+        "Curators reconcile pigment slips before shipment.",
+    );
+    relying["entry"]["relies_on"] = reference;
+    run(
+        Some("museum"),
+        json!({"op":"apply","expected_revision":museum["revision"],"edits":[relying]}),
+    );
+    let reason = "Who reconciles pigment slips?";
+    let followed = ask(reason, None);
+    assert_eq!(followed["candidates"][0]["entry_id"], "sealed");
+    assert!(followed.get("withheld").is_none());
+    let question =
+        "May sealed ledgers leave the vault before two custodians countersign the export?";
+    let fresh = ask(question, None);
+    assert_eq!(fresh["candidates"][0]["entry_id"], "sealed");
+    assert_eq!(fresh["stale_omitted"], 0);
+    assert!(fresh.get("withheld").is_none());
+
+    let edited = format!("// audited\n{source}");
+    engine.replace_source("export.rs", &edited).unwrap();
+    let moved = ask(question, None);
+    assert_eq!(moved["candidates"], json!([]));
+    assert_eq!(moved["matching"], 0);
+    assert_eq!(moved["stale_omitted"], 1);
+    assert_eq!(
+        moved["withheld"],
+        json!([{"task_id":"investigation","title":"Repair a retry policy","entry_id":"sealed","kind":"decision",
+            "links":[{"handle":cited,"status":"stale","bytes":"moved","current_handle":handle(&edited),"lines":{"current":"3-3"}}]}])
+    );
+    let said = moved["clarification"].as_str().unwrap();
+    assert!(said.contains("withheld") && said.contains("reconfirm_link"));
+    assert!(!said.contains("share too little"));
+    // The rule was found, so the operator is not asked where it was saved.
+    assert!(moved.get("recovery_question").is_none());
+    assert!(!moved.to_string().contains("custodians"));
+
+    let unrelated = ask("Who approves the quarterly payroll billing run?", None);
+    assert_eq!(unrelated["candidates"], json!([]));
+    assert_eq!(unrelated["stale_omitted"], 0);
+    assert!(unrelated.get("withheld").is_none());
+    assert!(unrelated["recovery_question"].is_string());
+
+    // Two shared stems reach the freshness check but would not earn a
+    // candidate, so they do not earn a name either.
+    let weak = ask(
+        "Does payroll billing require custodians to audit quarterly vault invoices abroad?",
+        None,
+    );
+    assert_eq!(weak["candidates"], json!([]));
+    assert_eq!(weak["stale_omitted"], 1);
+    assert!(weak.get("withheld").is_none());
+
+    // A rule reached only through that explanation is withheld the same way,
+    // and the explanation, which has no link, is still offered as before.
+    let followed = ask(reason, None);
+    assert_eq!(followed["candidates"].as_array().unwrap().len(), 1);
+    assert_eq!(followed["candidates"][0]["entry_id"], "curator");
+    assert_eq!(followed["clarification"], Value::Null);
+    assert_eq!(followed["stale_omitted"], 1);
+    assert_eq!(followed["withheld"], moved["withheld"]);
+
+    let ids = |reply: &Value| -> Vec<String> {
+        reply["withheld"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["entry_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let crane = "Can the harbor crane lift frozen cargo during a night storm?";
+    let five = ask(crane, None);
+    assert_eq!(five["candidates"], json!([]));
+    assert_eq!(five["stale_omitted"], 5);
+    assert_eq!(ids(&five), ["seven", "six", "five", "four"]);
+    assert!(!five.to_string().contains("rests"));
+
+    // Naming the feature lists its withheld decisions without a wording bar.
+    let named = ask(question, Some("Repair a retry policy"));
+    assert_eq!(named["candidates"], json!([]));
+    assert_eq!(named["stale_omitted"], 6);
+    assert_eq!(ids(&named), ["sealed", "two", "four", "seven"]);
+    assert_eq!(named["withheld"][0], moved["withheld"][0]);
+    assert!(
+        named["clarification"]
+            .as_str()
+            .unwrap()
+            .contains("withheld")
+    );
+    assert!(!named.to_string().contains("custodians"));
 }
