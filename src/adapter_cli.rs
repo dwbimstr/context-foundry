@@ -31,16 +31,14 @@ pub enum AdapterCommand {
         #[arg(long)]
         experimental_task_context: bool,
         /// Rank a small set of saved decisions locally after a title-blind lookup misses.
-        #[arg(
-            long,
-            value_name = "FILE",
-            requires = "experimental_task_context",
-            conflicts_with = "semantic_profile"
-        )]
+        #[arg(long, value_name = "FILE", requires = "experimental_task_context")]
         decision_semantic_profile: Option<PathBuf>,
         /// Admit a verified restored copy for explicit desktop session switching (shared HTTP only).
         #[arg(long, value_name = "MANIFEST", requires = "experimental_task_context")]
         desktop_restore: Option<PathBuf>,
+        /// Publish owner-only connection metadata for explicit local CLI readers.
+        #[arg(long)]
+        advertise_owner: bool,
         /// Watch the admitted primary repository for source changes.
         #[arg(long)]
         watch: bool,
@@ -132,8 +130,9 @@ pub enum AdapterCommand {
     /// Print per-project host MCP configuration; never edits host files unless
     /// `--apply-config FILE` authorizes the positively owned block, or
     /// `--remove-config FILE` removes it again.
+    #[command(group(clap::ArgGroup::new("connect_embedding").multiple(true).args(["semantic_profile","decision_semantic_profile"])))]
     Connect {
-        /// Target host: chatgpt-desktop, codex or omp.
+        /// Target host for the generated project registration.
         #[arg(long, required_unless_present = "remove_config")]
         host: Option<String>,
         #[arg(long, required_unless_present = "remove_config")]
@@ -156,7 +155,7 @@ pub enum AdapterCommand {
         )]
         remove_config: Option<PathBuf>,
         /// Print shared-HTTP configuration for this IPv4 loopback port.
-        #[arg(long = "http-port")]
+        #[arg(long = "http-port", visible_alias = "shared-http")]
         http_port: Option<u16>,
         /// Environment variable NAME the host reads the bearer token from.
         #[arg(long = "token-env")]
@@ -174,11 +173,14 @@ pub enum AdapterCommand {
         /// Forward this semantic serving profile; printing does not load it.
         #[arg(long, value_name = "FILE")]
         semantic_profile: Option<PathBuf>,
+        /// Forward the decision recovery profile to an experimental notebook owner.
+        #[arg(long, value_name = "FILE", requires = "experimental_task_context")]
+        decision_semantic_profile: Option<PathBuf>,
         /// Forward this knowledge profile without enabling generation maintenance.
         #[arg(long, value_name = "FILE")]
         knowledge_profile: Option<PathBuf>,
-        /// Explicitly admit the selected semantic profile's development worker at launch.
-        #[arg(long, requires = "semantic_profile")]
+        /// Explicitly admit the selected embedding worker at launch.
+        #[arg(long, requires = "connect_embedding")]
         development_isolation: bool,
     },
     /// Foreground owned-model gateway (003 T004): a loopback-only SSE
@@ -276,6 +278,7 @@ fn serve_mcp(
     bind: Option<String>,
     auth_token_env: Option<String>,
     desktop_restore: Option<PathBuf>,
+    advertise_owner: bool,
 ) -> AResult<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -283,6 +286,12 @@ fn serve_mcp(
         .map_err(|e| FoundryError::Internal(e.into()))?;
     match transport {
         "stdio" => {
+            if advertise_owner {
+                return Err(FoundryError::InvalidArgument(
+                    "--advertise-owner requires streamable-http".into(),
+                )
+                .into());
+            }
             if desktop_restore.is_some() {
                 return Err(FoundryError::InvalidArgument(
                     "--desktop-restore requires shared HTTP".into(),
@@ -309,6 +318,9 @@ fn serve_mcp(
             let port = parse_loopback_bind(&bind)?;
             runtime.block_on(async move {
                 let shutdown = tokio_util::sync::CancellationToken::new();
+                let store_path = options.store.clone();
+                let root_path = options.root.clone();
+                let env_name = token_env.clone();
                 let serve = crate::mcp::serve_desktop_http(
                     options,
                     crate::mcp::HttpOptions {
@@ -320,6 +332,16 @@ fn serve_mcp(
                     desktop_restore.as_deref(),
                 )
                 .await?;
+                let _advertised = if advertise_owner {
+                    Some(crate::shared_owner::Advertisement::publish(
+                        &store_path,
+                        &root_path,
+                        serve.address,
+                        env_name,
+                    )?)
+                } else {
+                    None
+                };
                 // One machine-readable line so a launcher can learn a port-0 bind.
                 println!(
                     "{}",
@@ -368,6 +390,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
     match command {
         AdapterCommand::Mcp {
             desktop_restore,
+            advertise_owner,
             retrieval_trace_dir,
             experimental_behavior_context,
             experimental_task_context,
@@ -394,7 +417,12 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             for raw in &reference {
                 references.push(crate::roots::parse_reference(raw)?);
             }
-            let decision_only = decision_semantic_profile.is_some();
+            let decision_fallback = decision_semantic_profile.is_some();
+            let share_with_code = semantic_profile.is_some() && decision_fallback;
+            crate::bootstrap::validate_embedding_profiles(
+                semantic_profile.as_deref(),
+                decision_semantic_profile.as_deref(),
+            )?;
             let options = crate::mcp::ServerOptions {
                 store,
                 root,
@@ -406,7 +434,8 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                     .map(|profile| crate::mcp::SemanticServing {
                         cache_cap_bytes: semantic_cache_cap,
                         maintain: semantic_maintain,
-                        decision_fallback: decision_only,
+                        decision_fallback,
+                        share_with_code,
                         ..crate::mcp::SemanticServing::new(profile, development_isolation)
                     }),
                 knowledge: knowledge_profile.map(|profile| {
@@ -426,7 +455,14 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 experimental_task_context,
                 watch,
             };
-            serve_mcp(options, &transport, bind, auth_token_env, desktop_restore)?
+            serve_mcp(
+                options,
+                &transport,
+                bind,
+                auth_token_env,
+                desktop_restore,
+                advertise_owner,
+            )?
         }
         AdapterCommand::Bootstrap {
             root,
@@ -498,6 +534,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             reference,
             experimental_task_context,
             semantic_profile,
+            decision_semantic_profile,
             knowledge_profile,
             development_isolation,
         } => {
@@ -547,6 +584,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 budget_file,
                 experimental_task_context,
                 semantic_profile,
+                decision_semantic_profile,
                 knowledge_profile,
                 development_isolation,
                 http_port,

@@ -2985,6 +2985,86 @@ impl Engine {
         Ok(canonical)
     }
 
+    pub(crate) fn verified_workspace_for_root(&self, root: &Path) -> FResult<String> {
+        let canonical = self.verify_binding(root)?;
+        let id = self.require_workspace_id()?;
+        if crate::digest(canonical.as_os_str().as_encoded_bytes()) != id {
+            let tx = self.db.begin_read()?;
+            if tx
+                .open_table(META)?
+                .get("workspace_origin")?
+                .is_none_or(|v| crate::digest(v.value().as_bytes()) != id)
+            {
+                return Err(FoundryError::WrongWorkspace);
+            }
+        }
+        Ok(id)
+    }
+
+    /// Confirm every indexed file in the requested moved checkout before changing the
+    /// physical path. The original workspace identity in handles and notebooks survives.
+    pub(crate) fn rebind_moved(
+        &mut self,
+        root: &Path,
+        control: &crate::Control,
+    ) -> FResult<serde_json::Value> {
+        let old = self
+            .workspace_root()
+            .ok_or(FoundryError::WorkspaceUnbound)?
+            .to_string();
+        let id = self.require_workspace_id()?;
+        let canonical = root.canonicalize()?;
+        let name = canonical
+            .to_str()
+            .ok_or_else(|| FoundryError::InvalidArgument("workspace path is not UTF-8".into()))?;
+        if old == name {
+            self.verified_workspace_for_root(&canonical)?;
+            return Ok(serde_json::json!({"outcome":"already_bound","workspace_id":id}));
+        }
+        if Path::new(&old).try_exists()? || canonical.starts_with(self.directory()) {
+            return Err(FoundryError::InvalidArgument("rebind requires a moved checkout and an absent original root; use --worktree-of for a second checkout".into()));
+        }
+        let reader = crate::ingest::ChangeReader::at_canonical_root(self, canonical.clone())?;
+        let tx = self.db.begin_write()?;
+        let mut checked = 0u64;
+        {
+            let sources = tx.open_table(SOURCES)?;
+            for row in sources.iter()? {
+                control.check()?;
+                let (path, raw) = row?;
+                let meta: SourceMeta = decode(raw.value(), "source")?;
+                let current = reader.working_text(self, path.value(), control)?;
+                if current.is_none_or(|s| crate::digest(s.as_bytes()) != meta.hash) {
+                    return Err(FoundryError::Conflict(format!(
+                        "moved checkout differs at {}",
+                        path.value()
+                    )));
+                }
+                checked += 1;
+            }
+            if checked == 0 {
+                return Err(FoundryError::InvalidArgument(
+                    "need indexed bytes to verify a moved checkout".into(),
+                ));
+            }
+            let mut table = tx.open_table(META)?;
+            if table.get("workspace_origin")?.is_none() {
+                if crate::digest(old.as_bytes()) != id {
+                    return Err(FoundryError::WrongWorkspace);
+                }
+                table.insert("workspace_origin", old.as_str())?;
+            }
+            table.insert("workspace", name)?;
+        }
+        reader.check_root()?;
+        control.check()?;
+        tx.commit()?;
+        self.workspace = Some(name.to_owned());
+        Ok(
+            serde_json::json!({"outcome":"rebound","workspace_id":id,"root":name,"verified_sources":checked}),
+        )
+    }
+
     /// Bind (or confirm) the workspace and update this live engine's cached
     /// identity, so a long-lived owner of an upgraded unbound store can
     /// search/retrieve right after its first explicit index.
@@ -2995,7 +3075,10 @@ impl Engine {
         let root_str = canonical
             .to_str()
             .ok_or_else(|| FoundryError::InvalidArgument("workspace path is not UTF-8".into()))?;
-        let id = crate::digest(root_str.as_bytes());
+        let id = self
+            .workspace_id
+            .clone()
+            .unwrap_or_else(|| crate::digest(root_str.as_bytes()));
         let tx = self.db.begin_write()?;
         {
             let mut meta = tx.open_table(META)?;

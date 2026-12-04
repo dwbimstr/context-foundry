@@ -18,6 +18,8 @@ pub(super) fn open_owner(
     shutdown: CancellationToken,
 ) -> AResult<Arc<Shared>> {
     #[cfg(feature = "semantic")]
+    let share_with_code = options.semantic.as_ref().is_some_and(|s| s.share_with_code);
+    #[cfg(feature = "semantic")]
     let semantic_decision_fallback = options
         .semantic
         .as_ref()
@@ -27,8 +29,10 @@ pub(super) fn open_owner(
         .take()
         .map(crate::model_resources::Resources::new)
         .transpose()?;
-    let admitted = roots::validate_admission(&options.root, &options.references)
+    let mut admitted = roots::validate_admission(&options.root, &options.references)
         .map_err(|error| AdapterError::named(error.code(), error.message()))?;
+    let engine = Engine::open_existing(&options.store)?;
+    admitted[0].workspace_id = engine.verified_workspace_for_root(&admitted[0].root)?;
     let primary = &admitted[0];
     #[cfg(feature = "semantic")]
     let maintain = options
@@ -53,13 +57,6 @@ pub(super) fn open_owner(
     #[cfg(not(feature = "semantic"))]
     if semantic_launch.is_some() {
         return Err(refuse_unsupported_semantic().into());
-    }
-    let engine = Engine::open_existing(&options.store)?;
-    let bound = engine
-        .workspace_id()
-        .ok_or(FoundryError::WorkspaceUnbound)?;
-    if bound != primary.workspace_id {
-        return Err(FoundryError::WrongWorkspace.into());
     }
     let watch_reader = options
         .watch
@@ -86,7 +83,20 @@ pub(super) fn open_owner(
     let mut engines = vec![Some(engine)];
     for (root, reference) in admitted[1..].iter().zip(&options.references) {
         let (coverage, engine) = open_reference(root, &reference.store);
-        meta.push(meta_of(root, coverage));
+        let mut metadata = meta_of(root, coverage);
+        if let Some(e) = &engine {
+            metadata.workspace_id = e.workspace_id().ok_or(FoundryError::WorkspaceUnbound)?;
+        }
+        if meta
+            .iter()
+            .any(|other| other.workspace_id[..16] == metadata.workspace_id[..16])
+        {
+            return Err(FoundryError::InvalidArgument(
+                "root_id_collision: rebound workspace identities overlap".into(),
+            )
+            .into());
+        }
+        meta.push(metadata);
         engines.push(engine);
     }
     // 009 T002: ONE resident worker starts here, before serving, when a
@@ -96,7 +106,9 @@ pub(super) fn open_owner(
     // starts preparation at launch; otherwise an index action is required.
     let semantic = semantic_slot_reserved(semantic_launch, model_resources.as_ref())?;
     #[cfg(feature = "semantic")]
-    let (semantic, decision_semantic) = if semantic_decision_fallback {
+    let (semantic, decision_semantic) = if share_with_code && semantic_decision_fallback {
+        (semantic.clone(), semantic)
+    } else if semantic_decision_fallback {
         (None, semantic)
     } else {
         (semantic, None)
@@ -191,8 +203,8 @@ fn open_reference(root: &AdmittedRoot, store: &Path) -> (Coverage, Option<Engine
         // An unreadable authoritative database and every other open failure
         // read as corruption; a coverage never invents state.
         Err(_) => Coverage::Corrupt,
-        Ok(engine) => match engine.workspace_id() {
-            Some(bound) if bound == root.workspace_id => match engine.status() {
+        Ok(engine) => match engine.verified_workspace_for_root(&root.root) {
+            Ok(_) => match engine.status() {
                 Ok(status) if status.index_state == "repair_required" => {
                     return (Coverage::RepairRequired, Some(engine));
                 }

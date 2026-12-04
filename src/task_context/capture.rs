@@ -15,7 +15,7 @@ pub(super) fn excerpt(original: &str) -> Option<&str> {
 }
 
 impl Entry {
-    fn capture_id(&self) -> String {
+    pub(super) fn capture_id(&self) -> String {
         let identity = serde_json::to_vec(&(
             &self.provenance,
             &self.author,

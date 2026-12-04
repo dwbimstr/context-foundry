@@ -149,10 +149,19 @@ impl FoundryMcp {
         }
         if !state.experimental_task_context {
             tool_router.remove_route("task_context");
+            tool_router.remove_route("diff_impact");
         }
         if state.experimental_task_context && !state.no_memory {
             let route = tool_router.map.get_mut("memory").expect("memory route");
             route.attr.description = Some("Explicit project memory records. Use archive_status with id and workspace_id to check the current copy. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());
+        }
+        if state.experimental_task_context {
+            for name in ["context", "retrieve"] {
+                let route = tool_router.map.get_mut(name).expect("source read route");
+                let schema = Arc::make_mut(&mut route.attr.input_schema);
+                schema.get_mut("properties").expect("read properties").as_object_mut().expect("read properties").insert(
+                    "no_governance".into(), serde_json::json!({"type":"boolean","description":"Omit the attributed notebook rules linked to the delivered source bytes."}));
+            }
         }
         if state.experimental_task_context {
             let route = tool_router
@@ -331,7 +340,7 @@ impl FoundryMcp {
             .deliver(
                 &ctx,
                 tokens,
-                "search",
+                ("search", false),
                 || response::refusal_floor("search", None),
                 move |engines, control, _budget| {
                     let engine = engines[0].as_ref().expect("the primary engine is open");
@@ -373,6 +382,7 @@ impl FoundryMcp {
                 "roots",
                 "include_memory",
                 "include_briefs",
+                "no_governance",
                 "task_id",
                 "task_revision",
                 "compose_evidence",
@@ -382,6 +392,10 @@ impl FoundryMcp {
         ) {
             return Ok(foundry_error_result(&e));
         }
+        let governance = match self.read_governance(&arguments) {
+            Ok(enabled) => enabled,
+            Err(error) => return Ok(foundry_error_result(&error)),
+        };
         let compose_evidence = match arguments.get("compose_evidence") {
             None => false,
             Some(serde_json::Value::Bool(v)) => *v,
@@ -554,6 +568,7 @@ impl FoundryMcp {
                     compose_evidence,
                     compact_evidence,
                     boundary_config,
+                    governance,
                 )
                 .await);
         }
@@ -565,7 +580,7 @@ impl FoundryMcp {
             .deliver(
                 &ctx,
                 tokens,
-                "context",
+                ("context", governance),
                 move || {
                     if task_requested {
                         response::MAX_BUDGET_TOKENS
@@ -628,9 +643,16 @@ impl FoundryMcp {
         ctx: RequestContext<RoleServer>,
         arguments: JsonObject,
     ) -> Result<CallToolResult, ErrorData> {
-        if let Err(e) = unknown_fields(&arguments, &["handle", "tokens", "lines", "view"]) {
+        if let Err(e) = unknown_fields(
+            &arguments,
+            &["handle", "tokens", "lines", "view", "no_governance"],
+        ) {
             return Ok(foundry_error_result(&e));
         }
+        let governance = match self.read_governance(&arguments) {
+            Ok(enabled) => enabled,
+            Err(error) => return Ok(foundry_error_result(&error)),
+        };
         let handle = match arguments.get("handle") {
             Some(serde_json::Value::String(handle)) => handle.as_str(),
             None | Some(serde_json::Value::Null) => {
@@ -705,7 +727,7 @@ impl FoundryMcp {
                 .deliver(
                     &ctx,
                     tokens,
-                    "retrieve",
+                    ("retrieve", false),
                     response::outline_refusal_floor,
                     move |engines, _control, budget| {
                         engines[0]
@@ -719,14 +741,14 @@ impl FoundryMcp {
         }
         if let Some(root) = root {
             return Ok(self
-                .retrieve_roots(&ctx, tokens, handle, lines, parsed, root)
+                .retrieve_roots(&ctx, tokens, lines, parsed, root, governance)
                 .await);
         }
         Ok(self
             .deliver(
                 &ctx,
                 tokens,
-                "retrieve",
+                ("retrieve", governance),
                 move || response::refusal_floor("retrieve", Some(&parsed)),
                 move |engines, _control, budget| {
                     engines[0]
@@ -1262,7 +1284,7 @@ impl FoundryMcp {
             .deliver(
                 &ctx,
                 tokens,
-                "references",
+                ("references", false),
                 response::references_refusal_floor,
                 move |engines, _control, _budget| {
                     engines[0]
@@ -1271,6 +1293,56 @@ impl FoundryMcp {
                         .references(&request)
                 },
                 response::pack_references,
+            )
+            .await)
+    }
+
+    #[tool(
+        name = "diff_impact",
+        description = "Compare named working files to their admitted index snapshot before reindexing. Returns affected units, caller/test evidence and linked rules to review.",
+        input_schema = schema(r#"{"type":"object","additionalProperties":false,"required":["paths"],"properties":{"paths":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string"}},"boundary_config":{"type":"string"},"tokens":{"type":"integer","minimum":1,"maximum":32768}}}"#),
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn diff_impact(
+        &self,
+        ctx: RequestContext<RoleServer>,
+        arguments: JsonObject,
+    ) -> Result<CallToolResult, ErrorData> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Input {
+            paths: Vec<String>,
+            boundary_config: Option<String>,
+            tokens: Option<u64>,
+        }
+        let input: Input = match serde_json::from_value(serde_json::Value::Object(arguments)) {
+            Ok(i) => i,
+            Err(e) => return Ok(error_result("invalid_argument", &e.to_string(), false)),
+        };
+        let tokens = input.tokens.unwrap_or(4096);
+        if !(1..=32768).contains(&tokens) {
+            return Ok(error_result(
+                "invalid_argument",
+                "tokens must be 1..32768",
+                false,
+            ));
+        }
+        let memory = !self.state.no_memory;
+        Ok(self
+            .deliver(
+                &ctx,
+                tokens,
+                ("diff_impact", false),
+                || 1,
+                move |engines, control, _| {
+                    engines[0].as_ref().expect("primary owner").diff_impact(
+                        &input.paths,
+                        input.boundary_config.as_deref(),
+                        memory,
+                        control,
+                    )
+                },
+                crate::diff_impact::pack,
             )
             .await)
     }
@@ -1408,6 +1480,7 @@ Other examples below show the inner command only.
 Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking.
 Single meeting/spec handoff: on its notebook use {"op":"change_brief","reader_view":true}. Report what can proceed, what needs a decision and why. Cite features and originals (supports use zero-based indices). Answer from a complete brief. Reopen a quoted original by its task_id and entry_id with peek. Follow next on incomplete. include_code adds handles for retrieval; include_sha256 then if_sha256 refreshes a saved handoff.
 Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. Only mark_reviewed on explicit request using the final review_token. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
+Checkpoint in one call: handoff takes title, expected_revision (0 creates), decision, author, source; optional question, original and source_links. Reopen with render.
 Save: choose task_id for create, then use the revision from create or inspect. Nest each add inside command.edits and its fields inside entry. Example:
 {"workspace_id":"<workspace_id from status>","task_id":"retry-policy","command":{"op":"apply","expected_revision":1,"edits":[{"op":"add","entry":{"id":"retry-limit","kind":"decision","text":"Keep the retry limit at three.","author":"Project owner","provenance":"Planning meeting","source_links":[]}}]}}
 Capture an original once. cite_source links its capture_revision and exact quote. On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision and returns decision_ref for a confirmed relies_on requirement. For a superseded dependency, send workspace {"op":"source_review","text":"<question>"} and quote changed and surviving support. Follow next_after_id. After capture, connections finds earlier promises. Ask on ambiguity; review_connection records an explicit choice. Add supersedes for a correction.
@@ -1592,7 +1665,7 @@ For a proposed change use workspace propose_change with verbatim text, author an
                 self.deliver(
                     &ctx,
                     tokens,
-                    "memory",
+                    ("memory", false),
                     || response::refusal_floor("search", None),
                     move |engines, _control, _budget| {
                         engines[0]
@@ -1731,6 +1804,69 @@ impl FoundryMcp {
     }
 }
 
+/// Fit notebook metadata only against source bytes the packer actually selected.
+/// A second pass can shorten the source; its links must be resolved again.
+fn governed_read(
+    engine: &Engine,
+    control: &Control,
+    budget: response::Budget,
+    pack: impl Fn(response::Budget) -> FResult<response::PackedText>,
+) -> FResult<response::PackedText> {
+    let mut source_budget = budget;
+    for pass in 0..2 {
+        let mut result = pack(source_budget)?;
+        if source_budget.tokens != budget.tokens
+            && let Some(end) = result.text.find('\n')
+        {
+            let header = &result.text[..end];
+            if let Some(at) = header.rfind(&format!(" · budget:{}", source_budget.tokens)) {
+                let from = at + " · budget:".len();
+                result.text.replace_range(
+                    from..from + source_budget.tokens.to_string().len(),
+                    &budget.tokens.to_string(),
+                );
+                result.tokens = response::count_tokens(&result.text);
+            }
+        }
+        let matches = engine.governing_entries(&result.source_spans, control)?;
+        if matches.rows.is_empty() && !matches.partial {
+            return Ok(result);
+        }
+        let mut footer = String::new();
+        let notice = "gov: partial (linked evidence incomplete)\n";
+        let cap = (budget.tokens / 2).min(1024);
+        let mut partial = matches.partial;
+        let mut spent = 0;
+        for row in &matches.rows {
+            let line = format!("gov: {}\n", serde_json::to_string(row)?);
+            let cost = response::count_tokens(&line);
+            if spent + cost + response::count_tokens(notice) > cap {
+                partial = true;
+                break;
+            }
+            spent += cost;
+            footer.push_str(&line);
+        }
+        if partial {
+            footer.push_str(notice);
+        }
+        let cost = response::count_tokens(&footer);
+        result.text.push_str(&footer);
+        result.tokens = response::count_tokens(&result.text);
+        if result.tokens <= budget.tokens && emitted_bytes(&result.text) <= response::BYTE_CAP {
+            return Ok(result);
+        }
+        if pass == 0 && cost + 1 < budget.tokens {
+            source_budget.tokens = budget.tokens - cost - 1;
+            continue;
+        }
+        return Err(FoundryError::BudgetTooSmall {
+            minimum_tokens: result.tokens.max(budget.tokens + 1),
+        });
+    }
+    unreachable!()
+}
+
 /// `Some` when the shared read deadline passed or the request was cancelled:
 /// never a successful delivery after either.
 fn expired(deadline: Instant, ct: &CancellationToken) -> Option<FoundryError> {
@@ -1744,6 +1880,21 @@ fn expired(deadline: Instant, ct: &CancellationToken) -> Option<FoundryError> {
 }
 
 impl FoundryMcp {
+    fn read_governance(&self, args: &JsonObject) -> FResult<bool> {
+        match args.get("no_governance") {
+            None => Ok(self.state.experimental_task_context && !self.state.no_memory),
+            Some(serde_json::Value::Bool(skip)) if self.state.experimental_task_context => {
+                Ok(!skip && !self.state.no_memory)
+            }
+            Some(serde_json::Value::Bool(_)) => Err(FoundryError::UnsupportedMode(
+                "linked decisions require --experimental-task-context".into(),
+            )),
+            Some(_) => Err(FoundryError::InvalidArgument(
+                "no_governance must be boolean".into(),
+            )),
+        }
+    }
+
     /// The shared delivery flow for `search`, `context` and `retrieve`: ONE
     /// atomic reservation against the connection-local allowance, ONE engine
     /// call under ONE read deadline with the effective budget as the core
@@ -1754,7 +1905,7 @@ impl FoundryMcp {
         &self,
         ctx: &RequestContext<RoleServer>,
         tokens: u64,
-        what: &'static str,
+        operation: (&'static str, bool),
         floor: R,
         run: F,
         pack: P,
@@ -1762,9 +1913,12 @@ impl FoundryMcp {
     where
         F: FnOnce(&mut Vec<Option<Engine>>, &Control, usize) -> FResult<T> + Send + 'static,
         T: Send + 'static,
-        P: Fn(&T, response::Budget, response::ByteMeasure) -> FResult<response::PackedText>,
+        P: Fn(&T, response::Budget, response::ByteMeasure) -> FResult<response::PackedText>
+            + Send
+            + 'static,
         R: FnOnce() -> usize,
     {
+        let (what, _) = operation;
         let trace = self
             .state
             .trace_sink
@@ -1779,7 +1933,7 @@ impl FoundryMcp {
             .deliver_inner(
                 ctx,
                 tokens,
-                what,
+                operation,
                 floor,
                 move |engines, control, budget| {
                     let control = control
@@ -1812,7 +1966,7 @@ impl FoundryMcp {
         &self,
         ctx: &RequestContext<RoleServer>,
         tokens: u64,
-        what: &'static str,
+        operation: (&'static str, bool),
         floor: R,
         run: F,
         pack: P,
@@ -1820,9 +1974,12 @@ impl FoundryMcp {
     where
         F: FnOnce(&mut Vec<Option<Engine>>, &Control, usize) -> FResult<T> + Send + 'static,
         T: Send + 'static,
-        P: Fn(&T, response::Budget, response::ByteMeasure) -> FResult<response::PackedText>,
+        P: Fn(&T, response::Budget, response::ByteMeasure) -> FResult<response::PackedText>
+            + Send
+            + 'static,
         R: FnOnce() -> usize,
     {
+        let (what, governance) = operation;
         let deadline = Instant::now() + READ_DEADLINE;
         let session = Shared::session_key(ctx);
         let (effective, limiter) = match self.state.reserve_effective(&session, tokens) {
@@ -1845,14 +2002,37 @@ impl FoundryMcp {
         // `refund` on each refusal (busy, engine error, packing failure,
         // deadline, cancellation), `charge` on the delivery.
         let refund = || self.state.refund(&session, effective);
-        let outcome = run_engine_op(
-            &self.state,
-            deadline,
-            Some(ctx.ct.clone()),
-            Self::admission_guard(ctx),
-            move |engine, control| run(engine, control, effective as usize),
-        )
-        .await;
+        let budget = response::Budget {
+            tokens: effective as usize,
+            limited_by: limiter,
+        };
+        let admission = Self::admission_guard(ctx);
+        let outcome = if governance {
+            run_engine_op(
+                &self.state,
+                deadline,
+                Some(ctx.ct.clone()),
+                admission,
+                move |engines, control| {
+                    let value = run(engines, control, effective as usize)?;
+                    let engine = engines[0].as_ref().expect("primary owner");
+                    Ok(governed_read(engine, control, budget, |b| {
+                        pack(&value, b, &emitted_bytes)
+                    }))
+                },
+            )
+            .await
+        } else {
+            run_engine_op(
+                &self.state,
+                deadline,
+                Some(ctx.ct.clone()),
+                admission,
+                move |engines, control| run(engines, control, effective as usize),
+            )
+            .await
+            .map(|value| pack(&value, budget, &emitted_bytes))
+        };
         let outcome = match outcome {
             Ok(outcome) => outcome,
             Err(error) => {
@@ -1860,11 +2040,7 @@ impl FoundryMcp {
                 return foundry_error_result(&error);
             }
         };
-        let budget = response::Budget {
-            tokens: effective as usize,
-            limited_by: limiter,
-        };
-        match pack(&outcome, budget, &emitted_bytes) {
+        match outcome {
             Ok(packed) => {
                 if let Some(error) = expired(deadline, &ctx.ct) {
                     refund();
@@ -1983,7 +2159,7 @@ impl FoundryMcp {
         self.deliver(
             ctx,
             tokens,
-            "search",
+            ("search", false),
             move || response::refusal_floor_roots("search", None, &Self::meta_labels(&meta)),
             move |engines, control, _budget| {
                 let engines = &*engines;
@@ -2052,6 +2228,7 @@ impl FoundryMcp {
         compose_evidence: bool,
         compact_evidence: bool,
         boundary_config: Option<String>,
+        governance: bool,
     ) -> CallToolResult {
         let selection = match self.state.resolve_roots(selected.as_deref()) {
             Ok(selection) => selection,
@@ -2088,7 +2265,7 @@ impl FoundryMcp {
         self.deliver(
             ctx,
             tokens,
-            "context",
+            ("context", governance),
             move || {
                 if task_requested {
                     response::MAX_BUDGET_TOKENS
@@ -2232,18 +2409,19 @@ impl FoundryMcp {
         &self,
         ctx: &RequestContext<RoleServer>,
         tokens: u64,
-        handle: String,
         lines: Option<String>,
         parsed: HandleRef,
         root: usize,
+        governance: bool,
     ) -> CallToolResult {
+        let handle = parsed.to_string();
         let meta = Arc::clone(&self.state.meta);
         let floor_meta = Arc::clone(&meta);
         let pack_meta = Arc::clone(&meta);
         self.deliver(
             ctx,
             tokens,
-            "retrieve",
+            ("retrieve", governance),
             move || {
                 response::refusal_floor_roots(
                     "retrieve",
@@ -2286,7 +2464,7 @@ impl FoundryMcp {
         self.deliver(
             ctx,
             tokens,
-            "retrieve",
+            ("retrieve", false),
             response::outline_refusal_floor,
             move |engines, _control, budget| {
                 let outcome = engines[root]
@@ -2325,7 +2503,7 @@ impl FoundryMcp {
         self.deliver(
             ctx,
             tokens,
-            "references",
+            ("references", false),
             response::references_refusal_floor,
             move |engines, _control, _budget| {
                 let outcome = engines[root]

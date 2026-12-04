@@ -1551,6 +1551,99 @@ async fn http_serves_tools_with_sdk_client_and_pinned_protocol() {
     client.cancel().await.unwrap();
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn closing_short_lived_stdio_bridges_releases_their_upstream_sessions() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let listen = BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .unwrap();
+    let listen: serde_json::Value = serde_json::from_str(&listen).unwrap();
+    let port = reqwest::Url::parse(listen["listening"].as_str().unwrap())
+        .unwrap()
+        .port()
+        .unwrap()
+        .to_string();
+    for interrupted in [false, true] {
+        for _ in 0..=context_foundry::mcp::MAX_LIVE_SESSIONS {
+            let mut bridge = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(["owner-stdio", "--port", &port, "--token-env", TOKEN_ENV])
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .unwrap();
+            let mut input = bridge.stdin.take().unwrap();
+            let mut output = BufReader::new(bridge.stdout.take().unwrap()).lines();
+            let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"bridge-check","version":"1"}}}"#;
+            input
+                .write_all(format!("{init}\n").as_bytes())
+                .await
+                .unwrap();
+            let line = tokio::time::timeout(Duration::from_secs(8), output.next_line())
+                .await
+                .unwrap()
+                .unwrap()
+                .expect("bridge initialized while other completed sessions freed their slots");
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert!(reply["result"].is_object(), "{reply}");
+            input
+                .write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
+                .await
+                .unwrap();
+            if interrupted {
+                unsafe {
+                    libc::kill(bridge.id().unwrap() as i32, libc::SIGTERM);
+                }
+            }
+            drop(input);
+            tokio::time::timeout(Duration::from_secs(8), bridge.wait())
+                .await
+                .unwrap()
+                .unwrap();
+        }
+    }
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+    tokio::time::timeout(Duration::from_secs(8), server.wait())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!store.join(".foundry-owner-v1.json").exists());
+}
+
 #[tokio::test]
 async fn http_caps_live_sessions_at_sixteen() {
     let fixture = tempfile::tempdir().unwrap();
@@ -2034,6 +2127,7 @@ fn connect_info(
         budget: context_foundry::config::BudgetConfig::default(),
         budget_file: None,
         semantic_profile: None,
+        decision_semantic_profile: None,
         knowledge_profile: None,
         development_isolation: false,
         experimental_task_context: false,
@@ -2192,6 +2286,77 @@ fn connect_prints_parseable_codex_configuration_with_policy_and_timeouts() {
         "approve"
     );
     assert!(!printed.config_text.contains(TOKEN));
+}
+
+#[test]
+fn managed_json_install_preserves_other_members_and_refuses_foreign_or_edited_entries() {
+    use context_foundry::bootstrap::{apply_owned_block, connect, remove_owned_block};
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    let path = dir.path().join("config.json");
+    for host in [
+        "claude-code",
+        "claude-desktop",
+        "cursor",
+        "antigravity",
+        "omp",
+        "opencode",
+    ] {
+        let printed = connect(&connect_info(host, &root, dir.path().join("store"))).unwrap();
+        let collection = if host == "opencode" {
+            "mcp"
+        } else {
+            "mcpServers"
+        };
+        let original =
+            format!("{{ \"{collection}\" : {{ \"other\" : {{}} }}, \"note\" : 42 }}\r\n");
+        std::fs::write(&path, &original).unwrap();
+        apply_owned_block(&path, &printed.owned_block, true).unwrap();
+        let managed = std::fs::read_to_string(&path).unwrap();
+        assert!(managed.contains("\"other\" : {}"));
+        apply_owned_block(&path, &printed.owned_block, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), managed);
+        let modified = managed.replace("/usr/local/bin/foundry", "/operator/edited");
+        std::fs::write(&path, &modified).unwrap();
+        assert!(remove_owned_block(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), modified);
+        std::fs::write(&path, managed.replace("42", "43")).unwrap();
+        assert!(remove_owned_block(&path).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            original.replace("42", "43")
+        );
+        std::fs::write(&path, &printed.config_text).unwrap();
+        assert!(apply_owned_block(&path, &printed.owned_block, true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), printed.config_text);
+    }
+}
+
+#[test]
+fn connect_shared_launches_expose_both_embedding_lanes_and_cli_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    for host in ["chatgpt-desktop", "omp", "opencode"] {
+        let mut info = connect_info(host, &root, dir.path().join("store"));
+        let p = dir.path().join("selected.json");
+        info.experimental_task_context = true;
+        info.semantic_profile = Some(p.clone());
+        info.decision_semantic_profile = Some(p);
+        info.development_isolation = true;
+        info.http_port = Some(9756);
+        info.token_env = Some("FOUNDRY_TEST_TOKEN".into());
+        let out = context_foundry::bootstrap::connect(&info).unwrap();
+        for flag in [
+            "--advertise-owner",
+            "--decision-semantic-profile",
+            "--semantic-profile",
+            "--development-isolation",
+        ] {
+            assert_eq!(out.launch.iter().filter(|s| s.as_str() == flag).count(), 1);
+        }
+        info.decision_semantic_profile = Some(dir.path().join("different.json"));
+        assert!(context_foundry::bootstrap::connect(&info).is_err());
+    }
 }
 
 #[test]

@@ -98,7 +98,8 @@ context policy. Unknown host/version is `host_unsupported`. It does not edit glo
 files, expose arbitrary shell commands or start a daemon. User/agent installation uses
 only session-authorized config changes and preserves unrelated prior bytes. 003 T003
 must test one actual host; generic MCP is not proof of provider interception.
-The supported values are `chatgpt-desktop`, `codex` and `omp`. The desktop
+The supported values are `chatgpt-desktop`, `codex`, `omp`, `claude-desktop`,
+`claude-code`, `opencode`, `cursor` and `antigravity`. The ChatGPT desktop
 project and Codex use TOML. The earlier OMP and Codex CLI checks used OMP 18.4.9
 and Codex CLI 0.159.2. Output includes host config text, the instruction block,
 exact launch arguments and a capability note. Printed tool timeouts exceed the maximum
@@ -106,9 +107,12 @@ exact launch arguments and a capability note. Printed tool timeouts exceed the m
 per-call approval for MCP tools by default, which blocks non-interactive runs; tools
 therefore declare MCP `readOnlyHint` annotations, and the printed Codex config sets
 `default_tools_approval_mode = "writes"` with `approve` for `index` (it writes only
-Foundry's own store for the bound root); an operator may tighten this. Applying a
-config edits only a positively owned block, atomically; JSON-native host files
-require manual integration (`manual_integration_required`).
+Foundry's own store for the bound root); an operator may tighten this. TOML uses an owned block. For a JSON host, `--apply-config FILE` inserts
+the generated server member into the selected file. An adjacent ownership receipt
+holds its digest. `connect --remove-config FILE` uses that receipt and preserves
+other members and their formatting. An existing unowned server, edited registration,
+ambiguous duplicate member or JSONC input requires manual reconciliation.
+OpenCode uses `mcp`. The other JSON hosts use `mcpServers`. [OpenCode configuration](https://opencode.ai/docs/mcp-servers/) · [Claude Code project configuration](https://code.claude.com/docs/en/mcp) · [Antigravity configuration](https://antigravity.google/docs/migration/codex/).
 Implemented: 007 adds `--reference ROOT=STORE` (at most 8) to
 `connect` and `mcp`, so the printed launch argv admits those references; 003 T005
 replaces the instruction block with its token-economics text and appends the optional
@@ -204,6 +208,31 @@ a reboot. Starting a chat requires no launcher or restart. A chat opened before
 the initial transport change can retain its old catalog; open the two chats
 after setup. [Desktop MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=desktop).
 
+### Terminal and worktree access to the desktop owner
+
+Launch a shared HTTP owner with `--advertise-owner` to publish private
+endpoint metadata inside the selected store. Set the same named bearer-token
+environment variable in the terminal. `foundry --store DIR --shared-owner
+context "question"` resolves the local endpoint, verifies its store-location
+ID and uses the running owner's capabilities. Status, search, retrieve,
+diff-impact and bounded notebook reads also support this route. Local-only
+model and trace options belong on the owner.
+
+`foundry --store DIR doctor` reports the index and store identity. For an
+advertised owner it also reads live runtime status and the listening address.
+For a busy unadvertised store it reports the file-holding PIDs when available.
+`connect --shared-http PORT --token-env NAME` prints shared configuration.
+Claude, Cursor, Antigravity and OpenCode use a stdio bridge to the advertised
+owner. The client must supply the named environment variable to the bridge.
+
+From a linked Git worktree, pipe a notebook read to `foundry --worktree-of
+MAIN_STORE task-context`. Foundry checks the common Git directory. Working-tree
+source queries use their own admitted index. After a checkout moves, close its
+owner and run `foundry --store DIR rebind --root NEW_ROOT`. The original path
+must be absent and every indexed file must match at the destination. Verified
+moves preserve the workspace ID and historical handles. Reindex explicitly
+to admit additional files.
+
 ### Desktop decision lookup
 
 Core Foundry retrieves the saved evidence without embedding weights. In a
@@ -216,6 +245,12 @@ profile. The tested EmbeddingGemma 2 text weights and tokenizer together
 occupy 562.8 MiB. A per-request opt-out on an existing Gemma installation
 skips inference and keeps those files on disk.
 [Measured model files](validation.md#mapika-4b-q4-judging-gemma-decision-leads--2026-11-27).
+
+For code and decision semantics together, pass both `--semantic-profile FILE`
+and `--decision-semantic-profile FILE` for the same profile to the experimental
+MCP owner or to `connect` when generating its launch command. Prepare the
+code index as usual. Both lanes use one resident worker. Generated shared
+HTTP launch commands include `--advertise-owner` for all eight hosts.
 
 Choose the answering model in the client. In ChatGPT Work, select GPT-6
 Luna in the chat's model picker if available. In OMP, select the active

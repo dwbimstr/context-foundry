@@ -111,3 +111,43 @@ two distinct candidate decisions. Each dependency page returns up to eight depen
 leads combined. It skips proposals and scans up to 1 MiB of serialized task
 records under the request deadline. A confirmed scope is checked directly by its original
 identities even when new text outranks it.
+
+## From a source read to a reviewed change
+
+With experimental task context enabled, an ordinary code read should quote the
+selected decision, constraint or requirement whose explicit source link overlaps
+the delivered bytes. Include the notebook, entry, revision, author and citation.
+An unrelated source read stays quiet. A changed digest makes the old citation a
+review item. Superseded or deselected entries cannot govern a read. References
+keep their own workspace identity. The client can request `no_governance: true`.
+Budget and charge the actual text sent, including each annotation.
+
+The paired change review takes a bounded set of changed paths and ranges and
+names evidenced callers, test candidates and linked rules under one output
+allowance. Report missing coverage explicitly. One MCP owner can serve both
+code and decision queries through one resident embedding worker when the
+operator explicitly selects the same profile for both purposes.
+
+Use `foundry --store DIR diff-impact --path src/file.rs` or MCP
+`diff_impact({"paths":["src/file.rs"]})` before refreshing the index. The
+baseline is the admitted source snapshot and the comparison reads named
+working files. A staged Git index and files changed after a watcher has
+already refreshed the baseline need a different comparison. The response
+identifies indexed and working units, compiler coverage, syntax call/test
+candidates, and linked notebook entries to review. A missing source has its
+own status. Multi-line insertions and deletions can yield a conservative
+range. Each report accepts one to eight paths and up to 1 MiB of source per
+file. Bounded evidence windows set `partial`, and insufficient output budget
+returns a retry threshold. Use `boundary_config` for published boundary facts.
+
+The notebook command `handoff` takes a title, author, source, decision and
+expected revision. Zero creates a notebook. A current revision updates it.
+An optional question, original and source handles join the same transaction.
+A stale handle or invalid entry rolls back the whole change. Open the task
+once with `render` to recover its attributed contents.
+
+The same delivery covers authenticated shared-owner CLI reads, explicit
+worktree association and moving an existing checkout, a diagnostic read,
+managed JSON client configuration, and an atomic attributed notebook handoff.
+Acceptance uses disposable stores and client configurations. The stable
+release and funded pilot decisions remain separate.

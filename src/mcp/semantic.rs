@@ -158,6 +158,8 @@ pub struct SemanticServing {
     pub maintain: bool,
     /// Operator allows current task decisions to be ranked by this local worker.
     pub decision_fallback: bool,
+    /// Explicit joint admission uses the same resident worker for source queries.
+    pub share_with_code: bool,
     pub profile: PathBuf,
     pub development: bool,
     /// The owner's preparation cache cap; `None` is the 2 GiB default.
@@ -177,6 +179,7 @@ impl SemanticServing {
             cache_cap_bytes: None,
             maintain: false,
             decision_fallback: false,
+            share_with_code: false,
             #[cfg(all(feature = "test-faults", feature = "semantic"))]
             provider: None,
         }
@@ -191,6 +194,7 @@ impl SemanticServing {
             cache_cap_bytes: None,
             maintain: false,
             decision_fallback: false,
+            share_with_code: false,
             provider: Some(make),
         }
     }

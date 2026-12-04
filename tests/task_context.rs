@@ -4003,3 +4003,231 @@ fn follow_up_scan_budget_resumes_and_names_an_individually_oversized_task() {
         }
     }
 }
+
+#[test]
+fn moved_checkout_preserves_notebook_and_source_identity_on_reindex() {
+    let e = env();
+    let file = e.root.join("guard.rs");
+    std::fs::write(&file, "fn reviewed_guard() {}\n").unwrap();
+    let run = |cmd: &str, args: &[&std::ffi::OsStr]| {
+        Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .arg(cmd)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert!(run("index", &[e.root.as_os_str()]).status.success());
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let saved=call(&engine,json!({"op":"handoff","title":"Move review","expected_revision":0,"source":"Review","author":"Editor","decision":"Retain the checked copy."})).unwrap();
+    let id = engine.status().unwrap().store_id;
+    drop(engine);
+    let original_root = e.root.canonicalize().unwrap();
+    let moved = e.root.with_file_name("moved");
+    std::fs::rename(&e.root, &moved).unwrap();
+    std::fs::write(moved.join("guard.rs"), "fn foreign() {}\n").unwrap();
+    assert!(
+        !run("rebind", &["--root".as_ref(), moved.as_os_str()])
+            .status
+            .success()
+    );
+    assert_eq!(
+        Engine::open_existing(&e.store).unwrap().workspace_root(),
+        original_root.to_str()
+    );
+    std::fs::write(moved.join("guard.rs"), "fn reviewed_guard() {}\n").unwrap();
+    assert!(
+        run("rebind", &["--root".as_ref(), moved.as_os_str()])
+            .status
+            .success()
+    );
+    assert!(run("index", &[moved.as_os_str()]).status.success());
+    let engine = Engine::open_existing(&e.store).unwrap();
+    assert_eq!(engine.workspace_id().as_deref(), Some(e.wid.as_str()));
+    assert_eq!(engine.status().unwrap().store_id, id);
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    assert_eq!(view["revision"], saved["revision"]);
+    assert!(view.to_string().contains("Retain the checked copy."));
+}
+
+#[test]
+fn handoff_commits_original_decision_and_question_as_one_revision() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let mut checkpoint = json!({"op":"handoff","title":"Release review","expected_revision":0,"source":"Meeting","author":"Editor","decision":"Keep a signed receipt.","original":"Preserve the reviewed version.","question":"Who confirms receipt?"});
+    let mut bad = checkpoint.clone();
+    bad["question"] = json!("");
+    assert!(call(&engine, bad).is_err());
+    assert!(call(&engine, json!({"op":"inspect"})).is_err());
+    let result = call(&engine, checkpoint.clone()).unwrap();
+    let revision = result["revision"].as_u64().unwrap();
+    let id = result["decision_entry_id"].as_str().unwrap();
+    assert!(result["question_entry_id"].is_string());
+    let view = call(&engine, json!({"op":"render","max_bytes":8192}))
+        .unwrap()
+        .to_string();
+    for text in [
+        "Keep a signed receipt.",
+        "Who confirms receipt?",
+        "Preserve the reviewed version.",
+    ] {
+        assert!(view.contains(text))
+    }
+    assert!(call(&engine, checkpoint.clone()).is_err());
+    checkpoint["expected_revision"] = json!(revision);
+    checkpoint["supersedes"] = json!(id);
+    checkpoint["decision"] = json!("Keep a dated signed receipt.");
+    checkpoint.as_object_mut().unwrap().remove("question");
+    let correction = call(&engine, checkpoint).unwrap();
+    assert!(correction["revision"].as_u64().unwrap() > revision);
+    let result = call(&engine, json!({"op":"inspect"})).unwrap().to_string();
+    assert!(result.contains(id));
+}
+
+#[tokio::test]
+async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let file = e.root.join("archive.rs");
+    let original = "fn archive_guard() -> bool { true }\nfn unrelated() {}\n";
+    std::fs::write(&file, original).unwrap();
+    std::fs::write(e.root.join("flow.rs"), "fn submit() -> bool { crate::archive_guard() }\n#[test]\nfn approval_test() { assert!(crate::archive_guard()); }\n").unwrap();
+    let index = || {
+        assert!(
+            Command::new(BIN)
+                .arg("--store")
+                .arg(&e.store)
+                .arg("index")
+                .arg(&e.root)
+                .status()
+                .unwrap()
+                .success()
+        )
+    };
+    index();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let meta = engine.source("archive.rs").unwrap().unwrap();
+    let link = context_foundry::SourceHandle {
+        workspace_id: e.wid.clone(),
+        path: "archive.rs".into(),
+        sha256: meta.hash,
+        start: 0,
+        end: original.find('\n').unwrap() as u64,
+    };
+    let mut decision = add("retain", "decision", "Keep the signed receipt for review.");
+    decision["entry"]["source_links"] = json!([link.to_v2()]);
+    let revision = create(&engine);
+    apply(&engine, revision, json!([decision])).unwrap();
+    drop(engine);
+    for (changed, enabled) in [(false, true), (false, false), (true, true)] {
+        let mut full = link.clone();
+        let mut current = link.clone();
+        if changed {
+            std::fs::write(&file, original.replace("true", "false")).unwrap();
+            index();
+            let engine = Engine::open_existing(&e.store).unwrap();
+            current.sha256 = engine.source("archive.rs").unwrap().unwrap().hash;
+        }
+        full.sha256.clone_from(&current.sha256);
+        full.end = std::fs::metadata(&file).unwrap().len();
+        let mut process = tokio::process::Command::new(BIN);
+        process
+            .arg("--store")
+            .arg(&e.store)
+            .arg("mcp")
+            .arg("--root")
+            .arg(&e.root);
+        if enabled {
+            process.arg("--experimental-task-context");
+        }
+        let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+        for (tool, args, hit) in [
+            ("retrieve", json!({"handle":current.to_v2()}), enabled),
+            (
+                "retrieve",
+                json!({"handle":full.to_v2(),"lines":"2"}),
+                false,
+            ),
+            ("context", json!({"query":"`archive_guard`"}), enabled),
+        ] {
+            let result = client
+                .call_tool(
+                    CallToolRequestParams::new(tool)
+                        .with_arguments(args.as_object().unwrap().clone()),
+                )
+                .await
+                .unwrap();
+            assert_ne!(result.is_error, Some(true), "{result:?}");
+            let text = &result.content[0].as_text().unwrap().text;
+            assert_eq!(text.contains("\ngov: "), hit, "{text}");
+            if hit {
+                let row: Value = serde_json::from_str(
+                    text.lines()
+                        .find_map(|line| line.strip_prefix("gov: "))
+                        .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(row["entry_id"], "retain");
+                assert_eq!(row["author"], "sandbox operator");
+                assert_eq!(row["source_link"], link.to_v2());
+                assert_eq!(
+                    row["status"],
+                    if changed { "stale_link" } else { "current" }
+                );
+                assert_eq!(row.get("quote").is_some(), !changed);
+            }
+        }
+        if enabled && !changed {
+            std::fs::write(&file, original.replace("true", "false")).unwrap();
+            let result = client
+                .call_tool(
+                    CallToolRequestParams::new("diff_impact").with_arguments(
+                        json!({"paths":["archive.rs","flow.rs"]})
+                            .as_object()
+                            .unwrap()
+                            .clone(),
+                    ),
+                )
+                .await
+                .unwrap();
+            assert_ne!(result.is_error, Some(true), "{result:?}");
+            let report: Value =
+                serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap();
+            assert_eq!(report["linked_entries_to_review"][0]["entry_id"], "retain");
+            assert_eq!(report["files"][1]["state"], "unchanged");
+            let calls = report["callers_and_tests"].as_array().unwrap();
+            assert!(
+                calls
+                    .iter()
+                    .any(|r| r["name"] == "submit" && r["evidence"] == "syntax_call_candidate"),
+                "{calls:?}"
+            );
+            assert!(
+                calls
+                    .iter()
+                    .any(|r| r["name"] == "approval_test"
+                        && r["evidence"] == "syntax_test_candidate")
+            );
+            std::fs::write(&file, original).unwrap();
+        }
+        if enabled {
+            let args = json!({"handle":current.to_v2(),"no_governance":true});
+            let result = client
+                .call_tool(
+                    CallToolRequestParams::new("retrieve")
+                        .with_arguments(args.as_object().unwrap().clone()),
+                )
+                .await
+                .unwrap();
+            assert!(
+                !result.content[0]
+                    .as_text()
+                    .unwrap()
+                    .text
+                    .contains("\ngov: ")
+            );
+        }
+        client.cancel().await.unwrap();
+    }
+}

@@ -1,5 +1,78 @@
 # Validation
 
+## Code and notebook review on one owner — 2026-12-03
+
+A fresh ChatGPT desktop project chat used a temporary connection to a disposable
+two-file store. One `render` of revision 1 recovered both “The independently
+edited archive copy stays active until its reviewer approves that exact revision.”
+and “Who covers review when the editor is away?” The one-call handoff had
+saved the original, decision, question, author and code citation together.
+The chat ran one two-path `diff_impact`, identified `archive_guard`, caller
+`archive_flow` and test `pending_review`, and retrieved the guard with its
+current, attributed rule. Source revision 2 and the notebook revision stayed
+constant throughout the chat. The original desktop store kept its binding.
+
+A second disposable checkout used three actual files from Foundry at
+`a06aa75`. Two edits changed `apply_owned_block` and
+`owned_block_conflicts_are_refused_without_writing`. The receipt identified
+the caller in `adapter_cli::run`, four test candidates and the linked decision
+on the edited bytes. Compiler coverage was unavailable. These were syntax
+matches. Working files were compared to the admitted snapshot before reindexing.
+
+On this Mac, a prepared six-unit code index and a lexical-miss decision lookup
+shared a single local Metal worker PID across reads. The code response reported
+`semantic:ready`. Decision fallback returned its attributed saved passage
+as a lead. Three concurrent terminal/worktree reads succeeded through the owner.
+The worktree recovered the notebook after verifying the common Git directory;
+an unrelated checkout was refused. Moving and reindexing a disposable checkout
+preserved its workspace and lineage IDs. A mismatched file blocked rebinding.
+A concurrent desktop check found that the stdio bridge left sessions open
+when a client exited. With the existing 16-session limit, the seventeenth
+bridge failed after either pipe EOF or SIGTERM. Ordinary terminal reads
+passed the same sequence. The bridge now waits for upstream session cleanup
+before exiting. Eighteen consecutive OpenCode connections, graceful exits,
+SIGTERM exits and direct terminal reads each passed on the repaired binary.
+During the same desktop readback, the linked Git worktree completed 27 native
+OpenCode connections and 59 notebook reads while the terminal completed 60
+code reads. One worker stayed resident. The chat recovered the decision,
+open question, guard, caller and test. Two parallel desktop retrievals received
+retryable engine-busy responses and succeeded sequentially. No client received
+a store-lock or session-cap error during the repaired run.
+
+The local checks exercised stale citations, unrelated source, per-read opt-out,
+atomic handoff rollback and notebook readback.
+
+All eight host configuration shapes survived a byte-exact install/remove
+round trip around an existing entry. The generated ChatGPT shared launch
+started the selected dual-profile owner and served an authenticated terminal
+health check. Native OpenCode connected through the
+stdio bridge. Native Claude Code recognized the project entry and reported
+pending user approval. Cursor, Claude Desktop and Antigravity were checked
+at the configuration boundary. The direct-rule pilot control below remains
+the most recent editing evidence. No provider call, signing or release was
+part of this qualification.
+
+## Giving the archive reader rule directly to the editor — 2026-12-03
+
+The exposed reader case used the same OMP 18.13.2 host, local Gemma 4 12B
+Q4_0, structured function edit, 2,048-token allowance per turn and one
+offline compiler check as the [December 2 calibration](#finding-an-archive-decision-before-a-local-edit--2026-12-02).
+The issue itself quoted the owner's rule: “Receipts from revisions 1 through
+the current revision are readable evidence. Return the signed row unchanged.
+A future or zero signed revision is invalid.” No notebook lookup or steering
+message supplied the rule. Besides the added sentence block, the only
+differences from the prior Ordinary first-turn input were the host date and
+temporary workspace path.
+
+Both native edits wrote to disk. The first failed compilation because the
+closure passed to `map_err` took no argument. The compiler identified that
+error and the second edit fixed it. The final file compiled and still rejected
+every earlier signed revision at `approval.revision != record.revision`.
+It matched the earlier Ordinary and Passive final files byte for byte and
+failed the independent CLI behavior check. This was one direct-rule control
+on an exposed function. The 14 earlier final scores stand separately.
+The held-out tasks stayed sealed and provider spend was zero.
+
 ## Finding an archive decision before a local edit — 2026-12-02
 
 Could an agent recover an archive rule from 128 notebooks and use it to fix

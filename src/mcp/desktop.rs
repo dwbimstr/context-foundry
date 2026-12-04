@@ -141,9 +141,6 @@ impl Stores {
             return Err(invalid("desktop restore requires task context, an absolute restored path and a decision digest").into());
         }
         let primary = original.store.canonicalize().map_err(FoundryError::from)?;
-        if proof.workspace_id != crate::workspace_id_for_root(&original.root)? {
-            return Err(FoundryError::WrongWorkspace.into());
-        }
         let original_id = crate::digest(primary.as_os_str().as_encoded_bytes());
         if !crate::is_lower_hex(&proof.store_location_id, 64)
             || proof.store_location_id == original_id
@@ -194,6 +191,9 @@ impl Stores {
         // recovery directory containing a hard link to a live database cannot
         // displace a store that the original configuration already owns.
         let primary = open_owner(original, shutdown.clone())?;
+        if proof.workspace_id != primary.meta[0].workspace_id {
+            return Err(FoundryError::WrongWorkspace.into());
+        }
         let restored = recovery_options.and_then(|o| open_owner(o, shutdown));
         Ok((
             primary,

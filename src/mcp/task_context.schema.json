@@ -16,11 +16,12 @@
       "required": ["op"],
       "properties": {
         "op": {
-          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
+          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "handoff", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
         },
-        "core_only": {"type":"boolean","description":"With find_decisions, true skips local embedding inference for this call. Omit to use the configured project profile. A partial decision quote can be reopened with peek using its task and entry ID."},
-        "review_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Token from the final page of the project review brief the operator explicitly wants marked."},
-        "recent": {"type":"boolean","description":"With list, return the five most recently edited live task records, newest first. Omit after_id. Open the latest relevant work before giving a catch-up."},
+        "decision":{"type":"string"},"question":{"type":"string"},"original":{"type":"string"},"source_links":{"type":"array","items":{"type":"string"}},
+        "core_only": {"type":"boolean","description":"Skip local semantic ranking for this find_decisions call."},
+        "review_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Final review token. Mark only on explicit request."},
+        "recent": {"type":"boolean","description":"List the five latest notebook edits. Omit after_id."},
         "memory_revision": {"type":"integer","minimum":1,"description":"Exact project-memory copy revision approved for archive."},
         "origin_task_id": {"type": "string", "description": "Task that holds the original, such as the project notebook."},
         "origin_entry_id": {"type": "string", "description": "Original entry_id from capture."},
@@ -28,7 +29,7 @@
         "quote": {"type": "string", "description": "Exact UTF-8 passage from the chosen original, up to 512 bytes."},
         "wording": {"type": "string", "description": "Optional team wording explicitly associated with this claim by the operator."},
         "citation_revision": {"type": "integer", "description": "Revision of the citation being withdrawn."},
-        "scope_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"The scope_token of the current interpretation explicitly selected by the operator."},
+        "scope_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Exact scope token from proposal_impact."},
         "prior_span": {"type":"array","items":{"type":"integer","minimum":0},"minItems":2,"maxItems":2,"description":"The exact [offset,end] of the earlier passage shown to the operator."},
         "prior_id": {"type": "string", "description": "Earlier entry returned by connections."},
         "disposition": {"enum": ["accept", "dismiss"]},
@@ -37,11 +38,11 @@
         "lines": {"type": "string", "description": "Optional one-based line range of the indexed source, e.g. 319-335."},
         "supersedes": {"type": "string", "description": "For an explicit correction, the earlier captured entry ID."},
         "title": {"type": "string"},
-        "include_code": {"type":"boolean","description":"Include saved handles and freshness on linked claims and their governing decisions, for retrieval across explicitly admitted roots."},
+        "include_code": {"type":"boolean","description":"Include indexed guard and caller evidence in the change brief."},
         "reader_view": {"type":"boolean","description":"With change_brief, use true for a handoff about what can proceed or ship. Includes a key to source identities, evidence status and release conditions. Passages marked in_notebook use the enclosing notebook ID and revision. same_source_as indexes an earlier source address. A dependency with original takes its address from that passage."},
-        "include_sha256": {"type":"boolean","description":"Request a digest for refreshing a complete change brief. Save it with the brief."},
-        "if_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Digest of a complete brief you hold. Returns unchanged:true on a match or the current brief and its digest when space permits."},
-        "feature_title": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "Operator-supplied saved feature title or remembered consecutive title words. Keep the original question in text. If feature_title_options are returned, ask which exact title to use, even for one option."},
+        "include_sha256": {"type":"boolean","description":"Include the digest for a later conditional read."},
+        "if_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Digest of the previous brief or the previous review page."},
+        "feature_title": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "Retry with the operator’s feature title. Ask them to choose among feature_title_options."},
         "expected_revision": {"type": "integer", "minimum": 0},
         "edits": {
           "type": "array",
@@ -185,6 +186,7 @@
             "properties": {"op": {}, "expected_revision": {}, "source": {}, "text": {}, "lines": {}, "author": {}, "supersedes": {}}
           }
         },
+        {"if":{"properties":{"op":{"const":"handoff"}}},"then":{"required":["title","expected_revision","decision","author","source"],"additionalProperties":false,"properties":{"op":{},"title":{},"expected_revision":{},"decision":{},"author":{},"source":{},"question":{},"original":{},"supersedes":{},"source_links":{}}}},
         {"if": {"properties": {"op": {"const": "inspect"}}}, "then": {"required": ["op"], "maxProperties": 1}},
         {"if": {"properties": {"op": {"const": "render"}}}, "then": {"required": ["op", "max_bytes"], "maxProperties": 2}},
         {
