@@ -41,18 +41,18 @@ Evidence: src/task_context.rs `parse` and `id` · tests/task_context.rs::engine_
 - **THEN** the request is refused and `inspect` shows the same revision as before
 
 ### Requirement: Requests are bound to the store's workspace
-The system SHALL refuse with `wrong_workspace` any request whose `workspace_id` is not the identity of the workspace this store is bound to, and MUST NOT read or change a notebook for it.
+The system SHALL refuse with `wrong_workspace` any request whose `workspace_id` is not the identity of the workspace this store is bound to, and MUST NOT read or change a notebook for it. On a store not yet bound to a workspace every request MUST fail with `workspace_unbound`.
 
-Evidence: src/task_context.rs `Engine::task_context` · tests/task_context.rs::atomic_edits_cas_protection_and_scope_survive_failed_batches
+Evidence: src/task_context.rs `Engine::task_context` · tests/task_context.rs::atomic_edits_cas_protection_and_scope_survive_failed_batches (`workspace_unbound`: no test found)
 
 #### Scenario: Another workspace's identity is refused
 - **WHEN** a caller sends `inspect` or `forget` with a `workspace_id` that is not this store's workspace
 - **THEN** the request fails with `wrong_workspace` and the notebook is still present
 
 ### Requirement: Workspace-wide operations take no task_id
-The operations `list`, `review_brief` and `mark_reviewed` act on the whole workspace. The system SHALL refuse them with `invalid_argument` when a `task_id` is supplied, and SHALL require a valid `task_id` for every operation on one notebook.
+The operations `list`, `review_brief`, `mark_reviewed`, `find_decisions`, `propose_change` and `source_review` act on the whole workspace. The system SHALL refuse them with `invalid_argument` when a `task_id` is supplied, and SHALL require a valid `task_id` for every other operation.
 
-Evidence: src/task_context.rs `parse` and `Engine::task_context` · no test found
+Evidence: src/task_context.rs `parse` · no test found
 
 #### Scenario: A list request that names a notebook is refused
 - **WHEN** a caller sends `{"op":"list"}` together with a `task_id`
@@ -106,6 +106,15 @@ Evidence: src/task_context.rs `entry_valid` and `Task::edit` · tests/task_conte
 #### Scenario: The 129th entry is refused
 - **WHEN** a notebook holds 128 entries and a caller adds one more
 - **THEN** the request is refused and `inspect` still lists 128 entries at the same revision
+
+### Requirement: An action key belongs only to a failed attempt
+An entry MAY carry an `action_key` of at most 256 bytes only when its kind is `rejected_attempt`; the system SHALL refuse an `action_key` on any other kind, or a blank or longer one, with `invalid_argument`.
+
+Evidence: src/task_context.rs `entry_valid` · no test found
+
+#### Scenario: An observation with an action key is refused
+- **WHEN** a caller adds an observation that carries an `action_key`
+- **THEN** the request fails with `invalid_argument` and the notebook's revision is unchanged
 
 ### Requirement: A source link on a new entry must point at current source
 Each source link (a handle to an exact byte range of an indexed file) on an added entry MUST belong to this workspace and match the file's current content; otherwise the write SHALL be refused, with `stale_handle` when the file changed. A later file change MUST NOT alter the saved entry text.
