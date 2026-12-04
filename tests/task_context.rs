@@ -4827,6 +4827,96 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     assert!(partial[1].get("link_state").is_none());
 }
 #[test]
+fn a_third_matching_rule_is_named_without_its_text() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let ask = |text: &str| {
+        let request = task_context::parse(
+            json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+        )
+        .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    let rule = "fn crane_guard() -> bool { true }";
+    let source = format!("fn unrelated() {{}}\n{rule}\n");
+    engine.replace_source("crane.rs", &source).unwrap();
+    let start = source.find(rule).unwrap();
+    let cited = format!(
+        "crane.rs#{start}-{}@{}.{}",
+        start + rule.len(),
+        &context_foundry::digest(source.as_bytes())[..32],
+        &e.wid[..16]
+    );
+    let words = [
+        "orchard", "ledger", "glaze", "pigment", "shipment", "depot", "register", "tariff",
+        "ballast",
+    ];
+    let mut edits = vec![
+        add("dawn", "constraint", "Kiln vents open at dawn."),
+        add("dusk", "decision", "Kiln vents close at dusk."),
+        add(
+            "drill",
+            "requirement",
+            "Kiln vents close for the solstice drill.",
+        ),
+        add("brass", "constraint", "Copper lanterns hang in the hall."),
+        add("tin", "decision", "Copper lanterns stay lit."),
+        add("rest", "decision", "The harbor crane rests overnight."),
+        add("lift", "constraint", "The harbor crane lifts cargo."),
+    ];
+    let mut sealed = add("sealed", "decision", "The harbor crane stays sealed.");
+    sealed["entry"]["source_links"] = json!([cited]);
+    edits.push(sealed);
+    // Saved weakest first, so the names cannot be in order by accident.
+    for n in 3..=9 {
+        let text = format!("Note {}.", words[..n].join(" "));
+        edits.push(add(&format!("s{n}"), "requirement", &text));
+    }
+    apply(&engine, create(&engine), json!(edits)).unwrap();
+    let named = |id: &str, kind: &str| json!({"task_id":"investigation","title":"Repair a retry policy","entry_id":id,"kind":kind});
+    let ids = |found: &Value| -> Vec<Value> {
+        found["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["entry_id"].clone())
+            .collect()
+    };
+
+    let third = ask("kiln vents");
+    assert_eq!(ids(&third), [json!("dawn"), json!("dusk")]);
+    assert_eq!(third["matching"], 3);
+    assert_eq!(
+        third["more_matches"],
+        json!([named("drill", "explicit_promise")])
+    );
+    assert!(!third.to_string().contains("solstice"), "{third}");
+
+    let seven = ask(&words.join(" "));
+    assert_eq!(ids(&seven), [json!("s9"), json!("s8")]);
+    assert_eq!(seven["matching"], 7);
+    assert_eq!(
+        seven["more_matches"],
+        json!(["s7", "s6", "s5", "s4"].map(|id| named(id, "explicit_promise")))
+    );
+
+    let two = ask("copper lanterns");
+    assert_eq!(ids(&two), [json!("brass"), json!("tin")]);
+    assert_eq!(two["matching"], 2);
+    assert!(two.get("more_matches").is_none());
+
+    engine
+        .replace_source("crane.rs", &format!("// audited\n{source}"))
+        .unwrap();
+    let stale = ask("harbor crane");
+    assert_eq!(ids(&stale), [json!("rest"), json!("lift")]);
+    assert_eq!(stale["withheld"][0]["entry_id"], "sealed");
+    assert!(stale.get("more_matches").is_none(), "{stale}");
+}
+
+#[test]
 fn a_rule_withheld_for_its_link_is_named_without_its_text() {
     let e = env();
     let engine = Engine::open_existing(&e.store).unwrap();

@@ -17,9 +17,9 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 3. Matches beyond the two candidates are named
 
-- [ ] 3.1 Write the smallest check that fails today: add `a_third_matching_rule_is_named_without_its_text` to `tests/task_context.rs`. Save three entries that each meet the bar for one question. Assert two `candidates`, `matching: 3`, and `more_matches` naming the third entry with `task_id`, `title`, `entry_id` and `kind`, and that the third entry's text does not appear anywhere in the serialized reply. Add cases for seven matches (four names, strongest first), two matches (no key) and a stale-linked match (in `withheld`, not in `more_matches`). Confirm it fails.
-- [ ] 3.2 Implement D4 in `src/task_context/connections.rs`. Verify that 3.1, `a_rule_withheld_for_its_link_is_named_without_its_text`, `later_note_finds_two_promises_and_reviews_only_the_connection` and the semantic tests in `src/task_context/connections/semantic_decisions.rs` pass.
-- [ ] 3.3 Add `more_matches` to the withheld paragraph of `specs/008-scoped-durable-memory/spec.md`, beside "Keep the two-result limit.". Verify with `node scripts/check-links.mjs`.
+- [x] 3.1 Write the smallest check that fails today: add `a_third_matching_rule_is_named_without_its_text` to `tests/task_context.rs`. Save three entries that each meet the bar for one question. Assert two `candidates`, `matching: 3`, and `more_matches` naming the third entry with `task_id`, `title`, `entry_id` and `kind`, and that the third entry's text does not appear anywhere in the serialized reply. Add cases for seven matches (four names, strongest first), two matches (no key) and a stale-linked match (in `withheld`, not in `more_matches`). Confirm it fails.
+- [x] 3.2 Implement D4 in `src/task_context/connections.rs`. Verify that 3.1, `a_rule_withheld_for_its_link_is_named_without_its_text`, `later_note_finds_two_promises_and_reviews_only_the_connection` and the semantic tests in `src/task_context/connections/semantic_decisions.rs` pass.
+- [x] 3.3 Add `more_matches` to the withheld paragraph of `specs/008-scoped-durable-memory/spec.md`, beside "Keep the two-result limit.". Verify with `node scripts/check-links.mjs`.
 
 ## 4. The semantic path counts its stale skips
 

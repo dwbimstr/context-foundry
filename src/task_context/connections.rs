@@ -255,16 +255,37 @@ fn withheld_list(tx: &redb::ReadTransaction, list: Vec<Withheld>) -> FResult<Vec
         .collect()
 }
 
+const MORE_MATCHES_LIMIT: usize = 4;
+
+type Lead = (usize, bool, Value);
+
+// Confirmed wording, shared stems, a declared route, then grounding.
+fn lead_rank((score, grounded, v): &Lead) -> (bool, usize, bool, bool) {
+    (
+        v.get("confirmed_wording").is_some(),
+        *score,
+        v.get("via_requirement").is_some(),
+        *grounded,
+    )
+}
+
+fn same_entry(a: &Value, b: &Value) -> bool {
+    a["task_id"] == b["task_id"] && a["entry_id"] == b["entry_id"]
+}
+
 #[derive(Default)]
 struct Suggestions {
     // Stable sort preserves task key and entry order for otherwise equal passages.
-    best: Vec<(usize, bool, Value)>,
+    best: Vec<Lead>,
+    // Workspace lookup only: entries that met the bar for a candidate but
+    // fell outside `best`, named without their text.
+    more: Option<Vec<((bool, usize, bool, bool), Value)>>,
     matching: usize,
     stale: usize,
     // Collected by decision discovery only; other callers leave it empty.
     withheld: Vec<Withheld>,
     // Proposals can only bind a current decision or a passage reviewed against one.
-    proposal_decisions: Option<Vec<(usize, bool, Value)>>,
+    proposal_decisions: Option<Vec<Lead>>,
     discovery: Option<DecisionDiscovery>,
 }
 
@@ -407,35 +428,53 @@ impl Suggestions {
     }
 
     fn offer(&mut self, score: usize, grounded: bool, source: Value) {
-        Self::retain_best(&mut self.best, score, grounded, source);
+        let dropped = Self::retain_best(&mut self.best, score, grounded, source);
+        let Some(more) = &mut self.more else {
+            return;
+        };
+        // An entry that re-enters the two leads is no longer displaced.
+        more.retain(|(_, v)| !self.best.iter().any(|(_, _, b)| same_entry(b, v)));
+        let Some(lead) = dropped else {
+            return;
+        };
+        let rank = lead_rank(&lead);
+        let v = lead.2;
+        if let Some(i) = more.iter().position(|(_, m)| same_entry(m, &v)) {
+            if more[i].0 >= rank {
+                return;
+            }
+            more.remove(i);
+        }
+        more.push((
+            rank,
+            json!({"task_id":v["task_id"],"title":v["feature"],"entry_id":v["entry_id"],"kind":v["kind"]}),
+        ));
+        // Stable, so equal ranks keep task key and entry order. Two spare
+        // places cover the two leads that can later re-enter `best`.
+        more.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
+        more.truncate(MORE_MATCHES_LIMIT + 2);
     }
 
+    /// Keep the two strongest leads and return the one this offer displaced.
     fn retain_best(
-        best: &mut Vec<(usize, bool, Value)>,
+        best: &mut Vec<Lead>,
         score: usize,
         grounded: bool,
         source: Value,
-    ) {
-        let rank = |(score, grounded, v): &(usize, bool, Value)| {
-            (
-                v.get("confirmed_wording").is_some(),
-                *score,
-                v.get("via_requirement").is_some(),
-                *grounded,
-            )
-        };
+    ) -> Option<Lead> {
         let candidate = (score, grounded, source);
-        if let Some(i) = best.iter().position(|(_, _, v)| {
-            v["task_id"] == candidate.2["task_id"] && v["entry_id"] == candidate.2["entry_id"]
-        }) {
-            if rank(&best[i]) >= rank(&candidate) {
-                return;
+        if let Some(i) = best
+            .iter()
+            .position(|(_, _, v)| same_entry(v, &candidate.2))
+        {
+            if lead_rank(&best[i]) >= lead_rank(&candidate) {
+                return None;
             }
             best.remove(i);
         }
         best.push(candidate);
-        best.sort_by_key(|v| std::cmp::Reverse(rank(v)));
-        best.truncate(2);
+        best.sort_by_key(|v| std::cmp::Reverse(lead_rank(v)));
+        (best.len() > 2).then(|| best.pop()).flatten()
     }
 
     /// `withheld` adds a key only when it names a rule, so a lookup that
@@ -468,6 +507,15 @@ impl Suggestions {
                "stale_omitted":self.stale,"clarification":clarification});
         if !withheld.is_empty() {
             result["withheld"] = json!(withheld);
+        }
+        // Named only: they met the bar, but the two-result limit holds.
+        if let Some(more) = self.more.filter(|m| !m.is_empty()) {
+            let named: Vec<_> = more
+                .into_iter()
+                .take(MORE_MATCHES_LIMIT)
+                .map(|(_, v)| v)
+                .collect();
+            result["more_matches"] = json!(named);
         }
         if let Some(discovery) = self.discovery {
             result["unchecked_declarations"] = json!(discovery.omitted);
@@ -516,6 +564,7 @@ impl Engine {
         }
         let mut found = Suggestions {
             discovery: Some(discovery),
+            more: Some(Vec::new()),
             ..Suggestions::default()
         }
         .workspace(&tx, workspace, &words, control)?;
