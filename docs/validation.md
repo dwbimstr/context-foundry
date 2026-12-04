@@ -30,7 +30,9 @@ The local checks exercised stale citations, unrelated source, per-read opt-out,
 atomic handoff rollback and notebook readback.
 
 All eight host configuration shapes survived a byte-exact install/remove
-round trip around an existing entry. Native OpenCode connected through the
+round trip around an existing entry. The generated ChatGPT shared launch
+started the selected dual-profile owner and served an authenticated terminal
+health check. Native OpenCode connected through the
 stdio bridge. Native Claude Code recognized the project entry and reported
 pending user approval. Cursor, Claude Desktop and Antigravity were checked
 at the configuration boundary. The direct-rule pilot control below remains

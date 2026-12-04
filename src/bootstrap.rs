@@ -604,6 +604,7 @@ pub struct ConnectInfo {
     pub budget_file: Option<PathBuf>,
     /// Explicit serving profiles, forwarded without loading or preparation.
     pub semantic_profile: Option<PathBuf>,
+    pub decision_semantic_profile: Option<PathBuf>,
     pub knowledge_profile: Option<PathBuf>,
     /// Admit the selected semantic profile's development worker at launch.
     pub development_isolation: bool,
@@ -693,11 +694,40 @@ fn toml_string(value: &str) -> String {
     out
 }
 
+pub(crate) fn validate_embedding_profiles(
+    code: Option<&Path>,
+    decision: Option<&Path>,
+) -> AResult<()> {
+    if let (Some(code), Some(decision)) = (code, decision)
+        && code != decision
+        && !matches!((code.canonicalize(),decision.canonicalize()),(Ok(a),Ok(b)) if a==b)
+    {
+        return Err(FoundryError::InvalidArgument(
+            "code and decision lookup must select the same semantic profile".into(),
+        )
+        .into());
+    }
+    Ok(())
+}
+
 /// The exact `foundry` arguments (after the binary) for this configuration.
 fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<String>> {
-    if info.development_isolation && info.semantic_profile.is_none() {
+    validate_embedding_profiles(
+        info.semantic_profile.as_deref(),
+        info.decision_semantic_profile.as_deref(),
+    )?;
+    if info.decision_semantic_profile.is_some() && !info.experimental_task_context {
         return Err(FoundryError::InvalidArgument(
-            "--development-isolation requires --semantic-profile".into(),
+            "decision recovery requires experimental task context".into(),
+        )
+        .into());
+    }
+    if info.development_isolation
+        && info.semantic_profile.is_none()
+        && info.decision_semantic_profile.is_none()
+    {
+        return Err(FoundryError::InvalidArgument(
+            "--development-isolation requires a code or decision semantic profile".into(),
         )
         .into());
     }
@@ -722,6 +752,7 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
             format!("127.0.0.1:{port}"),
             "--auth-token-env".to_owned(),
             token_env.to_owned(),
+            "--advertise-owner".to_owned(),
         ]);
     }
     if let Some(file) = &info.budget_file {
@@ -729,6 +760,10 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
     }
     for (flag, file) in [
         ("--semantic-profile", &info.semantic_profile),
+        (
+            "--decision-semantic-profile",
+            &info.decision_semantic_profile,
+        ),
         ("--knowledge-profile", &info.knowledge_profile),
     ] {
         if let Some(file) = file {
@@ -788,7 +823,6 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     match info.host.as_str() {
         "claude-desktop" | "claude-code" | "opencode" | "cursor" | "antigravity" => {
             let args = if let (Some(port), Some(env)) = (info.http_port, info.token_env.as_ref()) {
-                launch.push("--advertise-owner".into());
                 vec![
                     "--store".into(),
                     store.display().to_string(),

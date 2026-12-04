@@ -2034,6 +2034,7 @@ fn connect_info(
         budget: context_foundry::config::BudgetConfig::default(),
         budget_file: None,
         semantic_profile: None,
+        decision_semantic_profile: None,
         knowledge_profile: None,
         development_isolation: false,
         experimental_task_context: false,
@@ -2235,6 +2236,33 @@ fn managed_json_install_preserves_other_members_and_refuses_foreign_or_edited_en
         std::fs::write(&path, &printed.config_text).unwrap();
         assert!(apply_owned_block(&path, &printed.owned_block, true).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), printed.config_text);
+    }
+}
+
+#[test]
+fn connect_shared_launches_expose_both_embedding_lanes_and_cli_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    for host in ["chatgpt-desktop", "omp", "opencode"] {
+        let mut info = connect_info(host, &root, dir.path().join("store"));
+        let p = dir.path().join("selected.json");
+        info.experimental_task_context = true;
+        info.semantic_profile = Some(p.clone());
+        info.decision_semantic_profile = Some(p);
+        info.development_isolation = true;
+        info.http_port = Some(9756);
+        info.token_env = Some("FOUNDRY_TEST_TOKEN".into());
+        let out = context_foundry::bootstrap::connect(&info).unwrap();
+        for flag in [
+            "--advertise-owner",
+            "--decision-semantic-profile",
+            "--semantic-profile",
+            "--development-isolation",
+        ] {
+            assert_eq!(out.launch.iter().filter(|s| s.as_str() == flag).count(), 1);
+        }
+        info.decision_semantic_profile = Some(dir.path().join("different.json"));
+        assert!(context_foundry::bootstrap::connect(&info).is_err());
     }
 }
 

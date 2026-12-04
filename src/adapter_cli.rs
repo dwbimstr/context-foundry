@@ -130,8 +130,9 @@ pub enum AdapterCommand {
     /// Print per-project host MCP configuration; never edits host files unless
     /// `--apply-config FILE` authorizes the positively owned block, or
     /// `--remove-config FILE` removes it again.
+    #[command(group(clap::ArgGroup::new("connect_embedding").multiple(true).args(["semantic_profile","decision_semantic_profile"])))]
     Connect {
-        /// Target host: chatgpt-desktop, codex or omp.
+        /// Target host for the generated project registration.
         #[arg(long, required_unless_present = "remove_config")]
         host: Option<String>,
         #[arg(long, required_unless_present = "remove_config")]
@@ -172,11 +173,14 @@ pub enum AdapterCommand {
         /// Forward this semantic serving profile; printing does not load it.
         #[arg(long, value_name = "FILE")]
         semantic_profile: Option<PathBuf>,
+        /// Forward the decision recovery profile to an experimental notebook owner.
+        #[arg(long, value_name = "FILE", requires = "experimental_task_context")]
+        decision_semantic_profile: Option<PathBuf>,
         /// Forward this knowledge profile without enabling generation maintenance.
         #[arg(long, value_name = "FILE")]
         knowledge_profile: Option<PathBuf>,
-        /// Explicitly admit the selected semantic profile's development worker at launch.
-        #[arg(long, requires = "semantic_profile")]
+        /// Explicitly admit the selected embedding worker at launch.
+        #[arg(long, requires = "connect_embedding")]
         development_isolation: bool,
     },
     /// Foreground owned-model gateway (003 T004): a loopback-only SSE
@@ -415,15 +419,10 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             }
             let decision_fallback = decision_semantic_profile.is_some();
             let share_with_code = semantic_profile.is_some() && decision_fallback;
-            if let (Some(code), Some(decision)) = (&semantic_profile, &decision_semantic_profile)
-                && code != decision
-                && !matches!((code.canonicalize(), decision.canonicalize()), (Ok(a), Ok(b)) if a == b)
-            {
-                return Err(FoundryError::InvalidArgument(
-                    "code and decision lookup must select the same semantic profile".into(),
-                )
-                .into());
-            }
+            crate::bootstrap::validate_embedding_profiles(
+                semantic_profile.as_deref(),
+                decision_semantic_profile.as_deref(),
+            )?;
             let options = crate::mcp::ServerOptions {
                 store,
                 root,
@@ -535,6 +534,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             reference,
             experimental_task_context,
             semantic_profile,
+            decision_semantic_profile,
             knowledge_profile,
             development_isolation,
         } => {
@@ -584,6 +584,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 budget_file,
                 experimental_task_context,
                 semantic_profile,
+                decision_semantic_profile,
                 knowledge_profile,
                 development_isolation,
                 http_port,

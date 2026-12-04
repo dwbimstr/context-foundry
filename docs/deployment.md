@@ -248,7 +248,9 @@ skips inference and keeps those files on disk.
 
 For code and decision semantics together, pass both `--semantic-profile FILE`
 and `--decision-semantic-profile FILE` for the same profile to the experimental
-MCP owner. Prepare the code index as usual. Both lanes use one resident worker.
+MCP owner or to `connect` when generating its launch command. Prepare the
+code index as usual. Both lanes use one resident worker. Generated shared
+HTTP launch commands include `--advertise-owner` for all eight hosts.
 
 Choose the answering model in the client. In ChatGPT Work, select GPT-6
 Luna in the chat's model picker if available. In OMP, select the active
