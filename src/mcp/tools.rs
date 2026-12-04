@@ -1477,7 +1477,7 @@ impl FoundryMcp {
 Notebook reader handoff: {"workspace_id":"WORKSPACE","task_id":"NOTEBOOK","command":{"op":"change_brief","reader_view":true}}
 Workspace catch-up: {"workspace_id":"WORKSPACE","command":{"op":"list","recent":true}}
 Other examples below show the inner command only.
-Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking.
+Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority; reconfirm_link (expected_revision, entry_id, handle, author; to unless moved) only on operator request.
 Single meeting/spec handoff: on its notebook use {"op":"change_brief","reader_view":true}. Report what can proceed, what needs a decision and why. Cite features and originals (supports use zero-based indices). Answer from a complete brief. Reopen a quoted original by its task_id and entry_id with peek. Follow next on incomplete. include_code adds handles for retrieval; include_sha256 then if_sha256 refreshes a saved handoff.
 Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. Only mark_reviewed on explicit request using the final review_token. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
 Checkpoint in one call: handoff takes title, expected_revision (0 creates), decision, author, source; optional question, original and source_links. Reopen with render.
@@ -1829,26 +1829,46 @@ fn governed_read(
             }
         }
         let matches = engine.governing_entries(&result.source_spans, control)?;
-        if matches.rows.is_empty() && !matches.partial {
+        if matches.rows.is_empty() && !matches.partial() {
             return Ok(result);
         }
+        let found = matches.rows.len();
+        // The closing line names the bounds that cut rows. Each row keeps room
+        // for the longest closing line this read could print.
+        let notice = |reasons: &[&str], shown: usize| -> FResult<String> {
+            Ok(format!(
+                "gov: partial {{\"reasons\":{},\"shown\":{shown},\"found\":{found}}}\n",
+                serde_json::to_string(reasons)?
+            ))
+        };
+        let reserve =
+            response::count_tokens(&notice(&["scan_limit", "row_limit", "token_limit"], found)?);
         let mut footer = String::new();
-        let notice = "gov: partial (linked evidence incomplete)\n";
         let cap = (budget.tokens / 2).min(1024);
-        let mut partial = matches.partial;
+        let mut token_limit = false;
+        let mut shown = 0;
         let mut spent = 0;
         for row in &matches.rows {
             let line = format!("gov: {}\n", serde_json::to_string(row)?);
             let cost = response::count_tokens(&line);
-            if spent + cost + response::count_tokens(notice) > cap {
-                partial = true;
+            if spent + cost + reserve > cap {
+                token_limit = true;
                 break;
             }
             spent += cost;
+            shown += 1;
             footer.push_str(&line);
         }
-        if partial {
-            footer.push_str(notice);
+        let reasons: Vec<_> = [
+            (matches.scan_limit, "scan_limit"),
+            (matches.row_limit, "row_limit"),
+            (token_limit, "token_limit"),
+        ]
+        .into_iter()
+        .filter_map(|(cut, reason)| cut.then_some(reason))
+        .collect();
+        if !reasons.is_empty() {
+            footer.push_str(&notice(&reasons, shown)?);
         }
         let cost = response::count_tokens(&footer);
         result.text.push_str(&footer);

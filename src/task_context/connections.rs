@@ -204,14 +204,89 @@ fn decision_citation(
     excerpt
 }
 
+const WITHHELD_LIMIT: usize = 4;
+
+/// A rule that met the bar for a candidate while one of its links was not
+/// fresh. It is named, never quoted: only a fresh link lets a rule answer.
+struct Withheld {
+    // Confirmed wording, then the shared stems that would have ranked it.
+    rank: (bool, usize),
+    named: Value,
+    item: StoredEntry,
+}
+
+fn withhold(
+    list: &mut Vec<Withheld>,
+    rank: (bool, usize),
+    task: &Task,
+    item: &StoredEntry,
+    kind: PriorKind,
+) {
+    if let Some(i) = list
+        .iter()
+        .position(|w| w.named["task_id"] == task.task_id && w.item.entry.id == item.entry.id)
+    {
+        if list[i].rank >= rank {
+            return;
+        }
+        list.remove(i);
+    } else if list.len() == WITHHELD_LIMIT && list.last().is_some_and(|w| w.rank >= rank) {
+        return;
+    }
+    list.push(Withheld {
+        rank,
+        named: json!({"task_id":task.task_id,"title":task.title,"entry_id":item.entry.id,"kind":kind}),
+        item: item.clone(),
+    });
+    // Stable, so equal ranks keep task key and entry order.
+    list.sort_by_key(|w| std::cmp::Reverse(w.rank));
+    list.truncate(WITHHELD_LIMIT);
+}
+
+/// What became of each withheld rule's links. One request shares the body
+/// and search limits, and reads sources only for the rules it lists.
+fn withheld_list(tx: &redb::ReadTransaction, list: Vec<Withheld>) -> FResult<Vec<Value>> {
+    let mut sources = LinkSources::default();
+    list.into_iter()
+        .map(|mut w| {
+            w.named["links"] = json!(located_links(tx, &w.item, &mut sources)?);
+            Ok(w.named)
+        })
+        .collect()
+}
+
+const MORE_MATCHES_LIMIT: usize = 4;
+
+type Lead = (usize, bool, Value);
+// Confirmed wording, shared stems, a declared route, then grounding.
+type LeadRank = (bool, usize, bool, bool);
+
+fn lead_rank((score, grounded, v): &Lead) -> LeadRank {
+    (
+        v.get("confirmed_wording").is_some(),
+        *score,
+        v.get("via_requirement").is_some(),
+        *grounded,
+    )
+}
+
+fn same_entry(a: &Value, b: &Value) -> bool {
+    a["task_id"] == b["task_id"] && a["entry_id"] == b["entry_id"]
+}
+
 #[derive(Default)]
 struct Suggestions {
     // Stable sort preserves task key and entry order for otherwise equal passages.
-    best: Vec<(usize, bool, Value)>,
+    best: Vec<Lead>,
+    // Workspace lookup only: entries that met the bar for a candidate but
+    // fell outside `best`, named without their text.
+    more: Option<Vec<(LeadRank, Value)>>,
     matching: usize,
     stale: usize,
+    // Collected by decision discovery only; other callers leave it empty.
+    withheld: Vec<Withheld>,
     // Proposals can only bind a current decision or a passage reviewed against one.
-    proposal_decisions: Option<Vec<(usize, bool, Value)>>,
+    proposal_decisions: Option<Vec<Lead>>,
     discovery: Option<DecisionDiscovery>,
 }
 
@@ -304,12 +379,25 @@ impl Suggestions {
                 None if wording.is_some() => (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()),
                 None => continue,
             };
-            let links = source_links(tx, e)?;
+            let links = source_links(tx, item)?;
             if links.iter().any(|l| l["status"] != "fresh") {
                 self.stale += 1;
+                // Below the bar for a candidate, a name would disclose a
+                // feature that the wording alone does not identify.
+                if let Some(discovery) = &self.discovery
+                    && matches!(kind, PriorKind::Decision | PriorKind::ExplicitPromise)
+                    && (wording.is_some() || discovery.admits(words, quote, shared.len()))
+                {
+                    let rank = (wording.is_some(), shared.len());
+                    withhold(&mut self.withheld, rank, task, item, kind);
+                }
                 continue;
             }
-            let mut source = if self.discovery.is_some() && kind == PriorKind::Decision {
+            // A requirement or constraint can hold its condition in the next
+            // sentence, as a decision can. The matched passage still ranks it.
+            let mut source = if self.discovery.is_some()
+                && matches!(kind, PriorKind::Decision | PriorKind::ExplicitPromise)
+            {
                 decision_citation(task, item, offset, quote, links)
             } else {
                 citation(task, item, offset, quote, links)
@@ -322,7 +410,7 @@ impl Suggestions {
             source["feature"] = json!(task.title);
             if let Some(discovery) = &mut self.discovery {
                 if let Some(reference) = &e.relies_on {
-                    discovery.consider(reference, &source, &shared);
+                    discovery.consider(reference, &source, quote, &shared);
                 }
                 if wording.is_none() && !discovery.admits(words, quote, shared.len()) {
                     discovery.weak_wording |= shared.len() >= 2;
@@ -341,38 +429,58 @@ impl Suggestions {
     }
 
     fn offer(&mut self, score: usize, grounded: bool, source: Value) {
-        Self::retain_best(&mut self.best, score, grounded, source);
+        let dropped = Self::retain_best(&mut self.best, score, grounded, source);
+        let Some(more) = &mut self.more else {
+            return;
+        };
+        // An entry that re-enters the two leads is no longer displaced.
+        more.retain(|(_, v)| !self.best.iter().any(|(_, _, b)| same_entry(b, v)));
+        let Some(lead) = dropped else {
+            return;
+        };
+        let rank = lead_rank(&lead);
+        let v = lead.2;
+        if let Some(i) = more.iter().position(|(_, m)| same_entry(m, &v)) {
+            if more[i].0 >= rank {
+                return;
+            }
+            more.remove(i);
+        }
+        more.push((
+            rank,
+            json!({"task_id":v["task_id"],"title":v["feature"],"entry_id":v["entry_id"],"kind":v["kind"]}),
+        ));
+        // Stable, so equal ranks keep task key and entry order. Two spare
+        // places cover the two leads that can later re-enter `best`.
+        more.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
+        more.truncate(MORE_MATCHES_LIMIT + 2);
     }
 
+    /// Keep the two strongest leads and return the one this offer displaced.
     fn retain_best(
-        best: &mut Vec<(usize, bool, Value)>,
+        best: &mut Vec<Lead>,
         score: usize,
         grounded: bool,
         source: Value,
-    ) {
-        let rank = |(score, grounded, v): &(usize, bool, Value)| {
-            (
-                v.get("confirmed_wording").is_some(),
-                *score,
-                v.get("via_requirement").is_some(),
-                *grounded,
-            )
-        };
+    ) -> Option<Lead> {
         let candidate = (score, grounded, source);
-        if let Some(i) = best.iter().position(|(_, _, v)| {
-            v["task_id"] == candidate.2["task_id"] && v["entry_id"] == candidate.2["entry_id"]
-        }) {
-            if rank(&best[i]) >= rank(&candidate) {
-                return;
+        if let Some(i) = best
+            .iter()
+            .position(|(_, _, v)| same_entry(v, &candidate.2))
+        {
+            if lead_rank(&best[i]) >= lead_rank(&candidate) {
+                return None;
             }
             best.remove(i);
         }
         best.push(candidate);
-        best.sort_by_key(|v| std::cmp::Reverse(rank(v)));
-        best.truncate(2);
+        best.sort_by_key(|v| std::cmp::Reverse(lead_rank(v)));
+        (best.len() > 2).then(|| best.pop()).flatten()
     }
 
-    fn result(self) -> Value {
+    /// `withheld` adds a key only when it names a rule, so a lookup that
+    /// withholds nothing reads as it did before the list existed.
+    fn result(self, withheld: Vec<Value>) -> Value {
         let candidates: Vec<_> = self.best.into_iter().map(|(_, _, value)| value).collect();
         // The passages immediately above the question carry the exact words
         // and byte ranges. Multiple leads can support the same interpretation.
@@ -386,6 +494,11 @@ impl Suggestions {
                 "Which of these two passages does the note affect, or does it apply to both?"
                     .into(),
             ),
+            // The wording did identify a rule. Nothing more is asked of the
+            // operator, so the feature-name question below stays out as well.
+            [] if !withheld.is_empty() => Some(
+                "A matching saved rule was withheld because its code link needs review. `reconfirm_link` resolves a moved link.".into(),
+            ),
             [] if self.discovery.as_ref().is_some_and(|d| d.weak_wording) => Some(
                 "Which feature or rule do you mean? The passages share too little of your question to identify a decision.".into(),
             ),
@@ -393,6 +506,18 @@ impl Suggestions {
         };
         let mut result = json!({"basis":"shared_word_stems","candidates":candidates,"matching":self.matching,
                "stale_omitted":self.stale,"clarification":clarification});
+        if !withheld.is_empty() {
+            result["withheld"] = json!(withheld);
+        }
+        // Named only: they met the bar, but the two-result limit holds.
+        if let Some(more) = self.more.filter(|m| !m.is_empty()) {
+            let named: Vec<_> = more
+                .into_iter()
+                .take(MORE_MATCHES_LIMIT)
+                .map(|(_, v)| v)
+                .collect();
+            result["more_matches"] = json!(named);
+        }
         if let Some(discovery) = self.discovery {
             result["unchecked_declarations"] = json!(discovery.omitted);
             if discovery.has_saved_decision
@@ -438,12 +563,14 @@ impl Engine {
             text(title, 1024)?;
             return discovery::in_named_feature(&tx, workspace, title.trim(), &words, control);
         }
-        let mut result = Suggestions {
+        let mut found = Suggestions {
             discovery: Some(discovery),
+            more: Some(Vec::new()),
             ..Suggestions::default()
         }
-        .workspace(&tx, workspace, &words, control)?
-        .result();
+        .workspace(&tx, workspace, &words, control)?;
+        let withheld = withheld_list(&tx, std::mem::take(&mut found.withheld))?;
+        let mut result = found.result(withheld);
         result["workspace_id"] = json!(workspace);
         Ok(result)
     }
@@ -559,7 +686,7 @@ impl Task {
         control: &Control,
     ) -> FResult<Value> {
         let (_, note) = self.note(id)?;
-        let links = source_links(tx, &note.entry)?;
+        let links = source_links(tx, note)?;
         let historical = self.superseded(id);
         let mut matches = Suggestions::default();
         if !historical && note.view.selected && links.iter().all(|l| l["status"] == "fresh") {
@@ -572,7 +699,7 @@ impl Task {
                 control,
             )?;
         }
-        let mut result = matches.result();
+        let mut result = matches.result(Vec::new());
         let body = prefix(&note.entry.text, QUERY_BYTES);
         result["note"] = citation(self, note, 0, body, links);
         result["note"]["original_bytes"] = json!(note.entry.text.len());
@@ -600,8 +727,7 @@ impl Task {
             let [start, end] = review.prior_span;
             // decode validated this immutable original and its reviewed range.
             let quote = &prior.entry.text[start..end];
-            let prior_citation =
-                citation(self, prior, start, quote, source_links(tx, &prior.entry)?);
+            let prior_citation = citation(self, prior, start, quote, source_links(tx, prior)?);
             reviewed.push(json!({"review":review,"prior":prior_citation,"historical":self.superseded(&review.prior_id)}));
         }
         result["reviewed_passages"] = json!(reviewed);
@@ -684,12 +810,7 @@ impl Task {
                 ));
             }
         }
-        for h in note
-            .entry
-            .source_links
-            .iter()
-            .chain(&earlier.entry.source_links)
-        {
+        for h in note.link_handles().chain(earlier.link_handles()) {
             store::validate_link_span(tx, &self.workspace_id, h)?;
         }
         if previous.is_some_and(|r| {

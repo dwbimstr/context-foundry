@@ -1,5 +1,226 @@
 # Validation
 
+## Host usage of the two recorded desktop chats — 2026-12-04
+
+Step 1 of the OpenSpec change `measure-at-the-host`. No code changed. The
+installed binary `13adaec` ran `foundry usage import --host codex --session FILE`
+on the Codex Desktop records of the two five-question chats. Both chats ran on
+2026-12-01 against the 128-notebook store:
+- [the 57-read chat](#full-notebook-store-and-reader-catalog--2026-12-01), started 07:32 local;
+- [the 11-read chat](#bounded-follow-ups-on-the-grown-store--2026-12-01), started 08:22 local.
+
+Both records stay where Codex wrote them; none was copied into the tree. Both
+imports exited 0 with `complete: true`, `unparsed_lines: 0` and nothing on
+standard error. The host was Codex 0.171.0-alpha.13.2, with one model in each
+chat.
+
+| | 57-read chat | 11-read chat |
+| --- | --- | --- |
+| `session_sha256` | `8dc5be273c690f582b08235de1632f3322fb613ba6d8bec664ff1bea0d7c8164` | `cd57938733f410d02ea84fa5992769a9bf74555a40eb65d51aa7aa7ce3d93442` |
+| Input tokens, whole chat | 336,882 | 187,577 |
+| Of which cached | 324,992 | 179,456 |
+| Output tokens (reasoning) | 3,986 (1,422) | 2,219 (752) |
+| `assistant_messages` / `usage_records` | 3 / 1 | 2 / 1 |
+| `tools` as the recipe reports them | `exec`: 9 calls, 27,222 result bytes | `exec`: 5 calls, 18,494 result bytes |
+| `unattributed_results` | 1 | 1 |
+| Foundry MCP calls in the record, counted separately | 57: `status` 1, `task_context` 56, all completed | 11: `status` 1, `task_context` 10, all completed |
+
+The token totals equal the last cumulative `token_count` event in each record,
+checked separately.
+
+**Finding: the check fails.** Task 1.1 passes only if the Foundry tool calls in
+`tools` equal the 11 recorded reads. They do not. Codex Desktop ran these chats
+in code mode: the model wrote 9 and 5 `exec` calls, and its Foundry MCP calls
+ran inside them. The record logs each of those calls as an `item_completed`
+event with an `McpToolCall` item. `codex-v1` reads only top-level
+`function_call` and `custom_tool_call` entries, so it attributes every result to
+`exec` and counts no Foundry call. The 57 and 11 calls above are a separate
+count of those `McpToolCall` items; no recipe produced them. As the change's
+design requires, group 1 stops here.
+
+**Amended recipe.** The owner chose to amend `codex-v1` in place (2026-12-04,
+“Amend codex-v1 (A)”). The recipe now counts each `McpToolCall` item once as
+`<server>.<tool>`, in a row marked `nested`. It skips an item whose id is also a
+top-level call, because that call is already counted. The new test
+`codex_counts_mcp_calls_nested_in_code_mode_once` failed before the change.
+
+The amended debug build at the branch head re-imported both records:
+
+| | 57-read chat | 11-read chat |
+| --- | --- | --- |
+| `context-foundry-capacity-check.status` | 1 call, 407 result bytes | 1 call, 423 result bytes |
+| `context-foundry-capacity-check.task_context` | 56 calls, 32,971 result bytes | 10 calls, 7,417 result bytes |
+| `exec` and token figures | Unchanged | Unchanged |
+
+Both now match the recorded reads, 57 and 11. They also match exactly a
+separate count of distinct, unmirrored `McpToolCall` items, by name, calls and
+bytes. One more Codex record on the Mac was re-imported, from a session where
+`js` calls are also logged as MCP items. Its 25 items all mirror top-level `js`
+calls; it gained no row, and nothing was counted twice.
+
+Nested bytes are what the `exec` runtime received from Foundry. The model saw
+`exec`'s own output: 27,222 and 18,494 bytes.
+
+Local gates on clean `bf73060` (17:18–17:33 local), Rust 1.97.1 and 1.90.0: all
+eight gates exit 0; **1,372 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 134 passed, 1 ignored. Log SHA-256 prefixes: Clippy `0d623f9a…`,
+test `2f4399f9…`, pilot Clippy `42d34e80…`, pilot tests `934ed10b…`, MSRV check
+`75c83224…`, MSRV Clippy `116bff76…`, MSRV pilot check `208131bd…`. Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
+These figures describe two chats, one each, run on different binaries and
+catalogs. They are not a measured saving. Both chats show one typed operator
+message, which carried all five questions. No model ran, and no paid call was
+made.
+
+## Counting nested calls on the everyday project owner — 2026-12-04
+
+The project owner moved from `13adaec` to `3aa9883`, the merge of
+[#72](https://github.com/dwbimstr/context-foundry/pull/72). Its tree is identical
+to `83a034c`, whose code is the gated `bf73060`
+([receipt](#host-usage-of-the-two-recorded-desktop-chats--2026-12-04)). A locked,
+offline default-feature debug build produced the installed executable, with
+SHA-256 `1124404d86a3674fa7c5ecd6f54b062839f73e61bfec94e51dbadcc307fa0c29`.
+
+- Only the project listener restarted; the five other Foundry processes kept
+  their PIDs. The launcher changed only in its binary path.
+- The store was copied while no process held it, and the copy compared
+  identical. It is at `runs/measure-at-the-host-2026-12-04/rollout/store-backup-13adaec`,
+  with the earlier launcher beside it. Going back means pointing the launcher at
+  the `13adaec` binary and restarting the listener.
+- The seven read-only reads of the earlier rollout (status, two
+  `find_decisions`, `render` at 8,192 bytes, `search`, `retrieve`, `diff_impact`)
+  were byte-identical before and after, as expected: the change touches only
+  `usage import`.
+- The installed binary re-imported both desktop chat records. Each exited 0
+  with nothing on standard error, and each output was byte-identical to the
+  amended debug import in the receipt above: 57 and 11 Foundry calls.
+
+**Not done:** no model ran, no paid run was used, and no chat has used the new
+rows yet.
+
+## Naming what was left out on the everyday project owner — 2026-12-04
+
+The project owner moved from `33e4173` to `13adaec`, the gated head of the
+[change](#naming-what-a-bounded-reply-left-out--2026-12-04). That head adds only
+documentation to `90b2a5d`. A locked, offline default-feature debug build
+produced the installed executable, with SHA-256
+`0d5e7581b344ad303116c2b0946bf81456a7b7ee309d19b2bd83c7cee13c5d9b`.
+
+The rollout:
+- Only the project listener restarted. The seven other Foundry and demo
+  processes kept their PIDs.
+- The launcher changed only in its binary path.
+- Status was byte-identical before and after: workspace ID, store location,
+  schema 12, source revision 750, 441 sources, zero pending, decision
+  semantics ready.
+- The 97-file store was copied while no process held it, and the copy compared
+  identical. It is at `runs/name-what-was-left-out-2026-12-04/rollout/store-backup-33e4173-r750`,
+  with the earlier launcher beside it.
+- The change writes no new store format, so going back means pointing the
+  launcher at the `33e4173` binary and restarting the listener.
+
+The same read-only reads ran before and after through the owner's loopback
+endpoint:
+
+| Read | Before, on `33e4173` | After, on `13adaec` |
+| --- | --- | --- |
+| `find_decisions`, “Before resuming on a restored directory, what do I compare besides the workspace ID?” | `restore-location-check`, quote cut at byte 156 after its second sentence | Same entry, whole requirement to byte 197, including “Check the recovered decision separately.”; 1,087 → 1,128 bytes |
+| `diff_impact` on `src/mcp/tools.rs` and an unindexed path | `partial: true`, no reason | `partial_reasons: {"not_indexed": 1}`; 235 → 271 bytes |
+| `find_decisions` on an unrelated merge-gate question | No match | Identical |
+| `render` of `restore-location-handoff` at 8,192 bytes | 5,562 bytes, fits | Identical |
+| `retrieve` on `Engine::store_location_id` | One current `gov:` row | Identical |
+
+The old quote dropped the requirement's last instruction without any sign of
+the cut. That gap is what this change closes. Neither the `render` marker nor
+`more_matches` appeared: every read fit its budget, and no question matched
+more than two decisions.
+
+**Not done:**
+- No ChatGPT chat has read the upgraded owner; a local MCP client made these
+  calls.
+- No model ran and no paid run was used.
+
+The branch was then merged into `experimental/context-ecosystem` as `971d748`
+([#71](https://github.com/dwbimstr/context-foundry/pull/71)). Its tree is
+identical to `7afd9bc`, so the installed build matches the merged code.
+
+## Naming what a bounded reply left out — 2026-12-04
+
+Branch `experimental/name-what-was-left-out` at `90b2a5d` implements the
+OpenSpec change `openspec/changes/name-what-was-left-out`. A bounded reply now
+says what it cut, in a field a reader can act on. The tree was clean when
+`scripts/gates.sh` ran.
+
+| Gate | Result |
+| --- | --- |
+| `fmt` | `GATE fmt exit=0` |
+| `clippy` | `GATE clippy exit=0` |
+| `test` | `GATE test exit=0`: 49 test binaries, 1,371 passed, 0 failed, 35 ignored |
+| `pilot-clippy` | `GATE pilot-clippy exit=0` |
+| `pilot-test` | `GATE pilot-test exit=0`: 134 passed, 0 failed, 1 ignored |
+| `msrv-check` | `GATE msrv-check exit=0` |
+| `msrv-clippy` | `GATE msrv-clippy exit=0` |
+| `msrv-pilot-check` | `GATE msrv-pilot-check exit=0` |
+
+Toolchains:
+- Default: rustc 1.97.1 (8bab26f4f 2026-07-14, Homebrew), cargo 1.97.1, clippy 0.1.97.
+- MSRV: rustc 1.90.0 (1159e78c4 2025-09-14), cargo 1.90.0, clippy 0.1.90, from the
+  `1.90.0-aarch64-apple-darwin` rustup toolchain.
+
+Log SHA-256 values:
+
+| Log | SHA-256 |
+| --- | --- |
+| `clippy.log` | `1105e6b895af4119e7d9c61c1dc8c0c4515073a5b41d4057a49bbbb03f3fd962` |
+| `default-versions.log` | `76210e70e5ec24c0f3a03974472fd7522be46b027615cf63e8de8af089b9cdb6` |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (empty) |
+| `msrv-check.log` | `39d74a6595ac935fbd043221599e2a386baf54b17906f374bb4f490450fb9ab2` |
+| `msrv-clippy.log` | `5b3961ea8b2d29f13ba39a0f7f734e0908d9747a63e5c20978bf31b4ccc140f8` |
+| `msrv-pilot-check.log` | `f3d5da6b75a08f175332c5450d5a4f0f177dcf29a316e5abe29149c4c95755af` |
+| `msrv-versions.log` | `3fc9fe4b8fda6d9c2cecb5ded27de21214bbcba7cbe1112eb0736965f4d5e38c` |
+| `pilot-clippy.log` | `1dbcdd0be0414904218eef103eee39300de4ee3a5c7765fc38d288f3cad954f7` |
+| `pilot-test.log` | `c2423f0455bcb2feae4b1bb75a4ae2020c59d8d07095ebbd33aaeab3e5b8b11e` |
+| `test.log` | `ae68050237ddc53631054e3cf5904d7f45438f18192e0ad3c48613e62ee58128` |
+
+**Replay.** One script built a throwaway repository and store for each binary.
+The store held:
+- a two-sentence constraint and a 600-byte requirement;
+- three decisions that match one retry question;
+- 17 rules linked to one guarded function;
+- one rule whose linked code was then edited and reindexed.
+
+It asked through `foundry task-context` and a stdio `foundry mcp`. "Before" is the
+installed everyday binary at `33e4173`; "after" is the gates build of `90b2a5d`
+(SHA-256 `b3c8938d711cac00de79c9407a4682ccbf27eb78dfefe65a20e8de056b8e7dac`).
+The candidate entries were the same in both runs.
+
+| Read | Before | After |
+| --- | --- | --- |
+| `find_decisions`, retry question | `matching: 3`, two candidates, the third match unnamed; the stale-linked rule withheld | Same candidates, plus `more_matches` naming the third decision by entry, task and title, without its text; 1,419 → 1,553 bytes |
+| `find_decisions`, two-sentence constraint | Quote `Keep the reviewer's copy.` (bytes 0–25) | Whole constraint, bytes 0–62, including `Obtain fresh approval after an edit.` |
+| `find_decisions`, 600-byte requirement | First sentence (bytes 0–39), no sign of a cut | Same quote with `quote_complete: false` and `original_bytes: 600` |
+| `render` with eight stale links, `max_bytes` scanned down from 2,266 | Below 2,111 the link detail drops with no marker; refused below 1,276 | Below 2,111 the reply carries `link_detail: "omitted_for_max_bytes"`; refused below 1,315 |
+| `render` with one stale link | Link detail dropped silently from 632 to 614 bytes | Refused at 632: the marker costs more than the detail it replaces |
+| MCP `retrieve` on the guarded function | Nine `gov:` lines, ending `gov: partial (linked evidence incomplete)`; 2,848 bytes | Nine `gov:` lines, ending `gov: partial {"reasons":["row_limit","token_limit"],"shown":8,"found":16}`; 2,880 bytes |
+| `diff_impact` with one unindexed path | `partial: true`, no reason; 241 bytes | `partial: true`, `partial_reasons: {"not_indexed": 1}`; 280 bytes |
+
+The marker counts against the byte budget, so the smallest budget `render`
+accepts rises by 39 bytes. A notebook whose link detail is shorter than the
+marker now gets a refusal instead of a silently trimmed view. Task 8.1 asked for
+one render at 8,192 bytes. The replay scanned every budget on a 2,216-byte
+notebook instead, which shows both where the fallback starts and where it is
+refused. The `gov:` line can never show `["row_limit"]` alone: sixteen rows
+exceed the 1,024-token cap first. The change's `tasks.md` records this
+deviation.
+
+**Not done:**
+- No ChatGPT or other host chat has read these replies.
+- The semantic question was not repeated on the owner's decision profile, and
+  no model ran.
+- The everyday project owner still runs `33e4173`.
+- Review was in-session self-review only.
+
 ## Rust impl comparisons on the everyday project owner — 2026-12-03
 
 The project-only restart replaced `52e86da` with `f5b4684` from a
@@ -22,6 +243,136 @@ and syntax caller evidence in the report. All 51 task-context tests passed,
 along with the focused direct compiler-reference contract, Clippy, formatting
 and the core compile check. The fresh chat made read-only calls against the
 existing index. The rollout used no paid run.
+
+## Rule links on the everyday project owner — 2026-12-04
+
+The project owner moved from `f5b4684` to `33e4173`, the merge of the
+[rule-link change](#a-saved-rule-stays-attached-to-moved-code--2026-12-04). A
+locked, offline default-feature build produced the installed executable with
+SHA-256 `f21343e2017892004cdbbf84dfcbb9a119e9d3aa6c5a4cec0e412eaa0d971e5d`.
+Only the project listener restarted; the four other Foundry server processes
+kept their PIDs. The launcher changed only in its binary path. Workspace ID,
+store ID, store location, schema 12, source revision 750, 441 sources and zero
+pending were identical before and after.
+
+The store was copied while no process held it, and the copy compared identical
+file by file. It is at `runs/rule-links-2026-12-04/rollout/store-backup-f5b4684-r750`,
+with the earlier launcher beside it. An older binary rejects a notebook that
+carries link state, so going back means stopping the owner and restoring both.
+
+**Links.** Before the change the 19 notebooks held 10 links on current entries:
+three fresh and seven stale. Afterwards nine are fresh.
+
+| Link | Action |
+| --- | --- |
+| `core-cli-mcp-distribution / verified-restore-location` → `src/store/lifecycle.rs` | Re-confirmed at lines 393–395. Git showed the cited bytes unchanged and in one place. |
+| `desktop-check-handoff-112bee0 / verified-revision-archive-8f4ec92` → `src/task_context.rs` | Re-confirmed at lines 1589–1615, same check. |
+| `restore-location-handoff / restore-location-check` → `docs/release.md` | Re-confirmed at lines 260–268, same check. |
+| `restore-location-handoff / restore-location-check` → `src/store/lifecycle.rs` | Re-confirmed at lines 393–395, same check. |
+| `retained-copy-readback / verified-retention-code` → the forget guard in `src/task_context.rs` | The code changed: the removal moved into `remove_live_copy`. The revision comparison and the returned map are as the entry describes, so the link was re-cited to lines 1708–1731. |
+| `retained-copy-readback / verified-retention-code` → the dispatcher in `src/task_context.rs` | The match gained two commands. `Forget` still routes to `task_mutate`, so the link was re-cited to lines 966–978. |
+| `restore-location-handoff`, the captured release passage | Left stale. A captured original is not re-confirmed; `source_review` already finds its passage again. |
+
+Every link predates link state, so all six went through `reconfirm_link` with
+an explicit `to` and carry basis `operator_selected`. The author on each is
+Claude Code on the project owner's instruction; the two changed links also say
+the statement was re-read against the changed code. No entry text changed.
+Three historical entries still hold stale links; superseded entries are not
+re-confirmed.
+
+**The restore question.** “Before resuming on a restored directory, what do I
+compare besides the workspace ID?”
+
+| | Before, on `f5b4684` | After, on `33e4173` |
+| --- | --- | --- |
+| `find_decisions` | No candidate, `stale_omitted: 2`, and a question saying the passages shared too little of the wording | `restore-location-check` with both links fresh; `stale_omitted: 1` for the captured passage; 1,087 bytes |
+| Read of `Engine::store_location_id`, lines 393–395 | No `gov:` row | A `current` row for `restore-location-check` with its rule; 802 bytes |
+| Reads to reach rule, reason and code | Four, about 9.2 KB, with the symbol name guessed | Two, 1,889 bytes |
+
+An unrelated payroll and billing question still returned no candidate and no
+`withheld` key.
+
+**Not done.** No ChatGPT chat has read the upgraded owner; these calls came from
+a local MCP client on the owner's loopback endpoint. No model ran and no paid
+run was used. The main checkout that this store indexes is nine commits behind
+the branch. When it catches up and reindexes, two of the three links into
+`src/task_context.rs` keep their bytes at new lines and will read `moved`, which
+`reconfirm_link` resolves without `to`. The dispatcher link will read `changed`,
+because the merge added `reconfirm_link` to that match.
+
+## A saved rule stays attached to moved code — 2026-12-04
+
+Branch `experimental/rule-code-links`, gated at `6c4d2d5`. A notebook link now
+records the length, digest and first bytes of the code it cites. When the file
+changes, Foundry looks for those exact bytes in the indexed file and reports
+`moved`, `repeated`, `changed`, `unchecked` or `unanchored`. A moved link stays
+not fresh until `reconfirm_link` records an attributed confirmation beside the
+entry. The entry and its original citation never change. The rules are in the
+[source review contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md).
+
+**Replay on Foundry's own history (real consumer, replay store).** The debug
+build of `6c4d2d5` indexed a checkout of this repository into a new store under
+`runs/rule-links-2026-12-04/replay` and moved it through four commits. The
+store is not the everyday project store. Calls went through
+`foundry task-context` and a stdio `foundry mcp` server.
+
+| Step | Result |
+| --- | --- |
+| At `2144151`, save a decision linked to `Engine::store_location_id`, `src/store/lifecycle.rs` lines 388–390 | The link's file digest prefix is `0b445a5e…`, the same as the stale link on the everyday store. MCP `retrieve` returned a `current` `gov:` row. |
+| Reindex at `49bbc0a`, where the function is at lines 393–395 with identical bytes | `retrieve` on the function returned a `moved_link` row with the rule quote, the cited handle and the current handle. `retrieve` on the bytes now at the old offsets returned no row. |
+| `find_decisions` in nearly the rule's words, before re-confirming | No candidate. `withheld` named the notebook, title, entry and the link as `moved` with its current handle. The clarification named the withheld rule. 741 bytes. |
+| An unrelated payroll and billing question | No candidate and no `withheld` key. |
+| `reconfirm_link` without `to` | Committed at revision 3 with basis `identical_bytes`. `inspect` shows the cited handle, the confirmed handle and the author. |
+| The same question and read afterwards | `find_decisions` returned the rule as a candidate with a fresh link (901 bytes); `retrieve` on that handle returned the code with a `current` row (757 bytes). Two reads. |
+| Control: a decision saved at `1ffd0fc` against two spans of `src/task_context.rs` that later commits rewrote | Both links read `changed` at `49bbc0a` and at `34865b1`. `reconfirm_link` without `to` was refused and named the state. |
+| Reindex at `34865b1` | The re-confirmed link stayed fresh; the file did not change again. |
+| Export checked with Git alone | From the exported record's path, length, digest and first bytes, `git show COMMIT:path` found the bytes at lines 388 (`2144151`) and 393 (`49bbc0a`, `34865b1`) and not at `1ffd0fc`, which predates the function. No Foundry process took part in that check. |
+
+The two-read figure is from a store with two notebooks. It is not a comparison
+with the four reads measured on the everyday store, which holds 19.
+
+**Fixture tests.** Six new tests in `tests/task_context.rs` and six unit tests
+cover moved, repeated, changed, unanchored, missing and damaged sources, the
+withheld list and its bound of four, the disclosure bar, every refusal of
+`reconfirm_link`, an unchanged decision identity after re-confirmation, and a
+link that moves a second time. The existing drift test passes unchanged. One
+gateway test gained a linked file to show the live host view keeps plain links.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `6c4d2d5`, Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,367 passed, zero failed and 35 ignored. The pilot-capture
+unit tests passed 133 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `2bec71c99a9529690c1b3a6a1bd9a11cc0ce628cc6ab38037ad87faa9893cc37` |
+| `test.log` | `6ccbb249e80fe7a9c98af2e579ffb55162c44b3c38ff86f4faf0c87fd04d0215` |
+| `pilot-clippy.log` | `7877b6ca706216489eb78bdfacc29ac721e3557dd8bae6195de276e35e391cb9` |
+| `pilot-test.log` | `a6954dca203773ab989548f377357ecd902cb3d0f285312d8cfedcfcbaef3169` |
+| `msrv-check.log` | `74c7649b4bd26ce12458d50bea630b1e3540d58a5fa84f7dea3e787d670bf5c0` |
+| `msrv-clippy.log` | `c8e2f355281c7ffba4d71cbe2d55a0f67f3df739378fe13781cb5b24961c6d2d` |
+| `msrv-pilot-check.log` | `4d8e291a18fd08a0af5766a93457e8200b6ea20954d54549fe49d94a4cd8c099` |
+
+**Not done.** The everyday project owner still runs `f5b4684`; it was not
+upgraded, and its seven stale links were not re-cited. No ChatGPT chat read the
+new fields. No model or agent ran, so this shows the behavior, not a benefit to
+a task. Native macOS acceptance was not run. Drive was not changed. An older
+binary rejects a notebook that carries link state, so installing this build on
+the everyday store is one-way for notebooks written afterwards. The review of
+this change was an in-session self-review by separate reader agents.
 
 ## Everyday ChatGPT project rollout — 2026-12-03
 

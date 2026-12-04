@@ -46,11 +46,15 @@ impl Engine {
             return Ok(lookup);
         };
         let needs_decision = if candidates.is_empty() {
-            lookup["recovery_question"].is_string() || lookup["clarification"].is_string()
+            // A withheld rule did match the wording. Ranking the remaining
+            // decisions would offer a different one in its place.
+            lookup.get("withheld").is_none()
+                && (lookup["recovery_question"].is_string() || lookup["clarification"].is_string())
         } else {
             candidates.iter().all(|c| c["kind"] == "attributed_account")
         };
-        let already_offered = repeated_match_decision(candidates);
+        let already_offered = repeated_match_decision(candidates)
+            .map(|(task, entry)| (task.to_owned(), entry.to_owned()));
         if !needs_decision && already_offered.is_none() {
             return Ok(lookup);
         }
@@ -61,6 +65,9 @@ impl Engine {
         };
         let mut passages = Vec::new();
         let mut passage_bytes = 0;
+        // Decisions skipped for a link that is not fresh. Reported as a count
+        // only, and only for a finished scan: ranking has no wording bar.
+        let mut stale = 0_usize;
         {
             let tx = self.db.begin_read()?;
             let table = tx.open_table(TASKS)?;
@@ -80,10 +87,11 @@ impl Engine {
                     {
                         continue;
                     }
-                    if source_links(&tx, entry)?
+                    if source_links(&tx, item)?
                         .iter()
                         .any(|link| link["status"] != "fresh")
                     {
+                        stale += 1;
                         continue;
                     }
                     let reference = task.decision_ref(item)?;
@@ -108,6 +116,9 @@ impl Engine {
                     });
                 }
             }
+        }
+        if stale > 0 {
+            lookup["semantic_stale_omitted"] = json!(stale);
         }
         if passages.is_empty() {
             return Ok(lookup);
@@ -153,7 +164,9 @@ impl Engine {
         for (_, ranked_by_wording, passage) in ranked {
             control.check()?;
             let reference = &passage.reference;
-            if already_offered == Some((reference.task_id.as_str(), reference.entry_id.as_str())) {
+            if already_offered.as_ref().is_some_and(|(task, entry)| {
+                *task == reference.task_id && *entry == reference.entry_id
+            }) {
                 continue;
             }
             let Some(raw) = table.get(reference.task_id.as_str())? else {
@@ -177,8 +190,9 @@ impl Engine {
             if task.decision_ref(item)? != *reference {
                 continue;
             }
-            let links = source_links(&tx, &item.entry)?;
+            let links = source_links(&tx, item)?;
             if links.iter().any(|link| link["status"] != "fresh") {
+                stale += 1;
                 continue;
             }
             let mut lead = citation(&task, item, 0, &passage.quote, links);
@@ -195,6 +209,9 @@ impl Engine {
             if leads.len() == lead_limit {
                 break;
             }
+        }
+        if stale > 0 {
+            lookup["semantic_stale_omitted"] = json!(stale);
         }
         lookup["semantic_fallback"] = json!("local_decision_passages");
         lookup["semantic_leads"] = json!(leads);
@@ -430,6 +447,13 @@ mod tests {
                 .unwrap();
             assert_eq!(unchanged, ordinary);
         }
+        let withheld = json!({"candidates":[],"clarification":"A rule was withheld.","withheld":[{"entry_id":"first"}]});
+        let unchanged = engine
+            .semantic_decision_leads(&workspace, withheld.clone(), &ctl, |_| {
+                panic!("a withheld rule already answers the wording")
+            })
+            .unwrap();
+        assert_eq!(unchanged, withheld);
         let unavailable = engine
             .semantic_decision_leads(&workspace, lookup.clone(), &ctl, |_| {
                 Err("provider_busy".into())
@@ -487,5 +511,104 @@ mod tests {
             )
             .unwrap();
         assert_eq!(result["semantic_leads"][0]["entry_id"], "tail");
+    }
+
+    #[test]
+    fn counts_decisions_skipped_for_a_stale_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir(&root).unwrap();
+        let engine = Engine::initialize(&dir.path().join("store"), &root).unwrap();
+        let workspace = engine.workspace_id().unwrap();
+        let ctl = Control::unbounded();
+        let send = |id: &str, command| {
+            let r = crate::task_context::parse(
+                json!({"workspace_id":workspace,"task_id":id,"command":command}),
+            )
+            .unwrap();
+            engine.task_context(&r, &ctl).unwrap()
+        };
+        let add = |id: &str, words: &str, links: Value| json!({"op":"add","entry":{"id":id,"kind":"decision","text":words,"author":"owner","provenance":"meeting","source_links":links}});
+        let rule = "fn export_guard() -> bool { true }";
+        let source = format!("fn unrelated() {{}}\n{rule}\n");
+        let moved = format!("// audited\n{source}");
+        engine.replace_source("export.rs", &source).unwrap();
+        let start = source.find(rule).unwrap();
+        let handle = format!(
+            "export.rs#{start}-{}@{}.{}",
+            start + rule.len(),
+            &crate::digest(source.as_bytes())[..32],
+            &workspace[..16]
+        );
+        let guard = "Sealed ledgers leave only after two custodians countersign.";
+        let rev = send("a-guard", json!({"op":"create","title":"Export"}))["revision"].clone();
+        send(
+            "a-guard",
+            json!({"op":"apply","expected_revision":rev,"edits":[add("guard",guard,json!([handle]))]}),
+        );
+        let lookup = json!({"candidates":[],"matching":0,"recovery_question":"Which feature?"});
+        let rank = |lookup: &Value, scored: &dyn Fn()| {
+            engine
+                .semantic_decision_leads(&workspace, lookup.clone(), &ctl, |texts| {
+                    scored();
+                    Ok(vec![0.9; texts.len()])
+                })
+                .unwrap()
+        };
+        let fresh = rank(&lookup, &|| ());
+        assert_eq!(fresh["semantic_leads"][0]["entry_id"], "guard");
+        let keys: Vec<_> = fresh.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(
+            keys,
+            [
+                "candidates",
+                "matching",
+                "recovery_question",
+                "semantic_fallback",
+                "semantic_leads"
+            ]
+        );
+        // A line above the linked bytes moves them: the link is not fresh.
+        engine.replace_source("export.rs", &moved).unwrap();
+        let skipped = rank(&lookup, &|| panic!("no current decision to rank"));
+        assert_eq!(skipped["semantic_stale_omitted"], 1);
+        assert!(skipped.get("semantic_leads").is_none());
+        assert!(!skipped.to_string().contains("custodians"), "{skipped}");
+        // The same skip after scoring, when the link moves during inference.
+        engine.replace_source("export.rs", &source).unwrap();
+        let raced = rank(&lookup, &|| {
+            engine.replace_source("export.rs", &moved).unwrap();
+        });
+        assert_eq!(raced["semantic_leads"], json!([]));
+        assert_eq!(raced["semantic_stale_omitted"], 1);
+        // A scan stopped by the passage budget did not finish; it counts nothing.
+        let long = |i: usize, j: usize| {
+            let mut words = format!("Decision {i} {j}.");
+            while words.len() < PASSAGE_BYTES {
+                words.push_str(" Spare.");
+            }
+            words.truncate(PASSAGE_BYTES);
+            words
+        };
+        for i in 0..17 {
+            let task = format!("z-{i:02}");
+            let mut rev = send(&task, json!({"op":"create","title":"Bulk"}))["revision"].clone();
+            for batch in 0..4 {
+                let edits: Vec<_> = (0..32)
+                    .map(|k| {
+                        let j = batch * 32 + k;
+                        add(&format!("d{j}"), &long(i, j), json!([]))
+                    })
+                    .collect();
+                rev = send(
+                    &task,
+                    json!({"op":"apply","expected_revision":rev,"edits":edits}),
+                )["revision"]
+                    .clone();
+            }
+        }
+        let stopped = rank(&lookup, &|| panic!("the pool is over budget"));
+        assert_eq!(stopped["semantic_fallback"], "passage_budget");
+        assert!(stopped.get("semantic_stale_omitted").is_none());
     }
 }

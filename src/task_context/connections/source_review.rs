@@ -190,7 +190,7 @@ impl Task {
                 if item.capture_revision.unwrap_or(0) != pick.capture_revision
                     || origin.superseded(&item.entry.id)
                     || !item.view.selected
-                    || source_links(tx, &item.entry)?
+                    || source_links(tx, item)?
                         .iter()
                         .any(|v| v["status"] != "fresh")
                 {
@@ -381,13 +381,7 @@ impl SourceCitation {
             .text
             .get(self.offset..self.end)
             .ok_or_else(|| FoundryError::CorruptStore("citation outside original".into()))?;
-        v["original"] = citation(
-            &origin,
-            old,
-            self.offset,
-            quote,
-            source_links(tx, &old.entry)?,
-        );
+        v["original"] = citation(&origin, old, self.offset, quote, source_links(tx, old)?);
         let mut latest = old;
         while let Some(next) = origin
             .entries
@@ -404,7 +398,7 @@ impl SourceCitation {
             v["status"] = json!("source_deselected");
             return Ok(v);
         }
-        let links = source_links(tx, &latest.entry)?;
+        let links = source_links(tx, latest)?;
         let stale = links.iter().find(|l| l["status"] != "fresh");
         let status = match stale {
             Some(link) if link["status"] == "missing" => "indexed_source_missing",
@@ -576,6 +570,17 @@ impl Task {
     }
 }
 
+/// Quote the head of an entry; `peek` pages the rest. A cut quote says so.
+fn head_citation(task: &Task, item: &StoredEntry, links: Vec<Value>) -> Value {
+    let original = &item.entry.text;
+    let mut quote = citation(task, item, 0, prefix(original, PASSAGE_BYTES), links);
+    if original.len() > PASSAGE_BYTES {
+        quote["original_bytes"] = json!(original.len());
+        quote["quote_complete"] = json!(false);
+    }
+    quote
+}
+
 /// Follow the feature's existing documented decision reference. A recreated
 /// same-name decision has a different token and cannot inherit the old support.
 fn decision_supports(
@@ -596,20 +601,14 @@ fn decision_supports(
     if owner.decision_ref(decision)? != *reference {
         return Ok((via, Vec::new()));
     }
-    let links = source_links(tx, &decision.entry)?;
+    let links = source_links(tx, decision)?;
     via["status"] = json!(if links.iter().all(|l| l["status"] == "fresh") {
         "current"
     } else {
         "decision_source_changed"
     });
     via["feature"] = json!(owner.title);
-    via["decision"] = citation(
-        &owner,
-        decision,
-        0,
-        prefix(&decision.entry.text, PASSAGE_BYTES),
-        links,
-    );
+    via["decision"] = head_citation(&owner, decision, links);
     let mut supports = Vec::new();
     for link in owner
         .active_citations()
@@ -669,6 +668,7 @@ impl Engine {
         let table = tx.open_table(TASKS)?;
         let words = NoteWords::new(query);
         let mut claims = Vec::new();
+        let mut sources = LinkSources::default();
         let mut next = None;
         let mut position = None;
         let mut scanned = 0;
@@ -727,7 +727,7 @@ impl Engine {
                         }
                     }
                 }
-                let links = source_links(&tx, &entry.entry)?;
+                let links = source_links(&tx, entry)?;
                 let changed = supports.iter().any(|s| s["status"] != "current")
                     || links.iter().any(|l| l["status"] != "fresh")
                     || (!dependency.is_null() && dependency["status"] != "current");
@@ -743,7 +743,9 @@ impl Engine {
                     } else {
                         "current"
                     };
-                    claims.push(json!({"feature":feature.title,"claim":citation(&feature,entry,0,prefix(&entry.entry.text,PASSAGE_BYTES),links),
+                    // Only a claim that is shown has its links located.
+                    let links = located_links(&tx, entry, &mut sources)?;
+                    claims.push(json!({"feature":feature.title,"claim":head_citation(&feature,entry,links),
                         "review_status":why,"question_match":matching,"supports":supports,"declared_dependency":dependency}));
                 }
                 position = Some(format!("{}:{}", key.value(), entry.entry.id));

@@ -145,6 +145,45 @@ fn omp_synthetic_session_imports_exact_normalized_totals() {
     assert!(!json.contains("fit_prefix"), "no tool arguments in output");
 }
 
+/// Codex Desktop in code mode runs MCP calls inside one `exec` call and logs
+/// each as an `event_msg` `item_completed` `McpToolCall` item. `codex-v1`
+/// names each such call `<server>.<tool>` and marks the row `nested`. An item
+/// whose id is already a top-level call is that call's mirror and is not
+/// counted twice. A repeated item id counts once, and an item without a server
+/// counts as unparsed. The wrapper keeps only its own direct output.
+#[test]
+fn codex_counts_mcp_calls_nested_in_code_mode_once() {
+    let path = fixture("codex-code-mode.jsonl");
+    let summary = import_session(UsageHost::Codex, &path).unwrap();
+
+    assert_eq!(summary.recipe, "codex-v1");
+    assert_eq!(summary.usage_records, 1);
+    assert_eq!(summary.provider_usage.input_tokens, 2000);
+    assert_eq!(summary.provider_usage.total_tokens, 2090);
+    assert_eq!(summary.assistant_messages, 1);
+
+    // "hi\nZq7vXk2MwPt9" is 15 bytes / 12 tokens and "lookup result bytes"
+    // 19 bytes / 3 tokens, as measured for codex-rollout.jsonl.
+    assert_eq!(
+        serde_json::to_value(&summary.tools).unwrap(),
+        serde_json::json!({
+            "exec": {"calls": 1, "result_bytes": 15, "result_o200k_estimate": 12},
+            "js": {"calls": 1, "result_bytes": 19, "result_o200k_estimate": 3},
+            "fixture-foundry.task_context": {
+                "calls": 2, "result_bytes": 19, "result_o200k_estimate": 3, "nested": true
+            },
+            "fixture-foundry.status": {
+                "calls": 1, "result_bytes": 15, "result_o200k_estimate": 12, "nested": true
+            },
+        })
+    );
+    assert_eq!(summary.unattributed_results, 0);
+    assert_eq!(summary.unparsed_lines, 1, "the item without a server");
+
+    let json = summary.to_json();
+    assert!(!json.contains(MARKER), "no content bytes in output");
+}
+
 #[test]
 fn codex_synthetic_rollout_imports_exact_normalized_totals() {
     let path = fixture("codex-rollout.jsonl");

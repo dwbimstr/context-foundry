@@ -29,7 +29,7 @@
 //!   tokenizer as delivery counting and is labeled an estimate because the
 //!   host's model may use another tokenizer.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 
@@ -90,6 +90,11 @@ pub struct ToolCounters {
     pub calls: u64,
     pub result_bytes: u64,
     pub result_o200k_estimate: u64,
+    /// `codex-v1` only: an MCP call that ran inside a code-mode wrapper such
+    /// as `exec`. Its result bytes reached the wrapper's runtime, not
+    /// necessarily the model, and are never part of the wrapper's own bytes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nested: bool,
 }
 
 /// The one JSON object `foundry usage import` prints (counters only).
@@ -303,6 +308,23 @@ impl Tools {
         classified
     }
 
+    /// One MCP call that ran inside a code-mode wrapper, under
+    /// `<server>.<tool>`, with its result text counted directly (no id join).
+    fn nested(&mut self, name: String, text: &str) {
+        let counters = self.by_name.entry(name).or_default();
+        counters.nested = true;
+        counters.calls += 1;
+        counters.result_bytes = counters
+            .result_bytes
+            .checked_add(text.len() as u64)
+            .expect("result bytes fit u64 under the input bound");
+        let estimate = crate::response::count_tokens(text) as u64;
+        counters.result_o200k_estimate = counters
+            .result_o200k_estimate
+            .checked_add(estimate)
+            .expect("token estimates fit u64 under the input bound");
+    }
+
     /// One tool result joined to its call by id; an id joining nothing counts
     /// in `unattributed_results`. Byte and estimate sums are checked: the
     /// input bound keeps them far from u64, so a failure is a defect, not a
@@ -492,9 +514,16 @@ fn import_omp<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> AR
 /// `info.total_token_usage` is used once and never summed, because its
 /// values are cumulative; tool results are `response_item`
 /// `function_call_output`/`custom_tool_call_output` entries joined by
-/// `call_id` to `function_call`/`custom_tool_call` names.
+/// `call_id` to `function_call`/`custom_tool_call` names. Codex Desktop in
+/// code mode also logs each MCP call made inside a wrapper such as `exec` as
+/// an `event_msg` `item_completed` `McpToolCall` item; those count once per
+/// item id as `<server>.<tool>` rows marked `nested`, except an item whose id
+/// is a top-level call, which mirrors a call already counted.
 fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> AResult<()> {
     let mut last: Option<RecordUsage> = None;
+    // (item id, `<server>.<tool>`, result text), resolved after every line so
+    // a mirror is recognized whichever of the two lines comes first.
+    let mut mcp_items: Vec<(String, String, String)> = Vec::new();
     for line in lines {
         let Some(value) = parse_line(line, &mut out.unparsed_lines) else {
             continue;
@@ -515,8 +544,15 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
                 }
             }
             Some("event_msg") => {
-                if payload.get("type").and_then(Value::as_str) != Some("token_count") {
-                    continue;
+                match payload.get("type").and_then(Value::as_str) {
+                    Some("token_count") => {}
+                    Some("item_completed") => {
+                        if let Some(item) = mcp_tool_call(payload, &mut out.unparsed_lines) {
+                            mcp_items.push(item);
+                        }
+                        continue;
+                    }
+                    _ => continue,
                 }
                 let Some(info) = payload.get("info").and_then(Value::as_object) else {
                     out.unparsed_lines += 1;
@@ -560,10 +596,41 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
             _ => {}
         }
     }
+    let mut seen = HashSet::new();
+    for (id, name, text) in mcp_items {
+        if out.tools.calls_by_id.contains_key(&id) || !seen.insert(id) {
+            continue;
+        }
+        out.tools.nested(name, &text);
+    }
     if let Some(last) = last {
         out.totals.admit(&last, true)?;
     }
     Ok(())
+}
+
+/// The id, `<server>.<tool>` name and result text of one `item_completed`
+/// `McpToolCall` item; any other item is `None`. An `McpToolCall` without an
+/// id, server or tool counts as unparsed.
+fn mcp_tool_call(
+    payload: &serde_json::Map<String, Value>,
+    unparsed: &mut u64,
+) -> Option<(String, String, String)> {
+    let item = payload.get("item").and_then(Value::as_object)?;
+    if item.get("type").and_then(Value::as_str) != Some("McpToolCall") {
+        return None;
+    }
+    let field = |key: &str| {
+        item.get(key)
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+    };
+    let (Some(id), Some(server), Some(tool)) = (field("id"), field("server"), field("tool")) else {
+        *unparsed += 1;
+        return None;
+    };
+    let text = text_parts(item.get("result").and_then(|result| result.get("content")));
+    Some((id.to_owned(), format!("{server}.{tool}"), text))
 }
 
 /// Import one host session file (offline; no store, no provider).

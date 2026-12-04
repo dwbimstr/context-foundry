@@ -1997,6 +1997,17 @@ fn unparsed_sources(searcher: &tantivy::Searcher, fields: &Fields) -> FResult<Pa
 /// workspace, existence, digest, then a full chunk reconstruct/verify (length
 /// and SHA-256) followed by range and UTF-8 boundary checks.
 pub(crate) fn validate_link_span(tx: &WriteTransaction, bound: &str, handle: &str) -> FResult<()> {
+    verified_link_span(tx, bound, handle).map(|_| ())
+}
+
+/// [`validate_link_span`], returning the verified body and the handle's byte
+/// range in it, so a caller can describe the linked bytes without a second
+/// reconstruct. The digest is compared before any chunk is read.
+pub(crate) fn verified_link_span(
+    tx: &WriteTransaction,
+    bound: &str,
+    handle: &str,
+) -> FResult<(String, std::ops::Range<usize>)> {
     let parsed = HandleRef::parse(handle)?;
     if !bound.starts_with(&parsed.ws16) {
         return Err(FoundryError::WrongWorkspace);
@@ -2021,7 +2032,7 @@ pub(crate) fn validate_link_span(tx: &WriteTransaction, bound: &str, handle: &st
     if !valid_empty && !valid_span {
         return Err(FoundryError::InvalidRange);
     }
-    Ok(())
+    Ok((body, parsed.start as usize..parsed.end as usize))
 }
 
 /// The derived search document of one memory record (008): `kind:"memory"`,

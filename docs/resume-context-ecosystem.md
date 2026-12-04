@@ -7,20 +7,61 @@
 
 A code read can now return its saved review rule. A pre-commit comparison names the affected code, callers, tests and governing entries. The shared owner serves code and decision semantics with one local worker, and a single handoff call saves the decision and open question together. The desktop, CLI, worktree and host-configuration checks are recorded in [code and notebook review](validation.md#code-and-notebook-review-on-one-owner--2026-12-03).
 
-The everyday ChatGPT project runs `f5b4684` on the original store with
-its decision-only Gemma profile. A fresh chat compared `src/mcp/tools.rs`
+The everyday ChatGPT project runs `33e4173` on the original store with
+its decision-only Gemma profile. On `f5b4684` a fresh chat compared `src/mcp/tools.rs`
 at the reported minimum of 3,260 tokens. The partial report retained the
 Rust `impl`, its methods and syntax-based caller and test candidates.
 Both ordinary code reads returned the same current restore requirement.
 [Installed repair and fresh-chat replay](validation.md#rust-impl-comparisons-on-the-everyday-project-owner--2026-12-03).
 
-**Updated 2026-12-03.** This section owns current status. Dated entries below
+**Updated 2026-12-04.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
 It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
+
+**Whole-chat usage of the two desktop chats, December 4.** Foundry's existing Codex
+import read both December 1 desktop chats:
+- the 57-read chat used 336,882 input tokens, 96% of them cached;
+- the 11-read chat used 187,577.
+
+At first it could not count their Foundry reads. Codex Desktop had logged them
+inside a code-mode `exec`, which the recipe did not read. On the owner's choice,
+`codex-v1` now counts each nested call once: 57 and 11 Foundry calls, matching
+the recorded reads. The amendment is merged
+([#72](https://github.com/dwbimstr/context-foundry/pull/72)) and runs on the
+everyday project owner.
+[Receipt](validation.md#host-usage-of-the-two-recorded-desktop-chats--2026-12-04),
+[install](validation.md#counting-nested-calls-on-the-everyday-project-owner--2026-12-04).
+
+**Replies that say what they left out, December 4.** On branch
+`experimental/name-what-was-left-out`, decision recall now:
+- returns a whole constraint;
+- marks a cut requirement with its original size;
+- names matching decisions beyond the two candidates;
+- counts the ones it skipped for a stale link.
+
+`render`, code reads and `diff_impact` each state why their reply is partial.
+The notebook tool's size cap is now 20,000 bytes (owner, 2026-12-04). Gates and a
+before-and-after replay passed. The everyday owner now runs `13adaec`. There,
+the restore question returns its requirement whole, including the final
+instruction the old build cut. No chat has read the new replies.
+[Gates, replay and limits](validation.md#naming-what-a-bounded-reply-left-out--2026-12-04) ·
+[Everyday rollout](validation.md#naming-what-was-left-out-on-the-everyday-project-owner--2026-12-04).
+
+**Rule links that survive a file edit, December 4.** A notebook link now
+records the bytes it cites. After
+an indexed edit a code read shows the rule on the moved function as `moved_link`,
+decision recall names the rule it withheld, and one attributed `reconfirm_link`
+makes the link fresh again without changing the entry. The replay used a new
+store over this repository's own history. The everyday owner then moved to
+`33e4173`: six of its seven stale links were re-cited, nine of ten links are
+fresh, and the restore question reaches its rule and code in two reads. No
+ChatGPT chat has read the upgraded owner yet.
+[Replay, gates and limits](validation.md#a-saved-rule-stays-attached-to-moved-code--2026-12-04) ·
+[Everyday rollout](validation.md#rule-links-on-the-everyday-project-owner--2026-12-04).
 
 **Local agent edits, December 2–3.** On two disposable archive repairs the pilot
 host found the current decision among 128 notebooks from the proposal key in

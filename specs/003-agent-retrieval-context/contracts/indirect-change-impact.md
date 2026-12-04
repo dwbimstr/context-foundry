@@ -118,7 +118,10 @@ With experimental task context enabled, an ordinary code read should quote the
 selected decision, constraint or requirement whose explicit source link overlaps
 the delivered bytes. Include the notebook, entry, revision, author and citation.
 An unrelated source read stays quiet. A changed digest makes the old citation a
-review item. Superseded or deselected entries cannot govern a read. References
+review item. Linked bytes found intact exactly once are followed to their current
+position as `moved_link` under the
+[link rules](shared-source-review.md#a-code-link-after-an-indexed-edit).
+Superseded or deselected entries cannot govern a read. References
 keep their own workspace identity. The client can request `no_governance: true`.
 Budget and charge the actual text sent, including each annotation.
 
@@ -140,8 +143,14 @@ Rust `impl` may lack an exact compiler definition. Its indexed row reports
 with the methods and other affected units. A missing source has its
 own status. Multi-line insertions and deletions can yield a conservative
 range. Each report accepts one to eight paths and up to 1 MiB of source per
-file. Bounded evidence windows set `partial`, and insufficient output budget
-returns a retry threshold. Use `boundary_config` for published boundary facts.
+file. Bounded evidence windows set `partial`. Whenever `partial` is true,
+`partial_reasons` counts how often each bound fired, by fixed code:
+`not_indexed`, `file_budget`, `unit_limit` (16 touched units in a file or 32
+changed names), `references_more`, `caller_limit`, `candidate_limit`,
+`candidate_source_unavailable` (a candidate file missing, over budget or
+changed), `candidate_hits_limit`, `governance_scan_limit` and
+`governance_row_limit`. The key is absent when nothing was cut. Insufficient
+output budget returns a retry threshold. Use `boundary_config` for published boundary facts.
 
 The notebook command `handoff` takes a title, author, source, decision and
 expected revision. Zero creates a notebook. A current revision updates it.
