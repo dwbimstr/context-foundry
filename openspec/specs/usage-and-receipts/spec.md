@@ -27,7 +27,7 @@ Evidence: src/config.rs `BudgetConfig::from_object` · tests/mcp.rs::budget_conf
 - **WHEN** the budget file sets `session_context_tokens` to `null`, or `max_context_tokens` above 32768
 - **THEN** the policy is refused
 
-### Requirement: Budget policy file limits without a test
+### Requirement: Budget policy file limits
 The budget policy reader SHALL refuse a file larger than 64 KiB, a file whose top level is not exactly one `foundry_budget` object, a `v` other than 1, and any field name it does not know.
 
 Evidence: src/config.rs `BudgetConfig::parse`, `BudgetConfig::from_object`; src/adapter_cli.rs `read_budget` · no test found
@@ -46,7 +46,7 @@ Evidence: src/config.rs `BudgetConfig::require_delivery` · tests/mcp.rs::host_r
 - **THEN** the command exits 2, standard error carries `{"code":"budget_scope_unsupported",...}`, standard output is empty and no store directory exists
 
 ### Requirement: Effective budget
-A delivery is the one text block the server returns for a tool call. `search`, `context` and `retrieve` SHALL deliver within the effective budget: the smallest of the caller's `tokens` request, the context ceiling and what remains of the session allowance.
+Every budgeted tool call (`search`, `context`, `retrieve`, `references`, `diff_impact`, `memory` search) SHALL return one text block within the effective budget: the smallest of the caller's `tokens` request, the context ceiling and the remaining session allowance.
 
 Evidence: src/mcp.rs `Shared::reserve_effective` · tests/mcp.rs::every_delivery_names_the_boundary_that_limited_its_budget, ::a_launched_server_enforces_the_budget_policy_handed_over_by_connect
 
@@ -103,7 +103,7 @@ Evidence: src/mcp/tools.rs `deliver_inner` · tests/mcp.rs::an_exhausted_session
 - **THEN** the call returns an error with code `budget_exhausted` and `retryable: false`
 
 ### Requirement: A spent allowance refuses before any retrieval work
-When nothing remains of the session allowance, the server SHALL refuse a valid call before doing any retrieval work. A malformed request MUST still be refused as `invalid_argument`, not as exhaustion.
+When nothing remains of the session allowance, the server SHALL refuse the call before doing any retrieval work, and its message SHALL give an outcome-free minimum: the operation's packing floor, or 32768 for a whole-or-nothing outline whose size depends on the source.
 
 Evidence: src/mcp/tools.rs `deliver_inner` · tests/mcp.rs::a_zero_allowance_refusal_names_the_session_bound_and_a_sufficient_minimum, ::a_zero_allowance_references_refusal_advertises_the_conservative_floor
 
@@ -114,6 +114,10 @@ Evidence: src/mcp/tools.rs `deliver_inner` · tests/mcp.rs::a_zero_allowance_ref
 #### Scenario: The advertised minimum works
 - **WHEN** the refused `search` is retried with the minimum from the refusal after the first call has finished
 - **THEN** it succeeds within that minimum
+
+#### Scenario: An outline cannot predict its size
+- **WHEN** a `retrieve` outline request arrives while another call holds the whole allowance
+- **THEN** it is refused with `budget_exhausted` and a minimum of 32768 tokens
 
 ### Requirement: Refused calls are never charged
 Each tool call SHALL reserve its effective budget once and settle it once. A call that ends in any refusal (exhausted allowance, budget too small, server busy, engine error, deadline or cancellation) MUST return its whole reservation, leaving the allowance as it was.
@@ -296,7 +300,7 @@ Evidence: src/receipts.rs `Receipt::parse` · tests/mcp.rs::receipts_validate_de
 - **WHEN** a receipt line has `cost_microunits` but no `currency` or `cost_basis`
 - **THEN** the line is not accepted as a receipt
 
-### Requirement: Receipt limits without a test
+### Requirement: Receipt field limits
 The receipt reader SHALL refuse a receipt over 16 KiB, a `v` other than 1, an identifier that is blank or longer than 256 bytes, a `currency` that is not three uppercase ASCII letters, a `cost_basis` other than `reported` or `calculated`, a calculated cost without `ratecard_id`, and a `ratecard_id` on any other receipt.
 
 Evidence: src/receipts.rs `Receipt::parse`, `RECEIPT_MAX_BYTES` · no test found
@@ -544,6 +548,15 @@ Evidence: src/usage.rs `import_session` · tests/usage.rs::oversize_file_refuses
 - **WHEN** one line of the session is 32 MiB plus one byte
 - **THEN** the command exits 2 with code `usage_input_too_large`
 
+### Requirement: An unreadable session file is a named failure
+When the session file cannot be opened or read, `foundry usage import` SHALL fail with the error code `usage_input_unreadable` and exit code 1, and print no summary.
+
+Evidence: src/usage.rs `import_session` · no test found
+
+#### Scenario: A missing session file
+- **WHEN** `foundry usage import --host codex --session FILE` names a file that does not exist
+- **THEN** the command exits 1 with code `usage_input_unreadable` and standard output is empty
+
 ### Requirement: Import refuses totals it cannot represent
 Every addition the import performs SHALL be overflow-checked on unsigned 64-bit integers, including the additions inside one record and the final input-plus-output total. A sum that does not fit MUST be refused with the error code `usage_overflow` and exit code 1.
 
@@ -641,7 +654,7 @@ Evidence: src/usage/economics.rs `report`; src/receipts.rs `summarize_disjoint` 
 - **WHEN** one attempt's receipt file holds the same receipt twice
 - **THEN** the report is produced and that file's summary shows `duplicate_retries_ignored: 1`
 
-### Requirement: Economics manifest limits without a test
+### Requirement: Economics manifest limits
 The economics command SHALL refuse, with the error code `economics_invalid`: a manifest over 128 KiB or with unknown fields; no attempts or more than 256; repeated attempt ids; more than four shared phases or a repeated phase; a `reuse_completions` of zero; a receipt path that is not a regular file or is listed twice; and receipt files over 64 MiB together.
 
 Evidence: src/usage/economics.rs `report`, `Manifest` · no test found
