@@ -23,6 +23,62 @@ along with the focused direct compiler-reference contract, Clippy, formatting
 and the core compile check. The fresh chat made read-only calls against the
 existing index. The rollout used no paid run.
 
+## Rule links on the everyday project owner — 2026-12-04
+
+The project owner moved from `f5b4684` to `33e4173`, the merge of the
+[rule-link change](#a-saved-rule-stays-attached-to-moved-code--2026-12-04). A
+locked, offline default-feature build produced the installed executable with
+SHA-256 `f21343e2017892004cdbbf84dfcbb9a119e9d3aa6c5a4cec0e412eaa0d971e5d`.
+Only the project listener restarted; the four other Foundry server processes
+kept their PIDs. The launcher changed only in its binary path. Workspace ID,
+store ID, store location, schema 12, source revision 750, 441 sources and zero
+pending were identical before and after.
+
+The store was copied while no process held it, and the copy compared identical
+file by file. It is at `runs/rule-links-2026-12-04/rollout/store-backup-f5b4684-r750`,
+with the earlier launcher beside it. An older binary rejects a notebook that
+carries link state, so going back means stopping the owner and restoring both.
+
+**Links.** Before the change the 19 notebooks held 10 links on current entries:
+three fresh and seven stale. Afterwards nine are fresh.
+
+| Link | Action |
+| --- | --- |
+| `core-cli-mcp-distribution / verified-restore-location` → `src/store/lifecycle.rs` | Re-confirmed at lines 393–395. Git showed the cited bytes unchanged and in one place. |
+| `desktop-check-handoff-112bee0 / verified-revision-archive-8f4ec92` → `src/task_context.rs` | Re-confirmed at lines 1589–1615, same check. |
+| `restore-location-handoff / restore-location-check` → `docs/release.md` | Re-confirmed at lines 260–268, same check. |
+| `restore-location-handoff / restore-location-check` → `src/store/lifecycle.rs` | Re-confirmed at lines 393–395, same check. |
+| `retained-copy-readback / verified-retention-code` → the forget guard in `src/task_context.rs` | The code changed: the removal moved into `remove_live_copy`. The revision comparison and the returned map are as the entry describes, so the link was re-cited to lines 1708–1731. |
+| `retained-copy-readback / verified-retention-code` → the dispatcher in `src/task_context.rs` | The match gained two commands. `Forget` still routes to `task_mutate`, so the link was re-cited to lines 966–978. |
+| `restore-location-handoff`, the captured release passage | Left stale. A captured original is not re-confirmed; `source_review` already finds its passage again. |
+
+Every link predates link state, so all six went through `reconfirm_link` with
+an explicit `to` and carry basis `operator_selected`. The author on each is
+Claude Code on the project owner's instruction; the two changed links also say
+the statement was re-read against the changed code. No entry text changed.
+Three historical entries still hold stale links; superseded entries are not
+re-confirmed.
+
+**The restore question.** “Before resuming on a restored directory, what do I
+compare besides the workspace ID?”
+
+| | Before, on `f5b4684` | After, on `33e4173` |
+| --- | --- | --- |
+| `find_decisions` | No candidate, `stale_omitted: 2`, and a question saying the passages shared too little of the wording | `restore-location-check` with both links fresh; `stale_omitted: 1` for the captured passage; 1,087 bytes |
+| Read of `Engine::store_location_id`, lines 393–395 | No `gov:` row | A `current` row for `restore-location-check` with its rule; 802 bytes |
+| Reads to reach rule, reason and code | Four, about 9.2 KB, with the symbol name guessed | Two, 1,889 bytes |
+
+An unrelated payroll and billing question still returned no candidate and no
+`withheld` key.
+
+**Not done.** No ChatGPT chat has read the upgraded owner; these calls came from
+a local MCP client on the owner's loopback endpoint. No model ran and no paid
+run was used. The main checkout that this store indexes is nine commits behind
+the branch. When it catches up and reindexes, two of the three links into
+`src/task_context.rs` keep their bytes at new lines and will read `moved`, which
+`reconfirm_link` resolves without `to`. The dispatcher link will read `changed`,
+because the merge added `reconfirm_link` to that match.
+
 ## A saved rule stays attached to moved code — 2026-12-04
 
 Branch `experimental/rule-code-links`, gated at `6c4d2d5`. A notebook link now
