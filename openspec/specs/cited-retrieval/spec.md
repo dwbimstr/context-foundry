@@ -212,7 +212,7 @@ Evidence: src/response.rs `fenced` · tests/mcp.rs::instruction_like_source_text
 - **THEN** all of that text is inside one fenced body and the response's own header is the real one
 
 ### Requirement: Labels and excerpts are single lines
-Labels and excerpts SHALL be written on one line, with every control character except tab replaced by `?`.
+Labels and excerpts SHALL be written on one line, with every ASCII control character except tab replaced by `?`.
 
 Evidence: src/response.rs `single_line` · tests/response.rs::v2_search_locators_pick_the_best_line_with_bounded_single_line_excerpts
 
@@ -273,7 +273,7 @@ Evidence: src/response.rs `pack_search`, `locator` · tests/core.rs::search_text
 - **THEN** the hit line carries the file's handle, `L1`, the label `fn parse_record` and the excerpt `fn parse_record() {}`
 
 ### Requirement: A hit points at its best line with a short excerpt
-`L<line>` SHALL be the unit's best line: for an exact definition its own first line, never a documentation line above it, otherwise the line holding the most distinct query words, the earliest on a tie. The excerpt SHALL be that line without leading whitespace, at most 160 bytes, ending in `…` when cut.
+`L<line>` SHALL be the unit's best line: for an exact definition its own first line, never a documentation line above it, otherwise the line with the most distinct query words, earliest on a tie. The excerpt SHALL be that line without leading whitespace, cut on a character boundary to at most 160 bytes, plus `…` when cut.
 
 Evidence: src/response.rs `excerpt`; src/store.rs `best_line_index` · tests/response.rs::v2_search_locators_pick_the_best_line_with_bounded_single_line_excerpts
 
@@ -614,6 +614,15 @@ Evidence: src/store/context.rs `behavior_terms` · tests/mcp.rs::lexical_behavio
 - **WHEN** the same query is run with `--experimental-behavior-context=false`
 - **THEN** the response does not include the `Session::retry` item
 
+### Requirement: Behavioral support and prose selection can be turned off
+`--experimental-behavior-context=false` on `foundry context` or `foundry mcp` SHALL turn off behavioral support and prose selection, so the query gets the ordinary answer. Both are also off for a read that uses a semantic candidate window (see semantic-retrieval).
+
+Evidence: src/cli.rs `Command::Context`; src/adapter_cli.rs `AdapterCommand::Mcp`; src/store/context.rs `Engine::context_candidates_with` · tests/mcp.rs::lexical_behavior_defaults_on_with_an_explicit_cli_and_mcp_opt_out
+
+#### Scenario: Opting out of behavioral support
+- **WHEN** a caller runs `foundry context --experimental-behavior-context=false "How does Session retry requests?"` on a store where `Session` has a `retry` method
+- **THEN** the response does not contain the `fn Session::retry` item that the default answer contains
+
 ### Requirement: Behavioral support shows the type's matching methods
 Behavioral support SHALL show the type as an address line and up to four of its methods from the same file version whose body contains a meaningful word of the query, in place of the type's own body.
 
@@ -633,7 +642,7 @@ Evidence: src/store/context.rs `behavior_terms` · tests/core.rs::behavioral_con
 - **THEN** the two responses are identical
 
 ### Requirement: A plain-language question without an identifier uses prose selection
-With `--experimental-behavior-context` on (the default), a `context` query SHALL use prose selection when it has no anchor, has at least three words that are all alphabetic, does not begin with `where`, `find`, `locate`, `show` or `who`, and resolves to the `search` strategy.
+With `--experimental-behavior-context` on (the default), a `context` query SHALL use prose selection when it has no anchor, has at least three words of letters only (hyphens and a trailing `?.,:` allowed), does not begin with `where`, `find`, `locate`, `show` or `who`, and resolves to the `search` strategy. Under `auto`, a learned retrieval policy turns it off.
 
 Evidence: src/store.rs `prose_context_query` · tests/core.rs::anchorless_prose_does_not_promote_incidental_common_word_definitions
 
