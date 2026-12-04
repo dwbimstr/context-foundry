@@ -118,7 +118,10 @@ With experimental task context enabled, an ordinary code read should quote the
 selected decision, constraint or requirement whose explicit source link overlaps
 the delivered bytes. Include the notebook, entry, revision, author and citation.
 An unrelated source read stays quiet. A changed digest makes the old citation a
-review item. Superseded or deselected entries cannot govern a read. References
+review item. Linked bytes found intact exactly once are followed to their current
+position as `moved_link` under the
+[link rules](shared-source-review.md#a-code-link-after-an-indexed-edit).
+Superseded or deselected entries cannot govern a read. References
 keep their own workspace identity. The client can request `no_governance: true`.
 Budget and charge the actual text sent, including each annotation.
 

@@ -34,17 +34,18 @@ impl DecisionRef {
 /// to the same file or a copied sentence without that source is insufficient.
 fn exact_rule_sources<'a>(
     tx: &redb::ReadTransaction,
-    decision: &'a Entry,
+    decision: &'a StoredEntry,
 ) -> FResult<BTreeSet<&'a str>> {
     let mut exact = BTreeSet::new();
-    for link in &decision.source_links {
+    let text = decision.entry.text.as_str();
+    for link in decision.link_handles() {
         let h = store::HandleRef::parse(link)?;
-        if h.end - h.start == decision.text.len() as u64
+        if h.end - h.start == text.len() as u64
             && let Some((meta, body)) = crate::boundary::source_in(tx, &h.path)?
             && meta.hash.starts_with(&h.sha32)
-            && body.get(h.start as usize..h.end as usize) == Some(decision.text.as_str())
+            && body.get(h.start as usize..h.end as usize) == Some(text)
         {
-            exact.insert(link.as_str());
+            exact.insert(link);
         }
     }
     Ok(exact)
@@ -100,7 +101,7 @@ impl Task {
         control: &Control,
     ) -> FResult<Value> {
         let decision = self.current_decision(entry_id)?;
-        let links = source_links(tx, &decision.entry)?;
+        let links = source_links(tx, decision)?;
         if links.iter().any(|l| l["status"] != "fresh") {
             return Err(FoundryError::StaleHandle);
         }
@@ -119,7 +120,7 @@ impl Task {
         };
         let reference = self.decision_ref(decision)?;
         let words = NoteWords::new(&decision.entry.text);
-        let exact = exact_rule_sources(tx, &decision.entry)?;
+        let exact = exact_rule_sources(tx, decision)?;
         if let Some(cursor) = after {
             id(cursor)?;
         }
@@ -219,10 +220,9 @@ impl Task {
             if !declared && (e.relies_on.is_some() || prior_kind(e).is_none()) {
                 continue;
             }
-            let shared_source = e
-                .source_links
-                .iter()
-                .find(|link| exact.contains(link.as_str()))
+            let shared_source = item
+                .link_handles()
+                .find(|link| exact.contains(link))
                 .filter(|_| e.kind.protected() && item.sha256 == words.digest);
             let (offset, quote, score) = if declared || shared_source.is_some() {
                 (0, prefix(&e.text, PASSAGE_BYTES), 0)
@@ -237,7 +237,7 @@ impl Task {
                 }
                 (offset, quote, shared.len())
             };
-            let links = source_links(tx, e)?;
+            let links = source_links(tx, item)?;
             if links.iter().any(|l| l["status"] != "fresh") {
                 *stale += 1;
                 continue;

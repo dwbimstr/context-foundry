@@ -16,7 +16,7 @@
       "required": ["op"],
       "properties": {
         "op": {
-          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "handoff", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
+          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "reconfirm_link", "handoff", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
         },
         "decision":{"type":"string"},"question":{"type":"string"},"original":{"type":"string"},"source_links":{"type":"array","items":{"type":"string"}},
         "core_only": {"type":"boolean","description":"Skip local semantic ranking for this find_decisions call."},
@@ -114,6 +114,8 @@
           "maxItems": 32
         },
         "entry_id": {"type": "string"},
+        "handle": {"type": "string"},
+        "to": {"type": "string"},
         "offset": {
           "type": "integer",
           "minimum": 0,
@@ -187,6 +189,7 @@
           }
         },
         {"if":{"properties":{"op":{"const":"handoff"}}},"then":{"required":["title","expected_revision","decision","author","source"],"additionalProperties":false,"properties":{"op":{},"title":{},"expected_revision":{},"decision":{},"author":{},"source":{},"question":{},"original":{},"supersedes":{},"source_links":{}}}},
+        {"if":{"properties":{"op":{"const":"reconfirm_link"}}},"then":{"required":["expected_revision","entry_id","handle","author"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"entry_id":{},"handle":{},"author":{},"to":{}}}},
         {"if": {"properties": {"op": {"const": "inspect"}}}, "then": {"required": ["op"], "maxProperties": 1}},
         {"if": {"properties": {"op": {"const": "render"}}}, "then": {"required": ["op", "max_bytes"], "maxProperties": 2}},
         {

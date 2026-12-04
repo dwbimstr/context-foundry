@@ -257,7 +257,7 @@ impl Routes {
                         && !origin.superseded(&e.entry.id)
                 }) && let Some(kind) = prior_kind(&item.entry)
                 {
-                    let links = source_links(tx, &item.entry)?;
+                    let links = source_links(tx, item)?;
                     if links.iter().all(|l| l["status"] == "fresh") {
                         let (offset, quote, shared) =
                             words.best_passage(&item.entry.text).unwrap_or_else(|| {
@@ -321,7 +321,7 @@ impl Routes {
                     if saved.is_some_and(|s| s.review_revision != Some(review.review.revision)) {
                         continue;
                     }
-                    if let Some(basis) = review.relation(decision)? {
+                    if let Some(basis) = review.relation(item)? {
                         support = Some((basis, review));
                         break;
                     }
@@ -329,7 +329,7 @@ impl Routes {
                 if support.is_none() && decision.id != lead_id {
                     continue;
                 }
-                if source_links(tx, decision)?
+                if source_links(tx, item)?
                     .iter()
                     .any(|l| l["status"] != "fresh")
                 {
@@ -383,7 +383,8 @@ impl ReviewedPassage<'_> {
             "reviewed_by":self.review.author,"review_revision":self.review.revision,"handle":self.handle.as_ref().map(ToString::to_string)})
     }
 
-    fn relation(&self, decision: &Entry) -> FResult<Option<&'static str>> {
+    fn relation(&self, item: &StoredEntry) -> FResult<Option<&'static str>> {
+        let decision = &item.entry;
         if self.prior.entry.id == decision.id {
             return Ok(Some("reviewed_decision"));
         }
@@ -391,7 +392,7 @@ impl ReviewedPassage<'_> {
             return Ok(None);
         };
         let capture = store::HandleRef::parse(&self.prior.entry.source_links[0])?;
-        for link in &decision.source_links {
+        for link in item.link_handles() {
             let rule = store::HandleRef::parse(link)?;
             if rule.path != capture.path
                 || rule.sha32 != capture.sha32
@@ -459,7 +460,7 @@ impl Task {
             if !prior.view.selected {
                 continue;
             }
-            if source_links(tx, &prior.entry)?
+            if source_links(tx, prior)?
                 .iter()
                 .any(|l| l["status"] != "fresh")
             {

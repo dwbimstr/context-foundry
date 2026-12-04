@@ -14,13 +14,22 @@ Rust `impl`, its methods and syntax-based caller and test candidates.
 Both ordinary code reads returned the same current restore requirement.
 [Installed repair and fresh-chat replay](validation.md#rust-impl-comparisons-on-the-everyday-project-owner--2026-12-03).
 
-**Updated 2026-12-03.** This section owns current status. Dated entries below
+**Updated 2026-12-04.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
 It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
+
+**Rule links that survive a file edit, December 4.** On branch
+`experimental/rule-code-links` a notebook link records the bytes it cites. After
+an indexed edit a code read shows the rule on the moved function as `moved_link`,
+decision recall names the rule it withheld, and one attributed `reconfirm_link`
+makes the link fresh again without changing the entry. The replay used a new
+store over this repository's own history. The everyday owner has not been
+upgraded and its seven stale links have not been re-cited.
+[Replay, gates and limits](validation.md#a-saved-rule-stays-attached-to-moved-code--2026-12-04).
 
 **Local agent edits, December 2–3.** On two disposable archive repairs the pilot
 host found the current decision among 128 notebooks from the proposal key in

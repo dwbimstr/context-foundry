@@ -643,7 +643,9 @@ After an indexed edit, reopen the brief and retrieve the same handles.
 A `stale_handle` identifies a citation that needs review. Search its
 original root for the current code, quote the difference and report any
 evidence that still holds. Reading replacement code leaves the saved
-citation intact. A caller found by search is evidence for this trace;
+citation intact. `inspect` on the feature reports the cited bytes as
+moved, repeated or changed. Send `reconfirm_link` only when the operator asks
+to renew the link. A caller found by search is evidence for this trace;
 saving a dependency is a separate decision.
 
 To save a meeting and specification once and ask which features need review
@@ -762,11 +764,12 @@ use `inspect` and `peek` for the specific entries you need.
 
 | Command inside `command` | Effect |
 | --- | --- |
-| `{"op":"inspect"}` | List entry identities, hashes, byte lengths, provenance, source freshness, view state, checkpoints, dismissals and promotions. |
-| `{"op":"render","max_bytes":4096}` | Return selected active entries and explicitly labeled caller summaries. Refuse if the complete compact JSON plus newline exceeds the byte budget. |
+| `{"op":"inspect"}` | List entry identities, hashes, byte lengths, provenance, source freshness, view state, checkpoints, dismissals and promotions. Each source link adds what became of its bytes and its re-confirmations. |
+| `{"op":"render","max_bytes":4096}` | Return selected active entries and explicitly labeled caller summaries. Refuse if the complete compact JSON plus newline exceeds the byte budget. Link detail is dropped first when it would exceed the budget. |
 | `{"op":"peek","entry_id":"trace","offset":0,"bytes":4096}` | Return exact original UTF-8 text, digest and next byte offset. Continue until `next_offset:null`. Peeks do not edit the view. |
 | `{"op":"apply","expected_revision":2,"edits":[{"op":"expand","entry_id":"trace"}]}` | Expand an original. Use `fold`, `select` or `pin` to change its representation/selection. |
 | `{"op":"apply","expected_revision":3,"edits":[{"op":"restore","name":"before-fold"}]}` | Restore the checkpoint's views. Later evidence and current supersession remain; external tool effects are not undone. |
+| `{"op":"reconfirm_link","expected_revision":4,"entry_id":"retry-guard","handle":"<handle from the entry's source_links>","author":"Records lead"}` | Make a stale code link fresh again on the operator's request. Bytes found intact exactly once are followed. Otherwise add `"to":"<fresh handle>"` for the bytes the entry governs now. The entry and its original citation stay as saved. |
 | `{"op":"export"}` | Export one exact task record, including originals, views, checkpoints and promotion identities. CLI only. |
 | `{"op":"forget","expected_revision":4}` | Delete the task and unchanged promoted copies atomically. Reports contain identities, never forgotten text. |
 
@@ -775,6 +778,20 @@ through explicit same-kind supersession, but cannot silently hide it with a fold
 view restore. Source handles validate at admission; reads report fresh/stale/missing
 against the indexed snapshot. A retained observation remains historical evidence when
 its linked source changes. Unindexed disk edits are not silently certified fresh.
+
+Any indexed edit to a linked file makes the link `stale`. On `inspect` and `render`,
+a stale link adds `bytes`: `moved`, `repeated`, `changed`, `unchecked` or `unanchored`.
+A moved link also gives `current_handle` and `lines` with the current line range,
+for example `{"handle":"…","status":"stale","bytes":"moved","current_handle":"…","lines":{"current":"3-5"}}`.
+It is still stale, and its rule stays out of `find_decisions` candidates. A lookup
+that matches the rule names it under `withheld`. `reconfirm_link` replies with the
+link's `cited`, `previous` and new `handle`, its `basis` (`identical_bytes` for moved
+bytes, `operator_selected` with `to`) and current `lines`. A re-confirmed link then
+reports the new handle with `cited`, `confirmed_by`, `confirmed_revision` and `basis`;
+`inspect` adds the `confirmed` history. Send it through the MCP owner or the
+local-store CLI. The shared-owner and `--worktree-of` CLI permit reads only. A
+notebook written by this build can carry link state that an older binary rejects.
+[Link rules](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#a-code-link-after-an-indexed-edit).
 
 For selective reminders, add a `rejected_attempt` entry with an `action_key` encoding
 the tool, arguments and relevant environment version. Ask

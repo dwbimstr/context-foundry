@@ -23,6 +23,80 @@ along with the focused direct compiler-reference contract, Clippy, formatting
 and the core compile check. The fresh chat made read-only calls against the
 existing index. The rollout used no paid run.
 
+## A saved rule stays attached to moved code — 2026-12-04
+
+Branch `experimental/rule-code-links`, gated at `6c4d2d5`. A notebook link now
+records the length, digest and first bytes of the code it cites. When the file
+changes, Foundry looks for those exact bytes in the indexed file and reports
+`moved`, `repeated`, `changed`, `unchecked` or `unanchored`. A moved link stays
+not fresh until `reconfirm_link` records an attributed confirmation beside the
+entry. The entry and its original citation never change. The rules are in the
+[source review contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md).
+
+**Replay on Foundry's own history (real consumer, replay store).** The debug
+build of `6c4d2d5` indexed a checkout of this repository into a new store under
+`runs/rule-links-2026-12-04/replay` and moved it through four commits. The
+store is not the everyday project store. Calls went through
+`foundry task-context` and a stdio `foundry mcp` server.
+
+| Step | Result |
+| --- | --- |
+| At `2144151`, save a decision linked to `Engine::store_location_id`, `src/store/lifecycle.rs` lines 388–390 | The link's file digest prefix is `0b445a5e…`, the same as the stale link on the everyday store. MCP `retrieve` returned a `current` `gov:` row. |
+| Reindex at `49bbc0a`, where the function is at lines 393–395 with identical bytes | `retrieve` on the function returned a `moved_link` row with the rule quote, the cited handle and the current handle. `retrieve` on the bytes now at the old offsets returned no row. |
+| `find_decisions` in nearly the rule's words, before re-confirming | No candidate. `withheld` named the notebook, title, entry and the link as `moved` with its current handle. The clarification named the withheld rule. 741 bytes. |
+| An unrelated payroll and billing question | No candidate and no `withheld` key. |
+| `reconfirm_link` without `to` | Committed at revision 3 with basis `identical_bytes`. `inspect` shows the cited handle, the confirmed handle and the author. |
+| The same question and read afterwards | `find_decisions` returned the rule as a candidate with a fresh link (901 bytes); `retrieve` on that handle returned the code with a `current` row (757 bytes). Two reads. |
+| Control: a decision saved at `1ffd0fc` against two spans of `src/task_context.rs` that later commits rewrote | Both links read `changed` at `49bbc0a` and at `34865b1`. `reconfirm_link` without `to` was refused and named the state. |
+| Reindex at `34865b1` | The re-confirmed link stayed fresh; the file did not change again. |
+| Export checked with Git alone | From the exported record's path, length, digest and first bytes, `git show COMMIT:path` found the bytes at lines 388 (`2144151`) and 393 (`49bbc0a`, `34865b1`) and not at `1ffd0fc`, which predates the function. No Foundry process took part in that check. |
+
+The two-read figure is from a store with two notebooks. It is not a comparison
+with the four reads measured on the everyday store, which holds 19.
+
+**Fixture tests.** Six new tests in `tests/task_context.rs` and six unit tests
+cover moved, repeated, changed, unanchored, missing and damaged sources, the
+withheld list and its bound of four, the disclosure bar, every refusal of
+`reconfirm_link`, an unchanged decision identity after re-confirmation, and a
+link that moves a second time. The existing drift test passes unchanged. One
+gateway test gained a linked file to show the live host view keeps plain links.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `6c4d2d5`, Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,367 passed, zero failed and 35 ignored. The pilot-capture
+unit tests passed 133 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `2bec71c99a9529690c1b3a6a1bd9a11cc0ce628cc6ab38037ad87faa9893cc37` |
+| `test.log` | `6ccbb249e80fe7a9c98af2e579ffb55162c44b3c38ff86f4faf0c87fd04d0215` |
+| `pilot-clippy.log` | `7877b6ca706216489eb78bdfacc29ac721e3557dd8bae6195de276e35e391cb9` |
+| `pilot-test.log` | `a6954dca203773ab989548f377357ecd902cb3d0f285312d8cfedcfcbaef3169` |
+| `msrv-check.log` | `74c7649b4bd26ce12458d50bea630b1e3540d58a5fa84f7dea3e787d670bf5c0` |
+| `msrv-clippy.log` | `c8e2f355281c7ffba4d71cbe2d55a0f67f3df739378fe13781cb5b24961c6d2d` |
+| `msrv-pilot-check.log` | `4d8e291a18fd08a0af5766a93457e8200b6ea20954d54549fe49d94a4cd8c099` |
+
+**Not done.** The everyday project owner still runs `f5b4684`; it was not
+upgraded, and its seven stale links were not re-cited. No ChatGPT chat read the
+new fields. No model or agent ran, so this shows the behavior, not a benefit to
+a task. Native macOS acceptance was not run. Drive was not changed. An older
+binary rejects a notebook that carries link state, so installing this build on
+the everyday store is one-way for notebooks written afterwards. The review of
+this change was an in-session self-review by separate reader agents.
+
 ## Everyday ChatGPT project rollout — 2026-12-03
 
 The project owner moved from `4d977f1` to `52e86da`. A locked, offline

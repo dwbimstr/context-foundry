@@ -130,8 +130,9 @@ impl Owner {
             if text.text.len() > 262144 {
                 return Err(invalid());
             }
-            let view: serde_json::Value =
+            let mut view: serde_json::Value =
                 serde_json::from_str(&text.text).map_err(|_| invalid())?;
+            plain_links(&mut view);
             if view["workspace_id"] != anchor.view["workspace_id"]
                 || view["task_id"] != anchor.view["task_id"]
                 || view["revision"].as_u64().is_none_or(|r| r < state.revision)
@@ -160,10 +161,58 @@ impl Owner {
         result
     }
 }
+/// `render` adds display detail to a link that is not fresh or was
+/// re-confirmed. The packet is digested and metered against the anchor's
+/// allowance, so it keeps what `export_host` carries: handle and status.
+fn plain_links(view: &mut serde_json::Value) {
+    let entries = view.get_mut("entries").and_then(|e| e.as_array_mut());
+    for entry in entries.into_iter().flatten() {
+        let links = entry.get_mut("source_links").and_then(|l| l.as_array_mut());
+        for link in links.into_iter().flatten() {
+            if let Some(link) = link.as_object_mut() {
+                link.retain(|key, _| key == "handle" || key == "status");
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_resolved_view_keeps_the_links_an_export_digests() {
+        let view = |links: serde_json::Value| {
+            json!({"workspace_id":"w","task_id":"t","revision":3,"boundary":"foundry_task_context",
+                "host_application":"unknown","title":"T","entries":[
+                {"id":"output","kind":"observation","representation":"caller_summary","text":"s",
+                    "sha256":"0".repeat(64),"source_links":[]},
+                {"id":"rule","kind":"decision","representation":"original","text":"r",
+                    "sha256":"1".repeat(64),"source_links":links}]})
+        };
+        let exported = view(json!([
+            {"handle":"a.rs#9-12@h.w","status":"stale"},
+            {"handle":"b.rs#0-3@h.w","status":"fresh"}
+        ]));
+        let mut rendered = view(json!([
+            {"handle":"a.rs#9-12@h.w","status":"stale","bytes":"moved",
+                "current_handle":"a.rs#20-23@i.w","lines":{"current":"3-3"}},
+            {"handle":"b.rs#0-3@h.w","status":"fresh","cited":"b.rs#5-8@g.w",
+                "confirmed_by":"Records lead","confirmed_revision":2,"basis":"identical_bytes"}
+        ]));
+        assert_ne!(rendered, exported);
+        plain_links(&mut rendered);
+        assert_eq!(rendered, exported);
+        let packet = |view| Packet::new(view, "output".into(), "call".into(), "0".repeat(64), 4096);
+        assert_eq!(
+            packet(rendered).unwrap().view_sha256,
+            packet(exported).unwrap().view_sha256
+        );
+        // A reply that is not a view is left for the packet checks to refuse.
+        let mut odd = json!({"entries":[7,{"source_links":"x"},{"source_links":[null]}]});
+        let same = odd.clone();
+        plain_links(&mut odd);
+        assert_eq!(odd, same);
+    }
     #[test]
     fn owner_admission_requires_an_exact_local_endpoint_and_named_credential() {
         let valid = Config {

@@ -46,7 +46,10 @@ impl Engine {
             return Ok(lookup);
         };
         let needs_decision = if candidates.is_empty() {
-            lookup["recovery_question"].is_string() || lookup["clarification"].is_string()
+            // A withheld rule did match the wording. Ranking the remaining
+            // decisions would offer a different one in its place.
+            lookup.get("withheld").is_none()
+                && (lookup["recovery_question"].is_string() || lookup["clarification"].is_string())
         } else {
             candidates.iter().all(|c| c["kind"] == "attributed_account")
         };
@@ -80,7 +83,7 @@ impl Engine {
                     {
                         continue;
                     }
-                    if source_links(&tx, entry)?
+                    if source_links(&tx, item)?
                         .iter()
                         .any(|link| link["status"] != "fresh")
                     {
@@ -177,7 +180,7 @@ impl Engine {
             if task.decision_ref(item)? != *reference {
                 continue;
             }
-            let links = source_links(&tx, &item.entry)?;
+            let links = source_links(&tx, item)?;
             if links.iter().any(|link| link["status"] != "fresh") {
                 continue;
             }
@@ -430,6 +433,13 @@ mod tests {
                 .unwrap();
             assert_eq!(unchanged, ordinary);
         }
+        let withheld = json!({"candidates":[],"clarification":"A rule was withheld.","withheld":[{"entry_id":"first"}]});
+        let unchanged = engine
+            .semantic_decision_leads(&workspace, withheld.clone(), &ctl, |_| {
+                panic!("a withheld rule already answers the wording")
+            })
+            .unwrap();
+        assert_eq!(unchanged, withheld);
         let unavailable = engine
             .semantic_decision_leads(&workspace, lookup.clone(), &ctl, |_| {
                 Err("provider_busy".into())

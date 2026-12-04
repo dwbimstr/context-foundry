@@ -289,6 +289,14 @@ This adds one migration and one record validator, without another index or queue
   source handles accompany each entry. Entries are immutable; a new entry may
   explicitly supersede an earlier one. Conflicting claims otherwise coexist.
   Source links validate inside commit and report current indexed freshness on reads.
+  A link whose file changed stays stale until `reconfirm_link` records an attributed,
+  revisioned confirmation beside its entry. The entry itself stays immutable and keeps
+  its original citation, ID and digest.
+  [Link rules](../003-agent-retrieval-context/contracts/shared-source-review.md#a-code-link-after-an-indexed-edit).
+  A write records the length, digest and first bytes of each fresh code link's span
+  in the same task record, which `export` includes. A captured original saved before
+  this record existed keeps none. Use the updated experimental
+  reader for records containing link state. An older binary rejects them.
 - Edits add, select, pin, fold, expand, checkpoint and restore. Requirements and
   constraints stay selected, pinned and expanded. A folded summary is explicitly a
   caller claim; original bytes remain retrievable. Restoring a view never undoes tool
@@ -608,6 +616,20 @@ feature or rule. Both passages report `directly_cited_originals` when they
 have explicit source citations. A changed original marks the passage
 `needs_review`. An operator can open source_review for the full comparison.
 The task-scoped connection review and saved proposal operations retain their existing contracts.
+
+A workspace lookup names a rule it withholds. A decision, requirement or
+constraint that met the bar for a candidate while one of its source links was
+not fresh appears in `withheld`. The list holds at most four entries, best
+match first, each with `task_id`, `title`, `entry_id`, `kind` and its `links`
+with their [located state](../003-agent-retrieval-context/contracts/shared-source-review.md#a-code-link-after-an-indexed-edit).
+It never includes the entry's text, and the key is absent when nothing is
+withheld. A wording match below the candidate bar is counted without being
+named. A lookup scoped by `feature_title` lists up to four of that feature's
+withheld decisions. `stale_omitted` is unchanged. It counts each skip, so it
+can exceed the number of withheld entries. With no candidate and a withheld
+rule, the clarification says a matching saved rule was withheld because its
+code link needs review, and optional semantic ranking adds no lead. A
+withheld rule is not authority until `reconfirm_link` makes its link fresh.
 
 If a workspace lookup offers a `recovery_question`, a client helping the
 operator recover a saved decision asks it. After the operator supplies the

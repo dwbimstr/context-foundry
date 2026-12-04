@@ -90,10 +90,10 @@ impl DecisionDiscovery {
             if task.decision_ref(item)? != *reference {
                 continue;
             }
-            let links = source_links(tx, &item.entry)?;
-            if links.iter().any(|l| l["status"] != "fresh") {
+            let links = source_links(tx, item)?;
+            let fresh = links.iter().all(|l| l["status"] == "fresh");
+            if !fresh {
                 results.stale += 1;
-                continue;
             }
             let (offset, quote, direct) = words
                 .passage_with_minimum(&item.entry.text, 1)
@@ -110,6 +110,17 @@ impl DecisionDiscovery {
             let complementary =
                 joint.len() > reason.shared.len() && joint.len() * 4 >= words.words.len();
             if !self.admits(words, reason_quote, reason.shared.len()) && !complementary {
+                continue;
+            }
+            if !fresh {
+                let rank = (false, joint.len());
+                withhold(
+                    &mut results.withheld,
+                    rank,
+                    &task,
+                    item,
+                    PriorKind::Decision,
+                );
                 continue;
             }
             if !self.admits(words, quote, direct.len()) && added.insert(reference.token.clone()) {
@@ -214,14 +225,23 @@ pub(super) fn in_named_feature(
         if e.kind != Kind::Decision || !item.view.selected || task.superseded(&e.id) {
             continue;
         }
-        let links = source_links(tx, e)?;
-        if links.iter().any(|l| l["status"] != "fresh") {
-            options.stale += 1;
-            continue;
-        }
+        let links = source_links(tx, item)?;
         let (at, passage, shared) = words
             .passage_with_minimum(&e.text, 1)
             .unwrap_or_else(|| (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()));
+        if links.iter().any(|l| l["status"] != "fresh") {
+            options.stale += 1;
+            // The operator named this feature, so its decisions need no wording bar.
+            let rank = (false, shared.len());
+            withhold(
+                &mut options.withheld,
+                rank,
+                &task,
+                item,
+                PriorKind::Decision,
+            );
+            continue;
+        }
         let mut candidate = decision_citation(&task, item, at, passage, links);
         if let Some(link) = task.decision_wording(tx, &e.id, Some(&words.query))? {
             candidate["confirmed_wording"] = link.wording_provenance();
@@ -239,12 +259,18 @@ pub(super) fn in_named_feature(
     }
     result["matching"] = json!(options.matching);
     result["stale_omitted"] = json!(options.stale);
-    result["clarification"] = json!(match candidates.len() {
-        0 =>
+    let withheld = withheld_list(tx, options.withheld)?;
+    result["clarification"] = json!(match (candidates.len(), withheld.is_empty()) {
+        (0, false) =>
+            "A saved decision in that feature was withheld because its code link needs review. `reconfirm_link` resolves a moved link.",
+        (0, true) =>
             "I couldn't offer a current decision from that feature. Do you remember another feature or a phrase from the decision?",
-        1 => "Is this the saved decision you meant?",
+        (1, _) => "Is this the saved decision you meant?",
         _ => "Which of these saved decisions did you mean, or do you remember other words from it?",
     });
     result["candidates"] = json!(candidates);
+    if !withheld.is_empty() {
+        result["withheld"] = json!(withheld);
+    }
     Ok(result)
 }
