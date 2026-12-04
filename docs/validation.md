@@ -41,7 +41,10 @@ more than two decisions.
 - No ChatGPT chat has read the upgraded owner; a local MCP client made these
   calls.
 - No model ran and no paid run was used.
-- The branch is not yet merged into `experimental/context-ecosystem`.
+
+The branch was then merged into `experimental/context-ecosystem` as `971d748`
+([#71](https://github.com/dwbimstr/context-foundry/pull/71)). Its tree is
+identical to `7afd9bc`, so the installed build matches the merged code.
 
 ## Naming what a bounded reply left out — 2026-12-04
 
