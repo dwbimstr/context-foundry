@@ -98,7 +98,7 @@ Evidence: src/task_context/connections/discovery.rs `DecisionDiscovery::admits` 
 
 #### Scenario: What counts as a word and a passage
 - **WHEN** the question is compared with a saved entry
-- **THEN** words are compared by their English stem, words under three letters and common filler words are ignored, only the question's first 4,096 bytes are read, and the matched passage is one sentence or two neighbouring sentences of at most 512 bytes in one paragraph
+- **THEN** words are compared by their English stem, words under three letters and common filler words are ignored, and the matched passage is one sentence or two neighbouring sentences of at most 512 bytes in one paragraph
 
 ### Requirement: A short decision is delivered whole and a long one is marked partial
 A lookup candidate SHALL quote a decision of at most 512 bytes in full; for a longer decision it SHALL quote only the matched passage at exact byte offsets and add `original_bytes` and `quote_complete: false`.
@@ -627,6 +627,15 @@ Evidence: src/task_context/connections.rs `Task::record_connection`, `Task::vali
 - **WHEN** a notebook already holds 128 connection reviews and a caller sends a new one
 - **THEN** the call fails with a message that the task has 128 connection reviews
 
+### Requirement: review_connection needs a bounded author
+`review_connection` SHALL refuse a blank `author` or one over 256 bytes as an invalid argument, and a `prior_id` that names no entry saved before the note in the same notebook.
+
+Evidence: src/task_context/connections.rs `Task::record_connection` · no test found
+
+#### Scenario: A blank reviewer
+- **WHEN** a caller sends `review_connection` with an `author` of only spaces
+- **THEN** the call fails with an invalid-argument error and no review is recorded
+
 ### Requirement: The latest review decides whether a connection is current
 A note's connection SHALL count as accepted only while the latest review of that pair is `accept` and both entries are current with fresh links; `render` then lists the earlier entry's id under the note's `accepted_connections`.
 
@@ -786,7 +795,7 @@ Evidence: src/task_context/connections/impact.rs `Routes::add_confirmed_examples
 - **THEN** the later proposal that was confirmed through it also reports `support_changed`
 
 ### Requirement: A proposal never becomes policy
-Every proposal view SHALL report `policy_status: "proposed"`, and saving or answering a proposal SHALL NOT add, change or supersede any decision. A proposal record accepts only `propose_change`, `clarify_proposal` and `forget`.
+Every proposal view SHALL report `policy_status: "proposed"`; saving or answering a proposal SHALL NOT change any decision. Other writes to a proposal's `task_id` than `propose_change`, `clarify_proposal` and `forget` SHALL be refused.
 
 Evidence: src/task_context/connections/impact.rs `Task::proposal_impact`, src/task_context.rs `Engine::task_mutate` · tests/task_context.rs::proposal_scope_survives_new_wording_but_not_a_replaced_decision; the refusal of other writes: no test found
 
