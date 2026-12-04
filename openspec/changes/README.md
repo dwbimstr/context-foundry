@@ -32,6 +32,18 @@ Why this order:
   Claude Code users but should follow 2, which can show whether rules survive compaction.
   9 and 10 have the least shown value so far; 10 needs the owner to pick the slice first.
 
+## Owner decisions, 2026-12-04
+
+The owner answered the two blockers below: "raise the cap, batch the store upgrades".
+
+- **Catalog cap raised.** The `task_context` entry may now serialize to fewer than
+  20,000 bytes (was 15,000; the new figure was chosen in session). Conflict 1 no longer
+  blocks schema growth.
+- **One-way store steps are batched.** capture-exchange-identity,
+  record-decision-outcomes, redeliver-after-compaction and comment-only-link-changes
+  land on one branch and reach the everyday owner in one backup and one install
+  (conflict 7).
+
 ## Conflicts and dependencies found
 
 1. **The `task_context` catalog cap blocks five changes.** `tests/task_context.rs`

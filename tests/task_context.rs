@@ -1740,7 +1740,7 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 .iter()
                 .find(|t| t.name == "task_context")
                 .unwrap();
-            assert!(serde_json::to_vec(tool).unwrap().len() < 15_000);
+            assert!(serde_json::to_vec(tool).unwrap().len() < 20_000);
             // Desktop clients can see the description even when arguments render as unknown.
             let description = tool.description.as_deref().unwrap();
             assert!(description.contains(r#"{"op":"render","max_bytes":"#));

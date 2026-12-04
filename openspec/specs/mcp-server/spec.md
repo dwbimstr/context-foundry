@@ -247,13 +247,13 @@ Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/task_context.rs::e
 - **THEN** the call succeeds
 
 ### Requirement: The notebook tool entry stays small
-The listed `task_context` entry, its description and input schema together, MUST serialize to fewer than 15,000 bytes, so that adding the notebook tool does not crowd a host's tool catalog.
+The listed `task_context` entry, its description and input schema together, MUST serialize to fewer than 20,000 bytes, so that adding the notebook tool does not crowd a host's tool catalog. The owner raised the limit from 15,000 bytes on 2026-12-04 so that planned operations fit without trimming the description.
 
 Evidence: src/mcp/tools.rs `task_context` · tests/task_context.rs::experimental_mcp_tool_is_opt_in_and_matches_cli_state
 
 #### Scenario: Measuring the notebook tool entry
 - **WHEN** a client lists tools on a server launched with `--experimental-task-context`
-- **THEN** the serialized `task_context` entry is shorter than 15,000 bytes
+- **THEN** the serialized `task_context` entry is shorter than 20,000 bytes
 
 ### Requirement: The task-context flag adds task arguments to context
 Only with `--experimental-task-context` SHALL `context` list its task arguments: `task_id`, `task_revision`, `compose_evidence`, `compact_evidence` and `boundary_config`.
