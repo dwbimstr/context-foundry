@@ -4248,3 +4248,127 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
         client.cancel().await.unwrap();
     }
 }
+
+#[test]
+fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let rule = "fn archive_guard(record: &Record) -> bool { record.approved }";
+    let source = format!("fn unrelated() {{}}\n{rule}\nfn other() {{}}\n");
+    engine.replace_source("guard.rs", &source).unwrap();
+    engine.replace_source("drift.rs", &source).unwrap();
+    let linked = |id: &str, path: &str| {
+        let start = source.find(rule).unwrap();
+        let mut entry = add(id, "decision", "Keep the archive guard.");
+        entry["entry"]["source_links"] = json!([format!(
+            "{path}#{start}-{}@{}.{}",
+            start + rule.len(),
+            &context_foundry::digest(source.as_bytes())[..32],
+            &e.wid[..16]
+        )]);
+        entry
+    };
+    let r = apply(
+        &engine,
+        create(&engine),
+        json!([
+            linked("kept", "guard.rs"),
+            linked("drifted", "drift.rs"),
+            add("unlinked", "work", "No code yet.")
+        ]),
+    )
+    .unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let stored = |engine: &Engine| {
+        call(engine, json!({"op":"export"})).unwrap()["record"]["entries"].clone()
+    };
+    let written = stored(&engine);
+    let anchor = json!({"len":rule.len(),"sha256":context_foundry::digest(rule.as_bytes()),"head":&rule[..48]});
+    assert_eq!(written[0]["link_state"], json!([{"anchor":anchor}]));
+    assert_eq!(written[1]["link_state"], written[0]["link_state"]);
+    assert!(written[2].get("link_state").is_none());
+    drop(engine);
+    // A notebook written before anchors existed carries none. `fill` also
+    // pads the stored record to that many bytes.
+    let legacy = |fill: Option<usize>| {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let raw = table
+                .get("investigation")
+                .unwrap()
+                .unwrap()
+                .value()
+                .to_owned();
+            let mut record: Value = serde_json::from_str(&raw).unwrap();
+            for entry in record["entries"].as_array_mut().unwrap() {
+                entry.as_object_mut().unwrap().remove("link_state");
+            }
+            if let Some(size) = fill {
+                let filler = |id: usize, bytes: usize| {
+                    let text = "x".repeat(bytes);
+                    let mut stored = record["entries"][2].clone();
+                    stored["entry"]["id"] = json!(format!("filler-{id}"));
+                    stored["sha256"] = json!(context_foundry::digest(text.as_bytes()));
+                    stored["entry"]["text"] = json!(text);
+                    stored
+                };
+                let mut fillers: Vec<_> = (0..9).map(|id| filler(id, 230_000)).collect();
+                let entries = |fillers: &[Value]| {
+                    let mut all = record["entries"].as_array().unwrap().clone();
+                    all.extend_from_slice(fillers);
+                    json!(all)
+                };
+                let mut padded = record.clone();
+                padded["entries"] = entries(&fillers);
+                fillers[8] = filler(8, 230_000 + size - padded.to_string().len());
+                record["entries"] = entries(&fillers);
+                assert_eq!(record.to_string().len(), size);
+            }
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    };
+    legacy(None);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    assert!(
+        stored(&engine)
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry.get("link_state").is_none())
+    );
+    // The same bytes at another offset are still a link that is not fresh.
+    engine
+        .replace_source("drift.rs", &format!("// moved\n{source}"))
+        .unwrap();
+    let r =
+        apply(&engine, r, json!([add("later", "work", "Unrelated note.")])).unwrap()["revision"]
+            .as_u64()
+            .unwrap();
+    let after = stored(&engine);
+    assert_eq!(after[0], written[0]);
+    assert!(after[1].get("link_state").is_none());
+    let view = call(&engine, json!({"op":"render","max_bytes":4096})).unwrap();
+    assert_eq!(view["entries"][0]["source_links"][0]["status"], "fresh");
+    assert_eq!(view["entries"][1]["source_links"][0]["status"], "stale");
+    drop(engine);
+    // A notebook with no room for an anchor still takes the write it was given.
+    legacy(Some(2 * 1024 * 1024 - 64));
+    let engine = Engine::open_existing(&e.store).unwrap();
+    apply(
+        &engine,
+        r,
+        json!([{"op":"select","entry_id":"later","selected":false}]),
+    )
+    .unwrap();
+    let full = stored(&engine);
+    assert_eq!(full[3]["view"]["selected"], false);
+    assert!(full[0].get("link_state").is_none());
+}

@@ -90,7 +90,7 @@ impl DecisionDiscovery {
             if task.decision_ref(item)? != *reference {
                 continue;
             }
-            let links = source_links(tx, &item.entry)?;
+            let links = source_links(tx, item)?;
             if links.iter().any(|l| l["status"] != "fresh") {
                 results.stale += 1;
                 continue;
@@ -214,7 +214,7 @@ pub(super) fn in_named_feature(
         if e.kind != Kind::Decision || !item.view.selected || task.superseded(&e.id) {
             continue;
         }
-        let links = source_links(tx, e)?;
+        let links = source_links(tx, item)?;
         if links.iter().any(|l| l["status"] != "fresh") {
             options.stale += 1;
             continue;

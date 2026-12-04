@@ -91,7 +91,7 @@ fn retired_rule(
     }
     if last.entry.id != reference.entry_id && owner.current_decision(&last.entry.id).is_ok() {
         let mut successor = entry_quote(last);
-        let stale = source_links(tx, &last.entry)?
+        let stale = source_links(tx, last)?
             .iter()
             .any(|s| s["status"] != "fresh");
         owner.describe_cited_originals(tx, &mut successor, SourceExamples::StatusOnly, control)?;
@@ -155,7 +155,7 @@ impl Task {
             }
             let mut row = entry_quote(item);
             row["kind"] = json!(item.entry.kind);
-            if source_links(tx, &item.entry)?
+            if source_links(tx, item)?
                 .iter()
                 .any(|s| s["status"] != "fresh")
             {
@@ -301,7 +301,7 @@ impl Task {
                         row["asserted"][relation][&assertion.key] = json!(assertion.value);
                     }
                 }
-                let links = source_links(tx, &item.entry)?;
+                let links = source_links(tx, item)?;
                 let mut changed = links.iter().any(|link| link["status"] != "fresh");
                 if include_code && !links.is_empty() {
                     row["source_links"] = json!(links);

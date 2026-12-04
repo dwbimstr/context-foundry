@@ -337,9 +337,77 @@ struct StoredEntry {
     capture_revision: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assertions_sha256: Option<String>,
+    /// Empty (written before link state existed) or one per source link, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    link_state: Vec<LinkState>,
     view: View,
 }
+/// What is known about one source link beyond its citation. `Entry` keeps the
+/// handle as cited; an explicit re-confirmation is recorded here instead.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LinkState {
+    /// Describes the bytes of the effective handle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    anchor: Option<Anchor>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    confirmed: Vec<Confirmation>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Anchor {
+    len: u64,
+    /// SHA-256 of the linked span's bytes, not of its file.
+    sha256: String,
+    /// The span's first bytes, cut at a character boundary.
+    head: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Confirmation {
+    handle: String,
+    author: String,
+    revision: u64,
+    /// `identical_bytes`, `operator_selected` or `fresh_bytes`.
+    basis: String,
+}
+const ANCHOR_HEAD_BYTES: usize = 48;
+const MAX_CONFIRMATIONS: usize = 8;
+impl Anchor {
+    /// An empty span has no bytes to find again.
+    fn of(span: &str) -> Option<Self> {
+        if span.is_empty() {
+            return None;
+        }
+        let mut end = span.len().min(ANCHOR_HEAD_BYTES);
+        while !span.is_char_boundary(end) {
+            end -= 1;
+        }
+        Some(Self {
+            len: span.len() as u64,
+            sha256: crate::digest(span.as_bytes()),
+            head: span[..end].to_owned(),
+        })
+    }
+}
 impl StoredEntry {
+    /// Each link as last re-confirmed, otherwise as cited. Captured originals
+    /// are never re-confirmed, so their identity keeps reading `entry.source_links`.
+    fn link_handles(&self) -> impl Iterator<Item = &str> {
+        self.entry
+            .source_links
+            .iter()
+            .enumerate()
+            .map(|(i, cited)| {
+                self.link_state
+                    .get(i)
+                    .and_then(|state| state.confirmed.last())
+                    .map_or(cited.as_str(), |c| c.handle.as_str())
+            })
+    }
+    fn link_anchor(&self, link: usize) -> Option<&Anchor> {
+        self.link_state.get(link)?.anchor.as_ref()
+    }
     fn with_assertions(&self, mut value: Value) -> Value {
         if self.entry.is_captured_source() {
             value["capture_revision"] = json!(self.capture_revision.unwrap_or(0));
@@ -497,6 +565,98 @@ impl Task {
             .find(|e| e.entry.id == id)
             .ok_or(FoundryError::NotFound)
     }
+    fn link_state_valid(&self, item: &StoredEntry) -> FResult<()> {
+        let bad = || invalid("invalid source link state");
+        if item.link_state.is_empty() {
+            return Ok(());
+        }
+        if item.link_state.len() != item.entry.source_links.len() {
+            return Err(bad());
+        }
+        let mut confirmed = false;
+        for state in &item.link_state {
+            if state.anchor.as_ref().is_some_and(|a| {
+                a.len == 0
+                    || !crate::is_lower_hex(&a.sha256, 64)
+                    || a.head.is_empty()
+                    || a.head.len() > ANCHOR_HEAD_BYTES
+                    || a.head.len() as u64 > a.len
+            }) || state.confirmed.len() > MAX_CONFIRMATIONS
+            {
+                return Err(bad());
+            }
+            for c in &state.confirmed {
+                text(&c.author, 256)?;
+                if c.handle.len() > 4200
+                    || store::HandleRef::parse(&c.handle)?.ws16 != self.workspace_id[..16]
+                    || c.revision == 0
+                    || c.revision > self.revision
+                    || !matches!(
+                        c.basis.as_str(),
+                        "identical_bytes" | "operator_selected" | "fresh_bytes"
+                    )
+                {
+                    return Err(bad());
+                }
+                confirmed = true;
+            }
+        }
+        // A capture's identity digests its links as cited.
+        if confirmed && item.entry.is_captured_source() {
+            return Err(bad());
+        }
+        Ok(())
+    }
+    /// Anchor the links of earlier entries that have no anchor yet, as in a
+    /// notebook written before anchors existed. Only a link that is fresh in
+    /// this write transaction is anchored; captured originals are left alone.
+    /// Returns the previous state of each entry it changed.
+    fn backfill_anchors(
+        &mut self,
+        tx: &redb::WriteTransaction,
+        earlier: usize,
+    ) -> FResult<Vec<(usize, Vec<LinkState>)>> {
+        // Each anchor reconstructs one source of up to 2 MiB; later writes continue.
+        let mut budget = 32;
+        let mut changed = Vec::new();
+        for (index, item) in self.entries[..earlier].iter_mut().enumerate() {
+            if budget == 0 {
+                break;
+            }
+            let links = item.entry.source_links.len();
+            if (0..links).all(|i| item.link_anchor(i).is_some()) || item.entry.is_captured_source()
+            {
+                continue;
+            }
+            let before = item.link_state.clone();
+            let handles: Vec<String> = item.link_handles().map(str::to_owned).collect();
+            for (i, handle) in handles.iter().enumerate() {
+                if budget == 0 || item.link_anchor(i).is_some() {
+                    continue;
+                }
+                // The file digest is compared before any chunk is read.
+                let anchor = match store::verified_link_span(tx, &self.workspace_id, handle) {
+                    Ok((body, span)) => Anchor::of(&body[span]),
+                    Err(
+                        FoundryError::StaleHandle
+                        | FoundryError::NotFound
+                        | FoundryError::InvalidRange
+                        | FoundryError::CorruptSource(_),
+                    ) => None,
+                    Err(error) => return Err(error),
+                };
+                if anchor.is_some() {
+                    item.link_state.resize_with(links, LinkState::default);
+                    item.link_state[i].anchor = anchor;
+                    budget -= 1;
+                }
+            }
+            if item.link_state != before {
+                changed.push((index, before));
+            }
+        }
+        Ok(changed)
+    }
     fn valid(&self) -> FResult<()> {
         id(&self.task_id)?;
         if self.workspace_id.len() != 64
@@ -527,6 +687,7 @@ impl Task {
                     return Err(invalid("task source link names another workspace"));
                 }
             }
+            self.link_state_valid(item)?;
             if seen.contains_key(e.id.as_str())
                 || item.sha256 != crate::digest(e.text.as_bytes())
                 || item.assertions_sha256 != assertions_digest(&e.assertions)?
@@ -611,6 +772,7 @@ impl Task {
                     capture_revision: None,
                     sha256: crate::digest(entry.text.as_bytes()),
                     assertions_sha256: assertions_digest(&entry.assertions)?,
+                    link_state: Vec::new(),
                     view: View {
                         pinned: entry.kind.protected(),
                         ..View::default()
@@ -738,11 +900,81 @@ pub fn parse(value: Value) -> FResult<Request> {
     Ok(request)
 }
 
-fn source_links(tx: &redb::ReadTransaction, entry: &Entry) -> FResult<Vec<Value>> {
-    let sources = tx.open_table(SOURCES)?;
-    entry
-        .source_links
+/// Validate each link of an entry about to be added and describe its bytes.
+fn anchored_links(
+    tx: &redb::WriteTransaction,
+    workspace: &str,
+    links: &[String],
+) -> FResult<Vec<LinkState>> {
+    let states = links
         .iter()
+        .map(|handle| {
+            let (body, span) = store::verified_link_span(tx, workspace, handle)?;
+            Ok(LinkState {
+                anchor: Anchor::of(&body[span]),
+                confirmed: Vec::new(),
+            })
+        })
+        .collect::<FResult<Vec<_>>>()?;
+    Ok(if states.iter().any(|s| s.anchor.is_some()) {
+        states
+    } else {
+        Vec::new()
+    })
+}
+
+#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Debug, PartialEq, Eq)]
+enum Located {
+    /// The only place the anchored bytes occur, which may be where they were cited.
+    Moved(usize),
+    Repeated,
+    Changed,
+    /// The search stopped at its work cap before it could decide.
+    Unchecked,
+}
+
+/// Find an anchor's bytes in the current body. Repeated bytes are never
+/// guessed, and only bytes with the anchored digest count as found.
+#[cfg_attr(not(test), expect(dead_code))]
+fn locate_anchor(body: &str, anchor: &Anchor) -> Located {
+    const MAX_HEAD_HITS: usize = 4096;
+    const MAX_HASHED_BYTES: usize = 8 * 1024 * 1024;
+    let len = usize::try_from(anchor.len).unwrap_or(usize::MAX);
+    if len == 0 || anchor.head.is_empty() || anchor.head.len() > len {
+        return Located::Unchecked;
+    }
+    let (mut found, mut from, mut hits, mut hashed) = (None, 0, 0usize, 0usize);
+    // `match_indices` skips overlapping heads: "aaaa" occurs twice in "aaaaa".
+    while let Some(at) = body[from..].find(&anchor.head) {
+        let start = from + at;
+        let Some(end) = start.checked_add(len).filter(|end| *end <= body.len()) else {
+            break;
+        };
+        hits += 1;
+        hashed += len;
+        if hits > MAX_HEAD_HITS || hashed > MAX_HASHED_BYTES {
+            return Located::Unchecked;
+        }
+        if crate::digest(&body.as_bytes()[start..end]) == anchor.sha256 {
+            if found.is_some() {
+                return Located::Repeated;
+            }
+            found = Some(start);
+        }
+        from = start + 1;
+        while !body.is_char_boundary(from) {
+            from += 1;
+        }
+    }
+    found.map_or(Located::Changed, Located::Moved)
+}
+
+/// The cheap freshness of each effective link: `handle` and `status` only,
+/// because review fingerprints and byte-capped pages hash or carry this value.
+fn source_links(tx: &redb::ReadTransaction, item: &StoredEntry) -> FResult<Vec<Value>> {
+    let sources = tx.open_table(SOURCES)?;
+    item.link_handles()
         .map(|handle| {
             let parsed = store::HandleRef::parse(handle)?;
             let status = match sources.get(parsed.path.as_str())? {
@@ -780,7 +1012,7 @@ fn render_view(
             } else {
                 "original"
             };
-            let links = source_links(tx, &e.entry)?;
+            let links = source_links(tx, e)?;
             if !task.connection_reviews.is_empty() && links.iter().all(|link| link["status"] == "fresh") {
                 fresh_entries.insert(e.entry.id.as_str(), (index, e));
             }
@@ -862,6 +1094,8 @@ impl Engine {
                 {
                     entry.text = summary.clone();
                 }
+                // Evidence follows the links as re-confirmed; this copy is never stored.
+                entry.source_links = e.link_handles().map(str::to_owned).collect();
                 entry
             })
             .collect())
@@ -983,7 +1217,7 @@ impl Engine {
                     .get(request.task_id.as_str())?
                     .ok_or(FoundryError::NotFound)?;
                 let task = decode(raw.value(), &request.task_id, &request.workspace_id)?;
-                let links = |entry: &Entry| source_links(&tx, entry);
+                let links = |item: &StoredEntry| source_links(&tx, item);
                 let mut result = json!({"workspace_id":task.workspace_id,"task_id":task.task_id,"revision":task.revision,"boundary":"foundry_task_context","host_application":"unknown"});
                 match &request.command {
                     Command::Search {
@@ -1042,7 +1276,7 @@ impl Engine {
                             while !body.is_char_boundary(end) {
                                 end -= 1;
                             }
-                            let hit = item.with_assertions(json!({"entry_id":item.entry.id,"kind":item.entry.kind,"sha256":item.sha256,"author":item.entry.author,"provenance":item.entry.provenance,"historical":task.superseded(&item.entry.id),"source_links":links(&item.entry)?,"offset":start,"end":end,"match_start":at,"match_end":at+query.len(),"excerpt":&body[start..end]}));
+                            let hit = item.with_assertions(json!({"entry_id":item.entry.id,"kind":item.entry.kind,"sha256":item.sha256,"author":item.entry.author,"provenance":item.entry.provenance,"historical":task.superseded(&item.entry.id),"source_links":links(item)?,"offset":start,"end":end,"match_start":at,"match_end":at+query.len(),"excerpt":&body[start..end]}));
                             let mut candidate = result.clone();
                             candidate["hits"]
                                 .as_array_mut()
@@ -1104,7 +1338,7 @@ impl Engine {
                             {
                                 continue;
                             }
-                            let relevant = item.entry.source_links.iter().any(|h| {
+                            let relevant = item.link_handles().any(|h| {
                                 store::HandleRef::parse(h).is_ok_and(|h| paths.contains(&h.path))
                             });
                             let conflicts: Vec<_> = item
@@ -1139,7 +1373,7 @@ impl Engine {
                                     _ => continue,
                                 }
                             };
-                            let source_links = links(&item.entry)?;
+                            let source_links = links(item)?;
                             if source_links.iter().any(|link| link["status"] != "fresh") {
                                 stale += 1;
                                 continue;
@@ -1183,7 +1417,7 @@ impl Engine {
                             {
                                 continue;
                             }
-                            let source_links = links(&item.entry)?;
+                            let source_links = links(item)?;
                             if source_links.iter().any(|link| link["status"] != "fresh") {
                                 continue;
                             }
@@ -1242,7 +1476,7 @@ impl Engine {
                         result["promotions"] = json!(task.promotions);
                         result["title"] = json!(task.title);
                         result["checkpoints"] = json!(task.checkpoints.keys().collect::<Vec<_>>());
-                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":links(&e.entry)?,"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
+                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":links(e)?,"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
                     }
                     Command::Peek {
                         entry_id,
@@ -1276,7 +1510,7 @@ impl Engine {
                             json!(end)
                         };
                         result["text"] = json!(&body[*offset..end]);
-                        result["source_links"] = json!(links(&item.entry)?);
+                        result["source_links"] = json!(links(item)?);
                         result["historical"] = json!(task.superseded(entry_id));
                         result = item.with_assertions(result);
                     }
@@ -1521,17 +1755,13 @@ impl Engine {
                         "capture can correct only a previously captured original",
                     ));
                 }
-                for handle in &entry.source_links {
-                    store::validate_link_span(&tx, &request.workspace_id, handle)?;
-                }
+                let link_state = anchored_links(&tx, &request.workspace_id, &entry.source_links)?;
                 let excerpt = capture::excerpt(&entry.text).map(str::to_owned);
                 task.edit(&Edit::Add { entry })?;
+                let added = task.entries.last_mut().expect("just added capture");
+                added.link_state = link_state;
                 if let Some(excerpt) = excerpt {
-                    task.entries
-                        .last_mut()
-                        .expect("just added capture")
-                        .view
-                        .summary = Some(excerpt);
+                    added.view.summary = Some(excerpt);
                 }
             }
             let edits = match &request.command {
@@ -1572,13 +1802,15 @@ impl Engine {
                                     "decision identity changed".into(),
                                 ));
                             }
-                            for link in &decision.entry.source_links {
+                            for link in decision.link_handles() {
                                 store::validate_link_span(&tx, &request.workspace_id, link)?;
                             }
                         }
-                        for handle in &entry.source_links {
-                            store::validate_link_span(&tx, &request.workspace_id, handle)?;
-                        }
+                        let link_state =
+                            anchored_links(&tx, &request.workspace_id, &entry.source_links)?;
+                        task.edit(edit)?;
+                        task.entries.last_mut().expect("just added").link_state = link_state;
+                        continue;
                     }
                     task.edit(edit)?;
                 }
@@ -1655,7 +1887,7 @@ impl Engine {
                         "task:{}/entry:{}@{}{}; {}",
                         task.task_id, entry_id, item.sha256, assertion_attribution, provenance
                     ),
-                    source_links: item.entry.source_links.clone(),
+                    source_links: item.link_handles().map(str::to_owned).collect(),
                 };
                 Self::validate_record_fields(&fields)?;
                 let mut memory = tx.open_table(crate::memory::MEMORY)?;
@@ -1739,8 +1971,16 @@ impl Engine {
                         item.decision_revision = Some(revision);
                     }
                 }
+                let backfilled = task.backfill_anchors(&tx, original_count)?;
                 task.valid()?;
-                let encoded = serde_json::to_string(&task)?;
+                let mut encoded = serde_json::to_string(&task)?;
+                if encoded.len() > MAX_RECORD_BYTES && !backfilled.is_empty() {
+                    // A nearly full notebook still accepts the write it was asked for.
+                    for (index, before) in backfilled {
+                        task.entries[index].link_state = before;
+                    }
+                    encoded = serde_json::to_string(&task)?;
+                }
                 if encoded.len() > MAX_RECORD_BYTES {
                     return Err(invalid("task exceeds 2 MiB; export/forget explicitly"));
                 }
@@ -1802,5 +2042,85 @@ impl Engine {
             &request.task_id
         )?;
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn anchor(span: &str) -> Anchor {
+        Anchor::of(span).expect("non-empty span")
+    }
+
+    #[test]
+    fn an_anchor_is_found_only_as_one_run_of_identical_bytes() {
+        let rule = "fn archive_guard(record: &Record) -> bool { record.approved }";
+        let cited = anchor(rule);
+        assert_eq!((cited.len, cited.head.as_str()), (61, &rule[..48]));
+        let at = |body: &str| locate_anchor(body, &cited);
+        assert_eq!(at(&format!("{rule}\nfn other() {{}}\n")), Located::Moved(0));
+        assert_eq!(at(&format!("use a;\n\n{rule}\n")), Located::Moved(8));
+        assert_eq!(at(&format!("use a;\n{rule}")), Located::Moved(7));
+        assert_eq!(at(&format!("{rule}\n{rule}\n")), Located::Repeated);
+        // The head survives but the bytes after it do not.
+        let edited = rule.replace("record.approved", "record.rejected");
+        assert_eq!(at(&format!("{edited}\n")), Located::Changed);
+        assert_eq!(at(&format!("{edited}\n{rule}\n")), Located::Moved(62));
+        assert_eq!(at(&rule[..50]), Located::Changed);
+        assert_eq!(at(""), Located::Changed);
+        // A whole-file span fits at one offset, however often its head repeats.
+        let file = "x".repeat(100);
+        assert_eq!(locate_anchor(&file, &anchor(&file)), Located::Moved(0));
+    }
+
+    #[test]
+    fn overlapping_head_occurrences_are_all_candidates() {
+        let cited = Anchor {
+            len: 7,
+            sha256: crate::digest(b"aaaaXYZ"),
+            head: "aaaa".into(),
+        };
+        assert_eq!(locate_anchor("aaaaaXYZ", &cited), Located::Moved(1));
+        assert_eq!(locate_anchor("ababa", &anchor("aba")), Located::Repeated);
+    }
+
+    #[test]
+    fn multibyte_text_is_searched_and_cut_at_character_boundaries() {
+        let rule = format!("a{}", "é".repeat(30));
+        let cited = anchor(&rule);
+        assert_eq!((cited.len, cited.head.len()), (61, 47));
+        assert_eq!(
+            locate_anchor(&format!("日本語\n{rule}→"), &cited),
+            Located::Moved(10)
+        );
+        assert_eq!(
+            locate_anchor(&format!("é{rule}é"), &cited),
+            Located::Moved(2)
+        );
+        // After a hit the search resumes inside its first character.
+        assert_eq!(locate_anchor("ééé", &anchor("éé")), Located::Repeated);
+        assert_eq!(locate_anchor("éèé", &anchor("éé")), Located::Changed);
+    }
+
+    #[test]
+    fn an_empty_span_or_an_exhausted_search_is_not_decided() {
+        assert_eq!(Anchor::of(""), None);
+        let mut empty = anchor("x");
+        empty.len = 0;
+        assert_eq!(locate_anchor("x", &empty), Located::Unchecked);
+        // The one true location is the 5953rd head occurrence.
+        let rule = format!("{}X", "a".repeat(48));
+        let body = format!("{}X", "a".repeat(6000));
+        assert_eq!(locate_anchor(&body, &anchor(&rule)), Located::Unchecked);
+        // One occurrence fewer and the search reaches it.
+        assert_eq!(
+            locate_anchor(&body[body.len() - 4144..], &anchor(&rule)),
+            Located::Moved(4095)
+        );
+        // It is also the 17th megabyte-long candidate.
+        let rule = format!("{}X", "a".repeat(1024 * 1024));
+        let body = format!("{}{rule}", "a".repeat(16));
+        assert_eq!(locate_anchor(&body, &anchor(&rule)), Located::Unchecked);
     }
 }

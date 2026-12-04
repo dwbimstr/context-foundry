@@ -80,7 +80,7 @@ impl Engine {
                     {
                         continue;
                     }
-                    if source_links(&tx, entry)?
+                    if source_links(&tx, item)?
                         .iter()
                         .any(|link| link["status"] != "fresh")
                     {
@@ -177,7 +177,7 @@ impl Engine {
             if task.decision_ref(item)? != *reference {
                 continue;
             }
-            let links = source_links(&tx, &item.entry)?;
+            let links = source_links(&tx, item)?;
             if links.iter().any(|link| link["status"] != "fresh") {
                 continue;
             }

@@ -304,7 +304,7 @@ impl Suggestions {
                 None if wording.is_some() => (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()),
                 None => continue,
             };
-            let links = source_links(tx, e)?;
+            let links = source_links(tx, item)?;
             if links.iter().any(|l| l["status"] != "fresh") {
                 self.stale += 1;
                 continue;
@@ -559,7 +559,7 @@ impl Task {
         control: &Control,
     ) -> FResult<Value> {
         let (_, note) = self.note(id)?;
-        let links = source_links(tx, &note.entry)?;
+        let links = source_links(tx, note)?;
         let historical = self.superseded(id);
         let mut matches = Suggestions::default();
         if !historical && note.view.selected && links.iter().all(|l| l["status"] == "fresh") {
@@ -600,8 +600,7 @@ impl Task {
             let [start, end] = review.prior_span;
             // decode validated this immutable original and its reviewed range.
             let quote = &prior.entry.text[start..end];
-            let prior_citation =
-                citation(self, prior, start, quote, source_links(tx, &prior.entry)?);
+            let prior_citation = citation(self, prior, start, quote, source_links(tx, prior)?);
             reviewed.push(json!({"review":review,"prior":prior_citation,"historical":self.superseded(&review.prior_id)}));
         }
         result["reviewed_passages"] = json!(reviewed);
@@ -684,12 +683,7 @@ impl Task {
                 ));
             }
         }
-        for h in note
-            .entry
-            .source_links
-            .iter()
-            .chain(&earlier.entry.source_links)
-        {
+        for h in note.link_handles().chain(earlier.link_handles()) {
             store::validate_link_span(tx, &self.workspace_id, h)?;
         }
         if previous.is_some_and(|r| {

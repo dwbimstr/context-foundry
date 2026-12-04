@@ -44,7 +44,7 @@ fn review_row(
     if let Some(old) = &entry.supersedes {
         row["supersedes"] = json!(old);
     }
-    let links = source_links(tx, entry)?;
+    let links = source_links(tx, item)?;
     if !links.is_empty() {
         row["source_status"] = json!(if links.iter().all(|l| l["status"] == "fresh") {
             "current"

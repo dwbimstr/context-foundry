@@ -49,7 +49,7 @@ impl Engine {
                 {
                     continue;
                 }
-                for link in &entry.source_links {
+                for link in stored.link_handles() {
                     let anchor = HandleRef::parse(link)?;
                     let Some(span) = local.iter().find(|s| {
                         s.path == anchor.path && s.start < anchor.end && anchor.start < s.end
