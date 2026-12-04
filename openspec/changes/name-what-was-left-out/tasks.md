@@ -48,9 +48,9 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 8. Real-consumer replay, gates and receipt
 
-- [ ] 8.1 Run one replay on a disposable store under `runs/<date>-name-what-was-left-out/replay`, never the everyday store, through `foundry task-context` and a stdio `foundry mcp`, first on the current head and then on the change. Use one question that hits a short constraint, a third match and a stale-linked rule. Then run `render` at 8,192 bytes on a notebook over that size with detail. Retrieve a function with more linked rules than fit, and call `diff_impact` with one path that is not indexed. Record delivered bytes, the new keys and an unchanged candidate set before and after. Optional, unpaid: repeat the semantic question on the owner's local decision profile.
-- [ ] 8.2 Run `scripts/gates.sh . OUTDIR` on the clean tree and confirm every `GATE` line reads `exit=0`.
-- [ ] 8.3 Add a dated receipt to `docs/validation.md`. It records the commit, the toolchains, each `GATE` line, the test totals, the log SHA-256 values, the replay table from 8.1, and what was not done (no ChatGPT readback, no model run, self-review only). Link it from `docs/resume-context-ecosystem.md`. Verify with `node scripts/check-links.mjs`.
+- [x] 8.1 Run one replay on a disposable store under `runs/<date>-name-what-was-left-out/replay`, never the everyday store, through `foundry task-context` and a stdio `foundry mcp`, first on the current head and then on the change. Use one question that hits a short constraint, a third match and a stale-linked rule. Then run `render` at 8,192 bytes on a notebook over that size with detail. Retrieve a function with more linked rules than fit, and call `diff_impact` with one path that is not indexed. Record delivered bytes, the new keys and an unchanged candidate set before and after. Optional, unpaid: repeat the semantic question on the owner's local decision profile.
+- [x] 8.2 Run `scripts/gates.sh . OUTDIR` on the clean tree and confirm every `GATE` line reads `exit=0`.
+- [x] 8.3 Add a dated receipt to `docs/validation.md`. It records the commit, the toolchains, each `GATE` line, the test totals, the log SHA-256 values, the replay table from 8.1, and what was not done (no ChatGPT readback, no model run, self-review only). Link it from `docs/resume-context-ecosystem.md`. Verify with `node scripts/check-links.mjs`.
 
 ## Workflow follow-up
 

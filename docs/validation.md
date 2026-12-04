@@ -1,5 +1,81 @@
 # Validation
 
+## Naming what a bounded reply left out — 2026-12-04
+
+Branch `experimental/name-what-was-left-out` at `90b2a5d` implements the
+OpenSpec change `openspec/changes/name-what-was-left-out`. A bounded reply now
+says what it cut, in a field a reader can act on. The tree was clean when
+`scripts/gates.sh` ran.
+
+| Gate | Result |
+| --- | --- |
+| `fmt` | `GATE fmt exit=0` |
+| `clippy` | `GATE clippy exit=0` |
+| `test` | `GATE test exit=0`: 49 test binaries, 1,371 passed, 0 failed, 35 ignored |
+| `pilot-clippy` | `GATE pilot-clippy exit=0` |
+| `pilot-test` | `GATE pilot-test exit=0`: 134 passed, 0 failed, 1 ignored |
+| `msrv-check` | `GATE msrv-check exit=0` |
+| `msrv-clippy` | `GATE msrv-clippy exit=0` |
+| `msrv-pilot-check` | `GATE msrv-pilot-check exit=0` |
+
+Toolchains:
+- Default: rustc 1.97.1 (8bab26f4f 2026-07-14, Homebrew), cargo 1.97.1, clippy 0.1.97.
+- MSRV: rustc 1.90.0 (1159e78c4 2025-09-14), cargo 1.90.0, clippy 0.1.90, from the
+  `1.90.0-aarch64-apple-darwin` rustup toolchain.
+
+Log SHA-256 values:
+
+| Log | SHA-256 |
+| --- | --- |
+| `clippy.log` | `1105e6b895af4119e7d9c61c1dc8c0c4515073a5b41d4057a49bbbb03f3fd962` |
+| `default-versions.log` | `76210e70e5ec24c0f3a03974472fd7522be46b027615cf63e8de8af089b9cdb6` |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (empty) |
+| `msrv-check.log` | `39d74a6595ac935fbd043221599e2a386baf54b17906f374bb4f490450fb9ab2` |
+| `msrv-clippy.log` | `5b3961ea8b2d29f13ba39a0f7f734e0908d9747a63e5c20978bf31b4ccc140f8` |
+| `msrv-pilot-check.log` | `f3d5da6b75a08f175332c5450d5a4f0f177dcf29a316e5abe29149c4c95755af` |
+| `msrv-versions.log` | `3fc9fe4b8fda6d9c2cecb5ded27de21214bbcba7cbe1112eb0736965f4d5e38c` |
+| `pilot-clippy.log` | `1dbcdd0be0414904218eef103eee39300de4ee3a5c7765fc38d288f3cad954f7` |
+| `pilot-test.log` | `c2423f0455bcb2feae4b1bb75a4ae2020c59d8d07095ebbd33aaeab3e5b8b11e` |
+| `test.log` | `ae68050237ddc53631054e3cf5904d7f45438f18192e0ad3c48613e62ee58128` |
+
+**Replay.** One script built a throwaway repository and store for each binary.
+The store held:
+- a two-sentence constraint and a 600-byte requirement;
+- three decisions that match one retry question;
+- 17 rules linked to one guarded function;
+- one rule whose linked code was then edited and reindexed.
+
+It asked through `foundry task-context` and a stdio `foundry mcp`. "Before" is the
+installed everyday binary at `33e4173`; "after" is the gates build of `90b2a5d`
+(SHA-256 `b3c8938d711cac00de79c9407a4682ccbf27eb78dfefe65a20e8de056b8e7dac`).
+The candidate entries were the same in both runs.
+
+| Read | Before | After |
+| --- | --- | --- |
+| `find_decisions`, retry question | `matching: 3`, two candidates, the third match unnamed; the stale-linked rule withheld | Same candidates, plus `more_matches` naming the third decision by entry, task and title, without its text; 1,419 → 1,553 bytes |
+| `find_decisions`, two-sentence constraint | Quote `Keep the reviewer's copy.` (bytes 0–25) | Whole constraint, bytes 0–62, including `Obtain fresh approval after an edit.` |
+| `find_decisions`, 600-byte requirement | First sentence (bytes 0–39), no sign of a cut | Same quote with `quote_complete: false` and `original_bytes: 600` |
+| `render` with eight stale links, `max_bytes` scanned down from 2,266 | Below 2,111 the link detail drops with no marker; refused below 1,276 | Below 2,111 the reply carries `link_detail: "omitted_for_max_bytes"`; refused below 1,315 |
+| `render` with one stale link | Link detail dropped silently from 632 to 614 bytes | Refused at 632: the marker costs more than the detail it replaces |
+| MCP `retrieve` on the guarded function | Nine `gov:` lines, ending `gov: partial (linked evidence incomplete)`; 2,848 bytes | Nine `gov:` lines, ending `gov: partial {"reasons":["row_limit","token_limit"],"shown":8,"found":16}`; 2,880 bytes |
+| `diff_impact` with one unindexed path | `partial: true`, no reason; 241 bytes | `partial: true`, `partial_reasons: {"not_indexed": 1}`; 280 bytes |
+
+The marker counts against the byte budget, so the smallest budget `render`
+accepts rises by 39 bytes. A notebook whose link detail is shorter than the
+marker now gets a refusal instead of a silently trimmed view. Task 8.1 asked for
+one render at 8,192 bytes. The replay scanned every budget on a 2,216-byte
+notebook instead, which shows both where the fallback starts and where it is
+refused. The `gov:` line can never show `["row_limit"]` alone: sixteen rows
+exceed the 1,024-token cap first. The change's `tasks.md` records this
+deviation.
+
+**Not done:**
+- No ChatGPT or other host chat has read these replies.
+- The semantic question was not repeated on the owner's decision profile, and
+  no model ran.
+- The everyday project owner still runs `33e4173`.
+- Review was in-session self-review only.
+
 ## Rust impl comparisons on the everyday project owner — 2026-12-03
 
 The project-only restart replaced `52e86da` with `f5b4684` from a
