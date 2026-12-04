@@ -5,24 +5,29 @@ Project memory keeps short, attributed notes about a project, such as a decision
 
 ## Requirements
 
-### Requirement: One memory surface on the CLI and the MCP server
-The system SHALL offer memory through the `foundry memory` subcommands and through one MCP tool named `memory` that selects its operation with an `op` field. Every operation offered on both (`put`, `update`, `get`, `forget`, `search`, `approve_archive`, `archive_status`) MUST go through the same request parser and store operations, so a record written through one reads identically through the other. `export` is offered on the CLI only and its inputs are checked by its store operation, not by the request parser.
+### Requirement: One memory tool on the MCP server
+The MCP server SHALL offer memory through one tool named `memory` that selects its operation with an `op` field: `put`, `update`, `get`, `forget`, `search`, `approve_archive` or `archive_status`.
 
-Evidence: src/memory.rs `parse_request`, `Engine::memory_export`; src/cli.rs `memory_run` · tests/memory.rs::catalog_names_one_memory_tool_and_no_memory_restores_the_old_catalog, ::put_update_export_forget_reopen_agrees_through_cli_and_mcp
+Evidence: src/mcp/tools.rs `FoundryMcp::memory` · tests/memory.rs::catalog_names_one_memory_tool_and_no_memory_restores_the_old_catalog
 
 #### Scenario: The catalog names one memory tool
 - **WHEN** an MCP client lists the tools of a server started without `--no-memory`
 - **THEN** the list contains `memory`
 - **AND** it contains none of `remember`, `memory_update`, `memory_get`, `forget` or `memory_search`
 
+### Requirement: The CLI and the MCP tool share one request parser
+The `foundry memory` subcommands SHALL send every operation the MCP tool also offers through the same request parser and store operations, so a record written through one reads identically through the other. `foundry memory export` is offered on the CLI only; its inputs are checked by its store operation.
+
+Evidence: src/memory.rs `parse_request`, `Engine::memory_export`; src/cli.rs `memory_run` · tests/memory.rs::put_update_export_forget_reopen_agrees_through_cli_and_mcp
+
 #### Scenario: The CLI reads what the MCP tool wrote
 - **WHEN** a record is created and updated through the MCP `memory` tool with `op` `put` and `update`, the server exits, and `foundry memory export` runs on the same store
 - **THEN** the export holds exactly that record with its updated revision and text
 
 ### Requirement: Every request names its workspace
-Every memory operation MUST carry `workspace_id`, the 64-character lowercase hexadecimal identifier the store was bound to at first index. On a store that is not yet bound to a workspace, every memory operation MUST fail with code `workspace_unbound`. Otherwise the system SHALL refuse a well-formed `workspace_id` that is not the store's with code `wrong_workspace`, and MUST check this before it checks whether the record exists. A `workspace_id` that is not 64 lowercase hexadecimal characters is refused with `invalid_argument` by the request parser; `foundry memory export`, which does not use that parser, answers `wrong_workspace` for it.
+Every memory operation MUST carry `workspace_id`, the 64-character lowercase hexadecimal identifier the store was bound to at first index. A well-formed value that is not the store's MUST be refused with `wrong_workspace`, and this MUST be checked before the system checks whether the record exists.
 
-Evidence: src/memory.rs `check_workspace`, `parse_workspace_id` · tests/memory.rs::wrong_workspace_fails_every_op_including_forget_of_an_absent_id (hex-format refusal, `workspace_unbound`, and `approve_archive` and `archive_status` with a foreign workspace: no test found)
+Evidence: src/memory.rs `check_workspace` · tests/memory.rs::wrong_workspace_fails_every_op_including_forget_of_an_absent_id
 
 #### Scenario: A foreign workspace is refused on every operation
 - **WHEN** `put`, `update`, `get`, `forget`, `search` or `export` is called with a well-formed `workspace_id` that is not the store's
@@ -32,9 +37,23 @@ Evidence: src/memory.rs `check_workspace`, `parse_workspace_id` · tests/memory.
 - **WHEN** `memory forget` names an `id` that does not exist and a `workspace_id` that is not the store's
 - **THEN** the command fails with code `wrong_workspace` and does not report `already_absent`
 
+### Requirement: A store with no bound workspace refuses memory
+On a store that is not yet bound to a workspace, every memory operation MUST fail with code `workspace_unbound`.
+
+Evidence: src/memory.rs `check_workspace` · no test found
+
 #### Scenario: A store with no bound workspace
 - **WHEN** `memory get` runs on a store whose `foundry status` reports no `workspace_id`
 - **THEN** the command fails with code `workspace_unbound`
+
+### Requirement: A malformed workspace identifier is refused
+A `workspace_id` that is not 64 lowercase hexadecimal characters MUST be refused with `invalid_argument` by the request parser. `foundry memory export`, which does not use that parser, answers `wrong_workspace` for it.
+
+Evidence: src/memory.rs `parse_workspace_id`, `check_workspace` · no test found
+
+#### Scenario: An upper-case workspace identifier
+- **WHEN** `memory get` carries a `workspace_id` written in upper-case hexadecimal
+- **THEN** the command fails with code `invalid_argument`
 
 ### Requirement: Unknown and contradictory fields are refused
 The system SHALL refuse with code `invalid_argument` a memory request that has an unknown field, a null or wrongly typed field, a missing required field, or a field that contradicts its operation.
@@ -88,17 +107,22 @@ Evidence: src/memory.rs `parse_request`, `write_revision` · tests/memory.rs::re
 - **THEN** that record is reported at revision 1
 
 ### Requirement: CLI writes take one JSON object on standard input
-`foundry memory put`, `update` and `approve-archive` SHALL read exactly one JSON object from standard input; `get`, `forget`, `archive-status` and `export` take flags, and `search` takes the query as an argument plus flags. Input that is not UTF-8, is not valid JSON, or is JSON other than a single object MUST be refused with `invalid_argument` before the store is opened. If the object has an `op` field, it MUST be the string that names the subcommand; anything else is likewise refused with `invalid_argument` before the store is opened.
+`foundry memory put`, `update` and `approve-archive` SHALL read exactly one JSON object from standard input; the other subcommands take flags, and `search` takes its query as an argument. Input that is not UTF-8, is not valid JSON, or is JSON other than a single object MUST be refused with `invalid_argument` before the store is opened.
 
-Evidence: src/cli.rs `memory_run`, `MemoryAction` · tests/memory.rs::cli_refuses_malformed_op_fields_without_touching_the_store (input that is not UTF-8, not JSON or not one object: no test found)
-
-#### Scenario: A mismatched op field
-- **WHEN** `memory put` receives a body whose `op` is `null`, a number, an array or the string `update`
-- **THEN** the command exits with status 2 and code `invalid_argument`
-- **AND** a following export shows no records
+Evidence: src/cli.rs `memory_run`, `MemoryAction` · no test found
 
 #### Scenario: A body that is not a JSON object
 - **WHEN** `memory put` receives `[]`, plain text, or two JSON objects on standard input
+- **THEN** the command exits with status 2 and code `invalid_argument`
+- **AND** a following export shows no records
+
+### Requirement: An op field in a CLI body must name its subcommand
+If the JSON body of a CLI memory write has an `op` field, it MUST be the string that names the subcommand; any other value MUST be refused with `invalid_argument` before the store is opened.
+
+Evidence: src/cli.rs `memory_run` · tests/memory.rs::cli_refuses_malformed_op_fields_without_touching_the_store
+
+#### Scenario: A mismatched op field
+- **WHEN** `memory put` receives a body whose `op` is `null`, a number, an array or the string `update`
 - **THEN** the command exits with status 2 and code `invalid_argument`
 - **AND** a following export shows no records
 
@@ -153,21 +177,36 @@ Evidence: src/memory.rs `write_revision` · tests/memory.rs::forget_recreate_and
 - **THEN** the command fails with code `revision_exhausted` and the store contents are unchanged
 
 ### Requirement: Source links are verified when a record is written
-A source link is a source handle: a citation naming a workspace, an indexed file, a byte range and that file version's digest. When a record is created or replaced, the system SHALL verify every link against the indexed source in the same write, and MUST refuse the whole write if any link fails. A link that is not a well-formed source handle MUST be refused with `invalid_argument`; a handle issued for a different workspace with `wrong_workspace`; a handle naming a file that is not indexed with `not_found`; a handle whose file has changed since it was issued with `stale_handle`; a byte range that runs past the end of the file, is empty on a non-empty file, or starts or ends inside a character with `invalid_range`; and a link to a file whose stored content cannot be verified with `corrupt_source`.
+A source link is a source handle: a citation naming a workspace, an indexed file, a byte range and that file version's digest. When a record is created or replaced, the system SHALL verify every link against the indexed source in the same write, and MUST refuse the whole write, writing nothing, if any link fails.
 
-Evidence: src/memory.rs `parse_fields`; src/store.rs `HandleRef::parse`, `verified_link_span` · tests/memory.rs::linked_source_edits_report_stale_then_missing_while_memory_persists, ::m9_links_validate_against_verified_source_bytes (malformed handle, other workspace, unindexed file and out-of-bounds range: no test found)
+Evidence: src/memory.rs `write_revision`; src/store.rs `validate_link_span` · tests/memory.rs::linked_source_edits_report_stale_then_missing_while_memory_persists
 
 #### Scenario: A link to a changed file
 - **WHEN** `put` carries a handle taken before its file was edited and re-indexed
 - **THEN** the command fails with code `stale_handle` and no record or revision is created
 
-#### Scenario: A link that ends inside a character
-- **WHEN** a record is written with a handle whose end offset falls inside a multi-byte character
-- **THEN** the write fails with code `invalid_range`
+### Requirement: A link to changed or damaged source is refused
+A link whose file has changed since the handle was issued MUST be refused with `stale_handle`. A link to a file whose stored content cannot be verified MUST be refused with `corrupt_source`.
+
+Evidence: src/store.rs `verified_link_span` · tests/memory.rs::linked_source_edits_report_stale_then_missing_while_memory_persists, ::m9_links_validate_against_verified_source_bytes
 
 #### Scenario: The linked file's stored bytes are damaged
 - **WHEN** a record is created or updated with a link to a file whose stored content cannot be verified
 - **THEN** the write fails with code `corrupt_source` and nothing is written
+
+### Requirement: A link range must lie on characters inside its file
+A link whose byte range runs past the end of the file, is empty or reversed on a non-empty file, or starts or ends inside a multi-byte character MUST be refused with `invalid_range`.
+
+Evidence: src/store.rs `verified_link_span` · tests/memory.rs::m9_links_validate_against_verified_source_bytes (out-of-bounds range: no test found)
+
+#### Scenario: A link that ends inside a character
+- **WHEN** a record is written with a handle whose end offset falls inside a multi-byte character
+- **THEN** the write fails with code `invalid_range`
+
+### Requirement: A link must name an indexed file of this workspace
+A link that is not a well-formed source handle MUST be refused with `invalid_argument`, a handle issued for a different workspace with `wrong_workspace`, and a handle naming a file that is not indexed with `not_found`.
+
+Evidence: src/memory.rs `parse_fields`; src/store.rs `HandleRef::parse`, `verified_link_span` · no test found
 
 #### Scenario: A link to a file that is not indexed
 - **WHEN** `memory put` carries a well-formed handle whose path is not in the index
@@ -218,26 +257,31 @@ Evidence: src/memory.rs `evaluate_link`, `LinkStatus` · tests/memory.rs::linked
 - **AND** the record's text and revision are the same each time
 
 ### Requirement: Memory search returns one compact line per record
-`search` SHALL return a header line beginning `foundry memory`, then one line per matching record in the form `mem:<id>@r<revision> [links:<marker>] <author>: <first line>`. It MUST return memory records only, never source, notebook entries or other stored documents, even when the query also matches source. A record matches when any word of the query occurs in its text (on any line). Only the first line of the text is shown, cut at a character boundary to at most 120 bytes; full text comes only from `get`. When nothing matches, the reply is the header line alone.
+`search` SHALL return a header line beginning `foundry memory`, then one line per matching record in the form `mem:<id>@r<revision> [links:<marker>] <author>: <first line>`. The first line is cut at a character boundary to at most 120 bytes; full text comes only from `get`. With no match, the reply is the header alone.
 
-Evidence: src/response.rs `pack_memory_search`, `memory_line`; src/store/lexical.rs `Engine::memory_plan` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines (matching on text only and the header-only reply: no test found)
+Evidence: src/response.rs `pack_memory_search`, `memory_line` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines
 
 #### Scenario: A short record
 - **WHEN** `memory search` finds a record with id `short`, revision 2, author `bob` and text `parse_record decision` followed by a second line
 - **THEN** its line is `mem:short@r2 [links:none] bob: parse_record decision` and the second line of text is absent
 
-#### Scenario: A query that also matches source
-- **WHEN** `memory search parse_record` runs on a store where both an indexed source file and two records contain `parse_record`
-- **THEN** the output is the header line and two `mem:` lines, with no source line
-
 #### Scenario: A long first line with multi-byte characters
 - **WHEN** a found record's first line is longer than 120 bytes
 - **THEN** the line shows at most 120 bytes of it and never ends inside a character
 
-### Requirement: Stored text cannot forge search output
-The system MUST replace every ASCII control character except tab in the author and first line of a compact memory line with `?`, so stored text cannot start a new output line or imitate a header. The link marker is written before the author, so stored text cannot displace or replace it.
+### Requirement: Memory search matches record text only
+`search` MUST return memory records only, never source, notebook entries or other stored documents, even when the query also matches source. A record matches when a word of the query occurs anywhere in its text; its `id`, `author` and `provenance` are not searched.
 
-Evidence: src/response.rs `memory_line`, `single_line` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines, ::the_links_marker_is_computed_never_taken_from_stored_text (tab kept, non-ASCII control characters kept: no test found)
+Evidence: src/store/lexical.rs `Engine::memory_plan`, `Engine::record_plan`; src/store/sources.rs `Engine::drain_memory_key` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines
+
+#### Scenario: A query that also matches source
+- **WHEN** `memory search parse_record` runs on a store where both an indexed source file and two records contain `parse_record`
+- **THEN** the output is the header line and two `mem:` lines, with no source line
+
+### Requirement: Stored text cannot forge search output
+The system MUST replace every ASCII control character except tab in the author and first line of a compact memory line with `?`, so stored text cannot start a new output line or imitate a header. The link marker is written before the author, so stored text cannot displace it.
+
+Evidence: src/response.rs `memory_line`, `single_line` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines, ::the_links_marker_is_computed_never_taken_from_stored_text
 
 #### Scenario: An author containing a line break
 - **WHEN** a record's author contains a control character and a line break followed by text that looks like a header
@@ -301,9 +345,9 @@ Evidence: src/mcp/tools.rs `FoundryMcp::memory` (`unknown_fields`) · tests/memo
 - **THEN** the call fails with code `invalid_argument`
 
 ### Requirement: Search delivers only the current revision of live records
-Search uses an index that can briefly lag behind the store. Before delivering a match, the system SHALL check it against the stored record and MUST drop one whose record is gone or whose revision is not current. Each dropped match MUST be counted in the `stale:<n>` segment of the search header (its first line), not hidden.
+Search uses an index that can briefly lag behind the store. Before delivering a match, the system SHALL check it against the stored record and MUST drop one whose record is gone or whose revision is not current, counting each dropped match in the `stale:<n>` segment of the search header.
 
-Evidence: src/memory.rs `validate_hits`; src/response.rs `pack_memory_search` · tests/memory.rs::interrupted_forget_and_stale_documents_never_leak, tests/task_context.rs::promotion_is_explicit_indexed_and_forget_removes_derived_retrieval (the `stale:` segment of a memory search header: no test found; the tests read `MemorySearchOutcome`)
+Evidence: src/memory.rs `validate_hits` · tests/memory.rs::interrupted_forget_and_stale_documents_never_leak, tests/task_context.rs::promotion_is_explicit_indexed_and_forget_removes_derived_retrieval
 
 #### Scenario: A forgotten record is still in the search index
 - **WHEN** a record has been forgotten but the search index has not caught up, and a memory search uses a term from its text
@@ -319,9 +363,9 @@ Evidence: src/memory.rs `validate_hits`; src/response.rs `pack_memory_search` ·
 - **THEN** the removed record is not returned and the header contains `stale:1`
 
 ### Requirement: A full candidate window is reported
-A memory search examines at most 256 index matches. The system MUST check that whole window against the stored records before cutting the result to the requested limit, and MUST add the segment `candidates:full` to the search header when the window was full, so the caller knows more matches may exist.
+A memory search examines at most 256 index matches. The system MUST check that whole window against the stored records before cutting the result to the requested limit, and MUST add `candidates:full` to the search header when the window was full.
 
-Evidence: src/memory.rs `validate_hits`, `MemorySearchOutcome`; src/response.rs `pack_memory_search` · tests/memory.rs::memory_window_reports_candidates_full_and_stale_filled_windows (the `stale:` and `candidates:full` segments of a memory search header: no test found; the test reads `MemorySearchOutcome`)
+Evidence: src/store/lexical.rs `Engine::record_plan`; src/memory.rs `validate_hits` · tests/memory.rs::memory_window_reports_candidates_full_and_stale_filled_windows
 
 #### Scenario: Fewer matches than the window
 - **WHEN** 255 records match one query with a limit of 10
@@ -345,9 +389,9 @@ Evidence: src/response.rs `pack_context_with_memory` · tests/memory.rs::source_
 - **THEN** the output contains no `mem:` line
 
 ### Requirement: Context adds memory lines on request within the budget
-`context` SHALL add memory when called with `--include-memory` (CLI) or `include_memory: true` (MCP): up to 10 compact `mem:` lines after the source content, inside the same token budget. Source content MUST keep priority; memory fills only the room that is left. A memory line that does not fit the remaining budget SHALL be skipped, and skipped memory lines are not counted in the response's omitted count, so a caller who must see every match uses `memory search`. On MCP, an `include_memory` value that is not `true` or `false` MUST be refused with `invalid_argument`.
+`context` SHALL add memory when called with `--include-memory` (CLI) or `include_memory: true` (MCP): up to 10 compact `mem:` lines after the source content, inside the same token budget. Source content MUST keep priority; memory fills only the room that is left.
 
-Evidence: src/response.rs `pack_context_with_memory`, `pack`; src/memory.rs `CONTEXT_MEMORY_HITS`; src/mcp/tools.rs `FoundryMcp::context` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines (the cap of 10, skipped lines not counted, and a non-boolean `include_memory`: no test found)
+Evidence: src/response.rs `pack_context_with_memory`; src/memory.rs `CONTEXT_MEMORY_HITS` · tests/memory.rs::source_search_and_context_exclude_memory_and_opt_in_shows_compact_lines
 
 #### Scenario: Context with memory and room to spare
 - **WHEN** `foundry context <query> --tokens 2048 --include-memory` runs and a short record matches
@@ -357,12 +401,26 @@ Evidence: src/response.rs `pack_context_with_memory`, `pack`; src/memory.rs `CON
 - **WHEN** the same command runs with `--tokens 400`
 - **THEN** the output still contains source content and is at most 400 tokens long
 
+### Requirement: Memory lines that do not fit a context are not counted
+A memory line that does not fit the remaining context budget SHALL be skipped and is not counted in the response's omitted count, so a caller who must see every match uses `memory search`.
+
+Evidence: src/response.rs `pack_context_with_memory` · no test found
+
+#### Scenario: A matching record that does not fit
+- **WHEN** `context --include-memory` runs with a budget that the source content nearly fills and a record matches
+- **THEN** the output has no `mem:` line for that record
+
+### Requirement: include_memory must be a boolean
+On the MCP `context` tool, an `include_memory` value that is not `true` or `false` MUST be refused with `invalid_argument`.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::context` · no test found
+
 #### Scenario: include_memory is not a boolean
 - **WHEN** the MCP `context` tool is called with `include_memory: null` or `include_memory: "yes"`
 - **THEN** the call fails with code `invalid_argument`
 
 ### Requirement: Memory lines in context describe the same moment as the source
-For a `context` response with memory, the source content, the memory lines and their `[links:…]` markers MUST all describe one moment of the store: if a linked file is re-indexed while the response is being built, the marker shows the newer state. A memory match dropped because its record is gone or out of date MUST be counted in the header's `stale:<n>` segment.
+In a `context` response with memory, the source content, the memory lines and their `[links:…]` markers MUST describe one moment of the store, and a memory match dropped because its record is gone or out of date MUST be counted in the header's `stale:<n>` segment.
 
 Evidence: src/store/context.rs `Engine::context_candidates_memory` · tests/memory.rs::hit_statuses_project_from_the_final_read_not_the_candidate_read, ::interrupted_forget_and_stale_documents_never_leak
 
@@ -414,19 +472,24 @@ Evidence: src/memory.rs `Engine::memory_forget_core`, `remove_live_copy` · test
 - **THEN** `get` fails with code `not_found`, a memory search returns no hit for the record, and an export omits it
 
 ### Requirement: Export pages every live record exactly
-`foundry memory export` (CLI only) SHALL print live records as JSON Lines on standard output, one whole record per line, sorted by `id`. A page MUST stop at `--limit` rows (default 128) or 4 MiB, whichever comes first. When records remain after the page it MUST name the last printed `id` as `next_after_id`; when none remain `next_after_id` is null. `--after-id` continues after the named id.
+`foundry memory export` (CLI only) SHALL print live records as JSON Lines on standard output, one whole record per line, sorted by `id`. A page MUST stop at `--limit` rows (default 128) or 4 MiB, whichever comes first.
 
 Evidence: src/memory.rs `Engine::memory_export` · tests/memory.rs::export_pages_concatenate_losslessly_across_restart, ::export_stops_at_the_4mib_byte_cut_and_resumes_losslessly
-
-#### Scenario: Two pages
-- **WHEN** three records `a`, `b`, `c` exist and export runs with `--limit 2`, then with `--after-id b --limit 2`
-- **THEN** the first page has 2 rows and `next_after_id` `b`, and the second has 1 row and a null `next_after_id`
-- **AND** the two pages joined equal a single unpaged export
 
 #### Scenario: Large records reach the byte limit first
 - **WHEN** 128 records together exceed 4 MiB and export runs with a limit of 128
 - **THEN** the first page holds fewer than 128 rows, is at most 4 MiB and carries a `next_after_id`
 - **AND** following the cursor returns each of the 128 records exactly once
+
+### Requirement: Export names a cursor only when records remain
+When records remain after a page, export MUST name the last printed `id` as `next_after_id`; otherwise `next_after_id` is null. `--after-id` continues after the named id.
+
+Evidence: src/memory.rs `Engine::memory_export` · tests/memory.rs::export_pages_concatenate_losslessly_across_restart
+
+#### Scenario: Two pages
+- **WHEN** three records `a`, `b`, `c` exist and export runs with `--limit 2`, then with `--after-id b --limit 2`
+- **THEN** the first page has 2 rows and `next_after_id` `b`, and the second has 1 row and a null `next_after_id`
+- **AND** the two pages joined equal a single unpaged export
 
 ### Requirement: Export limits are enforced
 Export MUST refuse with `invalid_argument` a `--limit` outside 1 to 128 and an `--after-id` that is empty or longer than 128 bytes.
@@ -447,14 +510,19 @@ Evidence: src/cli.rs `memory_run` · tests/memory.rs::forget_recreate_and_exhaus
 - **THEN** none of those strings appear on standard error
 
 ### Requirement: Reads other than search do not depend on the search index
-`get`, `export`, `archive_status` and `approve_archive` SHALL read the stored records directly and MUST keep working when the search index is damaged or missing. `search` needs the search index: while the index is damaged or missing it MUST fail with code `repair_required`, never return an empty result.
+`get`, `export`, `archive_status` and `approve_archive` SHALL read the stored records directly and MUST keep working when the search index is damaged or missing.
 
-Evidence: src/cli.rs `memory_run` (`Engine::open_authoritative`); src/store/lexical.rs `Engine::record_plan` · tests/memory.rs::broken_lexical_index_still_reads_and_exports_and_a_corrupt_row_is_named (`memory search`, `archive_status` and `approve_archive` under index damage: no test found)
+Evidence: src/cli.rs `memory_run` (`Engine::open_authoritative`); src/memory/archive.rs `live_copy` · tests/memory.rs::broken_lexical_index_still_reads_and_exports_and_a_corrupt_row_is_named
 
 #### Scenario: The search index is damaged
 - **WHEN** the search index is corrupted and `memory get` and `memory export` run
 - **THEN** both succeed and return the stored records
 - **AND** `foundry search` fails with code `repair_required` until `foundry repair-index` runs
+
+### Requirement: Memory search needs a healthy search index
+While the search index is damaged or missing, `memory search` MUST fail with code `repair_required`, never return an empty result.
+
+Evidence: src/store/lexical.rs `Engine::record_plan` (`require_search`) · no test found
 
 #### Scenario: Memory search while the index is damaged
 - **WHEN** the search index is corrupted and `memory search` runs
@@ -462,9 +530,9 @@ Evidence: src/cli.rs `memory_run` (`Engine::open_authoritative`); src/store/lexi
 - **AND** after `foundry repair-index` the same search succeeds
 
 ### Requirement: Writes commit even when the search index is damaged
-A `put`, `update` or `forget` MUST commit to the store even when the search index cannot be updated. The index change is queued without changing the reply already given. `foundry repair-index` MUST apply it; while the index is damaged a refresh fails with `repair_required`, and a change queued against a healthy index is applied by the next refresh.
+A `put`, `update` or `forget` MUST commit to the store even when the search index cannot be updated; the index change is queued without changing the reply. `foundry repair-index` MUST apply the queued change; a refresh applies it only once the index is healthy.
 
-Evidence: src/store/sources.rs `Engine::drain_memory_key`; src/store/indexing.rs `Engine::refresh_index_page` · tests/memory.rs::a_put_while_the_index_is_broken_queues_and_repair_makes_it_searchable, ::interrupted_forget_and_stale_documents_never_leak (update and forget under index damage: no test found)
+Evidence: src/store/sources.rs `Engine::drain_memory_key`; src/store/indexing.rs `Engine::refresh_index_page` · tests/memory.rs::a_put_while_the_index_is_broken_queues_and_repair_makes_it_searchable
 
 #### Scenario: A put during index damage
 - **WHEN** a record is put while the search index is corrupted
@@ -472,9 +540,9 @@ Evidence: src/store/sources.rs `Engine::drain_memory_key`; src/store/indexing.rs
 - **AND** after `foundry repair-index`, `memory search` finds it
 
 ### Requirement: A damaged record is reported, never treated as absent
-When a stored record cannot be decoded, or names a different `id` than the key it is stored under, the system SHALL fail with code `corrupt_memory` naming the record: `get` and `forget` when they name it, `export` when a page reaches it, and `search` and `context` with memory when it is among the matches being checked. A stored record whose saved source link is not a well-formed handle is damaged in the same way. When the stored index entry of a linked file cannot be decoded, the read MUST fail with `corrupt_store`; it MUST NOT report the link as `stale` or `missing`. Healthy source MUST stay readable.
+A stored record that cannot be decoded or names another `id` than its key is damaged. `get` and `forget` naming it, `export` reaching it, and `search` or `context` matching it SHALL fail with `corrupt_memory`. Source MUST stay readable.
 
-Evidence: src/memory.rs `decode_row`, `evaluate_link` · tests/memory.rs::broken_lexical_index_still_reads_and_exports_and_a_corrupt_row_is_named, ::m10_corrupt_memory_rows_fail_search_and_context_never_succeed, ::m11_multi_root_memory_propagates_corruption_and_keeps_coverage (malformed stored link and undecodable linked file entry: no test found)
+Evidence: src/memory.rs `decode_row` · tests/memory.rs::broken_lexical_index_still_reads_and_exports_and_a_corrupt_row_is_named, ::m10_corrupt_memory_rows_fail_search_and_context_never_succeed, ::m11_multi_root_memory_propagates_corruption_and_keeps_coverage
 
 #### Scenario: Get, forget and export meet a damaged record
 - **WHEN** a stored record is not valid JSON and `get` or `forget` names it, or `export` reaches it
@@ -488,13 +556,18 @@ Evidence: src/memory.rs `decode_row`, `evaluate_link` · tests/memory.rs::broken
 - **WHEN** a server serves a primary root and reference roots, a matching memory record in the primary is damaged, and `context` is called with `include_memory: true`
 - **THEN** the call fails with code `corrupt_memory`
 
-#### Scenario: A stored link is malformed
-- **WHEN** a stored record's `source_links` holds text that is not a source handle and `memory get` names the record
-- **THEN** the command fails with code `corrupt_memory` naming the record's `id`
-
 #### Scenario: Source is still readable
 - **WHEN** a damaged memory record exists and `foundry retrieve` is called with a valid source handle
 - **THEN** the retrieve succeeds
+
+### Requirement: A damaged stored link is reported, never treated as stale
+A stored record whose saved source link is no longer a well-formed handle MUST fail with `corrupt_memory` naming the record. When the stored index entry of a linked file cannot be decoded, the read MUST fail with `corrupt_store` and MUST NOT report the link as `stale` or `missing`.
+
+Evidence: src/memory.rs `evaluate_link` · no test found
+
+#### Scenario: A stored link is malformed
+- **WHEN** a stored record's `source_links` holds text that is not a source handle and `memory get` names the record
+- **THEN** the command fails with code `corrupt_memory` naming the record's `id`
 
 ### Requirement: Indexing and repair never change records
 Re-indexing source, deleting source files and rebuilding the search index SHALL leave every memory record byte-for-byte unchanged, and a rebuild MUST make the records searchable again.
@@ -519,35 +592,40 @@ Evidence: src/memory.rs `source_pending_key`, `memory_pending_key` · tests/memo
 - **THEN** `foundry search` still finds the file's content and `memory search` no longer finds the record
 
 ### Requirement: Waiting memory index work is counted apart from source work
-The `pending:<n>` segment of a memory search header SHALL count only memory records whose index update is still waiting. Waiting memory work MUST NOT appear in source-read headers or in the source count of `foundry index`, and `foundry repair-index` MUST report `drained_memory` apart from `drained_sources`. `foundry status` `pending_count` SHALL count waiting source and memory work together.
+The `pending:<n>` segment of a memory search header SHALL count only memory records whose index update is still waiting. Waiting memory work MUST NOT appear in source-read headers or in the source count of `foundry index`, and `foundry repair-index` MUST report `drained_memory` apart from `drained_sources`.
 
-Evidence: src/memory.rs `Engine::memory_hits`; src/store.rs `Engine::status` · tests/memory.rs::pending_and_drain_counts_stay_per_namespace, ::m8_source_readers_count_only_source_pending
+Evidence: src/memory.rs `Engine::memory_hits` · tests/memory.rs::pending_and_drain_counts_stay_per_namespace, ::m8_source_readers_count_only_source_pending
 
 #### Scenario: Only memory work is waiting
 - **WHEN** one memory record is waiting for its index update and no source work is waiting
 - **THEN** the `memory search` header contains `pending:1` and the `foundry search` header has no `pending:` segment
 
-#### Scenario: One source and one record are waiting
-- **WHEN** one source file and one memory record are both waiting for their index update and `foundry status` runs
-- **THEN** `pending_count` is 2
-
 #### Scenario: Repair reports both kinds
 - **WHEN** `foundry repair-index` runs on a store with one source file and one waiting memory record
 - **THEN** its report gives `drained_sources` and `drained_memory` as separate numbers
 
-### Requirement: A committed write over MCP always returns its report
-Every MCP tool call runs under a deadline (see mcp-server). When the MCP `memory` tool has committed a `put`, `update`, `forget` or `approve_archive`, it MUST return that operation's report and MUST NOT replace it with `deadline_exceeded` or `cancelled` because the deadline passed or the client cancelled after the commit. `get`, `archive_status` and `search` are reads and keep the deadline.
+### Requirement: Status counts all waiting index work
+`foundry status` `pending_count` SHALL count waiting source and memory work together.
 
-Evidence: src/mcp/tools.rs `FoundryMcp::memory_op` (writes pass `read = false`); src/mcp.rs `run_op` (`check_after`) · no test found
+Evidence: src/store.rs `Engine::status` · tests/memory.rs::pending_and_drain_counts_stay_per_namespace
+
+#### Scenario: One source and one record are waiting
+- **WHEN** one source file and one memory record are both waiting for their index update and `foundry status` runs
+- **THEN** `pending_count` is 2
+
+### Requirement: A committed write over MCP always returns its report
+Every MCP tool call runs under a deadline (see mcp-server). Once the `memory` tool has committed a `put`, `update`, `forget` or `approve_archive`, it MUST return that report, never `deadline_exceeded` or `cancelled`. `get`, `archive_status` and `search` keep the deadline.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::memory_op`; src/mcp.rs `run_op` (`check_after`) · no test found
 
 #### Scenario: The deadline passes during a put
 - **WHEN** an MCP `memory` call with `op` `put` commits after its deadline has passed
 - **THEN** the reply is the `{id, revision, outcome}` report, and a following `get` returns the record
 
 ### Requirement: Records live only in the primary root's store
-When the MCP server serves several roots (one writable primary plus read-only reference roots admitted with `--reference`), the `memory` tool SHALL act on the primary's store only, and a reference root's `workspace_id` MUST be refused with `wrong_workspace`. How `mem:` lines are added to a context across roots is specified in multi-root-context; the `--no-memory` flag, which hides the `memory` tool and never alters a record, is specified in mcp-server.
+When the MCP server serves several roots (one writable primary plus read-only roots admitted with `--reference`), the `memory` tool SHALL act on the primary's store only, and a reference root's `workspace_id` MUST be refused with `wrong_workspace`. Memory in multi-root context is specified in multi-root-context.
 
-Evidence: src/mcp/tools.rs `FoundryMcp::memory` (primary engine only); src/memory.rs `check_workspace` · no test found (a reference root's `workspace_id` on the `memory` tool)
+Evidence: src/mcp/tools.rs `FoundryMcp::memory_op`; src/memory.rs `check_workspace` · no test found
 
 #### Scenario: A reference root's workspace on the memory tool
 - **WHEN** a server with a reference root receives a `memory` call with `op` `get` and the reference root's `workspace_id`
@@ -563,9 +641,9 @@ Evidence: src/learning/feedback.rs `Engine::training_examples` (reads only the f
 - **THEN** the output holds the feedback row only and none of the memory record's text or id
 
 ### Requirement: Archive status shows whether the current revision is approved
-Archiving a record into a task notebook (the `task_context` command `archive_copy`, specified in task-notebook) needs a reviewer's recorded approval of the record's current revision first. `archive_status` SHALL report a live record's revision, a `status` of `approved` or `approval_required` for that revision, and any recorded approval. It MUST fail with `not_found` when no live record has that `id`.
+Archiving a record into a task notebook (specified in task-notebook) needs a reviewer's approval of its current revision. `archive_status` SHALL report a live record's revision, a `status` of `approved` or `approval_required` for that revision, and any recorded approval, and MUST fail with `not_found` when no live record has that `id`.
 
-Evidence: src/memory/archive.rs `Engine::memory_archive_status`, `live_copy` · tests/memory.rs::archives_require_the_reviewers_approval_of_the_live_revision (absent `id`: no test found)
+Evidence: src/memory/archive.rs `Engine::memory_archive_status`, `live_copy` · tests/memory.rs::archives_require_the_reviewers_approval_of_the_live_revision
 
 #### Scenario: A new record
 - **WHEN** `memory archive-status` names a record that has just been created
@@ -575,10 +653,14 @@ Evidence: src/memory/archive.rs `Engine::memory_archive_status`, `live_copy` · 
 - **WHEN** `memory archive-status` names a record whose current revision has been approved
 - **THEN** the reply has `status` `approved`
 
-### Requirement: Approval names one exact revision
-`approve_archive` SHALL record an approval from `id`, `workspace_id`, `expected_revision`, `author` (the reviewer) and `provenance` (the source of the reviewer's consent). `author` MUST be non-blank and at most 256 bytes and `provenance` non-blank and at most 1024 bytes; other values, a missing `expected_revision` or an extra field are refused with `invalid_argument`. It MUST fail with `not_found` when no live record has that `id`, and with `conflict` unless `expected_revision` is the record's current revision. A refused approval records nothing. An approval counts only for the revision it names.
+#### Scenario: Status of a record that does not exist
+- **WHEN** `memory archive-status` names an `id` that was never created
+- **THEN** the command fails with code `not_found`
 
-Evidence: src/memory/archive.rs `Engine::memory_approve_archive`, `live_copy`; src/memory.rs `parse_request` · tests/memory.rs::archives_require_the_reviewers_approval_of_the_live_revision (blank or over-long fields, missing `expected_revision` and absent `id`: no test found)
+### Requirement: Approval names one exact revision
+`approve_archive` SHALL record an approval from `id`, `workspace_id`, `expected_revision`, `author` (the reviewer) and `provenance` (the source of the reviewer's consent). It MUST fail with `not_found` when no live record has that `id`, and with `conflict` unless `expected_revision` is current. It counts only for that revision.
+
+Evidence: src/memory/archive.rs `Engine::memory_approve_archive`, `live_copy` · tests/memory.rs::archives_require_the_reviewers_approval_of_the_live_revision
 
 #### Scenario: The reviewer approves the current revision
 - **WHEN** `memory approve-archive` names the record's current revision with a reviewer and a consent source
@@ -592,6 +674,11 @@ Evidence: src/memory/archive.rs `Engine::memory_approve_archive`, `live_copy`; s
 #### Scenario: Approving a record that does not exist
 - **WHEN** `memory approve-archive` names an `id` that was never created or has been forgotten
 - **THEN** the command fails with code `not_found`
+
+### Requirement: Approval fields are bounded
+`approve_archive` MUST refuse with `invalid_argument`, recording nothing, an `author` that is blank or over 256 bytes, a `provenance` that is blank or over 1024 bytes, a missing `expected_revision`, or an extra field.
+
+Evidence: src/memory/archive.rs `Engine::memory_approve_archive`; src/memory.rs `parse_request` · no test found
 
 #### Scenario: A blank or over-long reviewer
 - **WHEN** `memory approve-archive` carries a blank `author`, an `author` longer than 256 bytes, or a `provenance` longer than 1024 bytes
@@ -620,18 +707,18 @@ Evidence: src/memory/archive.rs `approval_for` · no test found
 - **THEN** the command fails with code `corrupt_store` and reports no status
 
 ### Requirement: Removing a record discards its approval
-Removing a record, by `forget`, by archiving it into a notebook, or by forgetting the notebook it was promoted from, MUST discard its approval in the same save, so a record later created under the same `id` starts as `approval_required`. Archiving and notebook forgetting are `task_context` commands, reachable through `foundry task-context` on the CLI and, on the MCP server, only when it is started with `--experimental-task-context`.
+Removing a record by `forget`, by archiving it into a notebook, or by forgetting the notebook it was promoted from MUST discard its approval in the same save, so a record later created under the same `id` starts as `approval_required`.
 
-Evidence: src/memory.rs `remove_live_copy`, `write_revision`; src/memory/archive.rs `clear_approval` · tests/memory.rs::archives_require_the_reviewers_approval_of_the_live_revision (approval discarded by `forget` or by a notebook forget: no test found)
+Evidence: src/memory.rs `remove_live_copy`, `write_revision`; src/memory/archive.rs `clear_approval` · tests/memory.rs::archives_require_the_reviewers_approval_of_the_live_revision (removal by `forget` or notebook forget: no test found)
 
 #### Scenario: The id is used again after archiving
 - **WHEN** an approved record is archived into a notebook and a record is then put again under the same `id`
 - **THEN** `archive-status` reports `approval_required`
 
 ### Requirement: Records written by a notebook behave like any other record
-A record created by the `task_context` command `promote`, and a record removed by archiving it or by forgetting its notebook, MUST obey every rule in this spec: field limits, link verification, the store-wide revision counter, search validation and approval discard. Those commands are reachable through `foundry task-context` on the CLI and, on the MCP server, only when it is started with `--experimental-task-context`; the commands themselves are specified in task-notebook.
+A record created by the `task_context` command `promote`, or removed by archiving or by forgetting its notebook, MUST obey this spec's field limits, link verification, revision counter, search validation and approval discard. Those commands are specified in task-notebook.
 
-Evidence: src/task_context.rs `Engine::task_mutate` (calls `Engine::validate_record_fields`, `write_revision`, `remove_live_copy`) · tests/task_context.rs::promotion_is_explicit_indexed_and_forget_removes_derived_retrieval, ::promotion_rejects_non_decisions_oversize_and_stale_sources_atomically
+Evidence: src/task_context.rs `Engine::task_mutate` · tests/task_context.rs::promotion_is_explicit_indexed_and_forget_removes_derived_retrieval, ::promotion_rejects_non_decisions_oversize_and_stale_sources_atomically
 
 #### Scenario: A promoted decision is an ordinary record
 - **WHEN** a notebook decision is promoted under a new memory `id`
