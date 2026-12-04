@@ -61,6 +61,13 @@ calls; it gained no row, and nothing was counted twice.
 Nested bytes are what the `exec` runtime received from Foundry. The model saw
 `exec`'s own output: 27,222 and 18,494 bytes.
 
+Local gates on clean `bf73060` (17:18–17:33 local), Rust 1.97.1 and 1.90.0: all
+eight gates exit 0; **1,372 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 134 passed, 1 ignored. Log SHA-256 prefixes: Clippy `0d623f9a…`,
+test `2f4399f9…`, pilot Clippy `42d34e80…`, pilot tests `934ed10b…`, MSRV check
+`75c83224…`, MSRV Clippy `116bff76…`, MSRV pilot check `208131bd…`. Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
 These figures describe two chats, one each, run on different binaries and
 catalogs. They are not a measured saving. Both chats show one typed operator
 message, which carried all five questions. No model ran, and no paid call was
