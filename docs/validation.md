@@ -1,5 +1,48 @@
 # Validation
 
+## Naming what was left out on the everyday project owner — 2026-12-04
+
+The project owner moved from `33e4173` to `13adaec`, the gated head of the
+[change](#naming-what-a-bounded-reply-left-out--2026-12-04). That head adds only
+documentation to `90b2a5d`. A locked, offline default-feature debug build
+produced the installed executable, with SHA-256
+`0d5e7581b344ad303116c2b0946bf81456a7b7ee309d19b2bd83c7cee13c5d9b`.
+
+The rollout:
+- Only the project listener restarted. The seven other Foundry and demo
+  processes kept their PIDs.
+- The launcher changed only in its binary path.
+- Status was byte-identical before and after: workspace ID, store location,
+  schema 12, source revision 750, 441 sources, zero pending, decision
+  semantics ready.
+- The 97-file store was copied while no process held it, and the copy compared
+  identical. It is at `runs/name-what-was-left-out-2026-12-04/rollout/store-backup-33e4173-r750`,
+  with the earlier launcher beside it.
+- The change writes no new store format, so going back means pointing the
+  launcher at the `33e4173` binary and restarting the listener.
+
+The same read-only reads ran before and after through the owner's loopback
+endpoint:
+
+| Read | Before, on `33e4173` | After, on `13adaec` |
+| --- | --- | --- |
+| `find_decisions`, “Before resuming on a restored directory, what do I compare besides the workspace ID?” | `restore-location-check`, quote cut at byte 156 after its second sentence | Same entry, whole requirement to byte 197, including “Check the recovered decision separately.”; 1,087 → 1,128 bytes |
+| `diff_impact` on `src/mcp/tools.rs` and an unindexed path | `partial: true`, no reason | `partial_reasons: {"not_indexed": 1}`; 235 → 271 bytes |
+| `find_decisions` on an unrelated merge-gate question | No match | Identical |
+| `render` of `restore-location-handoff` at 8,192 bytes | 5,562 bytes, fits | Identical |
+| `retrieve` on `Engine::store_location_id` | One current `gov:` row | Identical |
+
+The old quote dropped the requirement's last instruction without any sign of
+the cut. That gap is what this change closes. Neither the `render` marker nor
+`more_matches` appeared: every read fit its budget, and no question matched
+more than two decisions.
+
+**Not done:**
+- No ChatGPT chat has read the upgraded owner; a local MCP client made these
+  calls.
+- No model ran and no paid run was used.
+- The branch is not yet merged into `experimental/context-ecosystem`.
+
 ## Naming what a bounded reply left out — 2026-12-04
 
 Branch `experimental/name-what-was-left-out` at `90b2a5d` implements the

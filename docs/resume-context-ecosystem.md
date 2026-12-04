@@ -31,9 +31,11 @@ the ordinary task workspace and its optional decision profile.
 
 `render`, code reads and `diff_impact` each state why their reply is partial.
 The notebook tool's size cap is now 20,000 bytes (owner, 2026-12-04). Gates and a
-before-and-after replay passed. The everyday owner has not been upgraded, and
-no chat has read the new replies.
-[Gates, replay and limits](validation.md#naming-what-a-bounded-reply-left-out--2026-12-04).
+before-and-after replay passed. The everyday owner now runs `13adaec`. There,
+the restore question returns its requirement whole, including the final
+instruction the old build cut. No chat has read the new replies.
+[Gates, replay and limits](validation.md#naming-what-a-bounded-reply-left-out--2026-12-04) ·
+[Everyday rollout](validation.md#naming-what-was-left-out-on-the-everyday-project-owner--2026-12-04).
 
 **Rule links that survive a file edit, December 4.** A notebook link now
 records the bytes it cites. After
