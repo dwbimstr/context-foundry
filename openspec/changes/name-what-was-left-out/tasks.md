@@ -23,9 +23,9 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 4. The semantic path counts its stale skips
 
-- [ ] 4.1 Write the smallest check that fails today: add `counts_decisions_skipped_for_a_stale_link` to the test module of `src/task_context/connections/semantic_decisions.rs`, which injects scores through a closure. Save one decision linked to code and reindex the file so that a line is added above the linked bytes. Call `semantic_decision_leads` with a lookup that has no `withheld` key and a recovery question. Assert no lead and `semantic_stale_omitted: 1`. With all links fresh, assert no key and an unchanged reply. With a `passage_budget` stop, assert no key. Confirm it fails.
-- [ ] 4.2 Implement D5. Verify that 4.1 and `ranks_only_current_decisions_and_rechecks_after_scoring` pass.
-- [ ] 4.3 Add one sentence on `semantic_stale_omitted` beside "The owner ranks only selected, current decisions with valid indexed links." in `specs/003-agent-retrieval-context/contracts/shared-source-review.md`. Verify with `node scripts/check-links.mjs`.
+- [x] 4.1 Write the smallest check that fails today: add `counts_decisions_skipped_for_a_stale_link` to the test module of `src/task_context/connections/semantic_decisions.rs`, which injects scores through a closure. Save one decision linked to code and reindex the file so that a line is added above the linked bytes. Call `semantic_decision_leads` with a lookup that has no `withheld` key and a recovery question. Assert no lead and `semantic_stale_omitted: 1`. With all links fresh, assert no key and an unchanged reply. With a `passage_budget` stop, assert no key. Confirm it fails.
+- [x] 4.2 Implement D5. Verify that 4.1 and `ranks_only_current_decisions_and_rechecks_after_scoring` pass.
+- [x] 4.3 Add one sentence on `semantic_stale_omitted` beside "The owner ranks only selected, current decisions with valid indexed links." in `specs/003-agent-retrieval-context/contracts/shared-source-review.md`. Verify with `node scripts/check-links.mjs`.
 
 ## 5. render marks the plain-link fallback
 

@@ -203,6 +203,9 @@ Offer at most one different saved decision for comparison. A decision
 reached through a declared requirement, independently matched candidates,
 an explicit promise or an indexed passage keeps the ordinary route.
 The owner ranks only selected, current decisions with valid indexed links.
+When its scan finishes, `semantic_stale_omitted` counts the decisions it
+skipped, before or after scoring, for a link that is not fresh; it names none
+of them and is absent when the count is zero or on `passage_budget`.
 It compares the operator’s unchanged question to the first 512 UTF-8 bytes
 of each decision, ending at a character boundary. A decision may offer one
 additional passage for ranking. Use the newest active citation bearing the
