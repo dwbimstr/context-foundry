@@ -217,6 +217,15 @@ Evidence: `parse` in src/task_context.rs · tests/task_context.rs::reconfirmatio
 - **WHEN** a caller sends `reconfirm_link` with only `expected_revision` and `entry_id`
 - **THEN** the request is refused as an invalid argument whose message names the required handle and author
 
+### Requirement: A re-confirmation names a bounded author
+`reconfirm_link` MUST be refused as an invalid argument when `author` is blank or longer than 256 bytes, before any link is examined.
+
+Evidence: `Task::reconfirm_link` in src/task_context.rs · no test found
+
+#### Scenario: A blank author
+- **WHEN** a caller sends `reconfirm_link` with `author` set to spaces only
+- **THEN** the call fails with an invalid-argument error about a blank or oversized text field and the notebook revision does not advance
+
 ### Requirement: reconfirm_link is bound to the notebook revision
 `reconfirm_link` MUST be refused with `conflict` when `expected_revision` is not the notebook's current revision. A re-confirmation that changes anything SHALL consume one revision and reply `outcome: "committed"` with the `entry_id` and a `link` object. A refusal MUST leave the stored notebook unchanged.
 
