@@ -28,11 +28,11 @@ Evidence: src/task_host.rs `Packet`, `Packet::new` · tests/task_context.rs::exp
 ### Requirement: The MCP tool does not export
 The MCP `task_context` tool MUST refuse `export_host` with `unsupported_mode`. A packet is produced only through the command line.
 
-Evidence: src/mcp/tools.rs `task_mutate` · no test found
+Evidence: src/mcp/tools.rs `FoundryMcp::task_context` · no test found
 
 #### Scenario: Export through MCP
 - **WHEN** an MCP client calls `task_context` with `{"op":"export_host", ...}`
-- **THEN** the call fails with `unsupported_mode` and a message that task export uses the CLI
+- **THEN** the call fails with `unsupported_mode` and the message `task export uses CLI`
 
 ### Requirement: Export requires the notebook's current revision
 `export_host` MUST be refused with `conflict` when `expected_revision` is not the notebook's current revision.
