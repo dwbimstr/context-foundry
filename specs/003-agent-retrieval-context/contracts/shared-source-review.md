@@ -341,13 +341,16 @@ evidence cannot establish that interpretation.
 
 ## Delivering the condition that governs an action
 
-A saved decision can match the user's question in one sentence and establish
-the required approval in the next. For `find_decisions`, preserve the existing
-candidate selection and matched words. Deliver the complete original for a
-current decision of at most 512 UTF-8 bytes, including its source and revision.
-For longer decisions, identify a partial quotation, keep its exact byte range
-and give the reader the coordinates to `peek` the original within the usual
-budget. Preserve existing source-review flags and the matched spans used to
+A saved decision, requirement or constraint can match the user's question in
+one sentence and establish the required approval in the next. For
+`find_decisions`, preserve the existing candidate selection and matched words:
+the matched passage, not the delivered quote, decides admission and rank, also
+for a declared reason. Deliver the complete original for a current decision,
+requirement or constraint of at most 512 UTF-8 bytes, including its source and
+revision; the same applies to a requirement under `via_requirement`. For longer
+entries, identify a partial quotation with `original_bytes` and
+`quote_complete: false`, keep its exact byte range and give the reader the
+coordinates to `peek` the original within the usual budget. Preserve existing source-review flags and the matched spans used to
 confirm connections. An unrelated quote can never authorize an action.
 
 The client chooses its answer model. A core installation can return the same

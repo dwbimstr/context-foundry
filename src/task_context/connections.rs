@@ -371,7 +371,11 @@ impl Suggestions {
                 }
                 continue;
             }
-            let mut source = if self.discovery.is_some() && kind == PriorKind::Decision {
+            // A requirement or constraint can hold its condition in the next
+            // sentence, as a decision can. The matched passage still ranks it.
+            let mut source = if self.discovery.is_some()
+                && matches!(kind, PriorKind::Decision | PriorKind::ExplicitPromise)
+            {
                 decision_citation(task, item, offset, quote, links)
             } else {
                 citation(task, item, offset, quote, links)
@@ -384,7 +388,7 @@ impl Suggestions {
             source["feature"] = json!(task.title);
             if let Some(discovery) = &mut self.discovery {
                 if let Some(reference) = &e.relies_on {
-                    discovery.consider(reference, &source, &shared);
+                    discovery.consider(reference, &source, quote, &shared);
                 }
                 if wording.is_none() && !discovery.admits(words, quote, shared.len()) {
                     discovery.weak_wording |= shared.len() >= 2;

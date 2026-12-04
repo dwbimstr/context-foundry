@@ -599,15 +599,109 @@ fn ordinary_discovery_delivers_short_conditions_and_marks_long_excerpts() {
         "保管。".repeat(70),
         "変更。".repeat(70)
     );
-    apply(
+    let constraint = "Keep the reviewer's copy. Obtain fresh approval after an edit.";
+    let mut requirement = String::from("The kiln register stays sealed.");
+    while requirement.len() < 600 {
+        requirement.push_str(" Spare.");
+    }
+    requirement.truncate(600);
+    let depot = "The depot retains the register after a transfer.";
+    let revision = apply(
         &engine,
         revision,
         json!([
             add("short", "decision", short),
-            add("long", "decision", &long)
+            add("long", "decision", &long),
+            add("rule", "constraint", constraint),
+            add("kiln", "requirement", &requirement),
+            add("depot", "decision", depot)
         ]),
     )
-    .unwrap();
+    .unwrap()["revision"]
+        .clone();
+    let run = |task: &str, cmd: Value| {
+        let req = json!({"workspace_id":e.wid,"task_id":task,"command":cmd});
+        engine
+            .task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+            .unwrap()
+    };
+    let reference = run(
+        "investigation",
+        json!({"op":"decision_uses","entry_id":"depot","expected_revision":revision}),
+    )["decision_ref"]
+        .clone();
+    // The matched sentence of this declared reason shares two words without
+    // the question's phrase; its second sentence holds the phrase.
+    let created = run("museum", json!({"op":"create","title":"Museum transfer"}));
+    let mut reason = add(
+        "slips",
+        "requirement",
+        "Slips record the pigment. Old pigment slips are archived for audit.",
+    );
+    reason["entry"]["relies_on"] = reference;
+    run(
+        "museum",
+        json!({"op":"apply","expected_revision":created["revision"],"edits":[reason]}),
+    );
+    let ask = |query: &str| {
+        let request = task_context::parse(
+            json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":query}}),
+        )
+        .unwrap();
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    // Recorded before requirements and constraints were delivered whole:
+    // whole delivery leaves the candidate set, its order and counts as they were.
+    for (query, expected) in [
+        (
+            "reviewer copy",
+            json!({"candidates":[["short",["copy","reviewer"]],["rule",["copy","reviewer"]]],
+                "matching":2,"stale_omitted":0}),
+        ),
+        (
+            "glazing ledger",
+            json!({"candidates":[["long",["glazing","ledger"]]],"matching":1,"stale_omitted":0}),
+        ),
+        (
+            "kiln register",
+            json!({"candidates":[["kiln",["kiln","register"]]],"matching":1,"stale_omitted":0}),
+        ),
+        (
+            "Which pigment slips reach the curator before export?",
+            json!({"candidates":[],"matching":0,"stale_omitted":0}),
+        ),
+    ] {
+        let found = ask(query);
+        let picked: Vec<_> = found["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| json!([c["entry_id"], c["shared_words"]]))
+            .collect();
+        let summary = json!({"candidates":picked,"matching":found["matching"],
+            "stale_omitted":found["stale_omitted"]});
+        assert_eq!(summary, expected, "{query}");
+    }
+    let rule = ask("reviewer copy");
+    let rule = rule["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["entry_id"] == "rule")
+        .unwrap();
+    assert_eq!(rule["quote"], constraint);
+    assert_eq!(rule["offset"], 0);
+    assert!(rule.get("quote_complete").is_none());
+    let found = ask("kiln register");
+    let kiln = &found["candidates"][0];
+    assert_eq!(kiln["entry_id"], "kiln");
+    let offset = kiln["offset"].as_u64().unwrap() as usize;
+    let end = kiln["end"].as_u64().unwrap() as usize;
+    assert_eq!(kiln["quote"], &requirement[offset..end]);
+    assert_eq!(kiln["original_bytes"], 600);
+    assert_eq!(kiln["quote_complete"], false);
     for (query, id, full) in [
         ("reviewer copy", "short", short),
         ("glazing ledger", "long", long.as_str()),

@@ -7,6 +7,9 @@ const DECLARATION_LIMIT: usize = 8;
 struct Reason {
     target: DecisionRef,
     citation: Value,
+    // The matched passage admits the reason. The delivered citation can be
+    // the whole entry, whose other sentences must not change admission.
+    passage: String,
     shared: Vec<String>,
 }
 
@@ -53,10 +56,17 @@ impl DecisionDiscovery {
                     .any(|(a, b)| self.phrases.contains(&(a.to_owned(), b.to_owned()))))
     }
 
-    pub(super) fn consider(&mut self, target: &DecisionRef, citation: &Value, shared: &[String]) {
+    pub(super) fn consider(
+        &mut self,
+        target: &DecisionRef,
+        citation: &Value,
+        passage: &str,
+        shared: &[String],
+    ) {
         self.reasons.push(Reason {
             target: target.clone(),
             citation: citation.clone(),
+            passage: passage.to_owned(),
             shared: shared.to_vec(),
         });
         self.reasons
@@ -104,12 +114,9 @@ impl DecisionDiscovery {
             if joint.len() == direct.len() {
                 continue;
             }
-            let reason_quote = reason.citation["quote"]
-                .as_str()
-                .expect("constructed citation");
             let complementary =
                 joint.len() > reason.shared.len() && joint.len() * 4 >= words.words.len();
-            if !self.admits(words, reason_quote, reason.shared.len()) && !complementary {
+            if !self.admits(words, &reason.passage, reason.shared.len()) && !complementary {
                 continue;
             }
             if !fresh {
