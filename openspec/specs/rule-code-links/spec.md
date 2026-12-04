@@ -190,15 +190,6 @@ Evidence: `Task::decision_uses` in src/task_context/connections/dependents.rs ·
 - **WHEN** a caller runs `decision_uses` on a decision whose linked bytes moved and were not re-confirmed
 - **THEN** the call fails with `stale_handle`
 
-### Requirement: A rule is not promoted while its link is not fresh
-`promote`, which copies a decision into project memory, MUST fail with `stale_handle` when any of the decision's links is not fresh, and SHALL create no memory record.
-
-Evidence: `Engine::task_mutate` in src/task_context.rs · tests/task_context.rs::promotion_rejects_non_decisions_oversize_and_stale_sources_atomically
-
-#### Scenario: Promoting a decision after its file changed
-- **WHEN** a caller promotes a decision whose linked file was edited after the decision was saved
-- **THEN** the call fails with `stale_handle` and no memory record with the requested ID exists
-
 ### Requirement: Nothing re-confirms a link automatically
 No read, reindex or unrelated notebook write SHALL turn a stale link fresh. Only the explicit `reconfirm_link` operation does.
 
@@ -418,15 +409,6 @@ Evidence: `link_history` in src/task_context.rs · tests/task_context.rs::a_reco
 #### Scenario: The ninth re-confirmation
 - **WHEN** a link is re-confirmed a ninth time through `foundry task-context`
 - **THEN** the exported entry holds the eight most recent confirmations, the same anchor, and the original citation
-
-### Requirement: Re-confirmation is refused on the read-only shared notebook CLI
-`reconfirm_link` is a write. The `task-context` command run with `--shared-owner`, which reads a notebook through an already running owner, MUST refuse it. The local `foundry --store DIR task-context` command SHALL accept it.
-
-Evidence: `shared_read` in src/cli.rs · tests/task_context.rs::a_reconfirmed_link_is_fresh_everywhere_and_leaves_the_entry_untouched
-
-#### Scenario: Re-confirming through a shared owner
-- **WHEN** a caller pipes a `reconfirm_link` request to `foundry --store DIR --shared-owner task-context`
-- **THEN** the command exits with a failure and its error says read operations only
 
 ### Requirement: A malformed stored link record is refused
 A notebook whose stored link records are malformed MUST be refused instead of read as fact: a record count that differs from the link count, an anchor with a bad length, digest or head, more than eight confirmations, a confirmation with a foreign workspace, an impossible revision or an unknown basis, or any confirmation on a captured original.

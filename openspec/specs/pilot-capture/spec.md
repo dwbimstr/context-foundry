@@ -114,7 +114,7 @@ Evidence: src/pilot_capture/apparatus.rs `PilotRoot::open` · src/pilot_capture/
 - **THEN** the pilot root check refuses it with `private_artifact_not_private`
 
 ### Requirement: Pinned inputs are rehashed before use
-`materialize`, `manifests`, `probe` and `coding` SHALL read an inputs file naming the owner's evidence roots and executables and SHALL verify the SHA-256 of every pinned input (release, semantic profile, worker, model, tokenizer, host, compiler, task, prompts, oracle, allocation, seed) before use, refusing a missing or changed one in class `pins`.
+`materialize`, `manifests`, `probe` and `coding` SHALL read an inputs file naming the operator's evidence roots and executables and SHALL verify the SHA-256 of every pinned input (release, semantic profile, worker, model, tokenizer, host, compiler, task, prompts, oracle, allocation, seed) before use, refusing a missing or changed one in class `pins`.
 
 Evidence: src/pilot_capture/apparatus.rs `EvidenceInputs::verify` · docs/validation.md "Pilot apparatus and frozen launch inputs — 2026-11-06"
 
@@ -145,8 +145,8 @@ The pipeline from pinned inputs through views, manifests, the sealed probe, the 
 
 Evidence: src/pilot_capture/apparatus.rs `run_coding` · tests/pilot_capture.rs::full_pilot_pipeline_qualifies_without_provider (ignored by default; needs the private evidence roots)
 
-#### Scenario: Owner runs the qualification
-- **WHEN** the ignored qualification test is run with the owner's evidence inputs
+#### Scenario: Operator runs the qualification
+- **WHEN** the ignored qualification test is run with the operator's evidence inputs
 - **THEN** every stage completes and no provider request is made
 
 ### Requirement: Workspaces are restored from the seed before every slot

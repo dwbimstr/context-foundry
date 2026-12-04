@@ -1,7 +1,7 @@
 # owned-learning Specification
 
 ## Purpose
-Owned learning is a research-only subsystem that lets an operator teach Foundry one small decision: whether a `context` request with the `auto` strategy should be answered by lexical search or by the code graph. It covers recording labeled examples with explicit training consent, freezing them into an immutable dataset, fitting and evaluating a model in a separate worker process, selecting a result, and serving it with a named fallback to the ordinary rules. Nothing in it is on by default: without an explicit policy config Foundry routes exactly as it does without this subsystem, and the worker runs only under the development isolation flag. History and rationale: [013 owned learning](../../../specs/013-owned-learning/spec.md), its [learning-loop contract](../../../specs/013-owned-learning/contracts/learning-loop.md) and the superseded [012 learning data contract](../../../specs/012-learning-data-contract/spec.md).
+Owned learning is a research-only subsystem that lets an operator teach Foundry one small decision: whether a `context` request with the `auto` strategy should be answered by lexical search or by the code graph. It covers recording labeled examples with explicit training consent, freezing them into an immutable dataset, fitting and evaluating a model in a separate worker process, selecting a result, and serving it with a named fallback to the ordinary rules. Nothing in it is on by default: without an explicit policy config Foundry routes exactly as it does without this subsystem, and the worker runs only under the development isolation flag (admission, limits, replies and cancellation of the worker are specified in worker-isolation). The owner froze this subsystem off on 2026-10-07: its commands remain as research tooling, the release package is built without the learning worker, and learned routing is not advertised. History and rationale: [013 owned learning](../../../specs/013-owned-learning/spec.md), its [learning-loop contract](../../../specs/013-owned-learning/contracts/learning-loop.md) and the superseded [012 learning data contract](../../../specs/012-learning-data-contract/spec.md).
 
 Terms used below. The *operator CLI* is the `foundry` command run by a person at a terminal, as opposed to an MCP tool called by an agent. A *row* is one labeled example: the exact text the model would see (its *state*), the two options `search` and `graph`, which option was correct, where the label came from, a rights statement and a training consent flag. An *example ID* is the identity derived from a row's task ID, state and option order. A *group* is the set of rows sharing one `task_group_id`; a *split* is the part of a dataset a group belongs to (`train`, `calibration` or `evaluation`). A *dataset* is the frozen directory `learning prepare` writes. The *run policy* is the JSON file that pins the recipe, seed, tokenizer, model checkpoint and resource limits for preparing and training. A *candidate* is the directory `learning train` writes: the fitted weights, an evaluation report and the list of examples used. A *policy config* is the small JSON file `learning select` writes that names one candidate for serving. *Deterministic routing* is the rule-based choice between search and graph that Foundry uses when no learned policy decides. The *worker* is the separate `foundry-learn` process that does the numerical work. The *owner* is the process that holds the project store, for example a running MCP server.
 
@@ -581,15 +581,6 @@ Evidence: Cargo.toml `foundry-learn` binary, scripts/package.sh `--with-learning
 - **WHEN** a package built without `--with-learning` is installed and its versions are read
 - **THEN** the `foundry_learn` entry is null
 
-### Requirement: Training runs only under the development isolation flag
-`foundry learning train` MUST refuse with `isolation_unavailable` and exit code 2 unless `--development-isolation` is given.
-
-Evidence: src/learning/train.rs `train` · tests/learning_worker.rs::without_development_isolation_training_is_isolation_unavailable
-
-#### Scenario: Flag omitted
-- **WHEN** `foundry learning train --input MANIFEST --policy FILE --out DIR` is run without `--development-isolation`
-- **THEN** it exits with code 2 and error code `isolation_unavailable`
-
 ### Requirement: Training and serving exist only on macOS builds with the tokenizer
 On a platform other than macOS, `learning train` MUST refuse with `isolation_unavailable` whatever the flags, and a served policy reports the same reason. A build without the `semantic` feature has no tokenizer and refuses preparation, checking and training with `learning_unavailable`.
 
@@ -625,15 +616,6 @@ Evidence: src/learning/train.rs `permission_gate` · tests/learning_worker.rs::w
 #### Scenario: Evaluation example withdrawn after preparation
 - **WHEN** an evaluation example is recorded again with `allow_training: false` after `learning prepare`, and `learning train` is run
 - **THEN** training fails with `contribution_changed`, the worker received no update request and no candidate is published
-
-### Requirement: Requested limits are never weakened
-`learning train` MUST refuse with `enforcement_unavailable` and exit code 2, before the worker starts, when the run policy asks for a stronger enforcement level or a larger ceiling than the isolation profile provides. A request is never run at a weaker level than asked.
-
-Evidence: src/learning/profile.rs `LearnProfile::admit` · tests/learning_worker.rs::a_requested_enforcement_above_the_profile_is_refused_never_downgraded
-
-#### Scenario: Hard memory enforcement requested
-- **WHEN** the policy requests `hard` memory enforcement and the profile provides only supervised memory enforcement
-- **THEN** `learning train` fails with `enforcement_unavailable`
 
 ### Requirement: A base candidate must be the one the policy pins
 When the run policy's `base` is null, training starts from the pinned checkpoint and `--base` MUST be refused with `base_invalid`. When the policy pins a base, `--base` MUST name exactly that candidate, which must be eligible and trained on the input dataset's parent; otherwise the run is refused with `base_invalid`.
@@ -815,7 +797,7 @@ Evidence: src/learning/train.rs `macos::run` · tests/learning_worker.rs::nonfin
 - **THEN** `learning train` fails with `nonfinite_loss`, exit code 1, and no candidate exists
 
 ### Requirement: Worker replies must be fresh, single and in time
-A duplicate, stale or drifted worker reply MUST end the run, and a final save reply that is repeated, arrives after the wall clock or loses its memory measurement MUST publish nothing.
+A worker reply that worker-isolation refuses (a duplicate, stale or drifted reply) MUST end the run, and a final save reply that is repeated, arrives after the wall clock or loses its memory measurement MUST publish nothing.
 
 Evidence: src/learning/train.rs `macos::run` · tests/learning_worker.rs::duplicate_stale_or_drifted_replies_are_terminal, ::a_duplicate_final_saved_reply_publishes_nothing, ::a_valid_final_saved_reply_after_the_wall_clock_is_refused
 
@@ -862,15 +844,6 @@ Evidence: src/learning/candidate.rs `write_member` · tests/learning_worker.rs::
 #### Scenario: Disk full while writing the manifest
 - **WHEN** the manifest write fails for lack of space
 - **THEN** the command fails with `output_write`, the destination does not exist, and a retry with space available completes
-
-### Requirement: A cancelled training run exits 130 with no output
-A cancelled `learning train` MUST exit with code 130 and leave no candidate directory.
-
-Evidence: src/error.rs `FoundryError::exit_code` · tests/learning_worker.rs::cancellation_exits_130_with_no_output
-
-#### Scenario: Run interrupted by the operator
-- **WHEN** a running `learning train` is cancelled
-- **THEN** it exits with code 130 and the destination does not exist
 
 ### Requirement: An occupied candidate destination is adopted only when it is this run's candidate
 When training finishes and finds its destination holding a candidate, it SHALL report `adopted: true` only if that candidate's manifest is byte-identical to this run's and every member validates in full. Anything else MUST be refused with `output_exists` and left untouched.

@@ -547,7 +547,7 @@ Evidence: src/task_context.rs `Engine::task_mutate` (`Command::Promote`) · test
 - **THEN** the memory record's provenance includes the assertions' digest and its text is the decision's text only
 
 ### Requirement: Promotion refuses anything but a current, citable decision
-The system SHALL refuse to promote an entry that is not a `decision`, a superseded or already promoted decision, a decision with a source link that is no longer current (`stale_handle`), and text project memory would not accept. A refusal MUST leave the notebook and project memory unchanged.
+The system SHALL refuse to promote an entry that is not a `decision`, a superseded or already promoted decision, a decision with a link that is not fresh (`stale_handle`, see rule-code-links), and text project memory would not accept. A refusal MUST leave the notebook and project memory unchanged.
 
 Evidence: src/task_context.rs `Engine::task_mutate` (`Command::Promote`) · tests/task_context.rs::promotion_rejects_non_decisions_oversize_and_stale_sources_atomically
 
@@ -660,15 +660,6 @@ Evidence: src/mcp/tools.rs `task_context` · no test found
 #### Scenario: Promotion is refused on a server without memory
 - **WHEN** a client sends `promote` to an MCP server started with `--experimental-task-context --no-memory`
 - **THEN** the call fails with `unsupported_mode`
-
-### Requirement: The shared-owner CLI reads notebooks but does not write them
-`foundry --shared-owner task-context`, which sends the request to the project's already-running owner, SHALL accept only `list`, `render`, `peek`, `inspect`, `find_decisions`, `change_brief` and `review_brief`, and SHALL refuse every other operation.
-
-Evidence: src/cli.rs `shared_read` · tests/task_context.rs::a_reconfirmed_link_is_fresh_everywhere_and_leaves_the_entry_untouched
-
-#### Scenario: A write through the shared owner is refused
-- **WHEN** a caller pipes a write request to `foundry --shared-owner task-context`
-- **THEN** the command exits unsuccessfully and its error says read operations only
 
 ### Requirement: The review brief reports what changed across notebooks since the last mark
 `review_brief` SHALL list, across the workspace, current, selected, undismissed requirements, constraints, decisions, work, questions and artifacts. Before any mark, all are listed as `current`; after one, only `added`, `changed` and `still_open` items. Reading MUST NOT move the mark.

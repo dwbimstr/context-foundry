@@ -79,15 +79,6 @@ Evidence: src/mcp/startup.rs `open_owner` · tests/mcp.rs::second_store_owner_is
 - **WHEN** a second `foundry --store DIR mcp --root ROOT`, on either transport, is started while the first is still running
 - **THEN** the second exits with code 3 and a `store_busy` error whose `retryable` is true
 
-### Requirement: CLI commands cannot open a served store
-While an owner serves a store, a CLI command that opens that store as its primary store MUST fail with `store_busy` and exit code 3, and the owner MUST keep serving unchanged. A store named with `--reference` that another owner holds does not stop an owner's startup; that case belongs to multi-root-context.
-
-Evidence: src/error.rs `FoundryError::StoreBusy` · tests/mcp.rs::every_second_owner_is_refused_as_store_busy_while_the_http_owner_runs
-
-#### Scenario: CLI commands against a served store
-- **WHEN** the operator runs CLI `status` or CLI `index` on a store that an HTTP owner is serving
-- **THEN** each exits with code 3 and `store_busy`, and a client of the running owner still gets a successful `status` with an unchanged source count
-
 ### Requirement: A damaged search index does not prevent startup
 When the store's main data is readable but its search index is damaged, the owner SHALL still start and list the same tools. `status` MUST report `index_state` `repair_required`, and `search` MUST return the `repair_required` error.
 
@@ -96,15 +87,6 @@ Evidence: src/mcp/startup.rs `open_owner` · tests/mcp.rs::damaged_lexical_index
 #### Scenario: Serving with a damaged search index
 - **WHEN** a client connects to a server whose search index files were corrupted after indexing
 - **THEN** the tool list is identical to the list before the damage, `status` shows `index_state` `repair_required`, `retrieve` of an earlier handle succeeds and `search` returns a `repair_required` error
-
-### Requirement: The budget policy is checked before any store access
-With `--budget FILE`, the owner MUST validate the policy before opening the store. A policy scoped to a host request, which this server cannot enforce, MUST be refused on both transports with `budget_scope_unsupported` and exit code 2.
-
-Evidence: src/mcp/transport.rs `serve_streams`, `serve_desktop_http` · tests/mcp.rs::host_request_budget_is_refused_by_both_startup_paths_before_any_store_access
-
-#### Scenario: A host-request budget file
-- **WHEN** the operator starts the `mcp` command, on either transport, with a budget file whose scope is `host_request`
-- **THEN** the command exits with code 2, prints a `budget_scope_unsupported` error on standard error, prints nothing on standard output and creates no store directory
 
 ### Requirement: The HTTP secret comes from a named environment variable
 For streamable HTTP, the owner SHALL read the bearer secret from the environment variable named by `--auth-token-env`. If the variable is unset or blank, startup MUST fail with `invalid_argument` before the store is opened or locked.
@@ -321,24 +303,6 @@ Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::desktop_sw
 #### Scenario: A restored store is admitted
 - **WHEN** a client of an HTTP owner launched with `--experimental-task-context --desktop-restore MANIFEST` calls `desktop_store` with `{"op":"describe"}`
 - **THEN** the call succeeds and reports the original and selected store locations
-
-### Requirement: Knowledge arguments need a knowledge profile
-The `index` argument `knowledge` and the `context` argument `include_briefs` SHALL be listed only with `--knowledge-profile FILE`.
-
-Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/knowledge.rs::mcp_opt_in_watching_generates_changed_areas_and_delivers_exact_derived_context
-
-#### Scenario: A knowledge profile is configured
-- **WHEN** a client lists tools on a server launched with `--knowledge-profile FILE`
-- **THEN** the `context` schema includes an `include_briefs` property
-
-### Requirement: No tool records feedback or training consent
-The tool list MUST NOT contain a tool whose name refers to feedback, learning, training or consent, and no listed tool may declare an `allow_training` argument.
-
-Evidence: src/mcp/tools.rs `FoundryMcp` tool declarations · tests/mcp.rs::mcp_offers_no_feedback_or_training_consent_path
-
-#### Scenario: Calling a feedback tool
-- **WHEN** a client calls `feedback`, `record_feedback` or `learning_feedback` with `allow_training: true`
-- **THEN** each call fails as an unknown tool and the store's feedback tables stay empty
 
 ### Requirement: Tools declare whether they write
 Each listed tool SHALL carry standard MCP annotations. `search`, `context`, `retrieve`, `status`, `references` and `diff_impact` MUST be marked read-only; `index` MUST be marked as writing but not destructive; `memory`, `task_context` and `desktop_store` are marked as writing.
@@ -673,15 +637,3 @@ Evidence: src/adapter_cli.rs `serve_mcp`, src/mcp.rs `Shared::shut_down` · test
 - **WHEN** the HTTP owner process receives SIGTERM while an `index` call has committed part of its work
 - **THEN** the process exits with code 0, the store can be opened by CLI `status`, the source count lies between the count before the call and the whole workspace, and `scan_state` is not `complete`
 
-### Requirement: A bridged stdio client's session is retired when it exits
-`foundry --store DIR owner-stdio --port PORT --token-env NAME` SHALL relay the tools of an HTTP owner launched with `--advertise-owner` (see client-setup) to a stdio client through one HTTP session, and MUST close that session on the owner when the client closes the bridge's input or the bridge is terminated.
-
-Evidence: src/shared_owner.rs `serve_stdio`, `Bridge` · tests/mcp.rs::closing_short_lived_stdio_bridges_releases_their_upstream_sessions
-
-#### Scenario: Many short-lived bridges
-- **WHEN** more bridged clients than the owner's session limit are started one after another, each initializing and then closing its input
-- **THEN** every one of them receives a successful `initialize` reply
-
-#### Scenario: Terminated bridges
-- **WHEN** the same number of bridged clients are each ended with SIGTERM after initializing
-- **THEN** every following bridge still receives a successful `initialize` reply

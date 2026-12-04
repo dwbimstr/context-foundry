@@ -29,15 +29,6 @@ Evidence: src/mcp/tools.rs `task_context` tool description, src/mcp/task_context
 - **WHEN** a client copies the "Notebook reader handoff" request from the tool description and fills in its workspace ID
 - **THEN** the request is accepted as a `change_brief` with `reader_view` set to true
 
-### Requirement: The shared-owner command line accepts only listed read operations
-The shared-owner command line (`foundry --shared-owner task-context`, one JSON request on standard input) SHALL forward `change_brief` and SHALL refuse `cite_source`, `withdraw_citation` and `source_review`.
-
-Evidence: src/cli.rs `shared_read` · tests/task_context.rs::a_reconfirmed_link_is_fresh_everywhere_and_leaves_the_entry_untouched (shows the refusal for another write; none of the three is tested here)
-
-#### Scenario: A citation through the shared-owner command line
-- **WHEN** a caller pipes a `cite_source` request to `foundry --shared-owner task-context`
-- **THEN** the command exits unsuccessfully and its error output contains "read operations only"
-
 ### Requirement: A claim cites an exact passage of a captured original
 The `cite_source` operation SHALL record a citation from one claim of a feature to one exact passage of an original held in a named notebook, and SHALL return the feature's new revision and a `citation_revision` that identifies the citation.
 
@@ -575,7 +566,7 @@ Evidence: src/task_context/connections/source_review/change_brief.rs `Task::read
 - **WHEN** two claims cite different passages of the same captured original and a caller reads the reader view
 - **THEN** the second passage carries `same_source_as` with the position of the first and omits the repeated author and source label
 
-### Requirement: A saved brief can be refreshed by digest
+### Requirement: A saved change brief can be refreshed by digest
 With `include_sha256`, a complete brief SHALL carry `sha256`, the SHA-256 of the brief serialized without that field. A later request passing it as `if_sha256` SHALL get only the workspace, the notebook, `unchanged: true` and the digest when the brief is identical.
 
 Evidence: src/task_context/connections/source_review/change_brief.rs `Task::change_brief` · tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit
@@ -588,7 +579,7 @@ Evidence: src/task_context/connections/source_review/change_brief.rs `Task::chan
 - **WHEN** a caller sends `change_brief` without `include_sha256` or `if_sha256`
 - **THEN** the reply has no `sha256` field
 
-### Requirement: A digest mismatch returns the current brief
+### Requirement: A digest mismatch returns the current change brief
 When `if_sha256` does not match, `change_brief` SHALL return the current brief with its own digest. A source status change at the same notebook revision, or a different choice of `reader_view` or `include_code`, SHALL count as different content.
 
 Evidence: src/task_context/connections/source_review/change_brief.rs `Task::change_brief` · tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit
@@ -610,7 +601,7 @@ Evidence: src/task_context/connections/source_review/change_brief.rs `Task::chan
 - **WHEN** a caller sends `change_brief` with `if_sha256` set to "invalid"
 - **THEN** the request is refused
 
-### Requirement: A digest never replaces evidence or vouches for an incomplete brief
+### Requirement: A digest never replaces evidence or vouches for an incomplete change brief
 An incomplete brief SHALL never be answered with `unchanged`. When adding `sha256` would push a complete brief past 4,096 bytes, the digest SHALL be left out and the evidence kept.
 
 Evidence: src/task_context/connections/source_review/change_brief.rs `Task::change_brief` · tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit

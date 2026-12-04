@@ -203,7 +203,7 @@ Evidence: scripts/embed-worker-bundle.sh · tests/embed_worker.rs::the_bundle_sc
 - **THEN** the script exits with status 66 and writes no bundle
 
 ### Requirement: Files a worker creates in its scratch are owner-only
-The supervisor SHALL set the file-creation mask to 0077 in the worker process only, so files the worker creates with ordinary defaults are readable and writable by the owner alone. The owner's own mask and its existing files MUST stay unchanged.
+The supervisor SHALL set the file-creation mask to 0077 in the worker process only, so files the worker creates with ordinary defaults are readable and writable only by the user that runs Foundry. The owner's own mask and its existing files MUST stay unchanged.
 
 Evidence: `src/neural/supervisor.rs` `child_setup_with_fds` · `tests/embed_worker.rs::worker_created_scratch_files_are_private_without_changing_the_caller_mask`; `docs/validation.md` "Worker scratch creation defaults — 2026-11-13"
 

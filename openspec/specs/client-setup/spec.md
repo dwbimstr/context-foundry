@@ -520,29 +520,7 @@ Evidence: src/bootstrap.rs `launch_args`, src/adapter_cli.rs `read_budget` · te
 
 #### Scenario: A 400-token ceiling
 - **WHEN** a server is started with the printed arguments, including a budget file with a 400-token context ceiling, and a caller asks `context` for the maximum
-- **THEN** the response header reports a 400-token budget limited by `context_ceiling`
-
-### Requirement: The budget file is strict
-The budget file SHALL be a JSON object of at most 64 KiB with exactly one member, `foundry_budget`, whose `v` is 1. Unknown fields, null values, a context ceiling outside 1 to 32768 tokens, a tokenizer other than `o200k_base`, and `host_request` fields under the `delivery` scope MUST each be refused.
-
-Evidence: src/config.rs `BudgetConfig::parse`, `BudgetConfig::from_object` · tests/mcp.rs::budget_config_strictness, tests/mcp.rs::budget_config_refuses_host_request_in_delivery_scope_even_when_null
-
-#### Scenario: An unknown tokenizer
-- **WHEN** an operator starts `foundry mcp --budget FILE` with a file that names a tokenizer other than `o200k_base`
-- **THEN** the command fails with an invalid-argument error and no fallback estimate is used
-
-#### Scenario: A null field
-- **WHEN** the file sets `session_context_tokens` to null
-- **THEN** the command fails with an invalid-argument error
-
-### Requirement: A whole-request budget is refused at server startup
-A budget file with scope `host_request` (limits on the host's entire model request) MUST make `foundry mcp` exit 2 with the code `budget_scope_unsupported` on both transports, before any store is opened or created, because this server controls only what it delivers.
-
-Evidence: src/config.rs `BudgetConfig::require_delivery` · tests/mcp.rs::host_request_budget_is_refused_by_both_startup_paths_before_any_store_access
-
-#### Scenario: A whole-request budget
-- **WHEN** an operator starts `foundry mcp --budget FILE` with a file whose scope is `host_request`
-- **THEN** the command exits 2 with code `budget_scope_unsupported`, prints nothing on standard output, and the store directory does not exist
+- **THEN** the response header reads `budget:400(ceiling)`
 
 ### Requirement: The instruction block states a preference, with task guidance only when requested
 Connect SHALL print instructions telling the agent to try Foundry `search`, `context` and `retrieve` before the host's own search. `--experimental-task-context` SHALL add guidance on resuming saved work and checking saved decisions before edits; without it the text is the base block.

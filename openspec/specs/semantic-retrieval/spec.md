@@ -42,17 +42,13 @@ Evidence: src/neural/profile.rs `SemanticProfile::load`, `MAX_PROFILE_BYTES` · 
 - **THEN** the command fails with `profile_invalid` and no worker starts
 
 ### Requirement: Profile limits are checked before use
-A profile MUST be refused with `profile_invalid` when its load timeout exceeds 3600 seconds, or when the worker's scratch directory (its only writable directory) equals, contains or lies inside the model directory after symbolic links are resolved.
+A profile MUST be refused with `profile_invalid` when the worker's scratch directory (its only writable directory) equals, contains or lies inside the model directory after symbolic links are resolved.
 
-Evidence: src/neural/profile.rs `SemanticProfile::validate`, `check_scratch_disjoint` · tests/embed_worker.rs::an_overlarge_load_timeout_is_refused, ::the_scratch_root_may_not_overlap_any_read_only_grant
+Evidence: src/neural/profile.rs `check_scratch_disjoint` · tests/embed_worker.rs::the_scratch_root_may_not_overlap_any_read_only_grant
 
 #### Scenario: Scratch directory overlaps the model directory
 - **WHEN** a profile names a scratch directory that is the model directory, an ancestor of it, inside it, or a symbolic-link alias of it
 - **THEN** launching with that profile fails with `profile_invalid` and no worker starts
-
-#### Scenario: Load timeout above the maximum
-- **WHEN** a profile sets `load_timeout_seconds` to 3601
-- **THEN** the profile is refused with `profile_invalid`, while 3600 is accepted
 
 ### Requirement: Document and query templates carry exactly one text slot
 The profile's document template and query template SHALL each contain the placeholder `{text}` exactly once; a template with none or more than one MUST be rejected.
@@ -104,9 +100,9 @@ Evidence: src/neural/partition.rs `recipe_id`; src/neural/tokenize.rs `DocumentT
 - **THEN** the input ends at the last whole line that fits
 
 ### Requirement: The worker and model files are verified before any worker starts
-The system SHALL run the embedding model only in the separate worker process the profile names. Before launch it MUST check the SHA-256 of the worker executable and of every model file the profile lists, and refuse with `profile_invalid` on a mismatch.
+The system SHALL run the embedding model only in the separate worker process the profile names. Before launch it MUST check the SHA-256 of every model file the profile lists, and refuse with `profile_invalid` on a mismatch. The worker executable's own check is specified in worker-isolation.
 
-Evidence: src/neural/supervisor.rs `acquire_verified_until` · tests/embed_worker.rs::executable_hash_mismatch_is_refused_before_launch, ::artifact_hash_mismatch_is_refused_before_launch
+Evidence: src/neural/supervisor.rs `acquire_verified_until` · tests/embed_worker.rs::artifact_hash_mismatch_is_refused_before_launch
 
 #### Scenario: Model file changed on disk
 - **WHEN** a model file no longer matches the hash in the profile and a caller starts the worker
@@ -130,8 +126,8 @@ Evidence: src/neural/supervisor.rs `WorkerProvider::launch_with` · tests/embed_
 - **WHEN** the started worker reports a descriptor that differs from the profile's
 - **THEN** the start fails with `profile_invalid`
 
-### Requirement: Model execution requires the explicit development-isolation flag
-The system SHALL start the embedding worker only when the caller passes `--development-isolation` with the profile. Without it, or on a platform other than macOS or Linux, the start MUST be refused with `isolation_unavailable`, and source access is unaffected.
+### Requirement: Without development isolation answers fall back to the baseline
+Without `--development-isolation` (see worker-isolation), or on a platform other than macOS or Linux, the embedding worker start MUST be refused with `isolation_unavailable`, and source access is unaffected: answers fall back to the lexical baseline.
 
 Evidence: src/neural/supervisor.rs `acquire_until` · tests/embed_worker.rs::without_the_development_flag_admission_is_isolation_unavailable
 

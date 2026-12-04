@@ -48,28 +48,6 @@ Evidence: src/cli.rs `Command`; src/mcp/tools.rs `search`, `context` · tests/mc
 - **WHEN** an MCP client calls `search` without `tokens`
 - **THEN** the response fits 1024 tokens
 
-### Requirement: MCP arguments are checked before the request waits for the engine
-The MCP tools MUST refuse unknown fields, wrong types and a null in place of an omitted optional field with `invalid_argument`, and SHALL make these checks before the request waits for the engine.
-
-Evidence: src/mcp/tools.rs `search`, `context`, `retrieve` · tests/mcp.rs::every_tool_refuses_bad_arguments_with_invalid_argument_and_no_mutation, tests/mcp.rs::validation_precedes_dispatch_while_the_engine_is_busy
-
-#### Scenario: An unknown field
-- **WHEN** an MCP client calls `search` with a field the tool does not define
-- **THEN** the error code is `invalid_argument`
-
-#### Scenario: A malformed call while the engine is busy
-- **WHEN** an MCP client calls `search` with `limit: 0` while an `index` call is still running
-- **THEN** the error code is `invalid_argument`, not `busy`
-
-### Requirement: A store without a bound workspace refuses queries
-The system MUST refuse `search`, `context` and `retrieve` with `workspace_unbound` when the store is not bound to a workspace root.
-
-Evidence: src/store.rs `Engine::require_workspace_id` · tests/core.rs::unbound_store_names_workspace_unbound_for_queries
-
-#### Scenario: Search on an unbound store
-- **WHEN** a caller searches a store that has no bound workspace
-- **THEN** the error code is `workspace_unbound`
-
 ### Requirement: Query text never opens another path
 The system SHALL treat everything in a query as search text. A file path or another repository named in a query MUST NOT cause any file outside the indexed workspace to be read, indexed or admitted.
 
@@ -80,7 +58,7 @@ Evidence: src/store/lexical.rs `Engine::search_candidates_selected` · tests/cli
 - **THEN** the response has no hits and `status` still reports the same number of sources
 
 ### Requirement: Every response opens with a header line
-The first line of every success SHALL be a header whose parts are joined by ` · `: the operation (`foundry search`, `foundry context` or `foundry retrieve`), then `r<n>`, the source revision that was read (a count of indexed file changes), then `budget:<n>`, the token budget in force.
+The first line of every success SHALL be a header whose parts are joined by ` · `: the operation (`foundry search`, `foundry context` or `foundry retrieve`), then `r<n>`, the source revision that was read (a count of indexed file changes), then `budget:<n>`, the token budget in force (on the MCP server, as usage-and-receipts sets it).
 
 Evidence: src/response.rs `header_prefix` · tests/cli.rs::cli_stdout_budget_matrix_counts_actual_stdout_and_hints_succeed
 
@@ -132,23 +110,6 @@ Evidence: src/response.rs `BYTE_CAP`, `BudgetedText::try_accept` · tests/mcp.rs
 - **WHEN** an MCP client retrieves a tab-heavy file whose text fits the token budget but whose serialized result would exceed 256 KiB
 - **THEN** the result holds a shorter prefix and a `next:` line that continues exactly where the prefix ended
 
-### Requirement: The header names the limit that set the budget
-On the MCP server the budget in force SHALL be the smallest of the requested tokens, the configured `max_context_tokens` ceiling and the tokens left in the session allowance. The header SHALL mark it `(ceiling)` or `(session)` when one of those set it; a tie names the request.
-
-Evidence: src/mcp.rs `reserve_effective`; src/response.rs `header_prefix` · tests/mcp.rs::every_delivery_names_the_boundary_that_limited_its_budget
-
-#### Scenario: The configured ceiling cuts a request
-- **WHEN** a server started with a ceiling of 1024 tokens receives a `context` call asking for 2000 tokens
-- **THEN** the response fits 1024 tokens and its header reports the ceiling as the limit
-
-#### Scenario: A request equal to the ceiling
-- **WHEN** the same server receives a call asking for exactly 1024 tokens
-- **THEN** the header reports a budget of 1024 with the request as the limit
-
-#### Scenario: The command line uses the request
-- **WHEN** a caller runs `foundry search QUERY --tokens 600`
-- **THEN** the header contains `budget:600` with no suffix
-
 ### Requirement: A budget too small for any answer is refused with one that works
 When not even the smallest response fits the budget, the system MUST refuse with `budget_too_small`, return no partial text and name a minimum number of tokens that succeeds on an immediate retry.
 
@@ -161,15 +122,6 @@ Evidence: src/response.rs `too_small` · tests/response.rs::budget_too_small_hin
 #### Scenario: The named minimum succeeds
 - **WHEN** an MCP client retries a `budget_too_small` call with the minimum the refusal named
 - **THEN** the retry succeeds
-
-### Requirement: An exhausted session allowance is named as such
-On the MCP server a read that cannot fit because the session allowance is the limit MUST be refused with `budget_exhausted`, naming the session allowance and a sufficient minimum.
-
-Evidence: src/mcp/tools.rs `deliver_inner` · tests/mcp.rs::an_exhausted_session_allowance_is_refused_by_name_and_never_charged, tests/mcp.rs::a_zero_allowance_refusal_names_the_session_bound_and_a_sufficient_minimum
-
-#### Scenario: Nothing is left in the session
-- **WHEN** an MCP client calls `context` after earlier responses used the whole session allowance
-- **THEN** the error code is `budget_exhausted` and the message names the session allowance
 
 ### Requirement: Errors are small, named and never carry source
 A refused read SHALL report a JSON object with `code`, `message` and `retryable` of at most 1024 bytes as emitted, and source text MUST NOT appear in it.
@@ -819,11 +771,3 @@ Evidence: src/store.rs `reconstruct_verified` · tests/integrity.rs::inconsisten
 - **WHEN** a stored file's bytes no longer match its recorded hash and a caller searches for or retrieves it
 - **THEN** the error code is `corrupt_source`
 
-### Requirement: Retrieve keeps working when the search index needs repair
-When the search index is missing, damaged or in an older format, `search` and `context` MUST refuse with `repair_required`, and no rebuild SHALL start on its own. `retrieve` SHALL still read any valid handle, because it reads the store and not the search index.
-
-Evidence: src/store.rs `Engine::require_search` · tests/core.rs::missing_or_corrupt_derived_index_degrades_to_repair_required, tests/mcp.rs::damaged_lexical_index_keeps_status_and_retrieve_and_names_repair
-
-#### Scenario: The search index files are damaged
-- **WHEN** the search index's files are damaged and an MCP client calls `search` and then `retrieve` with a handle obtained earlier
-- **THEN** `search` fails with `repair_required` and `retrieve` returns the source

@@ -71,6 +71,10 @@ Evidence: src/response.rs `BudgetLimiter`; src/mcp.rs `Shared::reserve_effective
 - **WHEN** the policy sets a 700-token session allowance and a caller asks `retrieve` for 2000 tokens after one earlier delivery
 - **THEN** the header reads `budget:<remaining>(session)`, where the remainder is 700 minus the tokens of the earlier delivery
 
+#### Scenario: The command line uses the request
+- **WHEN** a caller runs `foundry search QUERY --tokens 600`
+- **THEN** the header contains `budget:600` with no suffix
+
 ### Requirement: The session allowance is charged the counted delivery
 A session is one MCP connection: the stdio connection, or one streamable-HTTP session id. Each successful delivery SHALL reduce the session allowance by exactly the token count of its text block. The total delivered to a session MUST NOT exceed its allowance.
 
