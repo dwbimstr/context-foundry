@@ -613,15 +613,6 @@ Evidence: src/store.rs `Engine::status` · tests/memory.rs::pending_and_drain_co
 - **WHEN** one source file and one memory record are both waiting for their index update and `foundry status` runs
 - **THEN** `pending_count` is 2
 
-### Requirement: A committed write over MCP always returns its report
-Every MCP tool call runs under a deadline (see mcp-server). Once the `memory` tool has committed a `put`, `update`, `forget` or `approve_archive`, it MUST return that report, never `deadline_exceeded` or `cancelled`. `get`, `archive_status` and `search` keep the deadline.
-
-Evidence: src/mcp/tools.rs `FoundryMcp::memory_op`; src/mcp.rs `run_op` (`check_after`) · no test found
-
-#### Scenario: The deadline passes during a put
-- **WHEN** an MCP `memory` call with `op` `put` commits after its deadline has passed
-- **THEN** the reply is the `{id, revision, outcome}` report, and a following `get` returns the record
-
 ### Requirement: Records live only in the primary root's store
 When the MCP server serves several roots (one writable primary plus read-only roots admitted with `--reference`), the `memory` tool SHALL act on the primary's store only, and a reference root's `workspace_id` MUST be refused with `wrong_workspace`. Memory in multi-root context is specified in multi-root-context.
 
