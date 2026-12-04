@@ -73,6 +73,32 @@ catalogs. They are not a measured saving. Both chats show one typed operator
 message, which carried all five questions. No model ran, and no paid call was
 made.
 
+## Counting nested calls on the everyday project owner — 2026-12-04
+
+The project owner moved from `13adaec` to `3aa9883`, the merge of
+[#72](https://github.com/dwbimstr/context-foundry/pull/72). Its tree is identical
+to `83a034c`, whose code is the gated `bf73060`
+([receipt](#host-usage-of-the-two-recorded-desktop-chats--2026-12-04)). A locked,
+offline default-feature debug build produced the installed executable, with
+SHA-256 `1124404d86a3674fa7c5ecd6f54b062839f73e61bfec94e51dbadcc307fa0c29`.
+
+- Only the project listener restarted; the five other Foundry processes kept
+  their PIDs. The launcher changed only in its binary path.
+- The store was copied while no process held it, and the copy compared
+  identical. It is at `runs/measure-at-the-host-2026-12-04/rollout/store-backup-13adaec`,
+  with the earlier launcher beside it. Going back means pointing the launcher at
+  the `13adaec` binary and restarting the listener.
+- The seven read-only reads of the earlier rollout (status, two
+  `find_decisions`, `render` at 8,192 bytes, `search`, `retrieve`, `diff_impact`)
+  were byte-identical before and after, as expected: the change touches only
+  `usage import`.
+- The installed binary re-imported both desktop chat records. Each exited 0
+  with nothing on standard error, and each output was byte-identical to the
+  amended debug import in the receipt above: 57 and 11 Foundry calls.
+
+**Not done:** no model ran, no paid run was used, and no chat has used the new
+rows yet.
+
 ## Naming what was left out on the everyday project owner — 2026-12-04
 
 The project owner moved from `33e4173` to `13adaec`, the gated head of the

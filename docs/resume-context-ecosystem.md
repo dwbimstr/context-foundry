@@ -30,8 +30,11 @@ import read both December 1 desktop chats:
 At first it could not count their Foundry reads. Codex Desktop had logged them
 inside a code-mode `exec`, which the recipe did not read. On the owner's choice,
 `codex-v1` now counts each nested call once: 57 and 11 Foundry calls, matching
-the recorded reads.
-[Receipt](validation.md#host-usage-of-the-two-recorded-desktop-chats--2026-12-04).
+the recorded reads. The amendment is merged
+([#72](https://github.com/dwbimstr/context-foundry/pull/72)) and runs on the
+everyday project owner.
+[Receipt](validation.md#host-usage-of-the-two-recorded-desktop-chats--2026-12-04),
+[install](validation.md#counting-nested-calls-on-the-everyday-project-owner--2026-12-04).
 
 **Replies that say what they left out, December 4.** On branch
 `experimental/name-what-was-left-out`, decision recall now:
