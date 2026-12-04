@@ -246,7 +246,7 @@ Evidence: src/bootstrap.rs `inspect`, `ComponentState` · tests/mcp.rs::inspect_
 - **THEN** the command exits 0, `complete` is false, the lexical reason says `unverified`, and the file's bytes are unchanged
 
 ### Requirement: The store defaults to a directory inside the project root
-When `--store` is not given, `bootstrap` and `connect` SHALL use `<canonical-root>/.context-foundry` as the store, where the canonical root is ROOT with symbolic links resolved. A ROOT that cannot be resolved MUST be refused as an invalid argument.
+When `--store` is not given, `bootstrap` and `connect` SHALL use `<canonical-root>/.context-foundry` as the store, where the canonical root is ROOT with symbolic links resolved. A ROOT that cannot be resolved MUST be refused before anything is written: `bootstrap` names it an invalid argument, while `connect` reports it as an internal error.
 
 Evidence: src/bootstrap.rs `default_store`, `canonical_root`, src/adapter_cli.rs `run` · no test found
 
