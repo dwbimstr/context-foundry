@@ -93,7 +93,7 @@ Evidence: src/task_context/connections/source_review.rs `Task::record_source_cit
 - **THEN** the request is refused
 
 ### Requirement: An unknown origin is not found
-`cite_source` SHALL return a not-found error when `origin_task_id` names no notebook in the workspace or `origin_entry_id` names no captured original in that notebook.
+`cite_source` SHALL return a not-found error when `origin_task_id` names no notebook in the workspace or `origin_entry_id` names no captured original in that notebook. Either value that is not 1 to 128 letters, digits, `_` or `-` SHALL be refused as an invalid argument.
 
 Evidence: src/task_context/connections/source_review.rs `Task::record_source_citation` · no test found
 
