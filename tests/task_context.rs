@@ -4543,6 +4543,57 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
 }
 
 #[tokio::test]
+async fn diff_impact_names_why_it_is_partial() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let file = e.root.join("alpha.rs");
+    std::fs::write(&file, "fn alpha() -> u8 { 1 }\n").unwrap();
+    assert!(
+        Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .arg("index")
+            .arg(&e.root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::fs::write(&file, "fn alpha() -> u8 { 2 }\n").unwrap();
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    let impact = async |paths: Value| -> Value {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("diff_impact")
+                    .with_arguments(json!({"paths":paths}).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
+    };
+    let report = impact(json!(["alpha.rs", "absent.rs"])).await;
+    // Files are reported in path order.
+    assert_eq!(report["files"][0]["path"], "absent.rs");
+    assert_eq!(report["files"][0]["state"], "not_indexed");
+    assert_eq!(report["files"][1]["state"], "modified");
+    assert_eq!(report["partial"], true);
+    assert_eq!(report["partial_reasons"], json!({"not_indexed":1}));
+    let report = impact(json!(["alpha.rs"])).await;
+    assert_eq!(report["files"][0]["state"], "modified");
+    assert_eq!(report["partial"], false);
+    assert!(report.get("partial_reasons").is_none(), "{report}");
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed() {
     use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
     let e = env();

@@ -258,9 +258,10 @@ fn withheld_list(tx: &redb::ReadTransaction, list: Vec<Withheld>) -> FResult<Vec
 const MORE_MATCHES_LIMIT: usize = 4;
 
 type Lead = (usize, bool, Value);
-
 // Confirmed wording, shared stems, a declared route, then grounding.
-fn lead_rank((score, grounded, v): &Lead) -> (bool, usize, bool, bool) {
+type LeadRank = (bool, usize, bool, bool);
+
+fn lead_rank((score, grounded, v): &Lead) -> LeadRank {
     (
         v.get("confirmed_wording").is_some(),
         *score,
@@ -279,7 +280,7 @@ struct Suggestions {
     best: Vec<Lead>,
     // Workspace lookup only: entries that met the bar for a candidate but
     // fell outside `best`, named without their text.
-    more: Option<Vec<((bool, usize, bool, bool), Value)>>,
+    more: Option<Vec<(LeadRank, Value)>>,
     matching: usize,
     stale: usize,
     // Collected by decision discovery only; other callers leave it empty.

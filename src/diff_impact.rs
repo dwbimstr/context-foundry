@@ -2,7 +2,11 @@
 use crate::{Control, FResult, FoundryError, response, store::Engine, store::SourceHandle, syntax};
 use redb::ReadableDatabase;
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, ops::Range, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+    path::Path,
+};
 
 const FILE_LIMIT: usize = 8;
 const SOURCE_LIMIT: usize = 1024 * 1024;
@@ -38,6 +42,20 @@ fn edits(old: &str, new: &str) -> Vec<(Range<usize>, Range<usize>)> {
         b += after.len();
     }
     result
+}
+
+/// How often each bound cut the report's evidence, by fixed code. The report
+/// is partial exactly when one fired.
+type Reasons = BTreeMap<&'static str, u32>;
+
+fn note(reasons: &mut Reasons, code: &'static str) {
+    *reasons.entry(code).or_default() += 1;
+}
+
+fn note_if(reasons: &mut Reasons, fired: bool, code: &'static str) {
+    if fired {
+        note(reasons, code);
+    }
 }
 
 fn touched(unit: &syntax::Unit, spans: &[Range<usize>]) -> bool {
@@ -79,17 +97,17 @@ impl Engine {
         let mut anchors = Vec::new();
         let mut names = BTreeSet::new();
         let mut callers = Vec::new();
-        let mut partial = false;
+        let mut reasons = Reasons::new();
         for path in paths.iter().collect::<BTreeSet<_>>() {
             control.check()?;
             let Some(meta) = self.source(path)? else {
                 files.push(json!({"path":path,"state":"not_indexed"}));
-                partial = true;
+                note(&mut reasons, "not_indexed");
                 continue;
             };
             if meta.bytes > SOURCE_LIMIT {
                 files.push(json!({"path":path,"state":"file_budget"}));
-                partial = true;
+                note(&mut reasons, "file_budget");
                 continue;
             }
             let (_, old) = crate::boundary::source_in(&tx, path)?.ok_or(FoundryError::NotFound)?;
@@ -101,7 +119,7 @@ impl Engine {
             }
             if new.len() > SOURCE_LIMIT {
                 files.push(json!({"path":path,"state":"file_budget"}));
-                partial = true;
+                note(&mut reasons, "file_budget");
                 continue;
             }
             let (left, right): (Vec<_>, Vec<_>) = edits(&old, new).into_iter().unzip();
@@ -133,7 +151,7 @@ impl Engine {
                 {
                     let Some(name) = unit.name else { continue };
                     if units.len() == UNIT_LIMIT || names.len() == 32 {
-                        partial = true;
+                        note(&mut reasons, "unit_limit");
                         break;
                     }
                     names.insert(name.clone());
@@ -167,10 +185,10 @@ impl Engine {
                         }
                     };
                     row["compiler_coverage"] = json!(refs.coverage);
-                    partial |= refs.more;
+                    note_if(&mut reasons, refs.more, "references_more");
                     for item in refs.items {
                         if callers.len() == 32 {
-                            partial = true;
+                            note(&mut reasons, "caller_limit");
                             break;
                         }
                         callers.push(json!({"name":item.label,"handle":item.unit.to_v2(),"evidence":"compiler_reference"}));
@@ -183,7 +201,7 @@ impl Engine {
                 {
                     if let Some(name) = unit.qname.or(unit.name) {
                         if new_units.len() == UNIT_LIMIT {
-                            partial = true;
+                            note(&mut reasons, "unit_limit");
                             break;
                         }
                         new_units.push(name);
@@ -196,22 +214,22 @@ impl Engine {
         }
         let (candidates, limited) =
             self.task_call_sources(&names.iter().cloned().collect::<Vec<_>>(), control)?;
-        partial |= limited;
+        note_if(&mut reasons, limited, "candidate_limit");
         for source in candidates {
             control.check()?;
             if self
                 .source(&source.path)?
                 .is_none_or(|m| m.bytes > SOURCE_LIMIT)
             {
-                partial = true;
+                note(&mut reasons, "candidate_source_unavailable");
                 continue;
             }
             let Some((meta, body)) = crate::boundary::source_in(&tx, &source.path)? else {
-                partial = true;
+                note(&mut reasons, "candidate_source_unavailable");
                 continue;
             };
             if meta.hash != source.sha256 {
-                partial = true;
+                note(&mut reasons, "candidate_source_unavailable");
                 continue;
             }
             let Some(tree) = syntax::parse_reference_source(&source.path, &body) else {
@@ -220,7 +238,7 @@ impl Engine {
             let (hits, limited) = crate::task_evidence::reference::candidates(
                 &tree, &body, &source, &names, 8, control,
             )?;
-            partial |= limited;
+            note_if(&mut reasons, limited, "candidate_hits_limit");
             if hits.is_empty() {
                 continue;
             }
@@ -229,7 +247,7 @@ impl Engine {
                 .unwrap_or_default();
             for hit in hits {
                 if callers.len() == 32 {
-                    partial = true;
+                    note(&mut reasons, "caller_limit");
                     break;
                 }
                 let site = &hit.handle;
@@ -247,8 +265,12 @@ impl Engine {
         } else {
             Default::default()
         };
-        partial |= governing.partial();
-        let mut report = json!({"baseline":"working tree versus admitted index","files":files,"callers_and_tests":callers,"linked_entries_to_review":governing.rows,"partial":partial});
+        note_if(&mut reasons, governing.scan_limit, "governance_scan_limit");
+        note_if(&mut reasons, governing.row_limit, "governance_row_limit");
+        let mut report = json!({"baseline":"working tree versus admitted index","files":files,"callers_and_tests":callers,"linked_entries_to_review":governing.rows,"partial":!reasons.is_empty()});
+        if !reasons.is_empty() {
+            report["partial_reasons"] = json!(reasons);
+        }
         if let Some(config) = config {
             report["boundaries"] =
                 serde_json::to_value(self.boundary_relations(config, paths, control)?)?;

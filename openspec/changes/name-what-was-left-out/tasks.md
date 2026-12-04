@@ -42,9 +42,9 @@ Run one heavy build at a time. No task needs a paid model run. Self-review is la
 
 ## 7. diff_impact names why it is partial
 
-- [ ] 7.1 Write the smallest check that fails today: add `diff_impact_names_why_it_is_partial` to `tests/task_context.rs`, using the stdio MCP client the existing `diff_impact` calls use. Name one modified indexed file and one path that is not indexed, and assert `partial: true` and `partial_reasons.not_indexed == 1`. For a single small edit with no bound fired, assert `partial: false` and no key. Confirm it fails.
-- [ ] 7.2 Implement D8 in `src/diff_impact.rs`, with the governance codes taken from group 6. Verify that 7.1 and the existing `diff_impact` assertions in `source_reads_discover_only_current_linked_rules_and_flag_drift` and `a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed` pass.
-- [ ] 7.3 Amend in place the sentence "Bounded evidence windows set `partial`" in `specs/003-agent-retrieval-context/contracts/indirect-change-impact.md` so that it lists the reason codes. Verify with `node scripts/check-links.mjs`.
+- [x] 7.1 Write the smallest check that fails today: add `diff_impact_names_why_it_is_partial` to `tests/task_context.rs`, using the stdio MCP client the existing `diff_impact` calls use. Name one modified indexed file and one path that is not indexed, and assert `partial: true` and `partial_reasons.not_indexed == 1`. For a single small edit with no bound fired, assert `partial: false` and no key. Confirm it fails.
+- [x] 7.2 Implement D8 in `src/diff_impact.rs`, with the governance codes taken from group 6. Verify that 7.1 and the existing `diff_impact` assertions in `source_reads_discover_only_current_linked_rules_and_flag_drift` and `a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed` pass.
+- [x] 7.3 Amend in place the sentence "Bounded evidence windows set `partial`" in `specs/003-agent-retrieval-context/contracts/indirect-change-impact.md` so that it lists the reason codes. Verify with `node scripts/check-links.mjs`.
 
 ## 8. Real-consumer replay, gates and receipt
 
