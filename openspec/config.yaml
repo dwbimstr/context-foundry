@@ -1,0 +1,46 @@
+schema: spec-driven
+
+context: |
+  Context Foundry is one Rust crate that builds the `foundry` CLI and MCP server:
+  cited source retrieval, a code graph, explicit project memory and bounded delivery.
+  AGENTS.md and CLAUDE.md hold the working rules; read them before any artifact.
+  openspec/specs describes behavior that exists in the code today and nothing else.
+  A requirement belongs there only when a named test or a dated receipt in
+  docs/validation.md shows it. Proposed, unmeasured or owner-pending behavior
+  belongs in a change under openspec/changes.
+  The numbered folders under specs/ (001-015) are history and rationale. Link to
+  them; do not copy their task tables or restate scores. Current status has one
+  owner, docs/resume-context-ecosystem.md.
+  Behavior behind a flag (for example --experimental-task-context) is specified
+  with the flag named in the requirement.
+  GitHub Actions is unavailable: verification means local commands
+  (scripts/gates.sh, a focused cargo test, a real-consumer replay), never a CI run.
+  Never put private corpora, transcripts, credentials, workspace ids or request ids
+  in an artifact.
+
+rules:
+  specs:
+    - Write in plain language for a reader who has not seen the code.
+    - Each requirement ends with an "Evidence:" line naming the source file and the test or receipt that shows it.
+    - Each scenario describes one observable outcome a caller can check through the CLI or an MCP tool.
+    - State refusals and limits as requirements when the code enforces them.
+  proposal:
+    - Name the saved owner decision or guard the change touches, quoted with its attribution, or say none applies.
+    - Cite the baseline receipt in docs/validation.md and say what stays unchanged.
+    - When a pattern from the research collection motivates the change, cite the pinned upstream commit, file and test, and the intended differences.
+    - Say whether the change can be built and checked with no paid model run.
+  design:
+    - Prefer an existing module, table and operation. Justify any new worker, protocol, table or required document against a simpler alternative.
+  tasks:
+    - The first task of each group is the smallest check that fails today.
+    - Verification is a focused test plus one real-consumer replay; do not build a harness.
+    - Include the documentation and validation receipt the change needs.
+
+operations:
+  apply:
+    guidance:
+      - One heavy build, index or model job at a time.
+      - End commit subjects with [skip ci] and run node scripts/check-links.mjs before committing Markdown.
+  archive:
+    guidance:
+      - Archive only after the gates pass and the receipt is recorded in docs/validation.md.
