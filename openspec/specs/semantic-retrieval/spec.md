@@ -496,13 +496,13 @@ Evidence: src/neural/driver.rs `Preparation::start` · tests/neural_retrieval.rs
 - **THEN** no document call is made until a client asks for `prepare`
 
 ### Requirement: An exited owner's running state reads as stopped
-A `running` preparation state left behind by an owner that exited SHALL read back as `stopped` with reason `interrupted`, never as `running`.
+A `running` preparation state left behind by an owner that exited SHALL read back as `stopped`, never as `running`. When the row records no last error, the last error SHALL read `interrupted`; an error already recorded is kept.
 
 Evidence: src/neural/cache.rs `Engine::semantic_state` · tests/neural.rs::status_names_the_workspace_and_reads_a_dead_owners_running_state_as_stopped
 
 #### Scenario: Stale running row
 - **WHEN** the stored state says `running` and no owner is preparing
-- **THEN** `status` shows `semantic.state` `stopped` with reason `interrupted`
+- **THEN** `foundry semantic status` shows state `stopped` with the last error code `interrupted`
 
 ### Requirement: Pause lets the batch in flight finish and admits no new one
 On `pause` the system SHALL admit no new batch, let the batch in flight finish, commit and publish it when valid, and report state `paused` with reason `paused`. A later `prepare` MUST resume without embedding any input twice.
