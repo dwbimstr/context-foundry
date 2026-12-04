@@ -22,13 +22,17 @@ Evidence: `src/neural/supervisor.rs` `acquire_until`, `src/learning/train.rs` `t
 - **THEN** preparation fails with `isolation_unavailable` and `foundry semantic status` records the worker as `refused` with that code
 
 ### Requirement: The development-isolation flag needs a worker to isolate
-`--development-isolation` SHALL be accepted on `foundry mcp`, `foundry context` and `foundry connect` only together with a profile or policy configuration that selects a worker. A knowledge profile alone does not satisfy it.
+`--development-isolation` SHALL be refused, before anything is launched or configured, unless the same command also selects a worker it admits: on `foundry mcp` a `--semantic-profile`, `--decision-semantic-profile` or `--policy-config`; on `foundry context` a `--semantic-profile` or `--policy-config`; on `foundry search` a `--semantic-profile`; on `foundry bootstrap` a `--semantic-budget-seconds`; on `foundry connect` a semantic or decision semantic profile. A knowledge profile alone does not satisfy it, because the local generation worker is admitted by its own profile field `development: true`, not by this flag.
 
-Evidence: `src/adapter_cli.rs` `AdapterCommand::Mcp` argument group `isolated_workers`, `src/bootstrap.rs` `connect` · `tests/mcp.rs::connect_forwards_profiles_without_loading_or_maintaining` (the `connect` path); no test found for the `mcp` and `context` argument groups
+Evidence: `src/adapter_cli.rs` `AdapterCommand::Mcp` argument group `isolated_workers`, `src/cli.rs` `Command::Context` argument group `isolated_workers`, `src/bootstrap.rs` `launch_args` · `tests/mcp.rs::connect_forwards_profiles_without_loading_or_maintaining` (the `connect` path); no test found for the `mcp`, `context`, `search` and `bootstrap` argument rules
 
 #### Scenario: Flag alone on connect
 - **WHEN** `foundry connect --host omp --root ROOT --print-config --development-isolation` is run with no semantic profile
 - **THEN** the command exits unsuccessfully and writes no configuration
+
+#### Scenario: Flag with only a knowledge profile on connect
+- **WHEN** `foundry connect` is given `--knowledge-profile FILE --development-isolation` and no semantic profile
+- **THEN** the command exits unsuccessfully and prints no launch configuration
 
 ### Requirement: The policy worker is refused without development isolation
 When a policy configuration is supplied without `--development-isolation`, the owner MUST NOT start the learning worker. It SHALL report the policy as `unavailable` with reason `isolation_unavailable` and keep its deterministic routing. A build or platform that cannot run the worker's isolation profile reports the same way.
@@ -41,9 +45,9 @@ Evidence: `src/policy.rs` `Policy::start` · `tests/policy.rs::invalid_configs_a
 - **AND** the response is routed with `fallback:policy_unavailable`
 
 ### Requirement: A generation worker must declare development admission and an enforceable profile
-A local generation profile SHALL be accepted only with `development: true`, an absolute worker executable and model path, a 64-hex executable SHA-256 and limits inside their ranges (1 to 64 threads, 128 MiB to 128 GiB of memory, 1 to 86400 CPU seconds, 1 to 300 load seconds, 1 to 300 idle seconds). Foundry SHALL launch it only where it can enforce the selected memory mode: `hard_address_space` with the CPU device on Linux, `supervised_footprint` on macOS. Any other combination MUST be refused with `knowledge_isolation_unavailable` before any file is read; there is no unconfined fallback.
+A local generation profile (the `local` object of a knowledge profile) SHALL be accepted only with `development: true`, an absolute worker executable and model path, a 64-hex executable SHA-256 and limits inside their ranges (1 to 64 threads, 128 MiB to 128 GiB of memory, 1 to 86400 CPU seconds, 1 to 300 load seconds, 1 to 300 idle seconds); anything else MUST be refused with `knowledge_profile_invalid`. Foundry SHALL then launch the worker only where it can enforce the selected memory mode: `hard_address_space` with the CPU device on Linux, `supervised_footprint` on macOS. Any other combination MUST be refused with `knowledge_isolation_unavailable` before the worker or model file is read; there is no unconfined fallback.
 
-Evidence: `src/knowledge/local/mod.rs` `Config::validate`, `Config::platform` · `tests/knowledge.rs::local_unsupported_gpu_and_memory_profiles_refuse_without_loading_artifacts` (Linux-only); range refusals: no test found
+Evidence: `src/knowledge/local/mod.rs` `Config::validate`, `Config::platform` · `tests/knowledge.rs::local_unsupported_gpu_and_memory_profiles_refuse_without_loading_artifacts` (Linux-only); `knowledge_profile_invalid` range and admission refusals: no test found
 
 #### Scenario: Unsupported device on Linux
 - **WHEN** `foundry knowledge prepare --profile FILE` is run on Linux with a local profile whose device is `metal`
@@ -109,6 +113,16 @@ Evidence: `src/neural/worker_runtime.rs` `serve`, `src/knowledge/local/resources
 #### Scenario: Probing the confined worker
 - **WHEN** a Linux embedding worker is started with a probe that tries to open a file, create a socket and fork, and checks its own limits
 - **THEN** all three attempts are denied, the limits equal the profile's, and the worker still returns finite vectors
+
+### Requirement: On macOS the embedding and learning workers are confined by their signed development bundle
+On macOS the embedding and learning workers SHALL run from an App Sandbox bundle that `scripts/embed-worker-bundle.sh` or `scripts/learn-worker-bundle.sh` builds and signs ad hoc from the worker profile. The bundle grants read-only access to exactly the model directory (embedding, plus each `--extra-read` directory) or the checkpoint and LibTorch library directories (learning), read-write access to exactly the scratch root, and no network. The supervisor does not create or inspect this sandbox at launch: it relies on the bundle by pinning the signed executable's SHA-256 in the profile. This is a development profile, not a distributed or production isolation package.
+
+Evidence: `scripts/embed-worker-bundle.sh`, `scripts/learn-worker-bundle.sh`, `src/neural/supervisor.rs` `WorkerProvider::launch_with` · `tests/embed_worker.rs::dev_sandbox_negative_probes`, `tests/learning_worker.rs::dev_learn_sandbox_negative_probes` (both ignored; they need a built bundle); `docs/validation.md` "009 T001 semantic preparation and supervised worker — 2026-10-05" (sandbox negative probes) and "Measurement phase — 2026-10-06" (signed-bundle negative probes)
+
+#### Scenario: Probing the sandboxed embedding bundle
+- **WHEN** the signed embedding bundle, started with the supervisor's own child setup, tries to read or write a file outside its grants, read the project store, or write into the model directory
+- **THEN** each attempt is denied with `EPERM` or `EACCES`
+- **AND** reading a model file and writing under the scratch root still succeed
 
 ### Requirement: Each launch gets a private run directory that is removed afterwards
 For an embedding or learning worker the supervisor SHALL create a run directory named `w-<owner pid>-<nanoseconds>` with a `tmp` directory inside it under the profile's scratch root. The scratch root (when the supervisor creates it), the run directory and its `tmp` MUST have mode 0700 whatever the caller's umask. The run directory MUST be removed only after the worker process is gone; the scratch root stays.
@@ -194,7 +208,7 @@ Evidence: `src/neural/supervisor.rs` `prepare_run_scratch_at`, `entries_under`, 
 ### Requirement: One time bound covers the whole embedding worker start
 Verification, launch, the first exchange and the model load of an embedding worker SHALL together take no longer than the earlier of the caller's deadline and the profile's `load_timeout_seconds`. When the bound passes or the caller cancels, the start MUST fail with a timeout or `cancelled`, and the half-started worker MUST be stopped and gone before the failure is returned. A readiness message that arrives after the bound MUST NOT be accepted.
 
-Evidence: `src/neural/supervisor.rs` `WorkerProvider::launch_with` · `tests/embed_worker.rs::load_deadline_expires_and_the_worker_is_stopped`, `::acquire_until_stops_a_slow_starting_worker_at_the_control_deadline`, `::cancellation_aborts_a_starting_worker_promptly`, `::the_profile_load_timeout_bounds_verification_from_the_entry_of_the_acquisition`, `::a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`, `::a_ready_crossing_a_cancellation_inside_one_receive_slice_is_discarded`
+Evidence: `src/neural/supervisor.rs` `WorkerProvider::launch_with` · `tests/embed_worker.rs::load_deadline_expires_and_the_worker_is_stopped`, `::acquire_until_stops_a_slow_starting_worker_at_the_control_deadline`, `::cancellation_aborts_a_starting_worker_promptly`, `::the_profile_load_timeout_bounds_verification_from_the_entry_of_the_acquisition`, `::a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`, `::a_ready_crossing_a_cancellation_inside_one_receive_slice_is_discarded`, `::verifying_a_large_artifact_stops_at_the_control_deadline`, `::cancelling_stops_the_verification_of_a_large_artifact`
 
 #### Scenario: Model load slower than the profile allows
 - **WHEN** a profile sets `load_timeout_seconds` to 1 and the worker needs eight seconds to load

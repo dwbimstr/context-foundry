@@ -60,13 +60,22 @@ Evidence: `src/roots.rs::validate_admission` · `tests/multiroot.rs::admission_r
 - **THEN** the launch is not refused as `nested_root`
 
 ### Requirement: Roots that would share a citation tag are refused
-A handle (the citation string returned for a piece of source) ends with a root tag: the first 16 hexadecimal characters of its root's workspace identifier. The owner MUST refuse to launch, with the code `root_id_collision` and exit status 2, when two admitted roots have the same root tag.
+A handle (the citation string returned for a piece of source) ends with a root tag: the first 16 hexadecimal characters of its root's workspace identifier, a fixed identifier derived from the root's canonical path. Before any store is opened, the owner MUST refuse to launch, with the code `root_id_collision` and exit status 2, when the identifiers derived from two admitted roots' paths give the same root tag.
 
 Evidence: `src/roots.rs::validate_admission` · `tests/multiroot.rs::a_ws16_collision_is_refused_through_the_test_seam`
 
 #### Scenario: Two roots with the same root tag are refused
 - **WHEN** an operator launches the owner with two different roots whose workspace identifiers begin with the same 16 hexadecimal characters
 - **THEN** the launch fails with the code `root_id_collision` and exit status 2
+
+### Requirement: A collision found after the stores are opened also stops the launch
+A store keeps the workspace identifier it was first bound to, including after its checkout was moved to another path. The owner SHALL use each opened store's bound identifier for that root's root tag, and MUST refuse to launch when two roots' identifiers, taken this way, share the same first 16 hexadecimal characters. This refusal carries the code `invalid_argument`, exit status 2 and a message that begins `root_id_collision:`.
+
+Evidence: `src/mcp/startup.rs::open_owner` (second root-tag check), `src/store.rs::Engine::verified_workspace_for_root` · no test found
+
+#### Scenario: Two stores bound to identifiers with the same tag are refused
+- **WHEN** an operator launches `foundry mcp` with a reference whose store is bound to a workspace identifier that begins with the same 16 hexadecimal characters as the primary store's
+- **THEN** the launch fails with `invalid_argument` and a message that begins `root_id_collision:`
 
 ### Requirement: A root path that cannot be resolved is refused
 The owner MUST refuse to launch when the primary root or a reference root cannot be resolved to a canonical path, for example because the directory does not exist. The refusal SHALL carry the code `invalid_argument` and name the root.
@@ -96,16 +105,27 @@ Evidence: `src/mcp/startup.rs::open_owner` · `tests/multiroot.rs::omitted_roots
 - **THEN** the owner is running and refuses the call with `roots_unavailable`, naming the primary root with coverage `repair_required`
 
 ### Requirement: Admitted roots have fixed aliases
-The owner SHALL name the primary root `primary` and the reference roots `ref1` to `ref8` in the order their `--reference` flags were given. These aliases SHALL be the only names by which a client selects a root and SHALL NOT change while the owner runs.
+The owner SHALL name the primary root `primary` and the reference roots `ref1` to `ref8` in the order their `--reference` flags were given. These aliases SHALL be the only names by which a client selects a root and SHALL NOT change while the owner runs. Admission order means this order: primary first, then references in command-line order.
 
-Evidence: `src/roots.rs::validate_admission` · `tests/multiroot.rs::aliases_and_labels_render_for_foo_foo_foo2_and_a_control_name`
+The header is the first line of a `search`, `context`, `retrieve` or `references` text response: segments separated by ` · `, starting with `foundry <tool>`. On an owner launched with references it carries one segment per root. A root's revision (`r<n>` in its segment) is the number its store increases each time its indexed source changes.
+
+Evidence: `src/roots.rs::validate_admission`, `src/response.rs::RootHeader` · `tests/multiroot.rs::aliases_and_labels_render_for_foo_foo_foo2_and_a_control_name`
 
 #### Scenario: Aliases follow command-line order
 - **WHEN** an operator launches the owner with four `--reference` flags and a client calls `search`
 - **THEN** the response header names the roots `primary`, `ref1`, `ref2`, `ref3` and `ref4` in that order
 
+### Requirement: A session on a restored desktop copy has only the primary root
+On an owner launched with `--desktop-restore` (which lets new desktop chats switch to a verified restored copy of the primary store), a session bound to the restored copy SHALL be served from the primary root only. Reference roots are not admitted for that session, so an alias such as `ref1` is refused there with `invalid_argument`, and its responses use the single-root header.
+
+Evidence: `src/mcp/desktop.rs::Stores::open` (restored owner opened with no references), `src/mcp/tools.rs::FoundryMcp::for_session` · no test found
+
+#### Scenario: A restored session refuses a reference alias
+- **WHEN** an owner launched with references and `--desktop-restore` has a session bound to the restored copy, and that session calls `search` with `roots: ["ref1"]`
+- **THEN** the call fails with `invalid_argument`
+
 ### Requirement: Each root has a display label
-The owner SHALL give every root a display label: the last component of its path, with each control character other than TAB replaced by `?`, cut to at most 32 bytes without splitting a character. Two roots MAY have the same label.
+The owner SHALL give every root a display label: the last component of its path, with each ASCII control character (U+0000 to U+001F and U+007F) other than TAB replaced by `?`, cut to at most 32 bytes without splitting a character. Two roots MAY have the same label.
 
 Evidence: `src/roots.rs::label_for` · `src/roots.rs::tests::labels_sanitize_control_characters_and_cut_at_a_boundary`, `tests/multiroot.rs::aliases_and_labels_render_for_foo_foo_foo2_and_a_control_name`
 
@@ -150,13 +170,22 @@ Evidence: `src/roots.rs::Coverage` · `tests/multiroot.rs::a_busy_reference_show
 - **THEN** the header shows that reference as `<alias>(<label>) missing_store`
 
 ### Requirement: Other reference open failures are named and never served
-The owner SHALL report a reference store whose format version this build cannot read as `unsupported_schema`, one bound to a different root as `wrong_workspace`, and one that fails to open for any other reason as `corrupt`. Such a reference SHALL NOT be searched or read.
+The owner SHALL report a reference store whose format version this build cannot read, or that must first be upgraded with `foundry upgrade-store`, as `unsupported_schema`; one bound to a different root as `wrong_workspace`; and one whose status cannot be read after it opens, or that fails to open for any other reason, as `corrupt`. Such a reference SHALL NOT be searched or read, and the owner SHALL NOT upgrade it.
 
 Evidence: `src/mcp/startup.rs::open_reference` · no test found
 
 #### Scenario: A store that belongs to another repository is not served
 - **WHEN** an operator admits a reference whose STORE was created for a different repository and a client calls `search`
 - **THEN** the header shows that reference with coverage `wrong_workspace` and no item comes from it
+
+### Requirement: The owner holds every opened reference store while it runs
+The owner SHALL keep each reference store it opened locked until it exits. Another Foundry process that opens that store meanwhile is refused with `store_busy`.
+
+Evidence: `src/mcp/startup.rs::open_owner` (keeps each opened reference store) · no test found; `tests/multiroot.rs::a_busy_reference_shows_coverage_while_others_serve` shows the same lock held by another process
+
+#### Scenario: A CLI index of an admitted reference store is refused
+- **WHEN** an owner is running with `ref1` serving and an operator runs `foundry --store <ref1 store> index <ref1 root>`
+- **THEN** the command fails with `store_busy`
 
 ### Requirement: A root whose search index needs repair is skipped by search and context
 A root with coverage `repair_required` SHALL be skipped by `search` and `context`. Its store stays open, so `status` SHALL still report its facts and its handles SHALL stay readable.
@@ -168,9 +197,9 @@ Evidence: `src/roots.rs::Coverage::serves_search`, `serves_reads` · `tests/mult
 - **THEN** the call fails with `roots_unavailable` and the message includes `primary(<label>) repair_required`
 
 ### Requirement: Search and context accept a roots selector of admitted aliases
-`search` and `context` SHALL accept an optional `roots` argument: a list of one to nine distinct alias strings. The owner MUST refuse, with `invalid_argument` and before any retrieval work, an empty list, a repeated alias, an entry that is not a string, and an alias not admitted at launch.
+`search` and `context` SHALL accept an optional `roots` argument: a list of one to nine distinct alias strings. The owner MUST refuse, with `invalid_argument` and before any retrieval work, an empty list, a list of more than nine entries, a repeated alias, an entry that is not a string, a value that is not a list (including `null`), and an alias not admitted at launch.
 
-Evidence: `src/mcp.rs::roots_argument`, `Shared::resolve_roots` · `tests/multiroot.rs::unknown_aliases_refuse_and_query_text_admits_nothing`
+Evidence: `src/mcp.rs::roots_argument`, `Shared::resolve_roots` · `tests/multiroot.rs::unknown_aliases_refuse_and_query_text_admits_nothing`; the `null`, non-list and over-nine cases: no test found
 
 #### Scenario: An unknown alias is refused
 - **WHEN** a client calls `search` with `roots: ["ref9"]` on an owner that admitted two references
@@ -178,6 +207,10 @@ Evidence: `src/mcp.rs::roots_argument`, `Shared::resolve_roots` · `tests/multir
 
 #### Scenario: Malformed selectors are refused
 - **WHEN** a client calls `search` with `roots` set to `[]`, to `["primary", "primary"]` or to `["primary", 7]`
+- **THEN** each call fails with `invalid_argument`
+
+#### Scenario: A null or non-list selector is refused
+- **WHEN** a client calls `search` with `roots: null` or `roots: "primary"`
 - **THEN** each call fails with `invalid_argument`
 
 ### Requirement: The roots selector is checked on an owner without references
@@ -221,17 +254,21 @@ Evidence: `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/multiroot.rs::
 - **WHEN** an owner with a session allowance delivers one multi-root `context` response and the client then makes a second call
 - **THEN** the second response shows the allowance reduced by exactly the token count of the first response
 
-### Requirement: Definition-name matches come first, in admission order
-The owner SHALL place matches on a definition's name ahead of all other merged results, taking them root by root in admission order (primary, then references in command-line order) and keeping each root's own order.
+### Requirement: Definition-name matches come before text matches
+The owner SHALL place exact matches on a definition's name ahead of text matches in the merged result. Matches that are definitions of an anchor (a name the query asks about; see "Anchors are chosen once across all serving roots") SHALL come first, by anchor, each anchor's definitions in the order "An anchor's definitions are merged across roots" gives, so only equally good matches fall back to admission order and then each root's own order. Definition-name matches that belong to no anchor SHALL follow, root by root in admission order, each root keeping its own order. On an owner launched with `--semantic-profile`, units that semantic (embedding-based) retrieval placed for the primary root SHALL come before all of them.
 
-Evidence: `src/roots.rs::merged_units` · `src/roots.rs::tests::merged_units_keep_each_roots_own_tier_one_order`, `tests/multiroot.rs::roots_selection_order_never_reorders_the_merged_result`
+Evidence: `src/roots.rs::merged_units` · `src/roots.rs::tests::merged_units_keep_each_roots_own_tier_one_order`, `src/roots.rs::tests::merged_windows_order_by_tuple_then_root_then_each_roots_order`, `tests/multiroot.rs::roots_selection_order_never_reorders_the_merged_result`; the place of semantic units: no test asserts the order
 
-#### Scenario: The primary's definition is ahead of a reference's
-- **WHEN** a client calls `search` with `limit: 1` for an identifier defined in both the primary root and `ref1`
+#### Scenario: The primary's definition is ahead of an equally good reference definition
+- **WHEN** a client calls `search` with `limit: 1` for an identifier defined in both the primary root and `ref1`, equally well matched
 - **THEN** the single hit comes from the primary root
 
+#### Scenario: A better-matching reference definition comes first
+- **WHEN** a client calls `search` for a name defined in both roots, and the reference root's definition matches more of the query's path or module words
+- **THEN** the reference root's hit is listed before the primary root's
+
 ### Requirement: Remaining matches are fused by rank across roots
-After the definition-name matches, the owner SHALL order the remaining text matches by reciprocal-rank fusion: an item scores 1/(60 + its position in its own root's list). Equal scores SHALL be broken by admission order, then path, then position in the file.
+After the definition-name matches, the owner SHALL order the remaining text matches by reciprocal-rank fusion: an item scores 1/(60 + n), where n is its position, counted from 1, among its own root's text matches only. Equal scores SHALL be broken by admission order, then path, then position in the file.
 
 Evidence: `src/roots.rs::merged_units` · `src/roots.rs::tests::merged_units_order_tier_one_by_root_then_tier_two_by_rrf`, `tests/multiroot.rs::roots_selection_order_never_reorders_the_merged_result`
 
@@ -258,25 +295,25 @@ Evidence: `src/roots.rs::merge_search` · `src/roots.rs::tests::merged_units_ord
 - **THEN** the response contains exactly one hit
 
 ### Requirement: A multi-root context keeps a fixed total of source units
-A `context` response across several roots SHALL consider at most 32 source units (cited pieces of source) in total across all selected roots, not 32 per root.
+A `context` response across several roots SHALL draw at most 32 units (cited pieces of source) from the merged ranking in total across all selected roots, not 32 per root. File outlines, an anchor's definition list and door lines are bounded separately.
 
 Evidence: `src/roots.rs::merge_context` (`CONTEXT_UNITS`) · no test found
 
 #### Scenario: Many matches in several roots stay within the total
-- **WHEN** a client calls `context` for a term that matches more than 32 units across the selected roots
-- **THEN** the response cites at most 32 source units in total
+- **WHEN** a client calls `context` with a query that names no identifier and matches more than 32 units across the selected roots
+- **THEN** the response has at most 32 source items that are not file outlines
 
 ### Requirement: File outlines are limited to the first three files across roots
-A multi-root `context` SHALL include at most three file outlines (compact listings of a file's structure), for the first three distinct files, counted per root, among the merged units. A file SHALL use up a place even when its outline is not shown because a returned unit covers the whole file.
+A multi-root `context` whose query has no anchor with a definition SHALL include at most three file outlines (compact listings of a file's structure): those of the first three distinct files, counted per root, among the merged units, placed after the units. A file SHALL use up a place even when its outline is not shown because a returned unit covers the whole file. A context whose query has an anchor with a definition is built from that anchor's definitions instead and carries no file outlines.
 
-Evidence: `src/roots.rs::merge_context` · `tests/multiroot.rs::fully_spanned_files_consume_outline_slots`
+Evidence: `src/roots.rs::merge_context` · `src/roots.rs::tests::merged_context_keeps_the_units_then_one_outline_per_root_file` (units first, then one outline per root's file); a suppressed outline using up a place: no effective test, because `tests/multiroot.rs::fully_spanned_files_consume_outline_slots` queries an identifier, which makes the context anchored
 
-#### Scenario: Three fully covered files leave no outline for a fourth
-- **WHEN** the primary root holds three files that are each returned whole, a reference holds a fourth matching file with more content, and a client calls `context`
-- **THEN** the response contains units from both roots and no outline item
+#### Scenario: Units come first, then one outline per root's file
+- **WHEN** two roots each hold a file at the same path that matches a query naming no identifier, and a client calls `context`
+- **THEN** the response lists the matching units from both roots first, followed by one outline for each root's file
 
 ### Requirement: Anchors are chosen once across all serving roots
-An anchor is a name in the query that Foundry treats as the thing asked about and resolves to its definitions. A multi-root call SHALL choose its anchors once for all serving roots, at most four. A capitalized word SHALL be an anchor when any serving root defines it exactly as written.
+An anchor is a name in the query that Foundry treats as the thing asked about and resolves to its definitions; which words can be anchors is specified in the cited-retrieval spec. A multi-root call SHALL choose its anchors once for all serving roots, at most four, and every root SHALL resolve the same anchors. A capitalized candidate word (never the query's first word) SHALL become an anchor when any serving root defines it exactly as written and fewer than four anchors precede it, even if the other roots do not define it with that capitalization.
 
 Evidence: `src/roots.rs::select_anchors` · `tests/core.rs::a_capitalized_anchor_admitted_by_one_root_resolves_across_all_roots`, `tests/core.rs::four_capitalized_anchors_are_one_union_over_the_roots`
 
@@ -284,32 +321,71 @@ Evidence: `src/roots.rs::select_anchors` · `tests/core.rs::a_capitalized_anchor
 - **WHEN** only the primary root defines `Engine` with that capitalization, a reference root defines `engine` in a `motor` module, and a client calls `context` with the query `where is Engine in motor.rs`
 - **THEN** the header contains `anchored` and the response includes the reference root's `engine` definition
 
-### Requirement: An anchor's definitions are merged across roots
-Each anchor's definitions SHALL be counted across all serving roots and ordered first by how well they match the path or module words in the query, then by admission order, then by each root's own order.
+#### Scenario: A fifth capitalized name is not an anchor
+- **WHEN** the roots together define `Alpha`, `Beta`, `Gamma`, `Delta` and `Epsilon` and a client calls `context` with the query `show Alpha Beta Gamma Delta Epsilon`
+- **THEN** the merged answer has four anchors and `Epsilon` is not one of them
 
-Evidence: `src/roots.rs::merged_anchors` · `tests/multiroot.rs::a_capitalized_anchor_resolves_across_roots_through_the_owner`, `tests/core.rs::multi_root_windows_sum_counts_and_order_by_tuple_then_root`
+### Requirement: An anchor's definitions are merged across roots
+Each anchor's definitions SHALL be counted across all serving roots and ordered by: how many of the query's path or module words they match (more first); then whether the name equals the anchor exactly as written; then the file's path role (ordinary source ahead of test, generated, vendored, lock and snapshot files); then admission order; then each root's own order. At most 16 definitions per anchor SHALL be kept.
+
+Evidence: `src/roots.rs::merged_anchors`, `src/store.rs::Resolver::key` · `tests/multiroot.rs::a_capitalized_anchor_resolves_across_roots_through_the_owner`, `tests/core.rs::multi_root_windows_sum_counts_and_order_by_tuple_then_root`, `src/roots.rs::tests::merged_windows_order_by_tuple_then_root_then_each_roots_order`
 
 #### Scenario: A definition in a reference root wins when the query names its file
 - **WHEN** the primary root defines `struct Engine`, a reference root defines `fn engine` inside a `motor` module, and a client calls `context` with the query `where is Engine in motor.rs`
 - **THEN** the first item is the reference root's `motor::engine` definition, followed by a pointer to the primary root's `Engine`
 
-### Requirement: Doors never promote another root's same-named definition
-Doors are the lines a `context` adds to show where a resolved definition is used. A multi-root call SHALL take them from the root that holds the first anchor's resolved definition. If that definition was dropped as stale during the request, the owner MUST report no doors and MUST NOT use another root's same-named definition.
+#### Scenario: A reference's source definition beats the primary's test definition
+- **WHEN** the primary root defines `ranked_one` only in a file under `tests/`, `ref1` defines it in a file under `src/`, and a client calls `context` with the query `` `ranked_one` ``
+- **THEN** the first item is `ref1`'s definition
 
-Evidence: `src/roots.rs::merged_doors` · `tests/multiroot.rs::a_stale_merged_winner_gives_no_doors_and_promotes_no_other_roots_namesake`
+### Requirement: A name whose best definitions tie across roots is ambiguous
+An anchor is resolved when it has exactly one definition or its first definition ranks strictly ahead of the second. When an anchor's best definitions in different roots tie under the order above, the merged answer SHALL treat it as ambiguous, even when each root alone has only one definition: the header SHALL carry `defs:<n>` with the total across the serving roots, and the owner MUST NOT add content that depends on choosing one definition, such as the code a resolved definition calls.
+
+Evidence: `src/roots.rs::merged_anchors` · `tests/core.rs::behavioral_context_keeps_global_ambiguity_and_never_crosses_root_identity`, `tests/core.rs::multi_root_windows_sum_counts_and_order_by_tuple_then_root`
+
+#### Scenario: One definition per root is reported as two
+- **WHEN** two roots each define `shared_name` once in an ordinary source file and a client calls `context` with the query `` `shared_name` ``
+- **THEN** the header contains `defs:2` and `anchored`, and the response shows both definitions, the primary root's first
+
+#### Scenario: Neither root's follow-on code is added
+- **WHEN** two roots each define `Session` once with a `retry` method that calls a different function, and a client calls `context` asking how `Session` retries requests
+- **THEN** the header contains `defs:2` and the response contains neither of the functions the two `retry` methods call
+
+### Requirement: Doors never promote another root's same-named definition
+Doors are the lines a `context` adds to show where a resolved definition is used. A multi-root call SHALL take them from the root that holds the first anchor's resolved definition. If that definition was dropped as stale during the request (its file changed after the definition was collected), the owner MUST report no doors and MUST NOT use another root's same-named definition.
+
+Evidence: `src/roots.rs::merged_doors` · `tests/multiroot.rs::a_stale_merged_winner_gives_no_doors_and_promotes_no_other_roots_namesake`, `src/roots.rs::tests::merged_doors_follow_the_merged_first_anchor`
 
 #### Scenario: A definition edited during the request yields no doors
 - **WHEN** a multi-root `context` asks who calls a function, and the best-matching definition, held by the primary root, is edited after it was collected and before the response is finalised
 - **THEN** the merged result has doors state `none` even though a reference root defines a function of the same name
 
 ### Requirement: Tied same-named definitions share their use sites
-When same-named definitions in different roots tie and no compiler facts separate them, a multi-root `context` SHALL list each root's approximate use sites in one shared group, in admission order, each line under a handle of its own root.
+When two to four same-named definitions in different roots tie and none of them has compiler-recorded use sites (from an imported compiler index), a multi-root `context` SHALL list each root's approximate use sites in one shared group with doors state `approx`, in admission order, one line per file, at most 16 lines, each line under a handle of its own root; further files SHALL be counted, not listed.
 
-Evidence: `src/roots.rs::shared_approx` · `tests/multiroot.rs::namesakes_tied_across_roots_share_every_roots_approximate_doors`
+Evidence: `src/roots.rs::shared_approx`, `merged_doors` · `tests/multiroot.rs::namesakes_tied_across_roots_share_every_roots_approximate_doors`, `src/roots.rs::tests::merged_doors_follow_the_merged_first_anchor`
 
 #### Scenario: Callers in both roots are listed under their own roots
 - **WHEN** two roots each define a function of the same name with equally good matches, each root has a caller, and a `context` asks who calls it
 - **THEN** the response lists both definitions and then one door line per caller, each with a handle that ends with its own root's tag
+
+### Requirement: Tied definitions with compiler-recorded use sites keep their own root's doors
+When two to four same-named definitions tie across roots and at least one has compiler-recorded use sites, a multi-root `context` SHALL report doors state `each`: one group for each such definition, taken from that definition's own root and cut to four lines, with further files counted. A tied definition without compiler-recorded use sites, or one its root dropped as stale, SHALL get no group, and no other root's same-named definition SHALL take its place.
+
+Evidence: `src/roots.rs::merged_doors` · `src/roots.rs::tests::merged_doors_follow_the_merged_first_anchor`, `tests/semantic.rs::across_roots_a_stale_tie_group_entry_gets_no_group_and_promotes_no_namesake`
+
+#### Scenario: A stale tied definition gets no group
+- **WHEN** a definition in the primary root and one in a reference root tie, both roots hold imported compiler references, the primary's definition changes after it was collected, and a client calls `context` asking who calls it
+- **THEN** the doors list one group, for the reference root's definition only
+
+### Requirement: More than four tied definitions give ambiguous doors
+When more than four same-named definitions tie across the serving roots, a multi-root `context` SHALL report doors state `ambiguous` and list no use sites, even when each root's own tie has four or fewer.
+
+Evidence: `src/roots.rs::merged_doors` · `src/roots.rs::tests::merged_doors_follow_the_merged_first_anchor`
+
+#### Scenario: Five definitions tied across two roots are ambiguous
+- **WHEN** the primary root holds three equally matching definitions of a name, a reference root holds two more, and a client calls `context` asking who calls it
+- **THEN** the doors state is `ambiguous` and no door line is listed
 
 ### Requirement: The graph strategy on a multi-root owner expands no imported graph
 On an owner launched with references, `context` with `strategy: "graph"` SHALL request doors and SHALL NOT add lines from graph bundles imported into the roots' stores. A query with no anchor SHALL report `doors:none`.
@@ -356,10 +432,19 @@ Evidence: `src/response.rs::RootHeader` (`render`) · no test found
 - **WHEN** a client calls `search` and a serving root's scan is complete with no pending changes
 - **THEN** that root's segment is exactly `<alias>(<label>) r<revision>`
 
-### Requirement: A call fails when no selected root can serve
-`search` and `context` MUST fail with `roots_unavailable` when none of the roots they would search has coverage `ok`. The message SHALL name, with its coverage, every admitted root when `roots` was omitted and only the selected roots otherwise.
+### Requirement: Header counts are totals across the roots that answered
+In a multi-root `search` or `context` response, `stale:<n>` (matches dropped because their source changed) and `capped:<n>` (matches dropped by the limit of four per file) SHALL be the sums over the serving roots, and `candidates:full` SHALL appear when any serving root reached its candidate limit.
 
-Evidence: `src/mcp.rs::Shared::unavailable_error` · `tests/multiroot.rs::all_selected_roots_unavailable_fails_roots_unavailable`, `tests/multiroot.rs::omitted_roots_name_every_admitted_root_when_none_serves`
+Evidence: `src/roots.rs::summed_counters` · no test found
+
+#### Scenario: Two roots each cap one file
+- **WHEN** each of two roots has a file with more matches than the per-file limit allows and a client calls `search`
+- **THEN** the header's `capped:` value is the sum of the two roots' dropped matches
+
+### Requirement: A call fails when no selected root can serve
+`search` and `context` MUST fail with `roots_unavailable` when none of the roots they would search has coverage `ok`. The message SHALL name, with its coverage, every admitted root when `roots` was omitted and only the selected roots otherwise. One exception comes first: a `context` call that names a `task_id` or sets `include_briefs: true` while the primary root is not serving is refused with `unsupported_mode` instead.
+
+Evidence: `src/mcp.rs::Shared::unavailable_error`, `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/multiroot.rs::all_selected_roots_unavailable_fails_roots_unavailable`, `tests/multiroot.rs::omitted_roots_name_every_admitted_root_when_none_serves`; the exception's order: no test found
 
 #### Scenario: Selecting only unavailable roots fails with their coverage
 - **WHEN** a client calls `context` with `roots: ["ref1", "ref2"]` where `ref1` has no store and `ref2` is busy
@@ -437,10 +522,19 @@ Evidence: `src/mcp/tools.rs` (`index` tool) · `tests/multiroot.rs::unknown_alia
 - **WHEN** a client calls `index` with the alias of a reference whose coverage is `busy`
 - **THEN** the call fails with `root_unavailable` and the message contains `busy`
 
-### Requirement: A handle is read from the root it names
-On an owner launched with references, `retrieve` SHALL read a handle from the root its root tag names, and from no other. A tag that matches no admitted root MUST be refused with `wrong_workspace`; a tag of an admitted root whose store is not open MUST be refused with `root_unavailable`.
+### Requirement: A compiler-reference import through the owner goes to the selected root
+When `index` is called with `scip` (a staged compiler index and its snapshot manifest) and a `root` alias, the owner SHALL import into that root's store only, reading the two staged files from that store's own `imports` directory. Without `root` the import SHALL go to the primary root.
 
-Evidence: `src/mcp/tools.rs::FoundryMcp::root_of_handle` · `tests/multiroot.rs::indexing_ref1_makes_only_its_pre_edit_handles_stale` (routing); the two refusals are tested through `references` only
+Evidence: `src/mcp/tools.rs::FoundryMcp::index_scip` · no test found for a reference root
+
+#### Scenario: An import for ref1 is read from ref1's store
+- **WHEN** a client calls `index` with `root: "ref1"` and `scip` naming files staged in ref1's store, then calls `references` with a handle from `ref1` and a byte offset on an imported symbol
+- **THEN** the import report is returned and the `references` response lists that symbol's uses
+
+### Requirement: A handle is read from the root it names
+On an owner launched with references, `retrieve`, for both the text view and `view: "outline"`, SHALL read a handle from the root its root tag names, and from no other. A tag that matches no admitted root MUST be refused with `wrong_workspace`; a tag of an admitted root whose store is not open MUST be refused with `root_unavailable`.
+
+Evidence: `src/mcp/tools.rs::FoundryMcp::root_of_handle` · `tests/multiroot.rs::indexing_ref1_makes_only_its_pre_edit_handles_stale` (routing of the text view); the two refusals are tested through `references` only; the outline view: no test found
 
 #### Scenario: A handle from a reference root is read from that root
 - **WHEN** a client calls `retrieve` with a handle returned for `ref2`
@@ -449,6 +543,15 @@ Evidence: `src/mcp/tools.rs::FoundryMcp::root_of_handle` · `tests/multiroot.rs:
 #### Scenario: A handle for an unadmitted root is refused
 - **WHEN** a client calls `retrieve` with a handle whose root tag matches no admitted root
 - **THEN** the call fails with `wrong_workspace`
+
+### Requirement: A retrieve response lists every admitted root
+On an owner launched with references, the header of a `retrieve` response, for both the text view and `view: "outline"`, SHALL list every admitted root in admission order with its current revision, or its coverage when its store is not open.
+
+Evidence: `src/mcp/tools.rs::FoundryMcp::retrieve_roots`, `retrieve_outline_roots`, `src/response.rs::pack_retrieve_roots` · no test found
+
+#### Scenario: A read from ref1 still shows a missing ref2
+- **WHEN** an owner has a primary, a serving `ref1` and a `ref2` with no store, and a client calls `retrieve` with a handle from `ref1`
+- **THEN** the header has three root segments, the last being `ref2(<label>) missing_store`
 
 ### Requirement: The references tool answers a handle from the handle's root
 On an owner launched with references, the `references` tool (which lists compiler-recorded uses of a symbol) SHALL answer a request seeded by a handle from the root that handle names, with the same `wrong_workspace` and `root_unavailable` refusals as `retrieve`.
@@ -490,21 +593,8 @@ Evidence: `src/mcp/tools.rs` (`references` tool) · `tests/multiroot.rs::referen
 - **WHEN** a client calls `references` with a handle for an unknown or unavailable root and `tokens: null`, `limit: 0` or an invalid `after` cursor
 - **THEN** the call fails with `invalid_argument`
 
-### Requirement: Memory lines come from the primary root only
-On an owner launched with references, `context` with `include_memory: true` SHALL add project memory lines only from the primary root's store, and only when the primary root serves the call. Otherwise the response SHALL be delivered without memory lines.
-
-Evidence: `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/memory.rs::multi_root_memory_follows_primary_selection_and_never_fails_the_response`, `tests/memory.rs::m11_multi_root_memory_propagates_corruption_and_keeps_coverage`
-
-#### Scenario: A reference-only selection returns no memory lines
-- **WHEN** the primary root holds a matching memory record and a client calls `context` with `roots: ["ref1"]` and `include_memory: true`
-- **THEN** the call succeeds and the response contains no `mem:` line
-
-#### Scenario: An unavailable primary does not fail a memory request
-- **WHEN** the primary root's search index needs repair and a client calls `context` with `include_memory: true` and no `roots`
-- **THEN** the call succeeds from the reference root, with no `mem:` line and with the primary root still named in the header
-
 ### Requirement: Task context requires the primary root
-On an owner launched with `--experimental-task-context` and references, a `context` call that names a `task_id` MUST be refused with `unsupported_mode` unless the primary root is selected and serving. The task view SHALL come from the primary root's store and appear once.
+On an owner launched with `--experimental-task-context` and references, a `context` call that names a `task_id` (a saved task in the notebook) MUST be refused with `unsupported_mode` unless the primary root is selected and serving. The task view (the saved task's summary, delivered on a `task-view:` line) SHALL come from the primary root's store and appear once.
 
 Evidence: `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/task_retrieval.rs::multi_root_context_includes_primary_task_once_and_requires_primary_selection`
 
@@ -516,23 +606,10 @@ Evidence: `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/task_retrieval
 - **WHEN** the same call is made with `roots: ["ref1"]`
 - **THEN** the call fails with `unsupported_mode`
 
-### Requirement: Brief context requires the primary root
-On an owner launched with `--knowledge-profile` and references, `context` with `include_briefs: true` SHALL take briefs (generated summaries bound to source) from the primary root's store only, and MUST be refused unless the primary root is selected and serving.
-
-Evidence: `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/knowledge.rs::shared_http_delivers_primary_derived_context_across_roots_and_stops_cleanly`
-
-#### Scenario: Briefs are delivered beside reference sources
-- **WHEN** a client calls `context` with `include_briefs: true` and no `roots` on an owner with one reference
-- **THEN** the response contains a `brief:` line and names `ref1`
-
-#### Scenario: A brief request that excludes the primary is refused
-- **WHEN** the same call is made with `roots: ["ref1"]`
-- **THEN** the call fails
-
 ### Requirement: Evidence composed across roots uses the primary root's task only
-With `--experimental-task-context`, `context` with `compose_evidence: true` across several roots SHALL use one task, read from the primary root, report scope `admitted_roots_primary_task`, and cite sources under each root's own handles. It MUST be refused when the primary root is not selected.
+With `--experimental-task-context`, `context` with `compose_evidence: true` across several roots SHALL use one task, read from the primary root, report scope `admitted_roots_primary_task`, and cite sources under each root's own handles. It MUST be refused with `unsupported_mode` when the primary root is not selected and serving.
 
-Evidence: `src/task_evidence.rs` (`Plan::merge`) · `tests/task_evidence.rs::admitted_root_composition_uses_one_primary_task_and_preserves_root_identity`
+Evidence: `src/task_evidence.rs` (`Plan::merge`), `src/mcp/tools.rs::FoundryMcp::context_roots` · `tests/task_evidence.rs::admitted_root_composition_uses_one_primary_task_and_preserves_root_identity` (the refusal is asserted only as an error)
 
 #### Scenario: Composition covers both roots under one primary task
 - **WHEN** a client calls `context` with a primary-root `task_id`, `compose_evidence: true` and `roots: ["primary", "ref1"]`
@@ -541,20 +618,16 @@ Evidence: `src/task_evidence.rs` (`Plan::merge`) · `tests/task_evidence.rs::adm
 
 #### Scenario: Composition without the primary is refused
 - **WHEN** the same call is made with `roots: ["ref1"]`
-- **THEN** the call fails
+- **THEN** the call fails with `unsupported_mode`
 
-### Requirement: Semantic evidence covers the primary root only
-On an owner launched with `--semantic-profile` and references, meaning-based (embedding) matches SHALL be used for the primary root only. When the primary and another root serve a call, the header's semantic word SHALL end with `; primary root only`.
+### Requirement: Notebook and working-file review tools act on the primary root only
+On an owner launched with `--experimental-task-context` and references, `task_context` (the task notebook) and `diff_impact` (review of named working files) SHALL read and write the primary root's store only. They accept no root selector; a reference root's store is changed only by `index` with that root's alias.
 
-Evidence: `src/roots.rs::primary_semantic` · `tests/neural_retrieval.rs::semantic_evidence_stays_primary_only_in_a_multi_root_owner`
+Evidence: `src/mcp/tools.rs` (`task_context` and `diff_impact` tools use the primary store) · no test found on an owner with references
 
-#### Scenario: The header says the semantic lane is primary only
-- **WHEN** a client calls `search` or `context` across the primary and a reference on an owner with a ready semantic profile
-- **THEN** the header's semantic word is `ready; primary root only` and no item from the reference root is marked semantic
-
-#### Scenario: A primary-only selection keeps the plain word
-- **WHEN** the client calls `context` with `roots: ["primary"]`
-- **THEN** the header's semantic word is `ready`
+#### Scenario: A notebook in a reference root's store is not listed
+- **WHEN** a reference root's store holds a saved task and a client calls `task_context` with the primary root's `workspace_id` and `{"op":"list"}`
+- **THEN** the list contains only the primary root's tasks
 
 ### Requirement: A reference-only call on a semantic owner is the plain baseline
 On an owner launched with `--semantic-profile`, a call that selects only reference roots SHALL make no embedding request and SHALL return the same bytes as an owner without a semantic profile.
@@ -574,16 +647,3 @@ Evidence: `src/mcp/startup.rs::open_owner` · `tests/watch.rs::shared_http_watch
 - **WHEN** an owner runs with `--watch` and one reference, and a file is edited in both the primary root and the reference root
 - **THEN** a `search` finds the primary root's new content
 - **AND** the reference root's store still holds the file's earlier content
-
-### Requirement: Connect carries references into the launch command it writes
-`foundry connect` SHALL accept `--reference ROOT=STORE` and SHALL place each value, unchanged, in the launch command it prints or writes for the host. It SHALL check only the ROOT=STORE form; the launched owner makes the other admission checks.
-
-Evidence: `src/adapter_cli.rs` (`--reference` on `connect`), `src/bootstrap.rs::ConnectInfo` · no test found
-
-#### Scenario: A reference given to connect appears in the printed launch command
-- **WHEN** an operator runs `foundry connect` with `--print-config` and `--reference /repos/b=/stores/b`
-- **THEN** the printed launch arguments contain `--reference /repos/b=/stores/b`
-
-#### Scenario: Connect refuses a malformed reference
-- **WHEN** an operator runs `foundry connect` with `--reference root`
-- **THEN** the command is refused with `invalid_argument`

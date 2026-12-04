@@ -554,6 +554,15 @@ Evidence: src/learning/prep.rs `open_dataset`, `dataset_open_error` · tests/lea
 - **WHEN** a data file is replaced by a symbolic link to a copy of itself
 - **THEN** `learning check` fails with `lineage_missing`
 
+### Requirement: The model worker is built and packaged only on request
+The model worker `foundry-learn` SHALL be built only with the `learning-worker` build feature, which the default build leaves off, and packaged only with `--with-learning`. A package built without it MUST report no learning worker.
+
+Evidence: Cargo.toml `foundry-learn` binary, scripts/package.sh `--with-learning` · tests/install.rs::package_install_upgrade_rollback_uninstall_keep_user_data
+
+#### Scenario: Package built without the learning option
+- **WHEN** a package built without `--with-learning` is installed and its versions are read
+- **THEN** the `foundry_learn` entry is null
+
 ### Requirement: Training runs only under the development isolation flag
 `foundry learning train` MUST refuse with `isolation_unavailable` and exit code 2 unless `--development-isolation` is given.
 
@@ -770,7 +779,7 @@ Evidence: src/learning/train.rs `macos::run` · tests/learning_worker.rs::the_wa
 - **THEN** training fails with `worker_failed` and nothing is published
 
 ### Requirement: Saved weights are validated before publication
-The saved weights MUST hold exactly the trainable tensors, in 32-bit floats, all finite, with the hash the worker reported, and the parts of the model that are not trained MUST be unchanged. A violation fails the run with `artifact_invalid`, `nonfinite_weight` or `frozen_encoder_changed`.
+The saved weights MUST hold exactly the trainable tensors as finite 32-bit floats with the hash the worker reported, and the untrained parts of the model MUST be unchanged. A violation fails the run with `artifact_invalid`, `nonfinite_weight` or `frozen_encoder_changed`.
 
 Evidence: src/learning/candidate.rs `validate_head` · tests/learning_worker.rs::malformed_missing_or_tampered_head_output_is_refused, tests/learning_worker.rs::a_frozen_encoder_that_changes_during_training_is_refused
 
