@@ -4249,6 +4249,234 @@ async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
     }
 }
 
+#[tokio::test]
+async fn a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let rule = "fn archive_guard() -> bool {\n    true\n}";
+    let twin = "fn twin() -> bool { true }";
+    // Longer than a linked span and the bytes before it, so no old range reaches a new one.
+    let note =
+        "// A note longer than any linked function, which keeps old and new offsets apart.\n";
+    let guarded = format!("fn first() {{}}\n{rule}\nfn tail() {{}}\n");
+    let files = [
+        ("moved", guarded.clone(), rule),
+        ("changed", guarded.clone(), rule),
+        ("twin", format!("{twin}\n{twin}\n"), twin),
+        ("legacy", guarded.clone(), rule),
+    ];
+    let path = |id: &str| format!("{id}.rs");
+    let index = |edited: bool| {
+        for (id, body, _) in &files {
+            let body = match (edited, *id) {
+                (false, _) => body.clone(),
+                (true, "changed") => body.replace("true", "false"),
+                (true, _) => format!("{note}{body}"),
+            };
+            std::fs::write(e.root.join(path(id)), body).unwrap();
+        }
+        assert!(
+            Command::new(BIN)
+                .arg("--store")
+                .arg(&e.store)
+                .arg("index")
+                .arg(&e.root)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    let handle = |engine: &Engine, id: &str, start: usize, len: usize| {
+        context_foundry::SourceHandle {
+            workspace_id: e.wid.clone(),
+            path: path(id),
+            sha256: engine.source(&path(id)).unwrap().unwrap().hash,
+            start: start as u64,
+            end: (start + len) as u64,
+        }
+        .to_v2()
+    };
+    index(false);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let cited: Vec<String> = files
+        .iter()
+        .map(|(id, body, span)| handle(&engine, id, body.find(span).unwrap(), span.len()))
+        .collect();
+    let edits: Vec<Value> = files
+        .iter()
+        .zip(&cited)
+        .map(|((id, ..), link)| {
+            let mut entry = add(id, "decision", &format!("Keep the {id} guard as reviewed."));
+            entry["entry"]["source_links"] = json!([link]);
+            entry
+        })
+        .collect();
+    apply(&engine, create(&engine), json!(edits)).unwrap();
+    drop(engine);
+    // A link saved before anchors existed has none, and its file changes before the next write.
+    {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let raw = table
+                .get("investigation")
+                .unwrap()
+                .unwrap()
+                .value()
+                .to_owned();
+            let mut record: Value = serde_json::from_str(&raw).unwrap();
+            assert!(record["entries"][3]["link_state"][0]["anchor"].is_object());
+            record["entries"][3]
+                .as_object_mut()
+                .unwrap()
+                .remove("link_state");
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    index(true);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let at = guarded.find(rule).unwrap();
+    assert!(note.len() > at + rule.len());
+    let moved = handle(&engine, "moved", note.len() + at, rule.len());
+    let stale = |id: usize, bytes: &str| json!({"handle":cited[id],"status":"stale","bytes":bytes});
+    let mut located = stale(0, "moved");
+    located["current_handle"] = json!(moved);
+    located["lines"] = json!({"current":"3-5"});
+    let shown = [
+        located,
+        stale(1, "changed"),
+        stale(2, "repeated"),
+        stale(3, "unanchored"),
+    ];
+    let links = |view: &Value| -> Vec<Value> {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["source_links"][0].clone())
+            .collect()
+    };
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    assert_eq!(links(&view), shown);
+    assert_eq!(
+        links(&call(&engine, json!({"op":"inspect"})).unwrap()),
+        shown
+    );
+    // The detail gives way before a view that fitted its budget without it is refused.
+    let plain = call(
+        &engine,
+        json!({"op":"render","max_bytes":view.to_string().len()}),
+    )
+    .unwrap();
+    assert_eq!(
+        links(&plain),
+        cited
+            .iter()
+            .map(|link| json!({"handle":link,"status":"stale"}))
+            .collect::<Vec<_>>()
+    );
+    let review = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"source_review","text":"What requires review?"}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap();
+    let claims = review["claims"].as_array().unwrap();
+    assert_eq!(claims.len(), 4);
+    for claim in claims {
+        let id = claim["claim"]["entry_id"].as_str().unwrap();
+        let entry = files.iter().position(|(file, ..)| *file == id).unwrap();
+        assert_eq!(claim["review_status"], "needs_review");
+        assert_eq!(claim["claim"]["source_links"], json!([shown[entry]]));
+    }
+    // Each read names the bytes it asks for at the current hash: where a rule
+    // is now, or where it was cited.
+    let reads = [
+        (moved.clone(), Some(("moved", "moved_link"))),
+        (handle(&engine, "moved", at, rule.len()), None),
+        (
+            handle(&engine, "twin", 0, twin.len()),
+            Some(("twin", "stale_link")),
+        ),
+        (handle(&engine, "twin", note.len(), twin.len()), None),
+        (
+            handle(&engine, "legacy", at, rule.len()),
+            Some(("legacy", "stale_link")),
+        ),
+        (handle(&engine, "legacy", note.len() + at, rule.len()), None),
+    ];
+    drop(engine);
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    let call_tool = async |tool: &'static str, args: Value| {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new(tool).with_arguments(args.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        result.content[0].as_text().unwrap().text.clone()
+    };
+    for (read, governed) in reads {
+        let text = call_tool("retrieve", json!({"handle":read})).await;
+        let rows: Vec<Value> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("gov: "))
+            .map(|row| serde_json::from_str(row).unwrap())
+            .collect();
+        let Some((id, status)) = governed else {
+            assert!(rows.is_empty(), "{read}: {text}");
+            continue;
+        };
+        assert_eq!(rows.len(), 1, "{read}: {text}");
+        let row = &rows[0];
+        let entry = files.iter().position(|(file, ..)| *file == id).unwrap();
+        assert_eq!(row["entry_id"], id);
+        assert_eq!(row["status"], status);
+        assert_eq!(row["source_link"], cited[entry]);
+        if status == "moved_link" {
+            assert_eq!(row["quote"], "Keep the moved guard as reviewed.");
+            assert_eq!(row["current_handle"], read);
+            assert_eq!(row["lines"], json!({"current":"3-5"}));
+        } else {
+            for absent in ["quote", "current_handle", "lines"] {
+                assert!(row.get(absent).is_none(), "{row}");
+            }
+        }
+    }
+    // A working edit inside the moved function still names its rule.
+    std::fs::write(
+        e.root.join("moved.rs"),
+        format!("{note}{}", guarded.replace("true", "false")),
+    )
+    .unwrap();
+    let report: Value =
+        serde_json::from_str(&call_tool("diff_impact", json!({"paths":["moved.rs"]})).await)
+            .unwrap();
+    let linked = report["linked_entries_to_review"].as_array().unwrap();
+    assert_eq!(linked.len(), 1, "{report}");
+    assert_eq!(linked[0]["entry_id"], "moved");
+    assert_eq!(linked[0]["status"], "moved_link");
+    assert_eq!(linked[0]["current_handle"], moved);
+    client.cancel().await.unwrap();
+}
+
 #[test]
 fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     let e = env();

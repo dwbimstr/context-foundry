@@ -938,7 +938,6 @@ fn anchored_links(
     })
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Debug, PartialEq, Eq)]
 enum Located {
     /// The only place the anchored bytes occur, which may be where they were cited.
@@ -951,7 +950,6 @@ enum Located {
 
 /// Find an anchor's bytes in the current body. Repeated bytes are never
 /// guessed, and only bytes with the anchored digest count as found.
-#[cfg_attr(not(test), expect(dead_code))]
 fn locate_anchor(body: &str, anchor: &Anchor) -> Located {
     const MAX_HEAD_HITS: usize = 4096;
     const MAX_HASHED_BYTES: usize = 8 * 1024 * 1024;
@@ -1010,10 +1008,128 @@ fn source_links(tx: &redb::ReadTransaction, item: &StoredEntry) -> FResult<Vec<V
         })
         .collect()
 }
+
+/// Source bodies read for one request's links, by path: `boundary::source_in`
+/// reconstructs and hashes a whole file on every call.
+#[derive(Default)]
+struct LinkSources {
+    bodies: BTreeMap<String, Option<(store::SourceMeta, String)>>,
+    bytes: usize,
+    located: usize,
+}
+impl LinkSources {
+    /// Bodies read per request. A link into a file past this stays unchecked.
+    const BYTES: usize = 8 * MAX_REQUEST_BYTES;
+    /// Links `located_links` searches for per request; later ones stay unchecked.
+    const LINKS: usize = 64;
+    fn body(
+        &mut self,
+        tx: &redb::ReadTransaction,
+        path: &str,
+    ) -> FResult<Option<&(store::SourceMeta, String)>> {
+        if !self.bodies.contains_key(path) {
+            let read = if self.bytes < Self::BYTES {
+                crate::boundary::source_in(tx, path)?
+            } else {
+                None
+            };
+            self.bytes += read.as_ref().map_or(0, |(_, body)| body.len());
+            self.bodies.insert(path.to_owned(), read);
+        }
+        Ok(self.bodies[path].as_ref())
+    }
+}
+
+/// 1-based lines of the non-empty byte range `start..end`, as `first-last`.
+fn line_range(body: &str, start: usize, end: usize) -> String {
+    let newlines = |range: std::ops::Range<usize>| {
+        body.as_bytes()[range]
+            .iter()
+            .filter(|b| **b == b'\n')
+            .count()
+    };
+    let first = newlines(0..start) + 1;
+    format!(
+        "{first}-{}",
+        first + newlines(start..end.max(start + 1) - 1)
+    )
+}
+
+/// Where anchored bytes found at `at` are in the file as indexed now: their
+/// handle at its hash, and their lines. The cited version of the file is no
+/// longer stored, so the lines it was cited at are not known.
+fn relocated(
+    cited: &store::HandleRef,
+    source: &store::SourceMeta,
+    body: &str,
+    at: usize,
+    anchor: &Anchor,
+) -> (String, Value) {
+    let end = at + anchor.len as usize;
+    let handle = store::HandleRef {
+        path: cited.path.clone(),
+        start: at as u64,
+        end: end as u64,
+        sha32: source.hash.get(..32).unwrap_or(&source.hash).to_owned(),
+        ws16: cited.ws16.clone(),
+    };
+    (
+        handle.to_string(),
+        json!({"current":line_range(body, at, end)}),
+    )
+}
+
+/// `source_links` with, for display only, what became of the bytes of each
+/// link that is not fresh, and who last re-confirmed a link. It reads source
+/// bodies, so no scan, filter or fingerprint may use it.
+fn located_links(
+    tx: &redb::ReadTransaction,
+    item: &StoredEntry,
+    sources: &mut LinkSources,
+) -> FResult<Vec<Value>> {
+    let mut links = source_links(tx, item)?;
+    for ((i, link), handle) in links.iter_mut().enumerate().zip(item.link_handles()) {
+        if link["status"] == "stale" {
+            let bytes = match item.link_anchor(i) {
+                None => "unanchored",
+                Some(_) if sources.located == LinkSources::LINKS => "unchecked",
+                Some(anchor) => {
+                    sources.located += 1;
+                    let cited = store::HandleRef::parse(handle)?;
+                    match sources.body(tx, &cited.path)? {
+                        None => "unchecked",
+                        Some((source, body)) => match locate_anchor(body, anchor) {
+                            Located::Moved(at) => {
+                                let (current, lines) = relocated(&cited, source, body, at, anchor);
+                                link["current_handle"] = json!(current);
+                                link["lines"] = lines;
+                                "moved"
+                            }
+                            Located::Repeated => "repeated",
+                            Located::Changed => "changed",
+                            Located::Unchecked => "unchecked",
+                        },
+                    }
+                }
+            };
+            link["bytes"] = json!(bytes);
+        }
+        if let Some(last) = item.link_state.get(i).and_then(|s| s.confirmed.last()) {
+            link["cited"] = json!(item.entry.source_links[i]);
+            link["confirmed_by"] = json!(last.author);
+            link["confirmed_revision"] = json!(last.revision);
+            link["basis"] = json!(last.basis);
+        }
+    }
+    Ok(links)
+}
+/// `sources` adds link detail for a view that is only displayed; the packed
+/// task view and the host packet are digested and keep the plain links.
 fn render_view(
     tx: &redb::ReadTransaction,
     task: &Task,
     reviewed: Option<&mut Vec<ReviewedQuery>>,
+    mut sources: Option<&mut LinkSources>,
 ) -> FResult<Value> {
     let mut fresh_entries = BTreeMap::new();
     let mut entries = task.entries.iter()
@@ -1027,7 +1143,10 @@ fn render_view(
             } else {
                 "original"
             };
-            let links = source_links(tx, e)?;
+            let links = match sources.as_deref_mut() {
+                Some(sources) => located_links(tx, e, sources)?,
+                None => source_links(tx, e)?,
+            };
             if !task.connection_reviews.is_empty() && links.iter().all(|link| link["status"] == "fresh") {
                 fresh_entries.insert(e.entry.id.as_str(), (index, e));
             }
@@ -1123,7 +1242,7 @@ impl Engine {
     ) -> FResult<ContextView> {
         let task = self.task_in(tx, scope)?;
         let mut reviewed = Vec::new();
-        let view = render_view(tx, &task, compose.then_some(&mut reviewed))?;
+        let view = render_view(tx, &task, compose.then_some(&mut reviewed), None)?;
         let sha256 = crate::digest(&serde_json::to_vec(&view)?);
         let line = format!(
             "task-view: {}\n",
@@ -1491,7 +1610,8 @@ impl Engine {
                         result["promotions"] = json!(task.promotions);
                         result["title"] = json!(task.title);
                         result["checkpoints"] = json!(task.checkpoints.keys().collect::<Vec<_>>());
-                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":links(e)?,"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
+                        let mut sources = LinkSources::default();
+                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":located_links(&tx, e, &mut sources)?,"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
                     }
                     Command::Peek {
                         entry_id,
@@ -1533,7 +1653,11 @@ impl Engine {
                         if !(256..=MAX_REQUEST_BYTES).contains(max_bytes) {
                             return Err(invalid("render max_bytes must be 256..1048576"));
                         }
-                        result = render_view(&tx, &task, None)?;
+                        result = render_view(&tx, &task, None, Some(&mut LinkSources::default()))?;
+                        // Link detail yields to the caller's budget before the view does.
+                        if crate::json_len(&result)? + 1 > *max_bytes {
+                            result = render_view(&tx, &task, None, None)?;
+                        }
                         if crate::json_len(&result)? + 1 > *max_bytes {
                             return Err(invalid(
                                 "selected view exceeds byte budget; explicitly fold or deselect unprotected entries",
@@ -1557,7 +1681,7 @@ impl Engine {
                             .find(|e| &e.entry.id == entry_id)
                             .ok_or(FoundryError::NotFound)?;
                         let packet = crate::task_host::Packet::new(
-                            render_view(&tx, &task, None)?,
+                            render_view(&tx, &task, None, None)?,
                             entry_id.clone(),
                             tool_call_id.clone(),
                             entry.sha256.clone(),
@@ -2064,6 +2188,18 @@ mod tests {
 
     fn anchor(span: &str) -> Anchor {
         Anchor::of(span).expect("non-empty span")
+    }
+
+    #[test]
+    fn a_byte_range_names_the_lines_it_touches() {
+        let body = "a\nbc\n\nd";
+        assert_eq!(line_range(body, 0, 1), "1-1");
+        // A trailing newline belongs to the line it ends.
+        assert_eq!(line_range(body, 0, 2), "1-1");
+        assert_eq!(line_range(body, 1, 3), "1-2");
+        assert_eq!(line_range(body, 2, 6), "2-3");
+        assert_eq!(line_range(body, 6, 7), "4-4");
+        assert_eq!(line_range(body, 7, 7), "4-4");
     }
 
     #[test]

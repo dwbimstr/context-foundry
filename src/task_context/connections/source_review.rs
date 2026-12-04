@@ -663,6 +663,7 @@ impl Engine {
         let table = tx.open_table(TASKS)?;
         let words = NoteWords::new(query);
         let mut claims = Vec::new();
+        let mut sources = LinkSources::default();
         let mut next = None;
         let mut position = None;
         let mut scanned = 0;
@@ -737,6 +738,8 @@ impl Engine {
                     } else {
                         "current"
                     };
+                    // Only a claim that is shown has its links located.
+                    let links = located_links(&tx, entry, &mut sources)?;
                     claims.push(json!({"feature":feature.title,"claim":citation(&feature,entry,0,prefix(&entry.entry.text,PASSAGE_BYTES),links),
                         "review_status":why,"question_match":matching,"supports":supports,"declared_dependency":dependency}));
                 }

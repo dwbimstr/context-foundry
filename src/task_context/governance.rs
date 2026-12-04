@@ -1,4 +1,6 @@
 //! Reverse lookup of explicit links in the primary workspace's selected entries.
+//! A link whose file changed is followed to its anchored bytes when they occur
+//! exactly once; it stays not fresh, and nothing here re-confirms it.
 use super::*;
 use crate::store::{HandleRef, SourceHandle};
 
@@ -25,6 +27,7 @@ impl Engine {
         }
         let tx = self.db.begin_read()?;
         let table = tx.open_table(TASKS)?;
+        let mut sources = LinkSources::default();
         let mut scanned = 0;
         for row in table.iter()? {
             control.check()?;
@@ -49,22 +52,59 @@ impl Engine {
                 {
                     continue;
                 }
-                for link in stored.link_handles() {
-                    let anchor = HandleRef::parse(link)?;
-                    let Some(span) = local.iter().find(|s| {
-                        s.path == anchor.path && s.start < anchor.end && anchor.start < s.end
-                    }) else {
+                for (i, link) in stored.link_handles().enumerate() {
+                    let cited = HandleRef::parse(link)?;
+                    let mut located = None;
+                    let mut found = None;
+                    for span in local.iter().filter(|s| s.path == cited.path) {
+                        let overlaps = |start: u64, end: u64| span.start < end && start < span.end;
+                        let at_cited = overlaps(cited.start, cited.end);
+                        if span.sha256.starts_with(&cited.sha32) {
+                            if at_cited {
+                                found = Some(("current", None));
+                                break;
+                            }
+                            continue;
+                        }
+                        // Anchored bytes are looked for only in the file the span was read from.
+                        if let Some(anchor) = stored.link_anchor(i)
+                            && let Some((source, body)) = sources.body(&tx, &cited.path)?
+                            && source.hash == span.sha256
+                        {
+                            if located.is_none() {
+                                control.check()?;
+                                located = Some(locate_anchor(body, anchor));
+                            }
+                            // Moved bytes govern where they are now, not what took their place.
+                            if let Some(Located::Moved(at)) = located {
+                                if overlaps(at as u64, at as u64 + anchor.len) {
+                                    let moved = relocated(&cited, source, body, at, anchor);
+                                    found = Some(("moved_link", Some(moved)));
+                                    break;
+                                }
+                                continue;
+                            }
+                        }
+                        if at_cited {
+                            found = Some(("stale_link", None));
+                            break;
+                        }
+                    }
+                    let Some((status, moved)) = found else {
                         continue;
                     };
                     if result.rows.len() == 16 {
                         result.partial = true;
                         return Ok(result);
                     }
-                    let current = span.sha256.starts_with(&anchor.sha32);
                     let mut row = json!({"task_id":task.task_id,"revision":task.revision,"entry_id":entry.id,
                         "kind":entry.kind,"author":entry.author,"provenance":entry.provenance,"source_link":link,
-                        "status":if current {"current"} else {"stale_link"}});
-                    if current {
+                        "status":status});
+                    if let Some((current, lines)) = moved {
+                        row["current_handle"] = json!(current);
+                        row["lines"] = lines;
+                    }
+                    if status != "stale_link" {
                         let mut end = entry.text.len().min(384);
                         while !entry.text.is_char_boundary(end) {
                             end -= 1;
