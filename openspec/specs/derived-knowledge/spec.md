@@ -145,13 +145,22 @@ Evidence: src/brief.rs `eligible` · tests/brief.rs::source_or_dependency_edit_d
 - **THEN** a context request that asks for briefs returns none
 
 ### Requirement: Get returns the current record or a content-free stale status
-`get` SHALL return `eligible: true` and the record for an eligible brief. For an ineligible brief it MUST return only `id`, `revision`, `eligible: false` and `status: stale`, with none of the brief's text. An `id` that is not a 64-character hex digest is an invalid argument; an unknown `id` is `not_found`.
+`get` SHALL return `eligible: true` and the record for an eligible brief. For an ineligible brief it MUST return only `id`, `revision`, `eligible: false` and `status: stale`, with none of the brief's text. An unknown `id` is `not_found`.
 
-Evidence: src/brief.rs `Engine::brief` · tests/brief.rs::source_or_dependency_edit_delete_and_pending_index_never_serve_old_text_as_current; malformed `id`: no test found
+Evidence: src/brief.rs `Engine::brief` · tests/brief.rs::source_or_dependency_edit_delete_and_pending_index_never_serve_old_text_as_current
 
 #### Scenario: Get after the source changed
 - **WHEN** a caller sends `get` for a brief whose cited file has since changed
 - **THEN** the response has `eligible: false` and contains none of the brief's claim text
+
+### Requirement: A brief id must be a lowercase SHA-256 digest
+`get`, `export` and `forget` MUST refuse an `id` that is not 64 lowercase hexadecimal characters as an invalid argument, before any record is read.
+
+Evidence: src/brief.rs `Engine::brief` · no test found
+
+#### Scenario: Get with a short id
+- **WHEN** a caller sends `get` with the `id` `abc`
+- **THEN** the request fails with an invalid-argument error saying the brief id must be a SHA-256 digest
 
 ### Requirement: Export returns retained text with its eligibility label
 `export` SHALL return the full retained record with `eligible: true` or `eligible: false`, so historical text is readable only when explicitly asked for and is marked when no longer current. After `forget`, `export` MUST fail with `not_found`.
