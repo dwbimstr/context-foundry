@@ -33,16 +33,16 @@ Evidence: src/ingest.rs `read_file`; src/store/indexing.rs `build_source` (no pr
 - **THEN** those files are saved as text sources and none of them is run
 
 ### Requirement: Ignore rules decide which paths are walked
-The walk SHALL skip paths excluded by `.gitignore` and `.ignore` rules and SHALL skip hidden files and directories unless an ignore rule re-includes them. A walk limited to one path applies the same rules.
+The walk SHALL skip paths excluded by `.ignore` files and, when the root lies inside a Git repository, by `.gitignore` files and Git's `info/exclude`. It SHALL skip hidden files and directories unless an ignore rule re-includes them. A walk limited to one path applies the same rules.
 
 Evidence: src/ingest.rs `index`, `ChangeScan::start` · src/watch.rs `tests::scoped_walks_preserve_ignore_precedence_and_delete_only_the_target_subtree`; the hidden-file default alone: no test found
 
 #### Scenario: Ignored and re-included files
-- **WHEN** `.gitignore` lists `*.tmp` and `.hidden`, `.ignore` lists `!.hidden`, and a caller runs `foundry index`
+- **WHEN** the root contains a `.git` directory, `.gitignore` lists `*.tmp` and `.hidden`, `.ignore` lists `!.hidden`, and a caller runs `foundry index`
 - **THEN** `.hidden` is saved as a source and no `.tmp` file is
 
 ### Requirement: Build, dependency and store directories are never walked
-The walk MUST skip any directory named `target`, `node_modules` or `.context-foundry`, and the store directory itself wherever it lies.
+The walk MUST skip any directory or file named `target`, `node_modules` or `.context-foundry`, and the store directory itself wherever it lies.
 
 Evidence: src/ingest.rs `index` (walker filter) · tests/core.rs::excluded_subtrees_retire_only_after_complete_scan, tests/mcp.rs::the_store_imports_directory_is_excluded_from_source_admission; `target`: no test found
 
@@ -273,6 +273,15 @@ Evidence: src/mcp/tools.rs `index` · tests/mcp.rs::the_store_imports_directory_
 - **WHEN** a client calls the `index` tool with `{}` on an unchanged root
 - **THEN** the result is a single text block that is not an error
 
+### Requirement: The MCP index call runs under a bounded deadline
+The MCP `index` tool SHALL accept an optional `timeout_ms` from 1 to 1,200,000 and default to 30,000. A value outside that range, a non-integer or an explicit null MUST be refused with `invalid_argument` before any work starts. A run that reaches its deadline returns the partial `deadline_exceeded` error with its committed counts.
+
+Evidence: src/mcp/tools.rs `index`; src/mcp.rs `INDEX_TIMEOUT_MS`, `INDEX_TIMEOUT_RANGE`, `optional_u64` · no test found
+
+#### Scenario: Timeout out of range
+- **WHEN** a client calls `index` with `{"timeout_ms": 0}`
+- **THEN** the call fails with `invalid_argument` and `status` shows the same `source_revision` as before
+
 ### Requirement: Work already saved survives an interruption
 Sources saved before a cancellation, deadline or failure MUST stay saved. Running the index again SHALL finish the work and count files already saved as `unchanged`.
 
@@ -370,7 +379,7 @@ Evidence: src/ingest.rs `READ_AHEAD`, `SEEN_PAGE` · tests/scan_faults.rs::ten_t
 ### Requirement: Exhausted counters refuse instead of wrapping
 If the walk counter or the source revision cannot increase further, the operation MUST fail with `scan_id_exhausted` or `revision_exhausted`. It MUST NOT wrap the counter around.
 
-Evidence: src/store/sources.rs `Engine::begin_scan_kind`; src/store.rs `bump_revision` · no test found for sources
+Evidence: src/store/sources.rs `Engine::begin_scan_kind`; src/store.rs `bump_revision` · no test found
 
 #### Scenario: Walk counter at its maximum
 - **WHEN** a caller runs `foundry index` on a store whose walk counter is at its maximum value
