@@ -83,6 +83,16 @@ only before it is `compacted`, and one never requested is `not_seen`.
   replayed session Foundry was reached through the shell, so there is no
   `foundry.*` row and both rule deliveries arrived in shell results. The
   `mcp__context-foundry__` naming is shown only by the fixture.
+  Rechecked the same day at the owner's request: 2,099 Claude session records
+  on the Mac hold no tool call with Foundry in its name, and no Foundry server
+  is configured for Claude Code or as a desktop extension. Two records of this
+  project do reach Foundry, with 150 shell calls to the loopback endpoint (136
+  in the replayed session); the import counts those as `Bash`, so it reports no
+  Foundry delivery for a Claude Code session that used Foundry throughout. One
+  headless Claude Code run with the project owner mounted as `context-foundry`
+  and limited to `status` and `search` was attempted and made no model call:
+  the terminal CLI's login had expired. Computer use cannot open the Claude
+  app's own window.
 - No record on the Mac holds a Codex `user_message` event, so that marker and
   the both-markers case are shown only by fixtures.
 - A goal the operator set in Codex is not counted as a turn.
