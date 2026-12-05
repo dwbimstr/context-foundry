@@ -22,6 +22,16 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**A reader brief says what survives a correction, December 4.** A
+notebook's reader brief now pages whole features within 4,096 bytes. It gives
+each feature an action with reasons and counts the support that survives a
+correction. With `memory_id`, it also states the archive guard's facts for
+the named copy. On a copy of the everyday store, the editorial question takes
+one brief plus one follow-up with or without the reviewer's copy. One case
+takes a third page: after a further, uncited spec correction, with the copy
+named. The owner's fresh-chat run (8.6) needs an install.
+[Receipt](validation.md#what-survives-a-correction--2026-12-04).
+
 **Status says what the owner offers, December 4.** `status` now reports a
 fixed `capabilities` object. `doctor` reports registration, owner and live
 layers with stable codes, and checks a named host file read-only. The seven
