@@ -56,6 +56,18 @@ layers with stable codes, and checks a named host file read-only. The seven
 `task_context` operations kept schema-only await the operator's routing choice.
 [Receipt](validation.md#status-capabilities-and-layered-doctor-codes--2026-12-04).
 
+**Usage import for Claude Code, operator turns and rule presence, December 5.**
+`foundry usage import` now reads Claude Code sessions with their sub-agent
+transcripts, reports the messages the operator typed for all three hosts, and
+with `--rules` says whether each saved rule is still in the chat, was
+compacted away or never arrived. `usage economics` scores a rule only where it
+reached the agent. The first replay on real Codex records reported no operator
+turns at all, because those records mark typed messages differently from the
+design's assumption; the recipe was repaired and now matches a separate count
+on all 77 importable records. The two December 1 desktop chats hold no typed
+message. Not installed on the everyday project owner.
+[Receipt](validation.md#host-usage-for-claude-code-operator-turns-and-rule-presence--2026-12-05).
+
 **Whole-chat usage of the two desktop chats, December 4.** Foundry's existing Codex
 import read both December 1 desktop chats:
 - the 57-read chat used 336,882 input tokens, 96% of them cached;
