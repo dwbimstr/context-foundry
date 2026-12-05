@@ -33,7 +33,7 @@ where
     options.budget.require_delivery()?;
     // 007 launch-time admission (refused before serving) and the one-time
     // open of every root.
-    let state = open_owner(options, CancellationToken::new())?;
+    let state = open_owner(options, CancellationToken::new(), "stdio")?;
     let server = FoundryMcp::new(Arc::clone(&state));
 
     let permits = Arc::new(tokio::sync::Semaphore::new(MAX_HANDLER_ADMISSION));
@@ -439,7 +439,10 @@ pub async fn serve_desktop_http(
             let (state, stores) = desktop::Stores::open(options, path, http.shutdown.clone())?;
             (state, Some(stores))
         }
-        None => (open_owner(options, http.shutdown.clone())?, None),
+        None => (
+            open_owner(options, http.shutdown.clone(), "streamable_http")?,
+            None,
+        ),
     };
     let mut inner_manager = LocalSessionManager::default();
     // `SessionConfig` is #[non_exhaustive]: start from the SDK default and

@@ -190,11 +190,12 @@ impl Stores {
         // The primary and its references acquire their locks first. Even a
         // recovery directory containing a hard link to a live database cannot
         // displace a store that the original configuration already owns.
-        let primary = open_owner(original, shutdown.clone())?;
+        // Desktop stores are served only by the HTTP owner.
+        let primary = open_owner(original, shutdown.clone(), "streamable_http")?;
         if proof.workspace_id != primary.meta[0].workspace_id {
             return Err(FoundryError::WrongWorkspace.into());
         }
-        let restored = recovery_options.and_then(|o| open_owner(o, shutdown));
+        let restored = recovery_options.and_then(|o| open_owner(o, shutdown, "streamable_http"));
         Ok((
             primary,
             Arc::new(Self {

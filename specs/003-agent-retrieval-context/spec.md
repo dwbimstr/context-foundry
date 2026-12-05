@@ -388,6 +388,21 @@ source writes, model loads or maintenance from initialize/list/status. Printed
 OMP/Codex configuration is project/session-scoped and references the exact URL and
 token environment name, not the token. Default configuration remains stdio.
 
+`status` carries a `capabilities` object, fixed at launch, which states what the
+owner offers. It is computed from launch options alone, with no store or model
+work, and always agrees with the session's `tools/list`.
+
+| Key | Values |
+| --- | --- |
+| `code_context` | `on` |
+| `notebooks` | `on` or `off` |
+| `memory` | `{"state":"on"}`, or `{"state":"off","reason":"no_memory_flag"}` |
+| `desktop_store` | `on` or `off` |
+| `transport` | `stdio` or `streamable_http` |
+| `capture` | always `explicit_submission_only`: Foundry saves only what a client submits and collects no transcript |
+
+Every other `status` field is unchanged.
+
 The SDK's legacy-peer result rewriting must be a no-op on already-counted bytes:
 clear `CallToolResult.result_type` before serialization/counting. T002 captures and
 compares the actual emitted result value. Generated host request timeouts exceed the

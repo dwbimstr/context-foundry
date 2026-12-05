@@ -295,3 +295,59 @@ pub(super) fn remove(path: &Path) -> AResult<bool> {
     std::fs::remove_file(sidecar).map_err(FoundryError::from)?;
     Ok(changed)
 }
+
+/// Foundry's own member of a JSON host file, read without writing: its value
+/// text when the receipt vouches for it. Nothing else in the file is kept.
+pub(super) fn owned_entry(path: &Path) -> Owned {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.is_file() && m.len() <= 1024 * 1024 => {}
+        _ => return Owned::Unreadable,
+    }
+    let Ok(raw) = std::fs::read(path) else {
+        return Owned::Unreadable;
+    };
+    let Ok(s) = document(&raw) else {
+        return Owned::Unreadable;
+    };
+    let Ok(root) = start(&s) else {
+        return Owned::Unreadable;
+    };
+    let Ok(sections) = members(&s, root) else {
+        return Owned::Unreadable;
+    };
+    let receipt = match receipt_path(path).and_then(|sidecar| load_receipt(&sidecar)) {
+        Ok(receipt) => receipt,
+        // A receipt that exists but cannot be trusted vouches for nothing.
+        Err(_) => return Owned::Edited,
+    };
+    // The Foundry member under either section, if any.
+    let mut found = None;
+    for section in ["mcpServers", "mcp"] {
+        if receipt.as_ref().is_some_and(|r| r.section != section) {
+            continue;
+        }
+        let Some(obj) = sections.get(section) else {
+            continue;
+        };
+        let Ok(children) = members(&s, obj.value.start) else {
+            return Owned::Unreadable;
+        };
+        if let Some(m) = children.get(SERVER) {
+            found = Some(s[m.value.clone()].to_owned());
+            break;
+        }
+    }
+    match (receipt, found) {
+        (_, None) => Owned::Missing,
+        // A Foundry member Foundry never recorded is not its own entry.
+        (None, Some(_)) => Owned::Edited,
+        (Some(receipt), Some(value)) => {
+            let actual = crate::digest(value.as_bytes());
+            if actual == receipt.hash || receipt.previous.as_deref() == Some(actual.as_str()) {
+                Owned::Present(value)
+            } else {
+                Owned::Edited
+            }
+        }
+    }
+}
