@@ -34,4 +34,5 @@ Evidence (2026-12-05): the test covers current, superseded (with the `relies_on_
 
 ## 4. Gates and receipt
 
-- [ ] 4.1 Run `scripts/gates.sh . OUTDIR` on the clean tree, record a dated receipt in `docs/validation.md` (commit, toolchains, `GATE` lines, test totals, log SHA-256s, self-review only) and update `docs/resume-context-ecosystem.md`. Run `node scripts/check-links.mjs`.
+- [x] 4.1 Run `scripts/gates.sh . OUTDIR` on the clean tree, record a dated receipt in `docs/validation.md` (commit, toolchains, `GATE` lines, test totals, log SHA-256s, self-review only) and update `docs/resume-context-ecosystem.md`. Run `node scripts/check-links.mjs`.
+  Evidence: all eight GATE lines exit 0 on clean `075df67` (1,395 passed, 0 failed, 35 ignored); [receipt](../../../docs/validation.md#resuming-work-shows-which-requirements-still-hold--2026-12-05). Group 3 waits on R2.

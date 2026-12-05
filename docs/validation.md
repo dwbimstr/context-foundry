@@ -1,5 +1,89 @@
 # Validation
 
+## Resuming work shows which requirements still hold — 2026-12-05
+
+`075df67` on `experimental/render-dependency-status` makes two changes. The
+owner's direction of 2026-12-05 set the goal: "a person can say 'Continue the
+work' and Foundry's ordinary notebook view identifies the affected
+requirement, quotes the changed decision, leaves unrelated work clear to
+proceed, and surfaces any conflicting saved assertions for the operator to
+resolve", with the same result in an exported worker packet. Conflict leads on
+save (gate R2 of [render-dependency-status](../openspec/changes/render-dependency-status/tasks.md))
+stay a separate, open choice.
+
+- **`render` reports dependencies and disagreements.** Each entry that
+  declares `relies_on` carries `relies_on_status` (`current`,
+  `decision_source_changed`, `decision_changed`), worked out on read over one
+  hop and never stored. When the decision changed and another stands in its
+  place, `relies_on_now` quotes up to 256 bytes of it with its notebook,
+  revision, entry ID and author. Saved assertions of one notebook that cannot
+  all hold are listed once per key under `disagreements`; no side is picked.
+  The exported host packet and the packed task view carry the same fields.
+  The routing text (AGENTS.md, bootstrap, the `task_context` description) asks a
+  resuming chat to name unsettled entries, quote `relies_on_now` and put each
+  disagreement to the operator.
+- **A named copy no longer adds a page to the reader brief.** With
+  `memory_id`, `copy` rides on the first page that has the fixed 355-byte
+  reservation to spare, and earlier pages carry `copy_follows: true`. Page 1
+  reserves the room only when no page has it. This closes the three-page case
+  of the [December 4 receipt](#what-survives-a-correction--2026-12-04) without
+  removing any evidence.
+
+**Self-review.** One session wrote and checked both changes; this is not an
+independent review. The `render` test was written with the implementation, so
+its sensitivity was checked by mutation: forcing the changed status to
+`current` fails at the `decision_changed` assertion, and disabling the
+`equals`/`equals` clash fails at the `disagreements` assertion.
+`find_decisions` on the everyday owner returned no saved rule that governs
+either change.
+
+**Local gates** on clean `075df67` (00:30–00:45 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0; **1,395 passed, 0 failed, 35 ignored** across 49
+suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256 prefixes: Clippy
+`0c2c52ad…`, test `7a51e57e…`, pilot Clippy `9a4e1f06…`, pilot tests
+`3a99c8ee…`, MSRV check `9f55cb9d…`, MSRV Clippy `1e1b9c1a…`, MSRV pilot check
+`b1c0c04d…`. Not run: CI (Actions unavailable) and native macOS acceptance (F7).
+
+**`render` on a store copy.** A disposable copy of the `live` store copy was
+read through the CLI by the installed `dd1f058` binary and the `075df67` debug
+build, `render` at 8,192 bytes on all 19 notebooks:
+
+- No request changed outcome. Fourteen notebooks were byte-identical. The five
+  with a dependency each grew by 29 bytes (`relies_on_status: current`).
+- A test-labelled decision then superseded `archive-approval-per-revision` in
+  the Cleanup notebook of that copy. The Handoff notebook's own revision did
+  not change. Its view went from 2,295 to 2,663 bytes: `handoff-approved-revision`
+  is `decision_changed`, with `relies_on_now` naming the new decision, its
+  author, the Cleanup notebook at revision 125 and its full 135-character
+  text. The other four dependents stayed `current`. The installed binary
+  showed no difference in that state.
+
+**Reader brief on store copies**, `desktop-check-originals-112bee0`, delivered
+JSON bytes per page, plain / with `review-copy-1253729`:
+
+| Store copy | `dd1f058` | `075df67` |
+| --- | --- | --- |
+| `live` | 3,521 + 2,517 / 3,615 + 2,517 | identical |
+| `approved` | 3,521 + 2,517 / 3,650 + 2,517 | identical |
+| `edited` | 3,521 + 2,517 / 3,661 + 2,517 | identical |
+| `corrected` | 4,021 + 2,518 / 3,149 + 3,677 + 2,518 | 4,021 + 2,518 / 4,041 + 2,612 |
+
+On `corrected` with the copy, page 1 now delivers Cleanup and Handoff with
+`copy_follows`, and page 2 delivers the retained copy with `copy`
+(`approval_required`). Each page's features are identical to the plain brief.
+
+**Step 8.6 preparation.** `verify-restore` accepted the `approved` and
+`edited` store copies against the everyday owner's Cleanup view (revision 83,
+decision `archive-approval-per-revision`). The everyday owner restarted once
+at 00:05 with the `approved` manifest as its desktop restore; new chats still
+start on the original store. The earlier admission's launcher is kept, and
+`runs/survives-correction-2026-12-04/rollout/restore-8.6/admit.sh` switches
+the admission to `edited` or back to `previous` with one restart each.
+
+**Not done:** the two fresh ChatGPT chats of 8.6; an install of `075df67` on
+the everyday owner, which still runs `dd1f058`; a chat reading the new
+`render` fields; conflict leads on save (R2).
+
 ## What survives a correction on the everyday project owner — 2026-12-04
 
 The project owner moved from `3aa9883` to `dd1f058`, the merge of

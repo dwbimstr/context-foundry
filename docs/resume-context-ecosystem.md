@@ -22,16 +22,27 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Resuming work shows which requirements still hold, December 5.** A
+notebook's ordinary view (`render`) now marks each requirement whose relied-on
+decision changed, quotes the decision that stands now, and lists saved
+assertions that cannot all hold. Unrelated entries are unmarked, and an
+exported worker packet carries the same fields. In the reader brief, a named
+copy no longer adds a page, which closes the three-page case below. Not yet
+installed on the everyday owner or read by a chat; conflict leads on save
+remain an open choice.
+[Receipt](validation.md#resuming-work-shows-which-requirements-still-hold--2026-12-05).
+
 **A reader brief says what survives a correction, December 4.** A
 notebook's reader brief now pages whole features within 4,096 bytes. It gives
 each feature an action with reasons and counts the support that survives a
 correction. With `memory_id`, it also states the archive guard's facts for
 the named copy. On a copy of the everyday store, the editorial question takes
 one brief plus one follow-up with or without the reviewer's copy. One case
-takes a third page: after a further, uncited spec correction, with the copy
-named. The everyday owner runs it
+took a third page until December 5: after a further, uncited spec correction,
+with the copy named. The everyday owner runs it
 ([install](validation.md#what-survives-a-correction-on-the-everyday-project-owner--2026-12-04));
-the owner's fresh-chat run (8.6) remains.
+the owner's fresh-chat run (8.6) remains, with the `approved` copy admitted
+as the desktop restore since December 5.
 [Receipt](validation.md#what-survives-a-correction--2026-12-04).
 
 **Status says what the owner offers, December 4.** `status` now reports a
