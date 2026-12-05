@@ -147,7 +147,7 @@ lifecycle verification, never enablement. A paid comparison, when the owner auth
 one, runs only the evaluation tasks whose routed option differs from baseline — on
 agreeing rows the policy delivers the same evidence and the response differs only by its
 `route:` header word — with provider usage read by
-`foundry usage import --host omp|codex --session FILE`.
+`foundry usage import --host omp|codex|claude-code --session FILE`.
 Preparation/training, context tokens and provider usage are counted separately; no
 money-savings claim without usage/pricing. The rationale: an evidence miss costs the
 agent about one extra turn (12.4–13.0k provider tokens of fixed prefix per OMP request,

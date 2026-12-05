@@ -1,5 +1,135 @@
 # Validation
 
+## Host usage for Claude Code, operator turns and rule presence — 2026-12-05
+
+Groups 2 to 5 of the OpenSpec change `measure-at-the-host`, built on `34732b5`
+and repaired on `627b343`. Self-review only.
+
+- **Operator turns.** Every `usage import` recipe now reports
+  `operator_turns`, the messages the operator typed into the main chat.
+- **Claude Code recipe.** `--host claude-code` (`claude-code-v1`) counts usage
+  once per provider message and a tool call once per tool-use id. It reads the
+  session's sub-agent transcripts under the one 512 MiB bound, counts
+  compaction boundaries, and always says `side_requests: not_recorded`.
+- **Rule presence.** With `--rules FILE` each rule id gets `live`, `compacted`
+  or `not_seen`, by exact or JSON-escaped text in the main chat. The output
+  never holds rule text.
+- **Economics.** `usage economics` adds `outcome_scoring`: rule-followed
+  counts only over attempts whose rule reached the agent, and a minimal pair
+  credited only when both members passed. No earlier figure changed.
+
+**Tests.** `tests/usage.rs` has 21 tests and `tests/usage_economics.rs` 6.
+Token estimates in the new fixture were measured with the reference Python
+`tiktoken` `o200k_base` encoder. Most tests were written with the code, so
+fifteen one-line mutations were tried instead of a red run, and each failed at
+least one test: the escaped rule form, the boundary comparison, main-chat-only
+turns, the compaction-summary exclusion, tool-use deduplication, the synthetic
+model, sub-agent rule sightings, Codex turns, a delivery miss scored as a
+failure, pair credit for one member, a pair inside one task, and the four
+Codex mutations below.
+
+**Replay on Codex records found a miss.** Task 2.4 ran the `34732b5` build on
+the [two recorded desktop chats](#host-usage-of-the-two-recorded-desktop-chats--2026-12-04).
+It reported `operator_turns: 0`, and so did every other Codex record. The
+recipe counted `event_msg` `user_message` events, and none of the 80 Codex
+records on the Mac (0.158 to 0.173, desktop and terminal) holds one. These
+records mark a typed message on the user `response_item` itself: its
+`content_item_kinds` lists `user.text` or `user.image`.
+
+`627b343` counts both markers and reports the larger, so a record with both is
+counted once. `codex_operator_turns_without_user_message_events` failed before
+the repair. Four mutations each fail it: adding the two counts, dropping
+`user.image`, counting every user message, and counting events only.
+
+| Check with the `627b343` build | Result |
+| --- | --- |
+| Records imported | 77 of 80; two exceed the 512 MiB bound and one holds no usage |
+| `operator_turns` equal to a separate count of typed-message items | 77 of 77 |
+| The four chats typed into the composer on 2026-12-05 | 5, 1, 1 and 1, equal to their composer-started turns |
+| The 57-read and 11-read chats | 0 and 0 |
+
+The two desktop chats report 0 because neither record holds a typed message.
+An app tool started each one (`turn_trigger: app_tool_create_thread`). Each
+opens with one tool output that no call in the record produced, the
+`unattributed_results: 1` of the earlier receipt. That receipt said each chat
+showed one typed message; it is corrected in place. Their
+token and tool figures are unchanged.
+
+**Replay on a Claude Code session.** The debug build of `34732b5` read this
+project's current Claude Code session and its 16 sub-agent transcripts, copied
+to a scratch folder first and removed afterwards. `627b343` does not change
+that recipe. Host version 2.1.334; main file SHA-256
+`8e28aff5107d7670db37f2302b605ff329e54d3c105212986d20a3213b18ccdc`; 5.6
+seconds, 161 MB peak memory; `complete: true`, no unparsed line.
+
+| Figure | Import | Independent count |
+| --- | --- | --- |
+| Provider messages (`assistant_messages`, `usage_records`) | 2,766 | 2,766 distinct message ids |
+| Tool calls, 32 names | 2,902 | 2,902 distinct tool-use ids |
+| Operator turns | 80 | 80 |
+| Compaction boundaries | 15 | 15 |
+
+Input was 782,755,893 tokens, of which 769,855,248 were cache reads and
+12,894,841 cache writes; output was 3,156,573, of which 1,251,414 reasoning.
+These exclude host side requests and are not whole-run usage.
+
+Three rules were checked (rules file outside the tree, SHA-256
+`17b1aaa838f853e4c75ccbf57ac1e8629391d0c78d4352b99113c247337f1bca`): a saved
+decision Foundry returned after the last compaction is `live`, one returned
+only before it is `compacted`, and one never requested is `not_seen`.
+
+**Replay on a session with Foundry mounted.** Rechecked the same day at the
+owner's request. 2,099 Claude session records on the Mac held no tool call with
+Foundry in its name, and no Foundry server was configured for Claude Code or as
+a desktop extension. Two records of this project reach Foundry through 150
+shell calls to the loopback endpoint (136 in the session replayed above); the
+import counts those as `Bash`. The owner then had the everyday project owner
+registered in the checkout's git-ignored `.mcp.json` as the HTTP server
+`context-foundry` and started one new session in the app, which called
+`status` and `search` once each. The debug build of `627b343` read a settled
+copy of that record (Claude Code 2.1.334, SHA-256
+`98b1ea97c8528d6ed1ff42b414b57372db1f7523c1c6e2c2896e7e975b38126d`);
+`complete: true`, no unparsed line, no unattributed result.
+
+| Figure | Import | Independent count |
+| --- | --- | --- |
+| Provider messages | 7 | 7 distinct message ids |
+| `foundry.status` calls, result bytes | 1, 593 | 1 `mcp__context-foundry__status`, 593 |
+| `foundry.search` calls, result bytes | 1, 49 | 1 `mcp__context-foundry__search`, 49 |
+| Other tool calls | 3 | 3 |
+| Operator turns | 1 | 1 |
+| Input, cache read, cache write, output tokens | 668,307, 608,572, 59,721, 3,365 | the same |
+
+The session's opening brief was written by another session and delivered by
+the app; its line carries no human origin and is not counted. The one counted
+turn is a message the owner typed there afterwards.
+
+**Gaps.**
+- Sessions that reach Foundry through the shell, including every Claude
+  session of this project before the mount, show no Foundry delivery in the
+  import. Only new sessions in the main checkout get the mounted tools.
+- A headless `claude -p` run was attempted twice and made no model call: the
+  terminal CLI was logged out. Computer use cannot open the Claude app's own
+  window.
+- No record on the Mac holds a Codex `user_message` event, so that marker and
+  the both-markers case are shown only by fixtures.
+- A goal the operator set in Codex is not counted as a turn.
+- No economics manifest is kept on the Mac, so 5.5 has no real manifest; the
+  fixture manifest reports zero declared and unchanged figures.
+- A prompt the operator queued in Claude Code while the agent was working may
+  be recorded as an attachment, not a `user` line. The recipe does not count
+  those, and this was not measured.
+
+**Local gates** on clean `627b343` (03:28–03:42 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0 (`fmt`, `clippy`, `test`, `pilot-clippy`, `pilot-test`,
+`msrv-check`, `msrv-clippy`, `msrv-pilot-check`); **1,408 passed, 0 failed, 35
+ignored** across 49 suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256
+prefixes: Clippy `9386703e…`, test `51692ad5…`, pilot Clippy `f2b3a5aa…`, pilot
+tests `8698be9f…`, MSRV check `54eaa86a…`, MSRV Clippy `dc130762…`, MSRV pilot
+check `e2e0bc53…`. The same eight gates passed on `34732b5` before the repair
+(1,407 passed). Not run: CI (Actions unavailable) and native macOS acceptance
+(F7). The new import is not installed on the everyday project owner.
+
 ## Fresh ChatGPT chats on the approved and edited copies — 2026-12-05
 
 Step 8.6 of the correction-brief change, run in the ChatGPT desktop app's
@@ -437,9 +567,11 @@ test `2f4399f9…`, pilot Clippy `42d34e80…`, pilot tests `934ed10b…`, MSRV 
 (Actions unavailable) and native macOS acceptance (F7).
 
 These figures describe two chats, one each, run on different binaries and
-catalogs. They are not a measured saving. Both chats show one typed operator
-message, which carried all five questions. No model ran, and no paid call was
-made.
+catalogs. They are not a measured saving. Neither record holds a typed operator
+message: an app tool created each thread (corrected 2026-12-05; this receipt
+first said each chat showed one typed message, see
+[the operator-turn receipt](#host-usage-for-claude-code-operator-turns-and-rule-presence--2026-12-05)).
+No model ran, and no paid call was made.
 
 ## Counting nested calls on the everyday project owner — 2026-12-04
 

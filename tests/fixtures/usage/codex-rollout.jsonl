@@ -13,3 +13,6 @@
 {not json at all
 {"timestamp":"2026-10-04T00:00:03.000Z","ordinal":12,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":3000,"cached_input_tokens":1200,"cache_write_input_tokens":null,"output_tokens":150,"total_tokens":3150},"last_token_usage":{"input_tokens":2000,"cached_input_tokens":800,"cache_write_input_tokens":20,"output_tokens":100,"reasoning_output_tokens":10,"total_tokens":2100}}}}
 {"timestamp":"2026-10-04T00:00:04.000Z","ordinal":13,"type":"response_item","payload":{"type":"message","id":"msg_a2","role":"assistant","content":[{"type":"output_text","text":"answer two"}]}}
+{"timestamp":"2026-10-04T00:00:00.150Z","ordinal":14,"type":"response_item","payload":{"type":"message","id":"msg_u0","role":"user","content":[{"type":"input_text","text":"<environment_context>injected Zq7vXk2MwPt9</environment_context>"}]}}
+{"timestamp":"2026-10-04T00:00:00.210Z","ordinal":15,"type":"event_msg","payload":{"type":"user_message","message":"question about fit_prefix","kind":"plain"}}
+{"timestamp":"2026-10-04T00:00:03.500Z","ordinal":16,"type":"event_msg","payload":{"type":"user_message","message":"follow-up Zq7vXk2MwPt9","kind":"plain"}}
