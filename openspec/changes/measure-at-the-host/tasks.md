@@ -47,8 +47,9 @@
 
 ## 6. Merge checks
 
-- [ ] 6.1 Run `scripts/gates.sh . OUTDIR` once on the merged tree and record the receipt (commit, toolchains, each `GATE` line, test totals, log SHA-256) in docs/validation.md under the same dated heading as the replays.
-- [ ] 6.2 Add one status line to docs/resume-context-ecosystem.md linking the receipt, and run `node scripts/check-links.mjs` before committing Markdown.
+- [x] 6.1 Run `scripts/gates.sh . OUTDIR` once on the merged tree and record the receipt (commit, toolchains, each `GATE` line, test totals, log SHA-256) in docs/validation.md under the same dated heading as the replays.
+  - Done 2026-12-05 on clean `627b343`, the branch head before merge: eight gates exit 0, 1,408 passed. See [receipt](../../../docs/validation.md#host-usage-for-claude-code-operator-turns-and-rule-presence--2026-12-05).
+- [x] 6.2 Add one status line to docs/resume-context-ecosystem.md linking the receipt, and run `node scripts/check-links.mjs` before committing Markdown.
 
 ## Workflow follow-up
 
