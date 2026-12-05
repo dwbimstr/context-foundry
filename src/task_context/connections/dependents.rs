@@ -30,6 +30,92 @@ impl DecisionRef {
     }
 }
 
+/// `render` quotes this much of the decision that stands now; the reader opens
+/// its notebook for the rest.
+const STANDING_QUOTE_BYTES: usize = 256;
+
+/// A reference's status now and, unless it changed, its decision and that
+/// decision's source links.
+pub(super) type Resolved<'a> = (&'static str, Option<(&'a StoredEntry, Vec<Value>)>);
+
+/// The notebook a reference names, if it still exists.
+pub(super) fn reference_owner(
+    tx: &redb::ReadTransaction,
+    workspace: &str,
+    reference: &DecisionRef,
+) -> FResult<Option<Task>> {
+    let table = tx.open_table(TASKS)?;
+    table
+        .get(reference.task_id.as_str())?
+        .map(|row| decode(row.value(), &reference.task_id, workspace))
+        .transpose()
+}
+
+impl DecisionRef {
+    /// One hop from a declaration to its decision as the notebook is now,
+    /// computed on read and never stored. A superseded, removed or recreated
+    /// decision is `decision_changed`: a recreated same-name decision has a
+    /// different token and cannot inherit the old reference.
+    pub(super) fn resolve<'a>(
+        &self,
+        tx: &redb::ReadTransaction,
+        owner: Option<&'a Task>,
+    ) -> FResult<Resolved<'a>> {
+        let changed = ("decision_changed", None);
+        let Some(owner) = owner else {
+            return Ok(changed);
+        };
+        let Ok(decision) = owner.current_decision(&self.entry_id) else {
+            return Ok(changed);
+        };
+        if owner.decision_ref(decision)? != *self {
+            return Ok(changed);
+        }
+        let links = source_links(tx, decision)?;
+        let status = if links.iter().all(|l| l["status"] == "fresh") {
+            "current"
+        } else {
+            "decision_source_changed"
+        };
+        Ok((status, Some((decision, links))))
+    }
+}
+
+/// Mark a rendered entry with what its `relies_on` resolves to now. Each
+/// referenced notebook is decoded once per read. When the decision changed and
+/// another stands in its place, a bounded quote names it; Foundry does not
+/// repoint the declaration.
+pub(in crate::task_context) fn relies_on_status(
+    tx: &redb::ReadTransaction,
+    workspace: &str,
+    owners: &mut BTreeMap<String, Option<Task>>,
+    reference: &DecisionRef,
+    value: &mut Value,
+) -> FResult<()> {
+    if !owners.contains_key(&reference.task_id) {
+        let owner = reference_owner(tx, workspace, reference)?;
+        owners.insert(reference.task_id.clone(), owner);
+    }
+    let owner = owners[&reference.task_id].as_ref();
+    let (status, _) = reference.resolve(tx, owner)?;
+    value["relies_on_status"] = json!(status);
+    if status == "decision_changed"
+        && let Some(owner) = owner
+        && let Some(now) = owner.standing_decision(&reference.entry_id)
+    {
+        let text = &now.entry.text;
+        let quote = prefix(text, STANDING_QUOTE_BYTES);
+        let mut standing = json!({"task_id":owner.task_id,"task_revision":owner.revision,
+            "feature":owner.title,"entry_id":now.entry.id,"author":now.entry.author,"quote":quote});
+        if quote.len() < text.len() {
+            standing["original_bytes"] = json!(text.len());
+            standing["quote_complete"] = json!(false);
+        }
+        value["relies_on_now"] = standing;
+    }
+    Ok(())
+}
+
 /// An indexed rule can be adopted independently by two features. A link
 /// to the same file or a copied sentence without that source is insufficient.
 fn exact_rule_sources<'a>(
@@ -73,6 +159,25 @@ impl Task {
             ));
         }
         Ok(item)
+    }
+
+    /// The selected decision that stands where `entry_id` stood: the head of
+    /// its `supersedes` chain, or a decision recreated under the same ID.
+    fn standing_decision(&self, entry_id: &str) -> Option<&StoredEntry> {
+        let mut id = entry_id;
+        for _ in 0..self.entries.len() {
+            let Some(next) = self
+                .entries
+                .iter()
+                .find(|e| e.entry.supersedes.as_deref() == Some(id))
+            else {
+                break;
+            };
+            id = &next.entry.id;
+        }
+        self.entries
+            .iter()
+            .find(|e| e.entry.id == id && e.entry.kind == Kind::Decision && e.view.selected)
     }
 
     pub(in crate::task_context) fn decision_ref(&self, item: &StoredEntry) -> FResult<DecisionRef> {

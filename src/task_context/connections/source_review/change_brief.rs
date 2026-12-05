@@ -13,11 +13,13 @@ const REASONS: usize = 4;
 /// marked `reviewer_complete:false` when cut. The brief leaves out the
 /// approval's provenance: `memory archive_status` returns the whole receipt.
 const COPY_REVIEWER_BYTES: usize = 64;
-/// Page 1 reserves this many bytes for `,"copy":{..}` whatever the copy's
-/// state, so page boundaries never depend on it: the 8-byte key prefix and
-/// the largest copy, 347 bytes (longest accepted ID, largest revisions, cut
-/// reviewer).
+/// The page that carries `copy` keeps this many bytes for `,"copy":{..}`
+/// whatever the copy's state, so page boundaries never depend on it: the
+/// 8-byte key prefix and the largest copy, 347 bytes (longest accepted ID,
+/// largest revisions, cut reviewer).
 const COPY_RESERVE: usize = 355;
+/// `,"copy_follows":true`: a page before the one that carries `copy` says so.
+const COPY_FOLLOWS: usize = 20;
 
 /// The longest prefix of `text` whose JSON string body fits `bytes`, and
 /// whether it was cut.
@@ -194,14 +196,37 @@ struct Brief<'a> {
     include_code: bool,
     scope: &'a str,
     notebook_rows: Vec<Value>,
-    /// Bytes page 1 keeps for `copy` (0 without `memory_id`).
+    /// Bytes page 1 keeps for `copy` when no page has room for it beside
+    /// its plain features (0 otherwise).
     copy_reserve: usize,
+    /// Bytes every page keeps for `copy_follows` (0 without `memory_id`).
+    page_reserve: usize,
     control: &'a Control,
 }
 
 impl Brief<'_> {
     fn fits(&self, first: bool, page: &Value) -> FResult<bool> {
-        fits_with(page, if first { self.copy_reserve } else { 0 })
+        let copy = if first { self.copy_reserve } else { 0 };
+        fits_with(page, copy.max(self.page_reserve))
+    }
+
+    /// Page 1 alone, or with `all` every page in order; a later page starts
+    /// where the one before ended.
+    fn pages(&self, all: bool) -> FResult<Vec<Page>> {
+        let mut pages = vec![self.pack(true, 0, &[], false)?];
+        loop {
+            let last = pages.last().expect("page 1");
+            if !all || last.end >= self.linked.len() {
+                break;
+            }
+            let next = self.pack(false, last.end, &last.oversized, last.shortened)?;
+            // Only page 1 beside a copy reservation may deliver nothing.
+            if next.end <= last.end {
+                return Err(invalid("change_brief page delivers no feature"));
+            }
+            pages.push(next);
+        }
+        Ok(pages)
     }
 
     /// Whether `feature` alone fits an empty later page starting at `index`.
@@ -960,7 +985,7 @@ impl Task {
         if after_id.is_some() && offset >= linked.len() {
             return Err(invalid("use the change_brief cursor"));
         }
-        let brief = Brief {
+        let mut brief = Brief {
             tx,
             notebook: self,
             linked: &linked,
@@ -968,32 +993,53 @@ impl Task {
             include_code,
             scope: &scope,
             notebook_rows: self.brief_decisions_and_questions(tx, control, |_| false)?,
-            copy_reserve: if copy.is_some() { COPY_RESERVE } else { 0 },
+            copy_reserve: 0,
+            page_reserve: if copy.is_some() { COPY_FOLLOWS } else { 0 },
             control,
         };
-        // A cursor names a later page by its first feature; page 1 can end
-        // before feature 0 when it defers that feature past its reservation.
-        let mut packed = brief.pack(true, 0, &[], false)?;
-        if after_id.is_some() {
-            loop {
-                if packed.end >= linked.len() || packed.end > offset {
-                    // Evidence outside the cursor's scope moved a page boundary.
-                    return Err(FoundryError::Conflict(
-                        "notebook or sources changed; restart change_brief".into(),
-                    ));
-                }
-                let start = packed.end;
-                packed = brief.pack(false, start, &packed.oversized, packed.shortened)?;
-                if start == offset {
+        // A named copy rides on the first page with room for its reservation
+        // beside that page's plain features, and each page before it says
+        // `copy_follows`, so naming a copy adds no page. When no page has the
+        // room, page 1 reserves it and passes on what no longer fits.
+        // An unnamed first page needs no later page packed.
+        let all = after_id.is_some() || copy.is_some();
+        let mut pages = brief.pages(all)?;
+        let mut carrier = None;
+        if copy.is_some() {
+            for (index, page) in pages.iter().enumerate() {
+                if fits_with(&page.value, COPY_RESERVE)? {
+                    carrier = Some(index);
                     break;
                 }
             }
+            if carrier.is_none() {
+                (brief.copy_reserve, brief.page_reserve) = (COPY_RESERVE, 0);
+                pages = brief.pages(all)?;
+                carrier = Some(0);
+            }
         }
-        let mut page = packed.value;
-        if after_id.is_none()
-            && let Some(copy) = copy
-        {
-            page["copy"] = copy;
+        // A cursor names a later page by its first feature; page 1 can end
+        // before feature 0 when it defers that feature past its reservation.
+        let index = match after_id {
+            None => 0,
+            Some(_) => pages
+                .iter()
+                .position(|p| p.end == offset && p.end < linked.len())
+                .map(|before| before + 1)
+                // Evidence outside the cursor's scope moved a page boundary.
+                .ok_or_else(|| {
+                    FoundryError::Conflict(
+                        "notebook or sources changed; restart change_brief".into(),
+                    )
+                })?,
+        };
+        let mut page = pages.swap_remove(index).value;
+        if let (Some(copy), Some(carrier)) = (copy, carrier) {
+            if index == carrier {
+                page["copy"] = copy;
+            } else if index < carrier {
+                page["copy_follows"] = json!(true);
+            }
         }
         // A digest names one complete brief; an incomplete page never answers unchanged.
         if after_id.is_none() && page["complete"] == true && (include_sha256 || if_sha256.is_some())

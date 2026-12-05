@@ -3433,6 +3433,12 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
     assert!(rows.iter().any(
         |r| r["task_id"] == "handoff" && r["relies_on"]["status"] == "decision_source_changed"
     ));
+    // The ordinary notebook view reports the same one-hop status; the decision's
+    // words did not change, so there is no other decision to quote.
+    let resumed = ask(&engine, "handoff", json!({"op":"render","max_bytes":65536})).unwrap();
+    assert!(resumed["entries"].as_array().unwrap().iter().any(|e| {
+        e["relies_on_status"] == "decision_source_changed" && e.get("relies_on_now").is_none()
+    }));
     let changed = tracked(refresh);
     assert_eq!(changed["revision"], first["revision"]);
     assert_eq!(changed["complete"], true);
@@ -7516,4 +7522,250 @@ async fn every_offered_operation_is_routed_or_listed() {
         assert!(!reason.is_empty(), "{op} has a reason");
     }
     client.cancel().await.unwrap();
+}
+
+fn render_of(engine: &Engine, task: &str, max_bytes: usize) -> Result<Value, FoundryError> {
+    ask(engine, task, json!({"op":"render","max_bytes":max_bytes}))
+}
+
+fn rendered_entry<'a>(view: &'a Value, id: &str) -> &'a Value {
+    view["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is not in the view"))
+}
+
+/// Resuming work reads the ordinary notebook view. It says which requirement
+/// rests on a decision that has since changed, quotes the decision that stands
+/// now, leaves unrelated entries unmarked, and lists saved assertions that
+/// cannot all hold. Nothing is stored and no side is picked.
+#[test]
+fn render_marks_unsettled_dependents_and_keeps_disagreements_visible() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let create = |task: &str, title: &str| {
+        ask(&engine, task, json!({"op":"create","title":title})).unwrap();
+    };
+    create("policy", "Retention policy");
+    create("work", "Show the retained copy");
+    let keep = "Keep the reviewer's edited copy for 30 days.";
+    editorial_entry(&engine, "policy", "keep-copy", "decision", keep, None);
+    let first = decision_ref(&engine, "policy", "keep-copy");
+    let show = "Show the retained copy beside its approval.";
+    editorial_entry(
+        &engine,
+        "work",
+        "show-copy",
+        "requirement",
+        show,
+        Some(first.clone()),
+    );
+    editorial_entry(
+        &engine,
+        "work",
+        "bill-monthly",
+        "requirement",
+        "Bill monthly.",
+        None,
+    );
+    let original = "long tool output\n".repeat(40);
+    editorial_apply(
+        &engine,
+        "work",
+        json!([add("output","observation",&original),
+            {"op":"fold","entry_id":"output","summary":"The tool printed the copy."}]),
+    );
+
+    // The decision is current: one status, nothing quoted, unrelated work unmarked.
+    let view = render_of(&engine, "work", 4096).unwrap();
+    let relying = rendered_entry(&view, "show-copy");
+    assert_eq!(relying["relies_on_status"], "current");
+    assert_eq!(relying["declared_relies_on"], first);
+    assert!(relying.get("relies_on_now").is_none());
+    for id in ["bill-monthly", "output"] {
+        let other = rendered_entry(&view, id);
+        assert!(other.get("relies_on_status").is_none(), "{other}");
+        assert!(other.get("declared_relies_on").is_none());
+    }
+    assert!(view.get("disagreements").is_none());
+
+    // The decision is superseded in its own notebook. The dependent is not edited.
+    let work_revision = revision_of(&engine, "work");
+    let replaced = format!(
+        "Keep the reviewer's edited copy until the reviewer archives it. {}",
+        "Archiving needs approval for that exact revision. ".repeat(6)
+    );
+    assert!(replaced.len() > 256);
+    let mut change = add("keep-until-archived", "decision", &replaced);
+    change["entry"]["supersedes"] = json!("keep-copy");
+    change["entry"]["author"] = json!("Mira");
+    editorial_apply(&engine, "policy", json!([change]));
+    assert_eq!(revision_of(&engine, "work"), work_revision);
+    let view = render_of(&engine, "work", 4096).unwrap();
+    let relying = rendered_entry(&view, "show-copy");
+    assert_eq!(relying["relies_on_status"], "decision_changed");
+    assert_eq!(relying["declared_relies_on"], first);
+    assert_eq!(relying["text"], show);
+    let now = &relying["relies_on_now"];
+    assert_eq!(now["task_id"], "policy");
+    assert_eq!(now["feature"], "Retention policy");
+    assert_eq!(now["entry_id"], "keep-until-archived");
+    assert_eq!(now["author"], "Mira");
+    assert_eq!(now["task_revision"], revision_of(&engine, "policy"));
+    let quote = now["quote"].as_str().unwrap();
+    assert!(quote.len() <= 256 && replaced.starts_with(quote), "{quote}");
+    assert_eq!(now["quote_complete"], false);
+    assert_eq!(now["original_bytes"], replaced.len());
+    assert!(
+        rendered_entry(&view, "bill-monthly")
+            .get("relies_on_status")
+            .is_none()
+    );
+
+    // A worker packet exported now carries the same status and quote.
+    let export = json!({"op":"export_host","expected_revision":work_revision,"entry_id":"output",
+        "tool_call_id":"call_9","max_request_bytes":1048576});
+    let packet = ask(&engine, "work", export).unwrap();
+    let parsed: context_foundry::task_host::Packet =
+        serde_json::from_value(packet.clone()).unwrap();
+    parsed.validate().unwrap();
+    let packed = rendered_entry(&packet["view"], "show-copy");
+    assert_eq!(packed["relies_on_status"], "decision_changed");
+    assert_eq!(packed["relies_on_now"], *now);
+
+    // The requirement is pointed at the decision that stands.
+    let second = decision_ref(&engine, "policy", "keep-until-archived");
+    assert_ne!(second, first);
+    let mut repoint = add("show-copy-2", "requirement", show);
+    repoint["entry"]["supersedes"] = json!("show-copy");
+    repoint["entry"]["relies_on"] = second.clone();
+    editorial_apply(&engine, "work", json!([repoint]));
+    let view = render_of(&engine, "work", 4096).unwrap();
+    assert!(
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"] != "show-copy")
+    );
+    let relying = rendered_entry(&view, "show-copy-2");
+    assert_eq!(relying["relies_on_status"], "current");
+    assert_eq!(relying["declared_relies_on"], second);
+    assert!(relying.get("relies_on_now").is_none());
+
+    // The decision's notebook is forgotten: changed, with nothing left to quote.
+    let forget = json!({"op":"forget","expected_revision":revision_of(&engine, "policy")});
+    ask(&engine, "policy", forget).unwrap();
+    let view = render_of(&engine, "work", 4096).unwrap();
+    let relying = rendered_entry(&view, "show-copy-2");
+    assert_eq!(relying["relies_on_status"], "decision_changed");
+    assert!(relying.get("relies_on_now").is_none());
+
+    // Recreated under the same IDs and words: a different decision, quoted as what stands.
+    create("policy", "Retention policy");
+    editorial_entry(
+        &engine,
+        "policy",
+        "keep-until-archived",
+        "decision",
+        keep,
+        None,
+    );
+    let view = render_of(&engine, "work", 4096).unwrap();
+    let relying = rendered_entry(&view, "show-copy-2");
+    assert_eq!(relying["relies_on_status"], "decision_changed");
+    assert_eq!(relying["declared_relies_on"], second);
+    assert_eq!(relying["relies_on_now"]["entry_id"], "keep-until-archived");
+    assert_eq!(relying["relies_on_now"]["quote"], keep);
+    assert!(relying["relies_on_now"].get("quote_complete").is_none());
+
+    // Saved assertions that cannot all hold are listed once per key; both entries stay.
+    let mut decided = asserted("retry-decision", "decision", "retry.limit", "equals", "3");
+    decided["entry"]["author"] = json!("Mira");
+    editorial_apply(
+        &engine,
+        "work",
+        json!([
+            decided,
+            asserted("retry-seen", "observation", "retry.limit", "equals", "5"),
+            asserted(
+                "retry-floor",
+                "constraint",
+                "retry.limit",
+                "not_equals",
+                "0"
+            ),
+            asserted("timeout", "decision", "timeout.seconds", "equals", "20")
+        ]),
+    );
+    let view = render_of(&engine, "work", 4096).unwrap();
+    assert_eq!(
+        view["disagreements"],
+        json!([{"key":"retry.limit","entries":[
+            {"id":"retry-decision","kind":"decision","author":"Mira","relation":"equals","value":"3"},
+            {"id":"retry-seen","kind":"observation","author":"sandbox operator","relation":"equals","value":"5"}]}])
+    );
+    for id in ["retry-decision", "retry-seen", "retry-floor", "timeout"] {
+        rendered_entry(&view, id);
+    }
+    // The budget still refuses rather than shortens, and the refusal changes nothing.
+    let fits = serde_json::to_vec(&view).unwrap().len() + 1;
+    assert!(fits <= 4096, "{fits}");
+    assert!(matches!(
+        render_of(&engine, "work", fits - 1),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    let work_revision = revision_of(&engine, "work");
+
+    // A `not_equals` of the decided value disagrees with it; of another value it does not.
+    editorial_apply(
+        &engine,
+        "work",
+        json!([asserted(
+            "retry-not-three",
+            "constraint",
+            "retry.limit",
+            "not_equals",
+            "3"
+        )]),
+    );
+    let rows = render_of(&engine, "work", 8192).unwrap()["disagreements"].clone();
+    let ids: Vec<_> = rows[0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(ids, ["retry-decision", "retry-seen", "retry-not-three"]);
+    assert!(revision_of(&engine, "work").as_u64() > work_revision.as_u64());
+
+    // Superseding each contrary side clears the row; nothing was deselected or dismissed.
+    let mut agree = asserted("retry-seen-2", "observation", "retry.limit", "equals", "3");
+    agree["entry"]["supersedes"] = json!("retry-seen");
+    let mut relax = asserted(
+        "retry-not-nine",
+        "constraint",
+        "retry.limit",
+        "not_equals",
+        "9",
+    );
+    relax["entry"]["supersedes"] = json!("retry-not-three");
+    editorial_apply(&engine, "work", json!([agree, relax]));
+    let view = render_of(&engine, "work", 8192).unwrap();
+    assert!(
+        view.get("disagreements").is_none(),
+        "{}",
+        view["disagreements"]
+    );
+    for id in [
+        "retry-decision",
+        "retry-seen-2",
+        "retry-floor",
+        "retry-not-nine",
+    ] {
+        rendered_entry(&view, id);
+    }
 }

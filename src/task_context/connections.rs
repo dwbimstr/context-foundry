@@ -9,6 +9,7 @@ use discovery::DecisionDiscovery;
 mod impact;
 mod source_review;
 pub use dependents::DecisionRef;
+pub(super) use dependents::relies_on_status;
 pub use impact::ProposalAnswer;
 pub(super) use impact::{ProposalState, proposal_title};
 use rust_stemmers::{Algorithm, Stemmer};

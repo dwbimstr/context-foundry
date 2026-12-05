@@ -288,6 +288,20 @@ This adds one migration and one record validator, without another index or queue
   rejected attempt, question, work and artifact. Author/provenance and optional exact
   source handles accompany each entry. Entries are immutable; a new entry may
   explicitly supersede an earlier one. Conflicting claims otherwise coexist.
+  `render` keeps such a conflict visible: when selected, non-superseded entries of one
+  notebook assert one key with values that cannot all hold (`equals` with different
+  values, or `equals` and `not_equals` of one value), it lists the key once under
+  `disagreements`, naming each entry's ID, kind, author, relation and value. It picks
+  no side and supersedes, deselects or dismisses nothing; the field is absent when
+  nothing disagrees. An entry that declares `relies_on` carries `relies_on_status`,
+  computed at read time over that one hop and never stored: `current`,
+  `decision_source_changed` (a code link of the decision is not fresh) or
+  `decision_changed` (superseded, removed or recreated). When the decision changed and
+  another selected decision stands in its place (the head of its `supersedes` chain, or
+  one recreated under the same ID), `relies_on_now` quotes at most 256 bytes of it with
+  its notebook, revision, entry ID and author; the declaration itself is not repointed.
+  An exported host packet and the packed task view carry the same fields, and the
+  render budget still refuses a view that does not fit rather than shortening it.
   Source links validate inside commit and report current indexed freshness on reads.
   A link whose file changed stays stale until `reconfirm_link` records an attributed,
   revisioned confirmation beside its entry. The entry itself stays immutable and keeps

@@ -115,7 +115,7 @@ bytes keeps `quote_complete: false` and `original_bytes`.
 
 #### The archive guard's facts for one named copy
 
-With `memory_id`, page 1, or a scan-budget reply, carries `copy`: the ID,
+With `memory_id`, one page of the brief, or a scan-budget reply, carries `copy`: the ID,
 its live revision, the guard `status` (`approved` or `approval_required`)
 and the stored `approval` (revision, and reviewer cut to 64 bytes with
 `reviewer_complete: false` when cut), or `{id, status: "not_live"}` when no
@@ -123,11 +123,15 @@ live copy has the ID. The brief leaves out the approval's provenance; the
 read-only `memory archive_status` returns the full receipt. These are facts,
 not permission: `copy` carries no action and no feature link, and the brief
 never writes, approves or archives. Archiving is a separate `archive_copy`
-that the guard checks at write time. Page 1 reserves a fixed 355 bytes for
-the `copy` field (its key and the largest copy, 347 bytes) whatever its state,
-so page boundaries are the same for a copy that is not live, approved or edited
-after approval; a first feature that fits an empty page but not beside the
-reservation starts page 2 whole.
+that the guard checks at write time. The copy rides on the first page that has
+a fixed 355 bytes to spare (the `copy` key and the largest copy, 347 bytes)
+beside the features that page delivers anyway, and each page before it carries
+`copy_follows: true`, so naming a copy adds no page and moves no feature. The
+reservation is the same whatever the copy's state, so page boundaries and the
+copy's page are the same for a copy that is not live, approved or edited after
+approval. Only when no page has that room does page 1 reserve it: features
+that no longer fit move on, and a first feature that fits an empty page but
+not beside the reservation starts page 2 whole.
 
 For an action handoff, request `reader_view: true`. The brief explains which
 fields identify records, what current support means, and how to distinguish

@@ -168,7 +168,7 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 - **THEN** the incomplete reply carries `copy` with the same facts
 
 ### Requirement: Page boundaries do not depend on the copy's state
-With `memory_id`, page 1 SHALL reserve a fixed size, the largest `copy`, so that for one snapshot and one `memory_id` page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
+With `memory_id`, the page that carries `copy` SHALL keep a fixed size for it, the largest `copy`. For one snapshot and one `memory_id`, page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
 
 Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision, copy_states_share_page_boundaries_inside_the_reservation_band, naming_a_copy_keeps_the_plain_first_page_whose_features_leave_room_for_a_compact_copy
 
@@ -184,8 +184,17 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 - **WHEN** two features fit one page beside the smallest copy but not beside the reservation
 - **THEN** in every copy state page 1 delivers the first and page 2 the second
 
+### Requirement: A named copy rides on the first page with room
+With `memory_id`, `copy` SHALL be on the first page that has the fixed reservation to spare beside the features that page delivers anyway, and each earlier page SHALL carry `copy_follows` true. Naming a copy SHALL then add no page and move no feature. Only when no page has that room SHALL page 1 reserve it.
+
+Evidence: change_brief.rs `Brief::pages`, `Task::change_brief` · tests/memory.rs::a_named_copy_rides_on_the_first_page_with_room_and_adds_no_page
+
+#### Scenario: A full first page and a second page with room
+- **WHEN** two features fill page 1 to within the reservation, a third follows on page 2, and the caller names a copy
+- **THEN** page 1 delivers the same two features with `copy_follows` true and no `copy`, page 2 delivers the third with `copy`, and the brief keeps its two pages in every copy state
+
 ### Requirement: The copy reservation never shortens or omits a feature
-With `memory_id`, a first feature that fits an empty later page but not page 1 beside the `copy` reservation SHALL start page 2 whole. Page 1 then carries only the header, `copy`, `omitted` and the notebook's own rows, and is the one non-final page that delivers no feature.
+With `memory_id`, when no page has room for the reservation, a first feature that fits an empty later page but not page 1 beside the `copy` reservation SHALL start page 2 whole. Page 1 then carries only the header, `copy`, `omitted` and the notebook's own rows, and is the one non-final page that delivers no feature.
 
 Evidence: change_brief.rs `Brief::fill` · tests/memory.rs::naming_a_copy_moves_a_first_feature_too_large_for_its_reservation_to_page_two_whole
 
