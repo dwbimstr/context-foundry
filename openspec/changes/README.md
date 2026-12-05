@@ -45,6 +45,9 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
   record-decision-outcomes, redeliver-after-compaction and comment-only-link-changes
   land on one branch and reach the everyday owner in one backup and one install
   (conflict 7).
+  The branch is `experimental/store-format-batch`. capture-exchange-identity is built
+  on it ([receipt](../../docs/validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05));
+  the other three are not started and nothing is installed.
 
 ## Conflicts and dependencies found
 

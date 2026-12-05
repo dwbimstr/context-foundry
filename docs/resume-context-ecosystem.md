@@ -22,6 +22,16 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Captured turns keep their identity, December 5.** On the batch branch
+`experimental/store-format-batch`, a capture can carry the client's turn ID,
+the speaker's role and the entry it answers. Questions read as open, answered,
+declined or abandoned, and an identical handoff or proposal answer can be
+sent again safely. All eight local gates pass and a Codex CLI chat pair wrote
+and read an exchange on a disposable store. The everyday owner does not run
+it: an older build cannot read a notebook written with the new fields, so the
+install waits for the rest of the batch and the owner.
+[Receipt](validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05).
+
 **Resuming work shows which requirements still hold, December 5.** A
 notebook's ordinary view (`render`) now marks each requirement whose relied-on
 decision changed, quotes the decision that stands now, and lists saved

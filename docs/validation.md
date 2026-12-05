@@ -1,5 +1,118 @@
 # Validation
 
+## Captured turns keep their identity, speaker and answer — 2026-12-05
+
+The OpenSpec change [`capture-exchange-identity`](../openspec/changes/capture-exchange-identity/proposal.md),
+at `b3157d6` on `experimental/store-format-batch`. The branch was cut from
+`f542d53`, the tree merged to `main` as `6e93742`. It is the first of the four
+one-way store changes the owner batched on 2026-12-04. Self-review only.
+
+- **Turn identity.** A capture may carry `turn_id`, the client's own ID for
+  the turn. Two turns with the same words stay two entries. A retry with the
+  same ID and text is saved once, whatever revision it carries. The same ID
+  with other text is a `conflict` unless it supersedes the holder.
+- **Speaker role.** `role` is `operator`, `assistant` or `tool` on `apply`,
+  `capture` and `handoff`. Readbacks show it only when it was saved, and none
+  is assumed.
+- **What a turn answers.** `answers` names an earlier entry. A decision that
+  names a question answers it. A non-decision may close one with `closes`:
+  `declined` or `abandoned`.
+- **Question state.** `render` and `inspect` give every question row
+  `question_state` (`open`, `answered`, `declined` or `abandoned`) and
+  `closed_by`. The state is derived on read. A reworded open question keeps
+  the identity of its first wording as `question_id`. A finishing `review`
+  lists only questions nobody closed.
+- **Safe retries.** An identical `handoff`, or an identical `clarify_proposal`
+  answer, sent again after a lost acknowledgement returns `outcome: existing`.
+  Both were refused before.
+
+**Choices made in session.** These are not saved owner decisions; the
+[delta spec](../openspec/changes/capture-exchange-identity/specs/task-notebook/spec.md)
+states each one.
+- `question_id` appears only on a reworded question.
+- `closed_by` carries the closing entry's ID, author and saved role.
+- One turn ID holds one text across sources: the same text under another
+  source is a second capture, other text is refused.
+- `turn_id` is accepted only on a captured original.
+- Every question row now carries `question_state`, so existing renders grow
+  by that field.
+
+**Self-review.**
+- Each test was written first and failed for the reason its task states.
+- Eighteen one-line mutations of the new code were run against the suite.
+  Seventeen failed a test. One survived: closing a question by naming its
+  current wording was untested. A test was added, and that mutation now fails.
+- Clippy flagged the larger entry inside the `apply` edit. It is now boxed,
+  which changes no stored or served byte.
+- Two existing assertions were replaced, both as the tasks prescribe: the
+  repeated first handoff and the stale identical proposal answer, which used
+  to be refused.
+- A capture or handoff without the new fields keeps its old entry ID. The
+  tests pin both IDs to the earlier serialization.
+
+**Local gates** on clean `b3157d6` (14:19–14:37 local), Rust 1.97.1 and
+1.90.0: all eight gates exit 0; **1,412 passed, 0 failed, 35 ignored** across
+49 suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256 prefixes: Clippy
+`9eed867c…`, test `e42fcf12…`, pilot Clippy `05c6e1c1…`, pilot tests
+`4f04049a…`, MSRV check `86f6c59a…`, MSRV Clippy `50eff85e…`, MSRV pilot
+check `74dc9b39…`. The served `task_context` tool is 17,011 bytes, under the
+20,000-byte cap. Not run: CI (Actions unavailable) and native macOS
+acceptance (F7).
+
+**Real-client replay (5.2).** A new store on a two-file scratch workspace
+under `runs/`, served over stdio by the binary the gates built (SHA-256
+`82d802fc6d12…`). The client was the Codex CLI 0.170.0, signed in with the
+ChatGPT plan, in two fresh non-persistent chats. Each ran with
+`--ignore-user-config`, and Codex reported the project's own configuration
+disabled as untrusted, so the disposable server was the only MCP server in
+either chat. The scratch folder sits under the checkout, so Codex may have
+read the project guidance. A wrapper recorded every MCP message.
+
+| Chat | Calls | Result |
+| --- | --- | --- |
+| Writer | `handoff`, the same `handoff` again, three `capture`, the last `capture` again | Six calls, each accepted on the first attempt. Both repeats returned `outcome: existing` with the first entry IDs and revision. Replies were 175 to 267 bytes. |
+| Reader | one `render` at 8,192 bytes | 1,993 bytes. The chat said "Keep that one." answered Offer B, named each speaker with its role and turn ID, quoted the three capture IDs correctly and called the question open. |
+
+- The operator's turn `m-3` carries `answers` naming the `m-2` capture, which
+  the writer took from that capture's reply.
+- `inspect` through the command line agrees: revision 4, five entries, roles
+  and turn IDs as sent, and the question `open`.
+- The writer chat reported 98,206 input tokens (79,616 cached) and 859
+  output; the reader 72,225 (54,144 cached) and 423. These are the host's own
+  figures for whole chats.
+- The writer's closing table misquoted the `m-1` entry ID. The tool reply and
+  the reader chat have the right one.
+
+**Fails and limits of the replay.**
+- The task names a ChatGPT desktop project chat, or OpenCode. The desktop
+  app reaches only the everyday owner, which does not run this build. OpenCode
+  1.18.34 with local Gemma 4 12B Q4_0 was tried first and saved nothing. Its
+  first prompt omitted the handoff's required `source`, which was the
+  operator prompt's fault. With that corrected, the model still nested the
+  request under an invented field and left out `author`. Every refusal read
+  `invalid task request fields` and named no field.
+- The first Codex run was refused by Codex itself: its non-interactive mode
+  needs the tool pre-approved for writes. The run above pre-approved
+  `task_context` for the disposable server only.
+- The Codex chats called OpenAI through the owner's ChatGPT plan. No Foundry
+  code made a provider call. The prompt named the fields and values to send;
+  this shows a real client can send and read them, not that a client chooses
+  to on its own.
+
+**One-way store format.** On a copy of the replay store, a build from before
+this change (SHA-256 `355ef049d969…`) answered both `inspect` and the
+workspace `list` with `corrupt_store`. One notebook written with the new
+fields therefore stops an older build from listing any notebook in that
+workspace. The everyday owner is unchanged.
+
+**Not done.**
+- No install on the everyday owner. The owner's batch decision puts this
+  change, record-decision-outcomes, redeliver-after-compaction and
+  comment-only-link-changes behind one backup and one install.
+- No desktop chat has used the new fields.
+- A refusal for a mis-shaped request still names no field. That is existing
+  behaviour and outside this change.
+
 ## Host usage for Claude Code, operator turns and rule presence — 2026-12-05
 
 Groups 2 to 5 of the OpenSpec change `measure-at-the-host`, built on `34732b5`
