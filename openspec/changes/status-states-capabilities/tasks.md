@@ -18,7 +18,7 @@ Before any edit, rerun `find_decisions` with the proposal's questions. If a deci
   Done. As with 1.1, the failure on the unchanged tree was not run separately.
 - [x] 2.2 Add the unrouted list as `(operation, reason)` pairs holding the seven operations in the mcp-server delta, and the check that every listed operation is still offered. Verify that the test passes, that the existing size assertion (20,000 bytes since the owner raised it on 2026-12-04) still passes, and that the `task_context` description is byte-identical (`git diff --stat src/mcp/tools.rs` shows no description change).
   Done. The `task_context` entry measures 14,995 bytes through `tools/list`, 5,005 under the 20,000-byte cap; its description is unchanged.
-- [ ] 2.3 Show the operator the seven unrouted operations with their reasons and the measured byte margin under the 20,000-byte cap. Record the operator's per-operation choice (route it, or keep it schema-only) in the receipt. Do not edit the description in this change.
+- [ ] 2.3 (Pending the operator's choice; all seven stay schema-only until then.) Show the operator the seven unrouted operations with their reasons and the measured byte margin under the 20,000-byte cap. Record the operator's per-operation choice (route it, or keep it schema-only) in the receipt. Do not edit the description in this change.
 
 ## 3. Doctor reports layered connection codes
 
@@ -31,9 +31,9 @@ Before any edit, rerun `find_decisions` with the proposal's questions. If a deci
 
 ## 4. Gates, replay and receipt
 
-- [ ] 4.1 Run `scripts/gates.sh . OUTDIR` on the clean tree and confirm that every `GATE` line reports `exit=0`.
-- [ ] 4.2 Replay against one real consumer, with no model. Start a disposable shared owner (`--transport streamable-http --advertise-owner --experimental-task-context`) on a disposable store outside `/private/tmp`, and apply its OMP entry to a disposable host file. Read `foundry --store DIR --shared-owner status` and check `capabilities`. Run `foundry --store DIR doctor --host omp --host-config FILE` while the owner runs, after it stops, and with the token variable unset, and record the three layer codes each time. No ChatGPT or Claude chat is claimed.
-- [ ] 4.3 Add a dated receipt to docs/validation.md. It gives the commit, the toolchains, each `GATE` line, the test totals and the log SHA-256 values; the replay's three doctor reports, with no token or workspace ID; the operator's choice from 2.3; and the gaps that remain (host approval state, exit status, Claude Code native call). Link the receipt from docs/resume-context-ecosystem.md instead of restating it. Verify with `node scripts/check-links.mjs`.
+- [x] 4.1 Run `scripts/gates.sh . OUTDIR` on the clean tree and confirm that every `GATE` line reports `exit=0`.
+- [x] 4.2 Replay against one real consumer, with no model. Start a disposable shared owner (`--transport streamable-http --advertise-owner --experimental-task-context`) on a disposable store outside `/private/tmp`, and apply its OMP entry to a disposable host file. Read `foundry --store DIR --shared-owner status` and check `capabilities`. Run `foundry --store DIR doctor --host omp --host-config FILE` while the owner runs, after it stops, and with the token variable unset, and record the three layer codes each time. No ChatGPT or Claude chat is claimed.
+- [x] 4.3 Add a dated receipt to docs/validation.md. It gives the commit, the toolchains, each `GATE` line, the test totals and the log SHA-256 values; the replay's three doctor reports, with no token or workspace ID; the operator's choice from 2.3; and the gaps that remain (host approval state, exit status, Claude Code native call). Link the receipt from docs/resume-context-ecosystem.md instead of restating it. Verify with `node scripts/check-links.mjs`.
 
 ## Workflow follow-up
 

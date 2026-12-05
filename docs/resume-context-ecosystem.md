@@ -22,6 +22,12 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Status says what the owner offers, December 4.** `status` now reports a
+fixed `capabilities` object. `doctor` reports registration, owner and live
+layers with stable codes, and checks a named host file read-only. The seven
+`task_context` operations kept schema-only await the operator's routing choice.
+[Receipt](validation.md#status-capabilities-and-layered-doctor-codes--2026-12-04).
+
 **Whole-chat usage of the two desktop chats, December 4.** Foundry's existing Codex
 import read both December 1 desktop chats:
 - the 57-read chat used 336,882 input tokens, 96% of them cached;

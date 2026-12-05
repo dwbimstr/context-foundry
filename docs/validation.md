@@ -1,5 +1,59 @@
 # Validation
 
+## Status capabilities and layered doctor codes — 2026-12-04
+
+The OpenSpec change `status-states-capabilities`, at `71fecfa` on
+`experimental/status-states-capabilities`:
+- `status` returns a fixed `capabilities` object that agrees with `tools/list`;
+- `doctor` adds `registration`, `owner` and `live` layers with stable codes;
+- `doctor --host HOST --host-config FILE` checks a host file read-only;
+- a focused test requires every offered `task_context` operation to be named
+  in its description or listed with a reason.
+
+**Self-review.** An in-session review ran four lenses. A separate refuter checked
+each finding, and five defects were confirmed. Each was fixed and has a test:
+- an HTTP entry with no published owner was `registered`; it is now `unverified`;
+- a stale bridge or HTTP port or token variable was not caught; it is now
+  `endpoint_mismatch`;
+- a TOML URL moved off loopback was `registered`; it is now `edited`;
+- a token the owner rejects was `unreachable`; it is now
+  `credential_unavailable`;
+- an invalid owner record showed as `advertised`; it is now `record_invalid`,
+  and no connection is tried.
+
+**Tests before the gates.** `mcp` 100, `memory` 35, `multiroot` 20, `watch` 4,
+`policy` 22 and `task_context` 61 passed, with none failed. No existing test
+pinned `status` bytes. The optional Drive adapter check was not run.
+
+**Local gates** on clean `71fecfa` (17:48–18:08 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0; **1,376 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 134 passed, 1 ignored. Log SHA-256 prefixes: Clippy `64efe94b…`,
+test `5cfcc837…`, pilot Clippy `18fc4b2b…`, pilot tests `5086bd19…`, MSRV check
+`b8b91304…`, MSRV Clippy `5126f445…`, MSRV pilot check `b1325033…`. Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
+**Replay with no model.** A disposable shared owner ran on a disposable store
+under `runs/`, with `--experimental-task-context` and a generated token. Its
+OMP entry was applied to a disposable host file.
+`foundry --store DIR --shared-owner status` returned
+`{"capture":"explicit_submission_only","code_context":"on","desktop_store":"off","memory":{"state":"on"},"notebooks":"on","transport":"streamable_http"}`.
+
+| `doctor --host omp --host-config FILE` | `connection` | registration | owner | live |
+| --- | --- | --- | --- | --- |
+| Owner running, token set | `authenticated_http` | `registered` | `advertised` | `connected` |
+| Owner running, token unset | `advertised_unavailable` | `registered` | `advertised` | `credential_unavailable` (blocking) |
+| Owner stopped cleanly | `offline` | `unverified` (blocking) | `offline` | `not_attempted` |
+
+The stopped owner removed its record, so the HTTP entry had nothing to compare
+against and was reported `unverified`. The host file was byte-identical
+throughout, and no output or log contained the token.
+
+**Not done.** The operator has not yet chosen whether to route each of the
+seven operations kept schema-only (task 2.3); they stay schema-only. The
+`task_context` entry measures 14,995 bytes through `tools/list`, 5,005 under
+the 20,000-byte cap. No ChatGPT or Claude chat used the new fields. The host
+approval state, exit status and Claude Code's native call stay unmeasured.
+
 ## Host usage of the two recorded desktop chats — 2026-12-04
 
 Step 1 of the OpenSpec change `measure-at-the-host`. No code changed. The
