@@ -1,5 +1,39 @@
 # Validation
 
+## Resume status on the everyday project owner — 2026-12-05
+
+The project owner moved from `dd1f058` to `6d5fb1b`, the merge of
+[#77](https://github.com/dwbimstr/context-foundry/pull/77). Its tree is
+identical to the gated `f5cfe01`, whose code is `075df67`
+([receipt](#resuming-work-shows-which-requirements-still-hold--2026-12-05)).
+A locked, offline default-feature debug build produced the installed
+executable, with SHA-256
+`d73e91bdf6da62501ea67fa94acb962261f1cfff51e81b717464f8bd16e67769`, the same
+bytes the store-copy replays used.
+
+- Only the project listener and its embed worker restarted. The demo-store
+  processes kept their PIDs. The launcher changed only in its binary path, so
+  the `approved` copy stays admitted as the desktop restore and new chats
+  still start on the original store.
+- The store was copied while no process held it, and the copy compared
+  identical. It is at
+  `runs/survives-correction-2026-12-04/rollout-6d5fb1b/store-backup-dd1f058`,
+  with the earlier launcher beside it. Going back means pointing the launcher
+  at the `dd1f058` binary and restarting the listener.
+- Twelve read-only reads were byte-identical before and after: `status`, two
+  `find_decisions`, `render` of `restore-location-handoff` at 8,192 bytes,
+  `search`, `retrieve`, `diff_impact`, `desktop_store` `describe`, and the
+  four pages of the editorial reader brief (3,521 / 2,517 bytes plain,
+  3,615 / 2,517 with the reviewer's copy).
+- The ordinary views of two notebooks with a dependency each grew by 29
+  bytes: `desktop-check-handoff-112bee0` (`handoff-approved-revision`) and
+  `retained-copy-readback` (`reopen-surviving-copy`) now carry
+  `relies_on_status: current`. Neither has a `disagreements` field.
+
+**Not done:** no chat has read the new fields, and no decision on the everyday
+store has been superseded to show `decision_changed` there; that state was
+shown only on a store copy. The two fresh ChatGPT chats of 8.6 remain.
+
 ## Resuming work shows which requirements still hold — 2026-12-05
 
 `075df67` on `experimental/render-dependency-status` makes two changes. The
@@ -80,9 +114,10 @@ start on the original store. The earlier admission's launcher is kept, and
 `runs/survives-correction-2026-12-04/rollout/restore-8.6/admit.sh` switches
 the admission to `edited` or back to `previous` with one restart each.
 
-**Not done:** the two fresh ChatGPT chats of 8.6; an install of `075df67` on
-the everyday owner, which still runs `dd1f058`; a chat reading the new
-`render` fields; conflict leads on save (R2).
+**Not done:** the two fresh ChatGPT chats of 8.6; a chat reading the new
+`render` fields; conflict leads on save (R2). The everyday owner was moved to
+this code later the same day
+([install](#resume-status-on-the-everyday-project-owner--2026-12-05)).
 
 ## What survives a correction on the everyday project owner — 2026-12-04
 

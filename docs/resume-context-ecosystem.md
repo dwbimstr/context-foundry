@@ -27,9 +27,11 @@ notebook's ordinary view (`render`) now marks each requirement whose relied-on
 decision changed, quotes the decision that stands now, and lists saved
 assertions that cannot all hold. Unrelated entries are unmarked, and an
 exported worker packet carries the same fields. In the reader brief, a named
-copy no longer adds a page, which closes the three-page case below. Not yet
-installed on the everyday owner or read by a chat; conflict leads on save
-remain an open choice.
+copy no longer adds a page, which closes the three-page case below. The
+everyday owner runs it
+([install](validation.md#resume-status-on-the-everyday-project-owner--2026-12-05));
+no chat has read the new fields yet, and conflict leads on save remain an open
+choice.
 [Receipt](validation.md#resuming-work-shows-which-requirements-still-hold--2026-12-05).
 
 **A reader brief says what survives a correction, December 4.** A
