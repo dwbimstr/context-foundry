@@ -579,6 +579,43 @@ impl Task {
             .iter()
             .any(|e| e.entry.supersedes.as_deref() == Some(id))
     }
+    /// Keys on which shown entries assert values that cannot all hold: two
+    /// different `equals`, or `equals` and `not_equals` of one value. Each row
+    /// names the entries in conflict; Foundry picks no side and changes nothing.
+    fn disagreements(&self) -> Vec<Value> {
+        let mut keys: BTreeMap<&str, Vec<(&StoredEntry, &Assertion)>> = BTreeMap::new();
+        for e in self
+            .entries
+            .iter()
+            .filter(|e| e.view.selected && !self.superseded(&e.entry.id))
+        {
+            for assertion in &e.entry.assertions {
+                keys.entry(&assertion.key).or_default().push((e, assertion));
+            }
+        }
+        let clash = |a: &Assertion, b: &Assertion| match (a.relation, b.relation) {
+            (Relation::Equals, Relation::Equals) => a.value != b.value,
+            (Relation::NotEquals, Relation::NotEquals) => false,
+            _ => a.value == b.value,
+        };
+        keys.into_iter()
+            .filter_map(|(key, asserted)| {
+                let entries: Vec<_> = asserted
+                    .iter()
+                    .filter(|(e, a)| {
+                        asserted
+                            .iter()
+                            .any(|(other, b)| other.entry.id != e.entry.id && clash(a, b))
+                    })
+                    .map(|(e, a)| {
+                        json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,
+                            "relation":a.relation,"value":a.value})
+                    })
+                    .collect();
+                (!entries.is_empty()).then(|| json!({"key":key,"entries":entries}))
+            })
+            .collect()
+    }
     fn entry_mut(&mut self, id: &str) -> FResult<&mut StoredEntry> {
         if self.superseded(id) {
             return Err(invalid("superseded entries are historical; use peek"));
@@ -1294,6 +1331,7 @@ fn render_view(
     mut sources: Option<&mut LinkSources>,
 ) -> FResult<Value> {
     let mut fresh_entries = BTreeMap::new();
+    let mut owners = BTreeMap::new();
     let mut entries = task.entries.iter()
         .filter(|e| e.view.selected && !task.superseded(&e.entry.id))
         .enumerate()
@@ -1321,11 +1359,17 @@ fn render_view(
             if let Some(previous) = &e.entry.supersedes {
                 value["supersedes"] = json!(previous);
             }
-
+            if let Some(reference) = &e.entry.relies_on {
+                connections::relies_on_status(tx, &task.workspace_id, &mut owners, reference, &mut value)?;
+            }
             Ok(value)
         }).collect::<FResult<Vec<_>>>()?;
     let passages = task.attach_current_connections(tx, &fresh_entries, &mut entries, reviewed)?;
     let mut view = json!({"workspace_id":task.workspace_id,"task_id":task.task_id,"revision":task.revision,"boundary":"foundry_task_context","host_application":"unknown","title":task.title,"entries":entries});
+    let disagreements = task.disagreements();
+    if !disagreements.is_empty() {
+        view["disagreements"] = json!(disagreements);
+    }
     if let Some(passages) = passages {
         view["accepted_passages"] = passages;
     }

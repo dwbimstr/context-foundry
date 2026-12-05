@@ -12,7 +12,7 @@ These were groups 9-11 of what-survives-a-correction. They were split out on 202
 
 ## What Changes
 
-- **Unsettled dependents in `render`.** Each entry that declares `relies_on` carries `relies_on_status` (`current`, `decision_source_changed` or `decision_changed`), computed at read time from that one decision and never stored. An exported host packet carries the same value.
+- **Unsettled dependents in `render`.** Each entry that declares `relies_on` carries `relies_on_status` (`current`, `decision_source_changed` or `decision_changed`), computed at read time from that one decision and never stored. When the decision changed and another stands in its place, `relies_on_now` quotes at most 256 bytes of it, so a chat that resumes the feature sees the new rule (added 2026-12-05 with the owner's resume goal). An exported host packet carries the same values.
 - **Visible disagreement in `render`.** When selected, non-superseded entries of one notebook assert one key with values that cannot all hold, `render` lists the key once under `disagreements`, naming each entry. Foundry picks no side.
 - **Conflict leads on save (gated: R2).** When `apply` or `handoff` adds a decision without `supersedes`, the reply carries at most two `possible_conflicts`. A lead changes nothing.
 - No new operation, table, store format, edge kind, worker, flag or model.
@@ -25,7 +25,7 @@ None.
 
 ### Modified Capabilities
 
-- `task-notebook`: `render` adds `relies_on_status` and `disagreements`; `apply` and `handoff` return `possible_conflicts` (gated: R2).
+- `task-notebook`: `render` adds `relies_on_status`, `relies_on_now` and `disagreements`; `apply` and `handoff` return `possible_conflicts` (gated: R2).
 
 ## Impact
 
@@ -44,4 +44,4 @@ None.
 
 **Cost.** Focused Rust tests and the local gates; no paid model run.
 
-**Code.** `src/task_context.rs` (`render_view`, `Engine::task_mutate`), `src/task_context/connections/source_review.rs` (status-only part of `decision_supports`), `tests/task_context.rs`, `specs/008-scoped-durable-memory/spec.md`, `docs/experimental-context.md`.
+**Code.** `src/task_context.rs` (`render_view`, `Task::disagreements`, `Engine::task_mutate`), `src/task_context/connections/dependents.rs` (`DecisionRef::resolve`, the status-only part of `decision_supports`; `relies_on_status`), `tests/task_context.rs`, `specs/008-scoped-durable-memory/spec.md`, `docs/experimental-context.md`.

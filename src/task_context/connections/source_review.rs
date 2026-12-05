@@ -616,26 +616,14 @@ fn decision_supports(
     reference: &DecisionRef,
     control: &Control,
 ) -> FResult<(Value, Vec<(Value, Lineage)>)> {
-    let mut via = json!({"decision_ref":reference,"status":"decision_changed"});
-    let table = tx.open_table(TASKS)?;
-    let Some(row) = table.get(reference.task_id.as_str())? else {
+    let owner = dependents::reference_owner(tx, workspace, reference)?;
+    let (status, found) = reference.resolve(tx, owner.as_ref())?;
+    let mut via = json!({"decision_ref":reference,"status":status});
+    let (Some(owner), Some((decision, links))) = (&owner, found) else {
         return Ok((via, Vec::new()));
     };
-    let owner = decode(row.value(), &reference.task_id, workspace)?;
-    let Ok(decision) = owner.current_decision(&reference.entry_id) else {
-        return Ok((via, Vec::new()));
-    };
-    if owner.decision_ref(decision)? != *reference {
-        return Ok((via, Vec::new()));
-    }
-    let links = source_links(tx, decision)?;
-    via["status"] = json!(if links.iter().all(|l| l["status"] == "fresh") {
-        "current"
-    } else {
-        "decision_source_changed"
-    });
     via["feature"] = json!(owner.title);
-    via["decision"] = head_citation(&owner, decision, links);
+    via["decision"] = head_citation(owner, decision, links);
     let mut supports = Vec::new();
     for link in owner
         .active_citations()

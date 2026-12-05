@@ -633,10 +633,12 @@ the notebook or its sources changed; restart without `after_id`. A reply
 with `complete:false` and no `next_after_id` is not a page boundary: follow
 `next`, which asks you to render each feature marked `claims_only` or
 `oversized` for the decisions and questions the brief left out. When the
-operator names a project-memory copy, add `"memory_id":"<id>"`. Page 1 then
+operator names a project-memory copy, add `"memory_id":"<id>"`. The brief then
 reports the archive guard's facts for that copy (status, and the stored
-approval's revision and reviewer cut to 64 bytes) within a fixed 355-byte
-reservation for the `copy` key and the largest copy (347 bytes). For the approval's provenance, read the full receipt with
+approval's revision and reviewer cut to 64 bytes) on the first page with a
+fixed 355 bytes to spare for the `copy` key and the largest copy (347 bytes).
+A page before it says `copy_follows: true`; naming a copy adds no page unless
+no page has that room. For the approval's provenance, read the full receipt with
 `memory` `archive_status`. The facts are not permission: the guard decides
 when a separate `archive_copy` writes. Only a reply that exceeds the 1 MiB scan budget directs you to
 paginated `source_review`.
@@ -750,6 +752,26 @@ operation, choose `requirement` or `constraint`, and set `relies_on` to the
 origin’s returned `decision_ref`. Keep the source wording, attribution and
 supporting handles. When the rule changes, follow the steps to
 [close its review](#close-a-review-after-a-shared-decision-changes).
+
+The dependent's ordinary view reports the dependency each time it is read. In
+`render`, an entry with `declared_relies_on` also carries `relies_on_status`:
+`current`, `decision_source_changed` (a code link of the decision is no longer
+fresh) or `decision_changed` (the decision was superseded, removed or
+recreated). Any value but `current` marks the entry unsettled. When the
+decision changed and another stands in its place, `relies_on_now` quotes up
+to 256 bytes of it with its notebook, revision, entry ID and author, so a chat
+that resumes the feature sees the new rule before acting on the old
+requirement. The status covers one hop, is worked out on read and is never
+saved; the requirement's words and its declaration stay as written until the
+operator replaces them. Entries without the field are not affected.
+
+The same view lists saved assertions that cannot all hold. When two selected,
+current entries of the notebook assert one key with different `equals`
+values, or one asserts `equals` and another `not_equals` of the same value,
+`disagreements` has one row for the key naming each entry, its kind, author,
+relation and value. Foundry picks no side: both entries stay in `entries`
+until someone supersedes one. An exported host packet carries the same
+status, quote and rows.
 
 Save the returned `revision`. Every mutation after creation names the current
 `expected_revision`; a conflict means inspect the live record before retrying. A

@@ -13,6 +13,7 @@ Split from [what-survives-a-correction](../what-survives-a-correction/design.md)
 ## Decisions
 
 1. **Reuse the status half of `decision_supports`.** Factor its status-only part into one function called by `decision_supports` and `render_view`; decode each referenced notebook once per read.
+   Landed as `DecisionRef::resolve` in src/task_context/connections/dependents.rs. For `decision_changed`, `render` also quotes the decision that stands now (`Task::standing_decision`: the head of the `supersedes` chain, or a decision recreated under the same ID), at most 256 bytes; when nothing stands there the field is absent. The declaration is never repointed.
 2. **Disagreements from saved assertions only.** `equals` with different values, or `equals` and `not_equals` of one value, on selected non-superseded entries of one notebook. Omitted when empty. The render budget still refuses rather than shortens.
 3. **Leads after commit (gated: R2).** Same-key leads from the in-memory notebook first, then wording leads from `Suggestions::workspace` on a fresh read snapshot without the semantic worker; decisions only, excluding this write's entries, at most two, quote at most 256 bytes. A failed lookup after commit reports `possible_conflicts: null` and `conflict_check: "not_run"`; the write stands. The cap of two mirrors `find_decisions`' two candidates.
 
