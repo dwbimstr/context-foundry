@@ -9,14 +9,14 @@ const OMITTED_ROWS: usize = 8;
 const OMITTED_BYTES: usize = 1024;
 const TITLE_BYTES: usize = 128;
 const REASONS: usize = 4;
-/// A copy's approval names its reviewer and source of consent within these
-/// serialized bytes, marked `*_complete:false` when cut.
-const COPY_REVIEWER_BYTES: usize = 128;
-const COPY_PROVENANCE_BYTES: usize = 256;
+/// A copy's approval names its reviewer within these serialized bytes,
+/// marked `reviewer_complete:false` when cut. The brief leaves out the
+/// approval's provenance: `memory archive_status` returns the whole receipt.
+const COPY_REVIEWER_BYTES: usize = 64;
 /// Page 1 reserves this many bytes for `,"copy":{..}` whatever the copy's
 /// state, so page boundaries never depend on it: the serialized size of the
-/// largest copy (longest accepted ID, largest revisions, cut approval).
-const COPY_RESERVE: usize = 719;
+/// largest copy (longest accepted ID, largest revisions, cut reviewer).
+const COPY_RESERVE: usize = 355;
 
 /// The longest prefix of `text` whose JSON string body fits `bytes`, and
 /// whether it was cut.
@@ -36,23 +36,18 @@ fn json_prefix(text: &str, bytes: usize) -> (&str, bool) {
 }
 
 /// The archive guard's facts for one named copy: its ID, revision, status
-/// and stored approval, or `not_live`. A fact for the reader; it names no
-/// feature and permits nothing.
+/// and stored approval (revision and reviewer), or `not_live`. A fact for
+/// the reader; it names no feature and permits nothing.
 fn copy_facts(id: &str, state: Option<Value>) -> Value {
     let Some(state) = state else {
         return json!({"id":id,"status":"not_live"});
     };
     let approval = state["approval"].as_object().map(|stored| {
-        let mut out = json!({"revision":stored["revision"]});
-        for (field, bytes) in [
-            ("reviewer", COPY_REVIEWER_BYTES),
-            ("provenance", COPY_PROVENANCE_BYTES),
-        ] {
-            let (kept, cut) = json_prefix(stored[field].as_str().unwrap_or_default(), bytes);
-            out[field] = json!(kept);
-            if cut {
-                out[format!("{field}_complete")] = json!(false);
-            }
+        let reviewer = stored["reviewer"].as_str().unwrap_or_default();
+        let (kept, cut) = json_prefix(reviewer, COPY_REVIEWER_BYTES);
+        let mut out = json!({"revision":stored["revision"],"reviewer":kept});
+        if cut {
+            out["reviewer_complete"] = json!(false);
         }
         out
     });
@@ -1049,15 +1044,16 @@ mod tests {
         let worst = copy_facts(&id, state(u64::MAX, Some((u64::MAX - 1, &quoted, &plain))));
         assert_eq!(added(&worst), COPY_RESERVE, "{worst}");
         assert_eq!(worst["approval"]["reviewer_complete"], false);
-        assert_eq!(worst["approval"]["provenance_complete"], false);
         assert_eq!(worst["status"], "approval_required");
-        for (field, bytes) in [
-            ("reviewer", COPY_REVIEWER_BYTES),
-            ("provenance", COPY_PROVENANCE_BYTES),
-        ] {
-            let len = crate::json_len(&worst["approval"][field]).unwrap();
-            assert!(len <= bytes + 2, "{field}: {len}");
-        }
+        let len = crate::json_len(&worst["approval"]["reviewer"]).unwrap();
+        assert_eq!(len, COPY_REVIEWER_BYTES + 2, "{worst}");
+        let mut approval_keys: Vec<_> = worst["approval"].as_object().unwrap().keys().collect();
+        approval_keys.sort();
+        assert_eq!(
+            approval_keys,
+            ["reviewer", "reviewer_complete", "revision"],
+            "{worst}"
+        );
         let long = "é".repeat(200);
         let control = "\u{1}".repeat(crate::memory::MAX_PROVENANCE_BYTES);
         let states = [
@@ -1074,6 +1070,7 @@ mod tests {
         assert_eq!(states[3]["status"], "approval_required");
         assert_eq!(states[3]["approval"]["revision"], 7);
         assert_eq!(states[4]["approval"]["reviewer_complete"], false);
+        assert!(states[4]["approval"].get("provenance").is_none());
         for copy in &states {
             assert!(added(copy) <= COPY_RESERVE, "{copy}");
             assert!(copy.get("workspace_id").is_none());

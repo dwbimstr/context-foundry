@@ -634,9 +634,11 @@ with `complete:false` and no `next_after_id` is not a page boundary: follow
 `next`, which asks you to render each feature marked `claims_only` or
 `oversized` for the decisions and questions the brief left out. When the
 operator names a project-memory copy, add `"memory_id":"<id>"`. Page 1 then
-reports the archive guard's facts for that copy (status and stored approval).
-They are not permission: the guard decides when a separate `archive_copy`
-writes. Only a reply that exceeds the 1 MiB scan budget directs you to
+reports the archive guard's facts for that copy (status, and the stored
+approval's revision and reviewer cut to 64 bytes) within a fixed 355-byte
+reservation. For the approval's provenance, read the full receipt with
+`memory` `archive_status`. The facts are not permission: the guard decides
+when a separate `archive_copy` writes. Only a reply that exceeds the 1 MiB scan budget directs you to
 paginated `source_review`.
 
 When handing the brief to another client, request

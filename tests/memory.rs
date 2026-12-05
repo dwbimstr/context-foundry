@@ -2583,9 +2583,9 @@ fn naming_a_copy_moves_a_first_feature_too_large_for_its_reservation_to_page_two
     assert_eq!(whole["complete"], true, "{whole}");
     assert_eq!(feature_ids(whole), ["retained-copy"]);
     assert!(whole["features"][0].get("claims_only").is_none(), "{whole}");
-    // Too large for page 1 beside the 719-byte copy reservation, small
+    // Too large for page 1 beside the 355-byte copy reservation, small
     // enough for any later page.
-    assert!((3420..4000).contains(bytes), "{bytes}");
+    assert!((3760..4000).contains(bytes), "{bytes}");
 
     let named = reader_pages(&e, "originals", Some("some-copy"));
     assert_eq!(named.len(), 2, "{named:?}");
@@ -2625,9 +2625,9 @@ fn copy_states_share_page_boundaries_inside_the_reservation_band() {
     let (bytes, whole) = &plain[0];
     assert_eq!(feature_ids(whole), ["a-first", "b-second"]);
     // Both features fit beside the smallest copy (`not_live`, about 50
-    // bytes) and beside no copy of 600 bytes or more, so a reservation that
-    // is missing or follows the copy's state moves `b-second`.
-    assert!((3500..3980).contains(bytes), "{bytes}");
+    // bytes) but not beside the 355-byte reservation, so a reservation that
+    // is missing or follows the copy's state keeps `b-second` on page 1.
+    assert!((3760..3980).contains(bytes), "{bytes}");
 
     let longest = "c".repeat(128);
     let approve = |id: &str, revision: u64, reviewer: &str, provenance: &str| {
@@ -2681,9 +2681,88 @@ fn copy_states_share_page_boundaries_inside_the_reservation_band() {
     let copy = &states[1].1[0].1["copy"];
     assert_eq!(copy["status"], "approved");
     assert_eq!(copy["approval"]["reviewer_complete"], false, "{copy}");
-    assert_eq!(copy["approval"]["provenance_complete"], false, "{copy}");
-    assert!(serde_json::to_vec(copy).unwrap().len() >= 600, "{copy}");
+    assert!(copy["approval"].get("provenance").is_none(), "{copy}");
+    assert!(serde_json::to_vec(copy).unwrap().len() >= 300, "{copy}");
     assert_eq!(states[2].1[0].1["copy"]["status"], "approval_required");
+}
+
+#[test]
+fn naming_a_copy_keeps_the_plain_first_page_whose_features_leave_room_for_a_compact_copy() {
+    // Shaped like the everyday store's originals notebook: two features on
+    // page 1 (about 3.5 KB) and a third on page 2. A copy of any state fits
+    // beside them, so naming it must not move the second feature to page 2.
+    let e = env();
+    cited_features(
+        &e,
+        "originals",
+        &[
+            ("a-first", copy_requirement(8)),
+            ("b-second", copy_requirement(15)),
+            ("c-third", copy_requirement(24)),
+        ],
+    );
+    let plain = reader_pages(&e, "originals", None);
+    assert_eq!(plain.len(), 2, "{plain:?}");
+    assert_eq!(feature_ids(&plain[0].1), ["a-first", "b-second"]);
+    assert_eq!(feature_ids(&plain[1].1), ["c-third"]);
+    // Inside the band the compact copy leaves room for and the former
+    // 719-byte reservation did not.
+    let bytes = plain[0].0;
+    assert!((3420..3700).contains(&bytes), "{bytes}");
+
+    let longest = "c".repeat(128);
+    let approve = |id: &str, revision: u64, reviewer: &str| {
+        ok(run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"workspace_id":e.wid,"id":id,"expected_revision":revision,
+                    "author":reviewer,"provenance":"P".repeat(1024)})
+                .to_string(),
+            ),
+        ));
+    };
+    let put = |id: &str, text: &str| {
+        stdout_json(&ok(e.put(&e.body(id, text, "Editor", &[]))))["revision"]
+            .as_u64()
+            .unwrap()
+    };
+    let r = put(&longest, "The reviewer's approved wording.");
+    approve(&longest, r, &"R".repeat(256));
+    let edited = put("edited", "The wording the reviewer approved.");
+    approve("edited", edited, "Reviewer");
+    ok(e.update(
+        &e.body("edited", "A later correction.", "Editor", &[]),
+        edited,
+    ));
+
+    for (id, status) in [
+        ("never-saved-copy", "not_live"),
+        (longest.as_str(), "approved"),
+        ("edited", "approval_required"),
+    ] {
+        let named = reader_pages(&e, "originals", Some(id));
+        assert_eq!(named[0].1["copy"]["status"], status, "{id}");
+        let shape = |pages: &[(usize, Value)]| -> Vec<(usize, Vec<String>)> {
+            pages.iter().map(|(b, p)| (*b, feature_ids(p))).collect()
+        };
+        assert_eq!(
+            named.len(),
+            plain.len(),
+            "{id}: with copy {:?}, without {:?}",
+            shape(&named),
+            shape(&plain)
+        );
+        for ((bytes, page), (_, without)) in named.iter().zip(&plain) {
+            assert!(*bytes <= 4096, "{id}: {bytes}");
+            assert_eq!(feature_ids(page), feature_ids(without), "{id}");
+            assert_eq!(
+                serde_json::to_vec(&page["features"]).unwrap(),
+                serde_json::to_vec(&without["features"]).unwrap(),
+                "{id}"
+            );
+        }
+    }
 }
 
 /// The task's current revision, read outside the closures that borrow `e`.

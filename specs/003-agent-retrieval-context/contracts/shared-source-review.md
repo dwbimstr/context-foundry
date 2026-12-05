@@ -117,15 +117,17 @@ bytes keeps `quote_complete: false` and `original_bytes`.
 
 With `memory_id`, page 1, or a scan-budget reply, carries `copy`: the ID,
 its live revision, the guard `status` (`approved` or `approval_required`)
-and the stored `approval` (revision, reviewer cut to 128 bytes and
-provenance cut to 256 bytes, each with `*_complete: false` when cut), or
-`{id, status: "not_live"}` when no live copy has the ID. These are facts,
+and the stored `approval` (revision, and reviewer cut to 64 bytes with
+`reviewer_complete: false` when cut), or `{id, status: "not_live"}` when no
+live copy has the ID. The brief leaves out the approval's provenance; the
+read-only `memory archive_status` returns the full receipt. These are facts,
 not permission: `copy` carries no action and no feature link, and the brief
 never writes, approves or archives. Archiving is a separate `archive_copy`
-that the guard checks at write time. Page 1 reserves a fixed size for `copy`
-whatever its state, so page boundaries are the same for a copy that is not
-live, approved or edited after approval; a first feature that fits an empty
-page but not beside the reservation starts page 2 whole.
+that the guard checks at write time. Page 1 reserves a fixed 355 bytes for
+`copy`, the largest copy, whatever its state, so page boundaries are the same
+for a copy that is not live, approved or edited after approval; a first
+feature that fits an empty page but not beside the reservation starts page 2
+whole.
 
 For an action handoff, request `reader_view: true`. The brief explains which
 fields identify records, what current support means, and how to distinguish

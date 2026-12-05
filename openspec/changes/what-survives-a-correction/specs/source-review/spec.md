@@ -139,7 +139,7 @@ Evidence: change_brief.rs `passage_id` · tests/task_context.rs::source_review_m
 - **THEN** the dependency's passage has `quote_complete` equal to false and `original_bytes` equal to the decision's length
 
 ### Requirement: A change brief can report the archive guard's facts for one named copy
-With `memory_id`, the first `change_brief` page, or a scan-budget reply, SHALL carry `copy`: ID, revision, guard `status` and stored approval, or `status` `not_live` when no live copy has the ID. `copy` SHALL carry no action, permission or feature link; the brief SHALL NOT write, approve or archive.
+With `memory_id`, the first `change_brief` page, or a scan-budget reply, SHALL carry `copy`: ID, revision, guard `status`, approval revision and reviewer, or `status` `not_live` if none is live. `copy` SHALL carry no action, permission or feature link; the brief SHALL NOT write, approve or archive.
 
 Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision · tests/task_context.rs::change_brief_scans_past_unrelated_claims_and_refuses_oversized_input
 
@@ -155,6 +155,10 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 - **WHEN** the copy is approved at its current revision and a linked decision's cited specification was corrected without re-citing
 - **THEN** `copy.status` is `approved`, the decision's feature is reported on its own, and no field joins the two
 
+#### Scenario: The full approval stays with archive_status
+- **WHEN** the stored approval records its provenance and a caller sends `change_brief` with `memory_id`
+- **THEN** `copy.approval` carries only the revision and the reviewer, cut to 64 bytes with `reviewer_complete` false when longer, and the read-only `memory archive_status` returns the whole receipt
+
 #### Scenario: Earlier receipts stay readable
 - **WHEN** an earlier `archived-copy` receipt exists in either state
 - **THEN** `peek` returns it unchanged
@@ -164,13 +168,17 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 - **THEN** the incomplete reply carries `copy` with the same facts
 
 ### Requirement: Page boundaries do not depend on the copy's state
-With `memory_id`, the first page SHALL reserve a fixed size for `copy` whatever its state, cutting long approval fields with a marker, so that for one snapshot and one `memory_id` page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
+With `memory_id`, page 1 SHALL reserve a fixed size, the largest `copy`, so that for one snapshot and one `memory_id` page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
 
-Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision, copy_states_share_page_boundaries_inside_the_reservation_band
+Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision, copy_states_share_page_boundaries_inside_the_reservation_band, naming_a_copy_keeps_the_plain_first_page_whose_features_leave_room_for_a_compact_copy
 
 #### Scenario: Three copy states
 - **WHEN** the same paged `change_brief` request names a copy that is not live, approved, or edited after approval
 - **THEN** each page lists the same features in the same order in all three states
+
+#### Scenario: Two features with room for the reservation
+- **WHEN** two features fill page 1 to about 3.5 KB without `memory_id`, leaving room for the reservation, and a third follows on page 2
+- **THEN** in every copy state page 1 delivers the same two features and the brief keeps its two pages, as without `memory_id`
 
 #### Scenario: A page boundary inside the reservation
 - **WHEN** two features fit one page beside the smallest copy but not beside the reservation
