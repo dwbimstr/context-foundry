@@ -242,10 +242,14 @@ counters only:
 
 The four fields marked `?` appear only in `claude-code-v1` output, and `rules` only
 with `--rules`. `operator_turns` counts the messages the operator typed into the main
-chat: `omp-v1` counts `user` messages, `codex-v1` counts `event_msg` `user_message`
-events (not `response_item` user messages, which also carry injected instructions),
-and `claude-code-v1` counts main-transcript `user` lines whose `origin.kind` is
-`human` and that are not compaction summaries. Tool results, injected context,
+chat: `omp-v1` counts `user` messages, and `claude-code-v1` counts main-transcript
+`user` lines whose `origin.kind` is `human` and that are not compaction summaries.
+`codex-v1` reads two markers and reports the larger count, so a record with both is
+counted once: `event_msg` `user_message` events, and user `response_item` messages
+whose `internal_chat_message_metadata_passthrough.content_item_kinds` lists
+`user.text` or `user.image`. Codex 0.158 to 0.173 records hold only the second. A
+Codex thread that an app tool created or messaged holds no typed message, so it
+reports `0`; a goal the operator set is not counted. Tool results, injected context,
 background notifications and sub-agent prompts never count.
 
 `total_tokens = input_tokens + output_tokens`; cached, cache-write and reasoning tokens

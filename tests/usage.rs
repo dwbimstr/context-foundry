@@ -607,6 +607,69 @@ fn operator_turns_count_typed_messages_only() {
     }
 }
 
+/// Codex 0.158 to 0.173 records hold no `user_message` event. A typed
+/// message there is a user `response_item` whose metadata lists a `user.text`
+/// or `user.image` part; injected instructions, environment context and goal
+/// context list other kinds.
+#[test]
+fn codex_operator_turns_without_user_message_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let item = |kinds: &[&str]| {
+        serde_json::json!({"type":"response_item","payload":{"type":"message","role":"user",
+            "content":[{"type":"input_text","text":"text"}],
+            "internal_chat_message_metadata_passthrough":{"content_item_kinds":kinds}}})
+    };
+    let event = || serde_json::json!({"type":"event_msg","payload":{"type":"user_message","message":"text"}});
+    let turns = |name: &str, rows: &[serde_json::Value]| {
+        let path = dir.path().join(name);
+        let usage = serde_json::json!({"type":"event_msg","payload":{"type":"token_count","info":
+            {"total_token_usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":1,
+            "reasoning_output_tokens":0,"total_tokens":11}}}});
+        let text: String = rows
+            .iter()
+            .chain([&usage])
+            .map(|r| format!("{r}\n"))
+            .collect();
+        std::fs::write(&path, text).unwrap();
+        import_session(UsageHost::Codex, &path)
+            .unwrap()
+            .operator_turns
+    };
+    let injected = item(&["agents_md.instructions", "environments.environment_context"]);
+    assert_eq!(
+        turns(
+            "desktop.jsonl",
+            &[
+                injected.clone(),
+                item(&["user.text"]),
+                item(&["environments.environment_context"]),
+                item(&["user.text", "user.text", "user.image", "user.text"]),
+                item(&["user.image"]),
+                item(&["goal.internal_context"]),
+                item(&["user.goal"]),
+            ]
+        ),
+        3
+    );
+    // A thread another agent created holds no typed message.
+    assert_eq!(turns("created.jsonl", std::slice::from_ref(&injected)), 0);
+    // A record with both markers is not counted twice.
+    assert_eq!(
+        turns(
+            "both.jsonl",
+            &[item(&["user.text"]), event(), item(&["user.text"]), event()]
+        ),
+        2
+    );
+    assert_eq!(
+        turns(
+            "more-items.jsonl",
+            &[event(), item(&["user.text"]), item(&["user.text"])]
+        ),
+        2
+    );
+}
+
 /// The fixture (generated once, then frozen): `msg_1` is written as three
 /// lines with identical usage, `msg_2` as two lines that both carry the same
 /// `Bash` call, `msg_3` after the compaction, `msg_s1` in the sub-agent file.

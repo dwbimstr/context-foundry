@@ -562,6 +562,8 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
     // (item id, `<server>.<tool>`, result text), resolved after every line so
     // a mirror is recognized whichever of the two lines comes first.
     let mut mcp_items: Vec<(String, String, String)> = Vec::new();
+    // What the operator typed, by each of the two markers a record may use.
+    let (mut typed_events, mut typed_items) = (0u64, 0u64);
     for line in lines {
         let Some(value) = parse_line(line, &mut out.unparsed_lines) else {
             continue;
@@ -590,10 +592,8 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
                         }
                         continue;
                     }
-                    // What the operator typed. `response_item` user messages
-                    // also carry injected instructions, so they do not count.
                     Some("user_message") => {
-                        out.operator_turns += 1;
+                        typed_events += 1;
                         continue;
                     }
                     _ => continue,
@@ -612,11 +612,11 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
                 }
             }
             Some("response_item") => match payload.get("type").and_then(Value::as_str) {
-                Some("message") => {
-                    if payload.get("role").and_then(Value::as_str) == Some("assistant") {
-                        out.assistant_messages += 1;
-                    }
-                }
+                Some("message") => match payload.get("role").and_then(Value::as_str) {
+                    Some("assistant") => out.assistant_messages += 1,
+                    Some("user") if codex_typed(payload) => typed_items += 1,
+                    _ => {}
+                },
                 Some("function_call") | Some("custom_tool_call") => {
                     let Some(name) = payload.get("name").and_then(Value::as_str) else {
                         continue;
@@ -647,10 +647,29 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
         }
         out.tools.nested(name, &text);
     }
+    // Older records log a `user_message` event for each typed message; Codex
+    // 0.158 and later mark the user `response_item` instead. A record with
+    // both is counted once.
+    out.operator_turns = typed_events.max(typed_items);
     if let Some(last) = last {
         out.totals.admit(&last, true)?;
     }
     Ok(())
+}
+
+/// Whether a Codex user `response_item` holds something the operator typed or
+/// attached. Instructions, environment context and goal context are user
+/// messages too and list other kinds; a message with no kinds does not count.
+fn codex_typed(payload: &Map<String, Value>) -> bool {
+    payload
+        .get("internal_chat_message_metadata_passthrough")
+        .and_then(|meta| meta.get("content_item_kinds"))
+        .and_then(Value::as_array)
+        .is_some_and(|kinds| {
+            kinds
+                .iter()
+                .any(|kind| matches!(kind.as_str(), Some("user.text" | "user.image")))
+        })
 }
 
 /// The id, `<server>.<tool>` name and result text of one `item_completed`

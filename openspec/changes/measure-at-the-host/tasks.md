@@ -17,7 +17,8 @@
 - [x] 2.1 Smallest failing check: extend the OMP and Codex fixtures under tests/fixtures/usage/ (one typed OMP `user` message; two Codex `user_message` events plus one injected `response_item` user message) and assert `operator_turns` 1 and 2 in tests/usage.rs::operator_turns_count_typed_messages_only. It fails today because the field does not exist.
 - [x] 2.2 Add `operator_turns` to `UsageSummary` and count it in `import_omp` and `import_codex` as design decision 4 says; the 2.1 test and the existing tests/usage.rs tests pass with `cargo test --test usage`.
 - [x] 2.3 Amend the Usage import output block of specs/003-agent-retrieval-context/contracts/adapter-economics.md in place with `operator_turns` and its per-recipe meaning.
-- [ ] 2.4 Real-consumer replay: rerun 1.1 on the two desktop records and add operator turns per chat to the 1.2 receipt (or record that 1.1 stopped). Not run, 2026-12-05: the two records are in Codex's own session folder, which the session did not read without the owner's say-so.
+- [x] 2.4 Real-consumer replay: rerun 1.1 on the two desktop records and add operator turns per chat to the 1.2 receipt (or record that 1.1 stopped).
+  - Finding (2026-12-05): the first build reported 0 for every Codex record on the Mac, because none holds a `user_message` event. tests/usage.rs::codex_operator_turns_without_user_message_events failed before the repair; `codex_typed` now reads the typed-message marker these records carry. The two desktop records still report 0, correctly: an app tool created each thread and neither holds a typed message. The 1.2 receipt said each showed one typed message and is corrected in place.
 
 ## 3. Claude Code recipe
 

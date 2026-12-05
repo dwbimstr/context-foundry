@@ -71,7 +71,7 @@ Evidence: src/usage.rs `import_codex`, `mcp_tool_call`, `Tools::nested` · tests
 ### Requirement: Operator turns are counted
 Every recipe SHALL report `operator_turns`, the messages the operator typed into the main chat. Tool results, injected context, compaction summaries, background notifications and sub-agent prompts MUST NOT count.
 
-Evidence: src/usage.rs `import_omp`, `import_codex`, `import_claude_code` · tests/usage.rs::operator_turns_count_typed_messages_only
+Evidence: src/usage.rs `import_omp`, `import_codex`, `codex_typed`, `import_claude_code` · tests/usage.rs::operator_turns_count_typed_messages_only, tests/usage.rs::codex_operator_turns_without_user_message_events
 
 #### Scenario: Typed prompts among tool results
 - **WHEN** a Claude Code transcript holds three user lines whose origin is `human`, five tool results, one compaction summary and one background notification
@@ -80,6 +80,18 @@ Evidence: src/usage.rs `import_omp`, `import_codex`, `import_claude_code` · tes
 #### Scenario: A Codex rollout
 - **WHEN** a Codex rollout holds two `user_message` events and injected instruction messages
 - **THEN** the output has `"operator_turns":2`
+
+#### Scenario: A Codex record without `user_message` events
+- **WHEN** a Codex record holds no `user_message` event, three user messages whose metadata lists `user.text` or `user.image`, and user messages that list only instructions, environment context or goal context
+- **THEN** the output has `"operator_turns":3`
+
+#### Scenario: A Codex record with both markers
+- **WHEN** a Codex record holds two `user_message` events and two user messages whose metadata lists `user.text`
+- **THEN** the output has `"operator_turns":2`
+
+#### Scenario: A Codex thread created by an app tool
+- **WHEN** a Codex record holds only injected user messages
+- **THEN** the output has `"operator_turns":0`
 
 #### Scenario: An OMP session
 - **WHEN** an OMP session holds one `user` message and several tool results

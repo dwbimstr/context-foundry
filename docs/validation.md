@@ -437,9 +437,11 @@ test `2f4399f9…`, pilot Clippy `42d34e80…`, pilot tests `934ed10b…`, MSRV 
 (Actions unavailable) and native macOS acceptance (F7).
 
 These figures describe two chats, one each, run on different binaries and
-catalogs. They are not a measured saving. Both chats show one typed operator
-message, which carried all five questions. No model ran, and no paid call was
-made.
+catalogs. They are not a measured saving. Neither record holds a typed operator
+message: an app tool created each thread (corrected 2026-12-05; this receipt
+first said each chat showed one typed message, see
+[the operator-turn receipt](#host-usage-for-claude-code-operator-turns-and-rule-presence--2026-12-05)).
+No model ran, and no paid call was made.
 
 ## Counting nested calls on the everyday project owner — 2026-12-04
 
