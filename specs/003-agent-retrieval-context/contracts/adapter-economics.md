@@ -221,21 +221,32 @@ default. [Catalog and instruction text](../spec.md#catalog-and-instruction-text)
 
 ### Usage import
 
-`foundry usage import --host omp|codex --session FILE` (`src/usage.rs`,
+`foundry usage import --host omp|codex|claude-code --session FILE` (`src/usage.rs`,
 `UsageAction::Import` in `src/adapter_cli.rs`) runs offline and opens no store or
-provider. It reads at most 512 MiB with lines of at most 32 MiB; larger input is
+provider. It reads at most 512 MiB, counting a Claude Code session and its sub-agent
+transcripts together, with lines of at most 32 MiB; larger input is
 refused with the existing `usage_input_too_large`, never truncated. Arithmetic is
 checked u64: overflow is `usage_overflow` (exit 1). Output is one JSON object on stdout,
 counters only:
 
 ~~~text
-{"v":1,"host","host_version"|null,"session_sha256","recipe":"omp-v1"|"codex-v1","models":[…],
- "assistant_messages","usage_records",
+{"v":1,"host","host_version"|null,"session_sha256","recipe":"omp-v1"|"codex-v1"|"claude-code-v1","models":[…],
+ "assistant_messages","operator_turns","usage_records",
  "provider_usage":{"input_tokens","cached_input_tokens","cache_write_tokens","output_tokens","reasoning_tokens","total_tokens"},
  "missing":{"<category>":<records lacking it>},"complete":bool,
  "tools":{"<name>":{"calls","result_bytes","result_o200k_estimate","nested":true?}},
- "unattributed_results","unparsed_lines"}
+ "unattributed_results","unparsed_lines",
+ "subagent_files"?,"compaction_boundaries"?,"side_requests":"not_recorded"?,
+ "rules":{"<id>":"live"|"compacted"|"not_seen"}?}
 ~~~
+
+The four fields marked `?` appear only in `claude-code-v1` output, and `rules` only
+with `--rules`. `operator_turns` counts the messages the operator typed into the main
+chat: `omp-v1` counts `user` messages, `codex-v1` counts `event_msg` `user_message`
+events (not `response_item` user messages, which also carry injected instructions),
+and `claude-code-v1` counts main-transcript `user` lines whose `origin.kind` is
+`human` and that are not compaction summaries. Tool results, injected context,
+background notifications and sub-agent prompts never count.
 
 `total_tokens = input_tokens + output_tokens`; cached, cache-write and reasoning tokens
 are subsets and are never added again. `session_sha256` hashes the session file.
@@ -275,6 +286,42 @@ tokenizer.
     necessarily the model. The model saw the wrapper's own output, which stays in the
     wrapper's row. Never add nested bytes to the wrapper's bytes.
   - Owner decision, 2026-12-04: "Amend codex-v1 (A)".
+- **`claude-code-v1`:** the Claude Code transcript is an undocumented host internal,
+  so the recipe reads only the fields named here, ignores other line types, counts a
+  malformed known line in `unparsed_lines` and refuses instead of guessing. It was
+  checked on Claude Code 2.1.334.
+  - Usage: an `assistant` line carries `message.id`, `message.model` and
+    `message.usage`. One provider message is written as one line per content block,
+    each repeating the same usage, so usage counts once per message id; a differing
+    repeat is `usage_conflict` (exit 1). Per message: `input_tokens = input_tokens +
+    cache_creation_input_tokens + cache_read_input_tokens`, `cached =
+    cache_read_input_tokens`, `cache_write = cache_creation_input_tokens`, `output =
+    output_tokens`, `reasoning = output_tokens_details.thinking_tokens`. Lines whose
+    model is `<synthetic>` add nothing. `host_version` is the `version` of the last
+    main-transcript line that records one.
+  - Tools: each `tool_use` block counts once per tool-use id and joins its
+    `tool_result` block by `tool_use_id`. `mcp__context-foundry__<op>` is named
+    `foundry.<op>`; every other name stays as recorded. A Foundry call made through a
+    shell helper stays under the shell tool's name.
+  - Sub-agents: every `*.jsonl` file in `<session>/subagents/`, the folder named after
+    the session file, is read under the same rules and counted in `subagent_files`.
+    `session_sha256` stays the main file's digest. An entry that cannot be read is
+    `usage_input_unreadable` (exit 1), so a total is never silently low.
+  - Compaction: `compaction_boundaries` counts `system` lines with subtype
+    `compact_boundary` in the main transcript. Totals include both sides of each one.
+  - Limit: `side_requests` is always `not_recorded`. Compaction, title and other host
+    side requests are not written to the transcript, so these totals must not be
+    called whole-run provider usage.
+  - Rules: `--rules FILE` takes `{"v":1,"rules":[{"id","text"}]}`, at most 64 KiB,
+    with 1 to 32 rules, unique ids of 1 to 64 letters, digits, `.`, `_` or `-`, and
+    texts of 16 to 4096 bytes. Anything else, or `--rules` with another host, is
+    `usage_rules_invalid` (exit 2) with no rule text in the error. Each rule's exact
+    text, and its JSON-escaped form, is looked for in the tool results, user messages
+    and attachments of the main transcript. `live` means it was last seen after the
+    last compaction boundary, `compacted` only before it, `not_seen` otherwise. A rule
+    seen only by a sub-agent is `not_seen`. There is no `altered` verdict: a rule
+    delivered only as a paraphrase or summary is `not_seen`. The output names ids and
+    verdicts, never rule text.
 
 ### Payload measurement
 
@@ -330,6 +377,13 @@ delivered-token-tranche or general economic-acceptance claim. This does not chan
 arithmetic; missing native reasoning still yields `complete:false`, and native
 entries are not provider-attempt counts. T006 acceptance, default promotion and
 causal/general dollar-savings claims remain out of scope.
+
+A count of attempts that followed a rule is taken over attempts declared
+`rule_reached: true` only. An attempt with `rule_reached: false` is a delivery miss,
+listed by id and never counted as a failure to follow the rule. A minimal pair earns
+credit only when both of its attempts passed. These figures are in
+[`outcome_scoring`](#declared-task-economics); the outcomes behind them stay
+externally reported, not attested by Foundry.
 
 ## Acceptance and improvement claims
 
@@ -809,6 +863,22 @@ and at most four unique shared phases: `bootstrap`, `maintenance`, `retrieval`,
 at most 64 MiB combined and within the existing per-log 16 MiB/10,000-row bounds. Each
 request tuple can be attributed to only one log. Within-log identical retries retain
 ordinary deduplication. Excess, overflow and cross-log attribution conflicts refuse.
+
+An attempt may also carry `"rule_reached": true|false` and `"pair": "<label>"`. The
+operator sets `rule_reached` from what reached the agent, for example a `usage import
+--rules` verdict. A `pair` label follows the attempt ID rules and must name exactly
+two attempts of two different tasks, whose histories differ in one earlier fact; any
+other use is `economics_invalid`. The report adds `outcome_scoring` and changes no
+other figure:
+
+~~~text
+"outcome_scoring":{"rule_gate":{"declared","scored","passed","not_reached":[<attempt id>…]},
+                   "pairs":{"declared","scored","both_passed"}}
+~~~
+
+`rule_gate.scored` counts attempts with `rule_reached: true` and a known outcome.
+`pairs.scored` counts pairs whose two outcomes are known and neither member has
+`rule_reached: false`. A manifest without these fields reports zeros.
 
 Each summary records exact log SHA-256/bytes, known subtotals and missing-field counts.
 An input-only or output-only receipt is partial even though it has some usage. Expected

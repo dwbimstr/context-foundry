@@ -237,12 +237,16 @@ pub enum UsageAction {
     },
     /// Import one host session record (offline counters only; no store).
     Import {
-        /// Host session format: `omp` or `codex`.
+        /// Host session format: `omp`, `codex` or `claude-code`.
         #[arg(long)]
         host: crate::usage::UsageHost,
         /// The host's own session JSONL file.
         #[arg(long)]
         session: PathBuf,
+        /// Claude Code only: rules whose exact text is looked for in the main
+        /// chat, `{"v":1,"rules":[{"id","text"}]}`. Prints verdicts, never text.
+        #[arg(long)]
+        rules: Option<PathBuf>,
     },
 }
 
@@ -667,8 +671,13 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 "{}",
                 serde_json::to_string_pretty(&crate::receipts::summarize(&input)?)?
             ),
-            UsageAction::Import { host, session } => {
-                let summary = crate::usage::import_session(host, &session)?;
+            UsageAction::Import {
+                host,
+                session,
+                rules,
+            } => {
+                let summary =
+                    crate::usage::import_session_with_rules(host, &session, rules.as_deref())?;
                 println!("{}", summary.to_json());
             }
         },

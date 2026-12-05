@@ -35,6 +35,13 @@ struct Attempt {
     outcome: Outcome,
     verification_sha256: Option<String>,
     usage: Log,
+    /// Whether the rule under test reached the agent in this attempt, as the
+    /// operator established it (for example with `usage import --rules`).
+    /// `false` is a delivery miss and is never scored as a failure.
+    rule_reached: Option<bool>,
+    /// A label shared by exactly two attempts of two tasks whose histories
+    /// differ in one earlier fact. The pair is credited only when both pass.
+    pair: Option<String>,
 }
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -136,6 +143,23 @@ pub fn report(path: &Path) -> AResult<Value> {
             completed.insert(&attempt.task);
         }
     }
+    let mut pairs: BTreeMap<&str, Vec<&Attempt>> = BTreeMap::new();
+    for attempt in &manifest.attempts {
+        if let Some(label) = attempt.pair.as_deref() {
+            if !id(label) {
+                return Err(invalid("a pair label follows the attempt ID rules"));
+            }
+            pairs.entry(label).or_default().push(attempt);
+        }
+    }
+    if pairs
+        .values()
+        .any(|members| members.len() != 2 || members[0].task == members[1].task)
+    {
+        return Err(invalid(
+            "a pair label names exactly two attempts of two different tasks",
+        ));
+    }
     let mut phases = BTreeSet::new();
     if manifest.shared.iter().any(|s| !phases.insert(s.phase)) {
         return Err(invalid("shared phases must be unique"));
@@ -232,6 +256,36 @@ pub fn report(path: &Path) -> AResult<Value> {
     add(&mut cached, shared.cached_input_tokens)?;
     let mut tokens = input;
     add(&mut tokens, output)?;
+    // Scoring reads only declared outcomes; it changes no figure above.
+    let known = |a: &Attempt| a.outcome != Outcome::Unknown;
+    let reached = |a: &Attempt| a.rule_reached != Some(false);
+    let gated = || {
+        manifest
+            .attempts
+            .iter()
+            .filter(|a| a.rule_reached.is_some())
+    };
+    let scored = || gated().filter(|a| a.rule_reached == Some(true) && known(a));
+    let scored_pairs = || {
+        pairs
+            .values()
+            .filter(|members| members.iter().all(|a| known(a) && reached(a)))
+    };
+    let outcome_scoring = json!({
+        "rule_gate": {
+            "declared": gated().count(),
+            "scored": scored().count(),
+            "passed": scored().filter(|a| a.outcome == Outcome::Passed).count(),
+            "not_reached": gated().filter(|a| !reached(a)).map(|a| &a.id).collect::<Vec<_>>(),
+        },
+        "pairs": {
+            "declared": pairs.len(),
+            "scored": scored_pairs().count(),
+            "both_passed": scored_pairs()
+                .filter(|members| members.iter().all(|a| a.outcome == Outcome::Passed))
+                .count(),
+        },
+    });
     Ok(
         json!({"v":1,"manifest_sha256":crate::digest(&bytes),"scope":"declared_logs_only",
         "outcomes":"externally_reported_not_attested","attempts":manifest.attempts.len(),"reported_completed_tasks":completions,
@@ -243,6 +297,6 @@ pub fn report(path: &Path) -> AResult<Value> {
         "attempt_subtotals":attempts,"shared_subtotals":shared,"costs":costs,
         "uncached_input_tokens":cache_complete.then(||input.checked_sub(cached)).flatten(),
         "tokens_per_reported_completion":(comparable && token_complete).then(||tokens as f64 / completions as f64),
-        "comparison":"not_performed","logs":rows}),
+        "comparison":"not_performed","outcome_scoring":outcome_scoring,"logs":rows}),
     )
 }

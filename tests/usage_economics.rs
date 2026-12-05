@@ -142,3 +142,152 @@ fn duplicate_request_attribution_invalid_outcomes_and_overflows_are_refused() {
     );
     assert!(report(&save(dir.path(), &manifest())).is_err());
 }
+
+/// One attempt: id, task, outcome, `rule_reached` and `pair`.
+type Row<'a> = (&'a str, &'a str, &'a str, Option<bool>, Option<&'a str>);
+
+/// A manifest of the given attempts, each with its own one-request log.
+fn gated(dir: &Path, rows: &[Row]) -> Value {
+    let attempts: Vec<Value> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, (id, task, outcome, reached, pair))| {
+            let log = format!("{id}.jsonl");
+            write(dir, &log, &[receipt(&format!("r{i}"), 100, 10, 0, 5)]);
+            let mut a = attempt(id, outcome, &log);
+            a["task"] = (*task).into();
+            if let Some(reached) = reached {
+                a["rule_reached"] = (*reached).into();
+            }
+            if let Some(pair) = pair {
+                a["pair"] = (*pair).into();
+            }
+            a
+        })
+        .collect();
+    json!({"v":1,"reuse_completions":1,"attempts":attempts,"shared":[]})
+}
+
+#[test]
+fn rule_gate_scores_only_reached_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = gated(
+        dir.path(),
+        &[
+            ("kept", "t1", "passed", Some(true), None),
+            ("broke", "t2", "failed", Some(true), None),
+            ("never-arrived", "t3", "failed", Some(false), None),
+        ],
+    );
+    let result = report(&save(dir.path(), &m)).unwrap();
+    assert_eq!(
+        result["outcome_scoring"]["rule_gate"],
+        json!({"declared":3,"scored":2,"passed":1,"not_reached":["never-arrived"]})
+    );
+    // The delivery miss is not a rule failure, and its usage still counts.
+    assert_eq!(result["failed_attempts"], 2);
+    assert_eq!(result["attempt_subtotals"]["input_tokens"], 300);
+    assert_eq!(result["attempt_subtotals"]["output_tokens"], 30);
+
+    // An attempt that declares nothing is outside the gate; an unknown
+    // outcome is declared but not scored.
+    let m = gated(
+        dir.path(),
+        &[
+            ("plain", "t1", "passed", None, None),
+            ("open", "t2", "unknown", Some(true), None),
+        ],
+    );
+    let result = report(&save(dir.path(), &m)).unwrap();
+    assert_eq!(
+        result["outcome_scoring"]["rule_gate"],
+        json!({"declared":1,"scored":0,"passed":0,"not_reached":[]})
+    );
+}
+
+#[test]
+fn minimal_pair_needs_both_members() {
+    let dir = tempfile::tempdir().unwrap();
+    // A default answer that is right for only one member earns no pair credit.
+    let m = gated(
+        dir.path(),
+        &[
+            ("keep", "keep-copy", "passed", None, Some("copy")),
+            ("drop", "drop-copy", "failed", None, Some("copy")),
+        ],
+    );
+    let result = report(&save(dir.path(), &m)).unwrap();
+    assert_eq!(
+        result["outcome_scoring"]["pairs"],
+        json!({"declared":1,"scored":1,"both_passed":0})
+    );
+    assert_eq!(
+        result["reported_completed_tasks"], 1,
+        "completion is unchanged"
+    );
+
+    let both = gated(
+        dir.path(),
+        &[
+            ("keep", "keep-copy", "passed", Some(true), Some("copy")),
+            ("drop", "drop-copy", "passed", Some(true), Some("copy")),
+        ],
+    );
+    assert_eq!(
+        report(&save(dir.path(), &both)).unwrap()["outcome_scoring"]["pairs"],
+        json!({"declared":1,"scored":1,"both_passed":1})
+    );
+    // A member whose rule never arrived, or whose outcome is unknown, leaves
+    // the pair declared and unscored.
+    for (outcome, reached) in [("passed", Some(false)), ("unknown", None)] {
+        let m = gated(
+            dir.path(),
+            &[
+                ("keep", "keep-copy", "passed", None, Some("copy")),
+                ("drop", "drop-copy", outcome, reached, Some("copy")),
+            ],
+        );
+        assert_eq!(
+            report(&save(dir.path(), &m)).unwrap()["outcome_scoring"]["pairs"],
+            json!({"declared":1,"scored":0,"both_passed":0})
+        );
+    }
+
+    // A label on one attempt, on three, on two attempts of one task, or blank.
+    let refused: [&[Row]; 4] = [
+        &[
+            ("a", "t1", "passed", None, Some("p")),
+            ("b", "t2", "passed", None, None),
+        ],
+        &[
+            ("a", "t1", "passed", None, Some("p")),
+            ("b", "t2", "passed", None, Some("p")),
+            ("c", "t3", "passed", None, Some("p")),
+        ],
+        &[
+            ("a", "t1", "failed", None, Some("p")),
+            ("b", "t1", "passed", None, Some("p")),
+        ],
+        &[
+            ("a", "t1", "passed", None, Some(" ")),
+            ("b", "t2", "passed", None, Some(" ")),
+        ],
+    ];
+    for rows in refused {
+        let error = report(&save(dir.path(), &gated(dir.path(), rows))).unwrap_err();
+        assert_eq!(error.code(), "economics_invalid");
+    }
+}
+
+#[test]
+fn a_manifest_without_the_new_fields_scores_nothing_and_keeps_its_figures() {
+    let dir = tempfile::tempdir().unwrap();
+    fixture(dir.path());
+    let result = report(&save(dir.path(), &manifest())).unwrap();
+    assert_eq!(
+        result["outcome_scoring"],
+        json!({"rule_gate":{"declared":0,"scored":0,"passed":0,"not_reached":[]},
+            "pairs":{"declared":0,"scored":0,"both_passed":0}})
+    );
+    assert_eq!(result["tokens_per_reported_completion"], 1165.0);
+}

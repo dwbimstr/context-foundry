@@ -1,7 +1,10 @@
 //! Host session usage import (003 adapter-economics § Usage import).
 //!
-//! `foundry usage import --host omp|codex --session FILE` reads one host's
-//! own session record offline: it opens no store and no provider connection.
+//! `foundry usage import --host omp|codex|claude-code --session FILE` reads
+//! one host's own session record offline: it opens no store and no provider
+//! connection. A Claude Code import also reads that session's sub-agent
+//! transcripts and, with `--rules FILE`, says whether each listed rule's
+//! exact text is still in the main chat after the last compaction.
 //! Output is one JSON object of counters only — never content bytes — with
 //! `total_tokens = input_tokens + output_tokens`; cached, cache-write and
 //! reasoning tokens are subsets and are never added again. Totals use
@@ -33,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::adapter_error::{AResult, AdapterError};
@@ -48,11 +51,22 @@ pub const SESSION_MAX_LINE_BYTES: usize = 32 * 1024 * 1024;
 /// The `xd://` device prefix whose writes are Foundry tool calls.
 const FOUNDRY_DEVICE_PREFIX: &str = "xd://mcp__context_foundry_";
 
-/// The host whose session record is imported (`omp` or `codex`).
+/// The MCP server name Foundry registers with Claude Code (`src/bootstrap.rs`).
+const CLAUDE_FOUNDRY_PREFIX: &str = "mcp__context-foundry__";
+/// The model name Claude Code writes on lines it produced itself.
+const CLAUDE_SYNTHETIC_MODEL: &str = "<synthetic>";
+
+/// A rules file is at most 64 KiB with 1 to 32 rules of 16 to 4096 bytes.
+const RULES_MAX_BYTES: usize = 64 * 1024;
+const RULES_MAX: usize = 32;
+const RULE_TEXT_BYTES: std::ops::RangeInclusive<usize> = 16..=4096;
+
+/// The host whose session record is imported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum UsageHost {
     Omp,
     Codex,
+    ClaudeCode,
 }
 
 impl UsageHost {
@@ -60,6 +74,7 @@ impl UsageHost {
         match self {
             Self::Omp => "omp",
             Self::Codex => "codex",
+            Self::ClaudeCode => "claude-code",
         }
     }
 
@@ -67,6 +82,7 @@ impl UsageHost {
         match self {
             Self::Omp => "omp-v1",
             Self::Codex => "codex-v1",
+            Self::ClaudeCode => "claude-code-v1",
         }
     }
 }
@@ -107,6 +123,10 @@ pub struct UsageSummary {
     pub recipe: &'static str,
     pub models: Vec<String>,
     pub assistant_messages: u64,
+    /// Messages the operator typed into the main chat. Tool results, injected
+    /// context, compaction summaries, notifications and sub-agent prompts do
+    /// not count.
+    pub operator_turns: u64,
     pub usage_records: u64,
     pub provider_usage: ProviderUsage,
     /// `<category> -> usage records lacking it`; empty means `complete`.
@@ -115,6 +135,21 @@ pub struct UsageSummary {
     pub tools: BTreeMap<String, ToolCounters>,
     pub unattributed_results: u64,
     pub unparsed_lines: u64,
+    /// `claude-code-v1` only: sub-agent transcripts read beside the session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subagent_files: Option<u64>,
+    /// `claude-code-v1` only: `compact_boundary` lines in the main transcript.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compaction_boundaries: Option<u64>,
+    /// `claude-code-v1` only, always `not_recorded`: compaction, title and
+    /// other host side requests are not in the transcript, so the totals are
+    /// not whole-run provider usage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side_requests: Option<&'static str>,
+    /// `claude-code-v1` with `--rules` only: rule id to `live`, `compacted`
+    /// or `not_seen`. Never rule text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rules: Option<BTreeMap<String, &'static str>>,
 }
 
 impl UsageSummary {
@@ -364,12 +399,13 @@ fn text_parts(content: Option<&Value>) -> String {
     text
 }
 
-/// Working state shared by both recipes.
+/// Working state shared by the recipes.
 struct Import {
     totals: Totals,
     tools: Tools,
     models: BTreeSet<String>,
     assistant_messages: u64,
+    operator_turns: u64,
     host_version: Option<String>,
     unparsed_lines: u64,
 }
@@ -504,6 +540,7 @@ fn import_omp<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> AR
                 let text = text_parts(message.get("content"));
                 out.tools.result(call_id, &text);
             }
+            "user" => out.operator_turns += 1,
             _ => {}
         }
     }
@@ -512,7 +549,8 @@ fn import_omp<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> AR
 
 /// The Codex recipe: the LAST `event_msg` `token_count` with a non-null
 /// `info.total_token_usage` is used once and never summed, because its
-/// values are cumulative; tool results are `response_item`
+/// values are cumulative; operator turns are `event_msg` `user_message`
+/// events; tool results are `response_item`
 /// `function_call_output`/`custom_tool_call_output` entries joined by
 /// `call_id` to `function_call`/`custom_tool_call` names. Codex Desktop in
 /// code mode also logs each MCP call made inside a wrapper such as `exec` as
@@ -550,6 +588,12 @@ fn import_codex<'a>(lines: impl Iterator<Item = &'a [u8]>, out: &mut Import) -> 
                         if let Some(item) = mcp_tool_call(payload, &mut out.unparsed_lines) {
                             mcp_items.push(item);
                         }
+                        continue;
+                    }
+                    // What the operator typed. `response_item` user messages
+                    // also carry injected instructions, so they do not count.
+                    Some("user_message") => {
+                        out.operator_turns += 1;
                         continue;
                     }
                     _ => continue,
@@ -633,52 +677,438 @@ fn mcp_tool_call(
     Some((id.to_owned(), format!("{server}.{tool}"), text))
 }
 
-/// Import one host session file (offline; no store, no provider).
-pub fn import_session(host: UsageHost, path: &Path) -> AResult<UsageSummary> {
-    // Refuse an oversized file by its metadata before reading, then keep the
-    // bounded reader as the second guard (the file may grow in between).
-    let len = std::fs::metadata(path)
-        .map_err(|e| AdapterError::runtime("usage_input_unreadable", e.to_string()))
-        .and_then(|meta| {
-            let len = meta.len();
-            if len > SESSION_MAX_BYTES as u64 {
-                Err(too_large("file", SESSION_MAX_BYTES))
-            } else {
-                Ok(len)
-            }
+/// The five categories out of a Claude Code `message.usage` object. Input is
+/// reported apart from both cache counts, as in `omp-v1`.
+fn claude_usage(object: &Map<String, Value>) -> Result<RecordUsage, ()> {
+    let reasoning = match object.get("output_tokens_details") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(details)) => count_field(details, "thinking_tokens")?,
+        Some(_) => return Err(()),
+    };
+    Ok(RecordUsage {
+        input: count_field(object, "input_tokens")?,
+        cached: count_field(object, "cache_read_input_tokens")?,
+        cache_write: count_field(object, "cache_creation_input_tokens")?,
+        output: count_field(object, "output_tokens")?,
+        reasoning,
+    })
+}
+
+/// The text of one `tool_result` block: string content, or its text parts.
+fn claude_result_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(text)) => text.clone(),
+        other => text_parts(other),
+    }
+}
+
+/// Every string value inside a JSON value, each offered to `visit`.
+fn each_string(value: &Value, visit: &mut impl FnMut(&str)) {
+    match value {
+        Value::String(text) => visit(text),
+        Value::Array(items) => items.iter().for_each(|item| each_string(item, visit)),
+        Value::Object(object) => object.values().for_each(|item| each_string(item, visit)),
+        _ => {}
+    }
+}
+
+/// The rules of one `--rules` file, each with its JSON-escaped form, and the
+/// main-transcript line on which each was last seen.
+struct Rules {
+    /// `(id, text, escaped text)`.
+    rules: Vec<(String, String, String)>,
+    last_seen: Vec<Option<usize>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RulesFile {
+    v: u64,
+    rules: Vec<RuleEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleEntry {
+    id: String,
+    text: String,
+}
+
+fn rules_invalid(message: &'static str) -> AdapterError {
+    // Fixed messages only: a parser error could echo rule text.
+    AdapterError::named("usage_rules_invalid", message)
+}
+
+impl Rules {
+    fn read(path: &Path) -> AResult<Self> {
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .and_then(|file| {
+                file.take(RULES_MAX_BYTES as u64 + 1)
+                    .read_to_end(&mut bytes)
+            })
+            .map_err(|_| rules_invalid("the rules file cannot be read"))?;
+        if bytes.len() > RULES_MAX_BYTES {
+            return Err(rules_invalid("the rules file exceeds 64 KiB"));
+        }
+        let file: RulesFile = serde_json::from_slice(&bytes).map_err(|_| {
+            rules_invalid("the rules file must be {\"v\":1,\"rules\":[{\"id\",\"text\"}]}")
         })?;
-    let mut bytes = Vec::with_capacity(len.min(16 * 1024 * 1024) as usize);
-    std::fs::File::open(path)
-        .and_then(|file| {
-            file.take(SESSION_MAX_BYTES as u64 + 1)
-                .read_to_end(&mut bytes)
-        })
-        .map_err(|e| AdapterError::runtime("usage_input_unreadable", e.to_string()))?;
-    if bytes.len() > SESSION_MAX_BYTES {
+        if file.v != 1 || file.rules.is_empty() || file.rules.len() > RULES_MAX {
+            return Err(rules_invalid("a v1 rules file holds 1 to 32 rules"));
+        }
+        let mut ids = BTreeSet::new();
+        let mut rules = Vec::with_capacity(file.rules.len());
+        for rule in file.rules {
+            let id_ok = (1..=64).contains(&rule.id.len())
+                && rule
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+            if !id_ok || !ids.insert(rule.id.clone()) {
+                return Err(rules_invalid(
+                    "rule ids are unique, 1 to 64 letters, digits, '.', '_' or '-'",
+                ));
+            }
+            if !RULE_TEXT_BYTES.contains(&rule.text.len()) {
+                return Err(rules_invalid("a rule text is 16 to 4096 bytes"));
+            }
+            // Foundry's MCP results are JSON documents, so a delivered rule
+            // appears with its quotes and line breaks escaped.
+            let quoted = serde_json::to_string(&rule.text).unwrap_or_default();
+            let escaped = quoted
+                .get(1..quoted.len().saturating_sub(1))
+                .unwrap_or_default()
+                .to_owned();
+            rules.push((rule.id, rule.text, escaped));
+        }
+        let last_seen = vec![None; rules.len()];
+        Ok(Self { rules, last_seen })
+    }
+
+    /// Note every rule whose exact or JSON-escaped text is in `text`.
+    fn see(&mut self, line: usize, text: &str) {
+        for (seen, (_, exact, escaped)) in self.last_seen.iter_mut().zip(&self.rules) {
+            if text.contains(exact.as_str()) || text.contains(escaped.as_str()) {
+                *seen = Some(line);
+            }
+        }
+    }
+
+    /// `live` after the last compaction boundary, `compacted` only before it,
+    /// `not_seen` otherwise. A summary that paraphrases a rule is `not_seen`.
+    fn verdicts(self, last_boundary: Option<usize>) -> BTreeMap<String, &'static str> {
+        self.rules
+            .into_iter()
+            .zip(self.last_seen)
+            .map(|((id, _, _), seen)| {
+                let verdict = match (seen, last_boundary) {
+                    (None, _) => "not_seen",
+                    (Some(line), Some(boundary)) if line < boundary => "compacted",
+                    (Some(_), _) => "live",
+                };
+                (id, verdict)
+            })
+            .collect()
+    }
+}
+
+/// What a Claude Code import adds to the shared working state.
+#[derive(Default)]
+struct ClaudeCode {
+    /// Usage signature per provider message id.
+    messages: HashMap<String, [Option<u64>; 5]>,
+    tool_uses: HashSet<String>,
+    compaction_boundaries: u64,
+    last_boundary: Option<usize>,
+}
+
+/// The Claude Code recipe over one transcript. One provider message is
+/// written as one line per content block, each repeating the message's
+/// usage, so usage counts once per message id and a call once per tool-use
+/// id. `main` is false for a sub-agent transcript, whose prompts are not
+/// operator turns and whose lines carry no boundary, version or rule sighting.
+fn import_claude_code<'a>(
+    lines: impl Iterator<Item = &'a [u8]>,
+    main: bool,
+    state: &mut ClaudeCode,
+    rules: &mut Option<Rules>,
+    out: &mut Import,
+) -> AResult<()> {
+    for (index, line) in lines.enumerate() {
+        let Some(value) = parse_line(line, &mut out.unparsed_lines) else {
+            continue;
+        };
+        let object = value.as_object().expect("parse_line admits objects only");
+        if main && let Some(version) = object.get("version").and_then(Value::as_str) {
+            out.host_version = Some(version.to_owned());
+        }
+        match object.get("type").and_then(Value::as_str) {
+            Some("assistant") => {
+                let Some(message) = object.get("message").and_then(Value::as_object) else {
+                    out.unparsed_lines += 1;
+                    continue;
+                };
+                let model = message.get("model").and_then(Value::as_str);
+                if model == Some(CLAUDE_SYNTHETIC_MODEL) {
+                    continue;
+                }
+                let id = message
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.is_empty());
+                let usage = message
+                    .get("usage")
+                    .and_then(Value::as_object)
+                    .map(claude_usage);
+                let (Some(id), Some(Ok(usage))) = (id, usage) else {
+                    out.unparsed_lines += 1;
+                    continue;
+                };
+                match state.messages.get(id) {
+                    Some(previous) if *previous != usage.signature() => {
+                        return Err(AdapterError::runtime(
+                            "usage_conflict",
+                            format!(
+                                "message id {} repeats with differing usage",
+                                bounded_entry(id)
+                            ),
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        state.messages.insert(id.to_owned(), usage.signature());
+                        out.assistant_messages += 1;
+                        if let Some(model) = model {
+                            out.models.insert(model.to_owned());
+                        }
+                        out.totals.admit(&usage, false)?;
+                    }
+                }
+                for block in message
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    if block.get("type").and_then(Value::as_str) != Some("tool_use") {
+                        continue;
+                    }
+                    let Some(name) = block.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let call_id = block.get("id").and_then(Value::as_str);
+                    if call_id.is_some_and(|id| !state.tool_uses.insert(id.to_owned())) {
+                        continue;
+                    }
+                    let name = match name.strip_prefix(CLAUDE_FOUNDRY_PREFIX) {
+                        Some(op) if !op.is_empty() => format!("foundry.{op}"),
+                        _ => name.to_owned(),
+                    };
+                    out.tools.by_name.entry(name.clone()).or_default().calls += 1;
+                    if let Some(call_id) = call_id {
+                        out.tools.calls_by_id.insert(call_id.to_owned(), name);
+                    }
+                }
+            }
+            Some("user") => {
+                let typed = object
+                    .get("origin")
+                    .and_then(|origin| origin.get("kind"))
+                    .and_then(Value::as_str)
+                    == Some("human");
+                let summary = object.get("isCompactSummary").and_then(Value::as_bool) == Some(true);
+                if main && typed && !summary {
+                    out.operator_turns += 1;
+                }
+                let content = object.get("message").and_then(|m| m.get("content"));
+                let mut see = |text: &str| {
+                    if let (true, Some(rules)) = (main, rules.as_mut()) {
+                        rules.see(index, text);
+                    }
+                };
+                match content {
+                    Some(Value::String(text)) => see(text),
+                    Some(Value::Array(blocks)) => {
+                        for block in blocks {
+                            match block.get("type").and_then(Value::as_str) {
+                                Some("tool_result") => {
+                                    let text = claude_result_text(block.get("content"));
+                                    see(&text);
+                                    out.tools.result(
+                                        block.get("tool_use_id").and_then(Value::as_str),
+                                        &text,
+                                    );
+                                }
+                                Some("text") => {
+                                    if let Some(text) = block.get("text").and_then(Value::as_str) {
+                                        see(text);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Some("system") if main => {
+                if object.get("subtype").and_then(Value::as_str) == Some("compact_boundary") {
+                    state.compaction_boundaries += 1;
+                    state.last_boundary = Some(index);
+                }
+            }
+            Some("attachment") if main => {
+                if let (Some(rules), Some(attachment)) = (rules.as_mut(), object.get("attachment"))
+                {
+                    each_string(attachment, &mut |text| rules.see(index, text));
+                }
+            }
+            // Titles (`summary`), snapshots and every other line type.
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn unreadable(error: impl ToString) -> AdapterError {
+    AdapterError::runtime("usage_input_unreadable", error.to_string())
+}
+
+/// A file's length, refused when it would take the running total past the
+/// input bound. Checked by metadata before any byte is read. A sub-agent
+/// entry must be a regular file; the session itself may be a pipe, as before.
+fn admit_len(path: &Path, total: &mut u64, regular: bool) -> AResult<u64> {
+    let meta = std::fs::metadata(path).map_err(unreadable)?;
+    if regular && !meta.is_file() {
+        return Err(unreadable(format!(
+            "{} is not a regular file",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        )));
+    }
+    *total = total.saturating_add(meta.len());
+    if *total > SESSION_MAX_BYTES as u64 {
         return Err(too_large("file", SESSION_MAX_BYTES));
     }
-    let session_sha256 = crate::digest(&bytes);
+    Ok(meta.len())
+}
+
+/// Read one admitted file, keeping the bounded reader as the second guard
+/// (the file may grow after its metadata was checked).
+fn read_bounded(path: &Path, len: u64, room: usize) -> AResult<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(len.min(16 * 1024 * 1024) as usize);
+    std::fs::File::open(path)
+        .and_then(|file| file.take(room as u64 + 1).read_to_end(&mut bytes))
+        .map_err(unreadable)?;
+    if bytes.len() > room {
+        return Err(too_large("file", SESSION_MAX_BYTES));
+    }
+    Ok(bytes)
+}
+
+/// The non-empty lines of one file, each within the line bound.
+fn bounded_lines(bytes: &[u8]) -> AResult<impl Iterator<Item = &[u8]> + Clone> {
     let lines = bytes
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty());
-    // Every line's length is checked before either recipe runs, so an
-    // oversized line refuses ahead of any recipe error.
     for line in lines.clone() {
         if line.len() > SESSION_MAX_LINE_BYTES {
             return Err(too_large("line", SESSION_MAX_LINE_BYTES));
         }
     }
+    Ok(lines)
+}
+
+/// The sub-agent transcripts of one Claude Code session: every `*.jsonl`
+/// entry of `<session stem>/subagents/`, in name order. A missing folder is
+/// no sub-agents; an entry that cannot be read refuses, so a total is never
+/// silently low.
+fn subagent_paths(session: &Path) -> AResult<Vec<std::path::PathBuf>> {
+    let folder = session.with_extension("").join("subagents");
+    let entries = match std::fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(unreadable(error)),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(unreadable)?.path();
+        if path.extension().is_some_and(|ext| ext == "jsonl") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+/// Import one host session file (offline; no store, no provider).
+pub fn import_session(host: UsageHost, path: &Path) -> AResult<UsageSummary> {
+    import_session_with_rules(host, path, None)
+}
+
+/// Import one host session file and, for Claude Code, give each rule of
+/// `rules` a presence verdict. A rules file with another host is refused.
+pub fn import_session_with_rules(
+    host: UsageHost,
+    path: &Path,
+    rules: Option<&Path>,
+) -> AResult<UsageSummary> {
+    let mut rules = match (rules, host) {
+        (None, _) => None,
+        (Some(path), UsageHost::ClaudeCode) => Some(Rules::read(path)?),
+        (Some(_), _) => {
+            return Err(rules_invalid(
+                "--rules reads a Claude Code session; this host's recipe gives no verdicts",
+            ));
+        }
+    };
+    // Refuse oversized input by metadata before reading. The sub-agent
+    // transcripts of a Claude Code session share the one bound.
+    let mut total = 0;
+    let len = admit_len(path, &mut total, false)?;
+    let subagents = match host {
+        UsageHost::ClaudeCode => subagent_paths(path)?,
+        _ => Vec::new(),
+    };
+    let mut subagent_lens = Vec::with_capacity(subagents.len());
+    for subagent in &subagents {
+        subagent_lens.push(admit_len(subagent, &mut total, true)?);
+    }
+    let bytes = read_bounded(path, len, SESSION_MAX_BYTES)?;
+    let session_sha256 = crate::digest(&bytes);
+    // Every line's length is checked before a recipe runs, so an oversized
+    // line refuses ahead of any recipe error.
+    let lines = bounded_lines(&bytes)?;
     let mut out = Import {
         totals: Totals::default(),
         tools: Tools::default(),
         models: BTreeSet::new(),
         assistant_messages: 0,
+        operator_turns: 0,
         host_version: None,
         unparsed_lines: 0,
     };
+    let mut claude = None;
     match host {
         UsageHost::Omp => import_omp(lines, &mut out)?,
         UsageHost::Codex => import_codex(lines, &mut out)?,
+        UsageHost::ClaudeCode => {
+            let mut state = ClaudeCode::default();
+            import_claude_code(lines, true, &mut state, &mut rules, &mut out)?;
+            let mut room = SESSION_MAX_BYTES - bytes.len();
+            for (subagent, len) in subagents.iter().zip(subagent_lens) {
+                let bytes = read_bounded(subagent, len, room)?;
+                room -= bytes.len();
+                import_claude_code(
+                    bounded_lines(&bytes)?,
+                    false,
+                    &mut state,
+                    &mut rules,
+                    &mut out,
+                )?;
+            }
+            claude = Some(state);
+        }
     }
     if out.totals.records == 0 {
         return Err(AdapterError::runtime(
@@ -698,6 +1128,7 @@ pub fn import_session(host: UsageHost, path: &Path) -> AResult<UsageSummary> {
         .into_iter()
         .map(|(category, records)| (category.to_owned(), records))
         .collect();
+    let last_boundary = claude.as_ref().and_then(|state| state.last_boundary);
     Ok(UsageSummary {
         v: 1,
         host: host.as_str(),
@@ -706,6 +1137,7 @@ pub fn import_session(host: UsageHost, path: &Path) -> AResult<UsageSummary> {
         recipe: host.recipe(),
         models: out.models.into_iter().collect(),
         assistant_messages: out.assistant_messages,
+        operator_turns: out.operator_turns,
         usage_records: out.totals.records,
         provider_usage: ProviderUsage {
             input_tokens: out.totals.input,
@@ -720,5 +1152,9 @@ pub fn import_session(host: UsageHost, path: &Path) -> AResult<UsageSummary> {
         tools: out.tools.by_name,
         unattributed_results: out.tools.unattributed_results,
         unparsed_lines: out.unparsed_lines,
+        subagent_files: claude.as_ref().map(|_| subagents.len() as u64),
+        compaction_boundaries: claude.as_ref().map(|state| state.compaction_boundaries),
+        side_requests: claude.as_ref().map(|_| "not_recorded"),
+        rules: rules.map(|rules| rules.verdicts(last_boundary)),
     })
 }
