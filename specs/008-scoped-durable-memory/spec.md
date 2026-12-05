@@ -344,6 +344,27 @@ Assign the entry ID in Foundry. An exact retry returns the existing receipt,
 including whether the entry has since been superseded. Other writes require
 the current task revision. All existing workspace and size limits apply.
 
+A capture may state its place in an exchange: `turn_id` (the client's own
+identity for the turn, such as a host message ID), `role` (`operator`,
+`assistant` or `tool`) and `answers` (an earlier entry of the same notebook
+that the turn replies to). Each joins the capture's identity only when
+supplied. A capture without them keeps the ID it always had, and the same words
+answering two entries are kept twice. One turn ID holds one text: other words
+under it are refused unless the capture names the earlier one in `supersedes`.
+A role is the caller's statement and certifies nothing. An omitted role stays
+absent and is never filled in. Readbacks report a saved role beside the author.
+
+Any entry may name the earlier entry it answers. A decision that names a
+question answers it. A non-decision entry that names a question with `closes`
+set to `declined` or `abandoned` closes it without an answer. Readbacks give
+each question a `question_state` (`open`, `answered`, `declined` or
+`abandoned`) and the closing entry, and a finishing review leaves closed
+questions out. A question is closed once; a correction supersedes the closing
+entry. A question that supersedes an open question keeps the first wording's
+ID as `question_id`, and a closed question cannot be reworded. Deselecting a
+question hides it and does not answer it. Capture remains an explicit caller
+write: no hook or transcript reader saves a turn.
+
 Keep separately attributed accounts visible until an explicit correction names
 the earlier capture. Show the correction in the current view and make the
 earlier original available by ID. A long capture initially displays a verbatim

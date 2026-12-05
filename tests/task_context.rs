@@ -123,7 +123,7 @@ fn proposal_scope_survives_new_wording_but_not_a_replaced_decision() {
     );
     review(json!({"op":"mark_reviewed","review_token":accepted_brief["review_token"]}));
     assert_eq!(review(json!({"op":"review_brief"}))["items"], json!([]));
-    assert!(run(&engine, Some(receipt), accept.clone()).is_err());
+    assert!(run(&engine, Some(receipt), json!({"op":"clarify_proposal","expected_revision":proposal["revision"],"author":"Jo","text":"Set this aside.","disposition":"dismiss"})).is_err());
     let newer = run(
         &engine,
         Some("newer"),
@@ -5836,7 +5836,46 @@ fn handoff_commits_original_decision_and_question_as_one_revision() {
     ] {
         assert!(view.contains(text))
     }
-    assert!(call(&engine, checkpoint.clone()).is_err());
+    // A handoff without `role` or `answers` keeps the entry ID it had before
+    // those fields existed: the digest of the entry as it was serialized then.
+    let before = concat!(
+        r#"{"id":"","kind":"decision","text":"Keep a signed receipt.","author":"Editor","#,
+        r#""provenance":"Meeting","source_links":[],"supersedes":null,"action_key":null}"#
+    );
+    let digest = context_foundry::digest(before.as_bytes());
+    assert_eq!(id, format!("handoff-{}", &digest[..24]));
+    // A lost acknowledgement: the identical request is answered, not refused.
+    let entries = |engine: &Engine| {
+        let seen = call(engine, json!({"op":"inspect"})).unwrap();
+        (
+            seen["revision"].clone(),
+            seen["entries"].as_array().unwrap().len(),
+        )
+    };
+    let saved = entries(&engine);
+    let retry = call(&engine, checkpoint.clone()).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["revision"], revision);
+    assert_eq!(retry["decision_entry_id"], result["decision_entry_id"]);
+    assert_eq!(retry["question_entry_id"], result["question_entry_id"]);
+    assert_eq!(retry["entry_id"], result["entry_id"]);
+    assert_eq!(retry["historical"], false);
+    assert_eq!(entries(&engine), saved);
+    // Any difference in content is still a conflict, and so is a part-saved handoff.
+    let mut other = checkpoint.clone();
+    other["decision"] = json!("Keep no receipt.");
+    assert!(matches!(
+        call(&engine, other),
+        Err(FoundryError::Conflict(_))
+    ));
+    let mut partial = checkpoint.clone();
+    partial["question"] = json!("Who files the receipt?");
+    assert!(matches!(
+        call(&engine, partial),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert_eq!(entries(&engine), saved);
+    let original = checkpoint.clone();
     checkpoint["expected_revision"] = json!(revision);
     checkpoint["supersedes"] = json!(id);
     checkpoint["decision"] = json!("Keep a dated signed receipt.");
@@ -5845,6 +5884,675 @@ fn handoff_commits_original_decision_and_question_as_one_revision() {
     assert!(correction["revision"].as_u64().unwrap() > revision);
     let result = call(&engine, json!({"op":"inspect"})).unwrap().to_string();
     assert!(result.contains(id));
+    // A retry of the first handoff after the correction reports history.
+    let late = call(&engine, original).unwrap();
+    assert_eq!(late["outcome"], "existing");
+    assert_eq!(late["historical"], true);
+    assert_eq!(late["revision"], correction["revision"]);
+    assert_eq!(late["decision_entry_id"], id);
+
+    // A handoff may state its role and the question its decision answers.
+    let open = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let question = open["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "question")
+        .unwrap();
+    assert_eq!(question["question_state"], "open");
+    let answer = call(&engine, json!({"op":"handoff","title":"Release review","expected_revision":late["revision"],
+        "source":"Meeting","author":"Editor","role":"operator","decision":"The editor confirms receipt.",
+        "original":"Editor: I will confirm it.","answers":question["id"]}))
+    .unwrap();
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let row = |id: &Value| {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| &e["id"] == id)
+            .unwrap()
+    };
+    let asked = row(&question["id"]);
+    assert_eq!(asked["question_state"], "answered");
+    assert_eq!(
+        asked["closed_by"],
+        json!({"entry_id":answer["decision_entry_id"],"author":"Editor","role":"operator"})
+    );
+    assert_eq!(row(&answer["decision_entry_id"])["role"], "operator");
+    assert_eq!(row(&answer["decision_entry_id"])["answers"], question["id"]);
+    assert_eq!(row(&answer["entry_id"])["role"], "operator");
+    assert!(row(&answer["entry_id"]).get("answers").is_none());
+}
+
+#[test]
+fn exchange_turns_keep_identical_replies_apart_and_retries_single() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let capture = |revision: &Value, mut fields: Value| {
+        fields["op"] = json!("capture");
+        fields["source"] = json!("chat");
+        fields["expected_revision"] = revision.clone();
+        call(&engine, fields)
+    };
+    let revision = || call(&engine, json!({"op":"inspect"})).unwrap()["revision"].clone();
+    // A capture without the new fields keeps the five-field identity it always had.
+    let plain = capture(&json!(created), json!({"text":"Plain note.","author":"Mo"})).unwrap();
+    let old = serde_json::to_vec(&(
+        "chat",
+        "Mo",
+        "Plain note.",
+        None::<&str>,
+        Vec::<&str>::new(),
+    ))
+    .unwrap();
+    assert_eq!(
+        plain["entry_id"],
+        format!("capture-{}", context_foundry::digest(&old))
+    );
+    let a = capture(&plain["revision"], json!({"text":"Offer A: keep the draft.","author":"Assistant","role":"assistant","turn_id":"m-1"})).unwrap();
+    let b = capture(&a["revision"], json!({"text":"Offer B: keep the signed copy.","author":"Assistant","role":"assistant","turn_id":"m-2"})).unwrap();
+    // The same words from the same author under the same source, answering two offers.
+    let keep = |revision: &Value, answers: &Value| {
+        capture(
+            revision,
+            json!({"text":"Keep that one.","author":"Mo","role":"operator","answers":answers}),
+        )
+    };
+    let first = keep(&b["revision"], &a["entry_id"]).unwrap();
+    let second = keep(&first["revision"], &b["entry_id"]).unwrap();
+    assert_ne!(first["entry_id"], second["entry_id"]);
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let row = |view: &Value, id: &Value| {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| &e["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(&view, &first["entry_id"])["answers"], a["entry_id"]);
+    assert_eq!(row(&view, &second["entry_id"])["answers"], b["entry_id"]);
+    assert_eq!(row(&view, &second["entry_id"])["role"], "operator");
+    assert_eq!(row(&view, &a["entry_id"])["role"], "assistant");
+    assert_eq!(row(&view, &a["entry_id"])["turn_id"], "m-1");
+    // A missing role stays missing; the author is still reported.
+    let untagged = row(&view, &plain["entry_id"]);
+    assert_eq!(untagged["author"], "Mo");
+    for key in ["role", "turn_id", "answers", "closes"] {
+        assert!(untagged.get(key).is_none(), "{key}");
+    }
+
+    // A retried turn stays one capture, whatever revision the retry carries.
+    let turn = json!({"text":"Yes.","author":"Mo","turn_id":"m-7"});
+    let saved = capture(&second["revision"], turn.clone()).unwrap();
+    let retry = capture(&second["revision"], turn).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["entry_id"], saved["entry_id"]);
+    assert_eq!(retry["capture_revision"], saved["capture_revision"]);
+    assert_eq!(retry["revision"], saved["revision"]);
+    let held = |turn: &str| {
+        call(&engine, json!({"op":"inspect"})).unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["turn_id"] == turn)
+            .count()
+    };
+    assert_eq!(held("m-7"), 1);
+    // One turn ID holds one text.
+    let at = revision();
+    assert!(matches!(
+        capture(&at, json!({"text":"No.","author":"Mo","turn_id":"m-7"})),
+        Err(FoundryError::Conflict(_))
+    ));
+    // A reply must name an entry the notebook holds.
+    assert!(matches!(
+        capture(
+            &at,
+            json!({"text":"Keep that one.","author":"Mo","answers":"capture-missing"})
+        ),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        capture(
+            &at,
+            json!({"text":"Dropped.","author":"Mo","closes":"abandoned"})
+        ),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    assert_eq!(revision(), at);
+    assert_eq!(held("m-7"), 1);
+    // A correction names the turn it replaces.
+    let fixed = capture(
+        &at,
+        json!({"text":"No.","author":"Mo","turn_id":"m-7","supersedes":saved["entry_id"]}),
+    )
+    .unwrap();
+    assert_eq!(fixed["outcome"], "committed");
+    // The same turn under another source holds the same text, so it is kept;
+    // the replaced words and any other words are refused.
+    let mut mirrored = json!({"op":"capture","expected_revision":fixed["revision"],"source":"export","text":"No.","author":"Mo","turn_id":"m-7"});
+    let mirror = call(&engine, mirrored.clone()).unwrap();
+    assert_ne!(mirror["entry_id"], fixed["entry_id"]);
+    mirrored["expected_revision"] = mirror["revision"].clone();
+    for other in ["Yes.", "Maybe."] {
+        mirrored["text"] = json!(other);
+        assert!(matches!(
+            call(&engine, mirrored.clone()),
+            Err(FoundryError::Conflict(_))
+        ));
+    }
+    let fixed = mirror;
+    // Two turns with the same words stay apart.
+    let eight = capture(
+        &fixed["revision"],
+        json!({"text":"Agreed.","author":"Mo","turn_id":"m-8"}),
+    )
+    .unwrap();
+    let nine = capture(
+        &eight["revision"],
+        json!({"text":"Agreed.","author":"Mo","turn_id":"m-9"}),
+    )
+    .unwrap();
+    assert_ne!(eight["entry_id"], nine["entry_id"]);
+    // A turn ID belongs to a captured original only.
+    let mut noted = add("noted", "observation", "Typed by hand.");
+    noted["entry"]["turn_id"] = json!("m-10");
+    assert!(matches!(
+        apply(&engine, nine["revision"].as_u64().unwrap(), json!([noted])),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    drop(engine);
+    // The exchange reads back the same after a restart.
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let reopened = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    assert_eq!(
+        row(&reopened, &second["entry_id"])["answers"],
+        b["entry_id"]
+    );
+    assert_eq!(row(&reopened, &fixed["entry_id"])["turn_id"], "m-7");
+    assert_eq!(row(&reopened, &fixed["entry_id"])["provenance"], "export");
+}
+
+#[test]
+fn speaker_role_is_typed_and_never_defaulted() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let said = |id: &str, role: Option<&str>| {
+        let mut edit = add(id, "decision", "Use the signed receipt.");
+        if let Some(role) = role {
+            edit["entry"]["role"] = json!(role);
+        }
+        edit
+    };
+    let mut unknown = add("noted", "observation", "Use the signed receipt.");
+    unknown["entry"]["role"] = json!("system");
+    let refused = task_context::parse(json!({"workspace_id":e.wid,"task_id":"investigation",
+        "command":{"op":"apply","expected_revision":created,"edits":[unknown]}}));
+    assert!(matches!(refused, Err(FoundryError::InvalidArgument(_))));
+    let revision = apply(
+        &engine,
+        created,
+        json!([
+            said("by-assistant", Some("assistant")),
+            said("by-operator", Some("operator")),
+            said("unsaid", None),
+            said("by-tool", Some("tool"))
+        ]),
+    )
+    .unwrap()["revision"]
+        .clone();
+    let role = |rows: &Value, key: &str, id: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row[key] == id)
+            .unwrap_or_else(|| panic!("{id} missing"))
+            .get("role")
+            .cloned()
+    };
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+    let found = call(&engine, json!({"op":"search","expected_revision":revision,"query":"signed receipt","limit":8,"max_bytes":8192})).unwrap();
+    for (rows, key) in [
+        (&view["entries"], "id"),
+        (&seen["entries"], "id"),
+        (&found["hits"], "entry_id"),
+    ] {
+        assert_eq!(role(rows, key, "by-assistant"), Some(json!("assistant")));
+        assert_eq!(role(rows, key, "by-operator"), Some(json!("operator")));
+        assert_eq!(role(rows, key, "by-tool"), Some(json!("tool")));
+        assert_eq!(role(rows, key, "unsaid"), None);
+    }
+    let peek = |id: &str| {
+        call(
+            &engine,
+            json!({"op":"peek","entry_id":id,"offset":0,"bytes":64}),
+        )
+        .unwrap()
+    };
+    assert_eq!(peek("by-assistant")["role"], "assistant");
+    assert!(peek("unsaid").get("role").is_none());
+    // A decision citation names the speaker's role when one was saved.
+    let recall = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"find_decisions","text":"Use the signed receipt."}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap();
+    let candidates = recall["candidates"].as_array().unwrap();
+    assert!(!candidates.is_empty(), "{recall}");
+    for candidate in candidates {
+        let id = candidate["entry_id"].as_str().unwrap();
+        let expected = match id {
+            "by-assistant" => Some(json!("assistant")),
+            "by-operator" => Some(json!("operator")),
+            "by-tool" => Some(json!("tool")),
+            _ => None,
+        };
+        assert_eq!(candidate.get("role").cloned(), expected, "{id}");
+        assert_eq!(candidate["author"], "sandbox operator");
+    }
+    assert!(
+        candidates.iter().any(|c| c["role"] == "assistant"),
+        "{recall}"
+    );
+    // A finishing review's advice carries the role beside the author.
+    let mut work = add("check", "work", "Check the receipt.");
+    work["entry"]["role"] = json!("tool");
+    let revision =
+        apply(&engine, revision.as_u64().unwrap(), json!([work])).unwrap()["revision"].clone();
+    let advice = call(&engine, json!({"op":"review","expected_revision":revision,"paths":[],"finishing":true,"max_bytes":4096})).unwrap();
+    assert_eq!(advice["advice"][0]["entry_id"], "check");
+    assert_eq!(advice["advice"][0]["role"], "tool");
+}
+
+#[test]
+fn questions_close_as_answered_declined_or_abandoned_and_keep_identity_when_reworded() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let with = |mut edit: Value, fields: Value| {
+        for (key, value) in fields.as_object().unwrap() {
+            edit["entry"][key] = value.clone();
+        }
+        edit
+    };
+    let write = |revision: &Value, edits: Value| apply(&engine, revision.as_u64().unwrap(), edits);
+    let question = |id: &str| {
+        let view = call(&engine, json!({"op":"render","max_bytes":16384})).unwrap();
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap_or_else(|| panic!("{id} is not shown"))
+            .clone()
+    };
+    let inspected = |id: &str| {
+        let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+        seen["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let asked = write(
+        &json!(created),
+        json!([
+            add("q1", "question", "Who signs the receipt?"),
+            add("q2", "question", "Do we need a courier?"),
+            add("q3", "question", "Should the archive move?"),
+            add("q4", "question", "Who pays?")
+        ]),
+    )
+    .unwrap();
+    // A reply that is not a decision leaves the question open.
+    let replied = write(
+        &asked["revision"],
+        json!([with(
+            add("reply", "observation", "Asking finance."),
+            json!({"answers":"q1","role":"operator"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["question_state"], "open");
+    assert!(question("q1").get("closed_by").is_none());
+    assert_eq!(question("reply")["answers"], "q1");
+    let closed = write(
+        &replied["revision"],
+        json!([
+            with(
+                add("d1", "decision", "The editor signs."),
+                json!({"answers":"q1","role":"operator"})
+            ),
+            with(
+                add("o2", "observation", "The owner chose not to say."),
+                json!({"answers":"q2","closes":"declined"})
+            ),
+            with(
+                add("o3", "observation", "Dropped with the move."),
+                json!({"answers":"q3","closes":"abandoned"})
+            )
+        ]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["question_state"], "answered");
+    assert_eq!(
+        question("q1")["closed_by"],
+        json!({"entry_id":"d1","author":"sandbox operator","role":"operator"})
+    );
+    assert_eq!(question("q2")["question_state"], "declined");
+    assert_eq!(
+        question("q2")["closed_by"],
+        json!({"entry_id":"o2","author":"sandbox operator"})
+    );
+    assert_eq!(question("q3")["question_state"], "abandoned");
+    assert_eq!(question("q4")["question_state"], "open");
+    assert_eq!(question("o2")["kind"], "observation");
+    assert_eq!(question("o2")["closes"], "declined");
+    // A first wording is its own identity and says nothing more.
+    assert!(question("q1").get("question_id").is_none());
+    // Only the question nobody closed is an open question at finishing.
+    let finishing = |revision: &Value| {
+        call(&engine, json!({"op":"review","expected_revision":revision,"paths":[],"finishing":true,"max_bytes":8192})).unwrap()
+    };
+    let open: Vec<Value> = finishing(&closed["revision"])["advice"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["trigger"] == "open_question")
+        .map(|a| a["entry_id"].clone())
+        .collect();
+    assert_eq!(open, [json!("q4")]);
+
+    // Each refusal names its reason and writes nothing.
+    let at = closed["revision"].clone();
+    let refused: [(Value, bool); 9] = [
+        // A second answer to an answered question.
+        (
+            with(
+                add("d1b", "decision", "The clerk signs."),
+                json!({"answers":"q1"}),
+            ),
+            true,
+        ),
+        // A second close of a declined question.
+        (
+            with(
+                add("o2b", "observation", "Dropped."),
+                json!({"answers":"q2","closes":"abandoned"}),
+            ),
+            true,
+        ),
+        // A decision cannot be a decline.
+        (
+            with(
+                add("d4", "decision", "Nobody pays."),
+                json!({"answers":"q4","closes":"declined"}),
+            ),
+            false,
+        ),
+        // `closes` needs a question to close.
+        (
+            with(
+                add("o4", "observation", "Dropped."),
+                json!({"closes":"abandoned"}),
+            ),
+            false,
+        ),
+        (
+            with(
+                add("o5", "observation", "Dropped."),
+                json!({"answers":"reply","closes":"abandoned"}),
+            ),
+            false,
+        ),
+        // A closed question cannot be reworded.
+        (
+            with(
+                add("q3b", "question", "Should the archive move north?"),
+                json!({"supersedes":"q3"}),
+            ),
+            false,
+        ),
+        // A reply must name an entry the notebook holds, and not itself.
+        (
+            with(
+                add("o6", "observation", "Agreed."),
+                json!({"answers":"nowhere"}),
+            ),
+            false,
+        ),
+        (
+            with(add("o7", "observation", "Agreed."), json!({"answers":"o7"})),
+            false,
+        ),
+        (
+            with(
+                add("o8", "observation", "Agreed."),
+                json!({"answers":"not an id"}),
+            ),
+            false,
+        ),
+    ];
+    for (edit, conflict) in refused {
+        let id = edit["entry"]["id"].clone();
+        let result = write(&at, json!([edit]));
+        match (conflict, &result) {
+            (true, Err(FoundryError::Conflict(_)))
+            | (false, Err(FoundryError::InvalidArgument(_))) => {}
+            _ => panic!("{id}: {result:?}"),
+        }
+    }
+    assert_eq!(inspected("q1")["question_state"], "answered");
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        at
+    );
+
+    // Hiding a question does not answer it.
+    let hidden = write(
+        &at,
+        json!([{"op":"select","entry_id":"q4","selected":false}]),
+    )
+    .unwrap();
+    assert_eq!(inspected("q4")["question_state"], "open");
+    assert_eq!(inspected("q4")["view"]["selected"], false);
+    // A corrected answer keeps the question answered.
+    let corrected = write(
+        &hidden["revision"],
+        json!([with(
+            add("d1c", "decision", "The deputy editor signs."),
+            json!({"answers":"q1","supersedes":"d1"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["closed_by"]["entry_id"], "d1c");
+    // Superseding the answer without naming the question reopens it.
+    let reopened = write(
+        &corrected["revision"],
+        json!([with(
+            add("d1d", "decision", "Signing is postponed."),
+            json!({"supersedes":"d1c"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["question_state"], "open");
+    // A reworded open question keeps one identity; answering the old wording answers it.
+    let reworded = write(
+        &reopened["revision"],
+        json!([with(
+            add("q1b", "question", "Who signs the dated receipt?"),
+            json!({"supersedes":"q1"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1b")["question_id"], "q1");
+    assert_eq!(question("q1b")["question_state"], "open");
+    let answered = write(
+        &reworded["revision"],
+        json!([with(
+            add("d5", "decision", "The editor signs the dated receipt."),
+            json!({"answers":"q1"})
+        )]),
+    )
+    .unwrap();
+    let current = question("q1b");
+    assert_eq!(current["question_id"], "q1");
+    assert_eq!(current["question_state"], "answered");
+    assert_eq!(current["closed_by"]["entry_id"], "d5");
+    assert_eq!(inspected("q1")["historical"], true);
+    assert_eq!(inspected("q1")["question_state"], "answered");
+    // A question and its answer may arrive in one batch; the reverse order is refused.
+    assert!(matches!(
+        write(
+            &answered["revision"],
+            json!([
+                with(
+                    add("d6", "decision", "Finance pays."),
+                    json!({"answers":"q6"})
+                ),
+                add("q6", "question", "Who pays the courier?")
+            ]),
+        ),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    write(
+        &answered["revision"],
+        json!([
+            add("q6", "question", "Who pays the courier?"),
+            with(
+                add("d6", "decision", "Finance pays."),
+                json!({"answers":"q6"})
+            )
+        ]),
+    )
+    .unwrap();
+    assert_eq!(question("q6")["question_state"], "answered");
+    // Answering the current wording closes the same question as answering the first.
+    let latest = call(&engine, json!({"op":"inspect"})).unwrap()["revision"].clone();
+    let renamed = write(
+        &latest,
+        json!([
+            add("q7", "question", "Who files it?"),
+            with(
+                add("q7b", "question", "Who files the receipt?"),
+                json!({"supersedes":"q7"})
+            ),
+            with(
+                add("d7", "decision", "The clerk files it."),
+                json!({"answers":"q7b"})
+            )
+        ]),
+    )
+    .unwrap();
+    assert_eq!(question("q7b")["question_state"], "answered");
+    assert_eq!(question("q7b")["closed_by"]["entry_id"], "d7");
+    assert_eq!(inspected("q7")["question_state"], "answered");
+    assert!(matches!(
+        write(
+            &renamed["revision"],
+            json!([with(
+                add("d7b", "decision", "The editor files it."),
+                json!({"answers":"q7"})
+            )]),
+        ),
+        Err(FoundryError::Conflict(_))
+    ));
+    drop(engine);
+    // State is derived on read, so it survives a restart and a restored view.
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+    let state = |id: &str| {
+        seen["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()["question_state"]
+            .clone()
+    };
+    assert_eq!(
+        [
+            state("q1b"),
+            state("q2"),
+            state("q3"),
+            state("q4"),
+            state("q6")
+        ],
+        ["answered", "declined", "abandoned", "open", "answered"]
+    );
+}
+
+#[test]
+fn identical_clarify_proposal_retry_returns_existing() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let run = |task: Option<&str>, command: Value| {
+        let mut args = json!({"workspace_id":e.wid,"command":command});
+        if let Some(task) = task {
+            args["task_id"] = json!(task);
+        }
+        engine.task_context(&task_context::parse(args)?, &Control::unbounded())
+    };
+    apply(
+        &engine,
+        create(&engine),
+        json!([add(
+            "keep",
+            "decision",
+            "Require orchard cleanup to wait for the growers."
+        )]),
+    )
+    .unwrap();
+    let proposal = run(None, json!({"op":"propose_change","text":"Can orchard cleanup preserve the golden harvest?","author":"Jo","source":"Planning chat"})).unwrap();
+    let id = proposal["task_id"].as_str().unwrap();
+    let accept = json!({"op":"clarify_proposal","expected_revision":proposal["revision"],"disposition":"accept",
+        "scope_token":proposal["candidates"][0]["scope_token"],"author":"Jo","text":"Assess the growers' rule."});
+    let ack = run(Some(id), accept.clone()).unwrap();
+    assert_eq!(ack["outcome"], "committed");
+    // The acknowledgement was lost: the same answer at the revision held before it.
+    let retry = run(Some(id), accept.clone()).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["revision"], ack["revision"]);
+    let impact = run(Some(id), json!({"op":"proposal_impact"})).unwrap();
+    assert_eq!(impact["revision"], ack["revision"]);
+    assert_eq!(impact["scope_status"], "confirmed_scope");
+    // Any other answer at the old revision is still a conflict.
+    let mut reworded = accept.clone();
+    reworded["text"] = json!("Assess the rule.");
+    let dismiss = json!({"op":"clarify_proposal","expected_revision":proposal["revision"],"disposition":"dismiss","author":"Jo","text":"Set this aside."});
+    for other in [reworded, dismiss.clone()] {
+        assert!(matches!(
+            run(Some(id), other),
+            Err(FoundryError::Conflict(_))
+        ));
+    }
+    assert_eq!(
+        run(Some(id), json!({"op":"proposal_impact"})).unwrap()["revision"],
+        ack["revision"]
+    );
+    // Once a newer answer is saved, the older one no longer matches the latest.
+    let mut current = dismiss;
+    current["expected_revision"] = ack["revision"].clone();
+    let dismissed = run(Some(id), current).unwrap();
+    assert!(matches!(
+        run(Some(id), accept),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert_eq!(
+        run(Some(id), json!({"op":"proposal_impact"})).unwrap()["revision"],
+        dismissed["revision"]
+    );
 }
 
 #[tokio::test]

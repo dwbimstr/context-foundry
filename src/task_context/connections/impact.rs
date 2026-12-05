@@ -378,9 +378,12 @@ struct ReviewedPassage<'a> {
 impl ReviewedPassage<'_> {
     fn citation(&self, origin: &Task) -> Value {
         let [start, end] = self.review.prior_span;
-        json!({"entry_id":self.prior.entry.id,"task_id":origin.task_id,"author":self.prior.entry.author,
+        with_role(
+            &self.prior.entry,
+            json!({"entry_id":self.prior.entry.id,"task_id":origin.task_id,"author":self.prior.entry.author,
             "source":self.prior.entry.provenance,"offset":start,"end":end,"quote":self.prior.entry.text[start..end],
-            "reviewed_by":self.review.author,"review_revision":self.review.revision,"handle":self.handle.as_ref().map(ToString::to_string)})
+            "reviewed_by":self.review.author,"review_revision":self.review.revision,"handle":self.handle.as_ref().map(ToString::to_string)}),
+        )
     }
 
     fn relation(&self, item: &StoredEntry) -> FResult<Option<&'static str>> {
@@ -488,7 +491,7 @@ impl Task {
         author: &str,
     ) -> FResult<()> {
         self.edit(&Edit::Add {
-            entry: Entry {
+            entry: Box::new(Entry {
                 id: "original".into(),
                 kind: Kind::Question,
                 text: original.into(),
@@ -499,10 +502,22 @@ impl Task {
                 action_key: None,
                 assertions: vec![],
                 relies_on: None,
-            },
+                turn_id: None,
+                role: None,
+                answers: None,
+                closes: None,
+            }),
         })?;
         self.proposal = Some(ProposalState::default());
         Ok(())
+    }
+
+    /// Whether `answer` repeats the proposal's latest saved answer exactly.
+    pub(in crate::task_context) fn latest_answer_is(&self, answer: &ProposalAnswer) -> bool {
+        self.proposal
+            .as_ref()
+            .and_then(|state| state.answers.last())
+            .is_some_and(|saved| saved.answer == *answer)
     }
 
     pub(in crate::task_context) fn answer_proposal(

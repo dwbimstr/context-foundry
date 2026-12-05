@@ -18,7 +18,7 @@ Evidence: src/task_context/connections/impact.rs `Task::answer_proposal`, src/ta
 ### Requirement: An identical clarify_proposal retry returns the saved answer
 A `clarify_proposal` at a stale `expected_revision` whose `disposition`, `author`, `text` and `scope_token` equal the proposal's latest saved answer SHALL record nothing and return `outcome: existing` with the current revision.
 
-Evidence: proposed in src/task_context.rs `Engine::task_mutate` · tests/task_context.rs::identical_clarify_proposal_retry_returns_existing
+Evidence: src/task_context.rs `Engine::task_mutate`, src/task_context/connections/impact.rs `Task::latest_answer_is` · tests/task_context.rs::identical_clarify_proposal_retry_returns_existing
 
 #### Scenario: A lost acknowledgement is retried
 - **WHEN** an accept is repeated, identical, with the revision the proposal had before the first accept
@@ -27,7 +27,7 @@ Evidence: proposed in src/task_context.rs `Engine::task_mutate` · tests/task_co
 ### Requirement: A quoted entry names its speaker's role when one was saved
 Every quoted saved passage that carries an `author` in a decision-recall reply (`find_decisions` candidates and leads, `decision_uses` rows, proposal views and `connections` notes) SHALL also carry the entry's `role` when one was saved. When none was saved the passage SHALL carry no `role`, and Foundry MUST NOT describe it as the operator's words.
 
-Evidence: proposed in src/task_context/connections.rs `citation` · tests/task_context.rs::speaker_role_is_typed_and_never_defaulted
+Evidence: src/task_context/connections.rs `with_role` (used by `citation`) · tests/task_context.rs::speaker_role_is_typed_and_never_defaulted
 
 #### Scenario: An assistant's suggestion is labelled as such
 - **WHEN** a decision is saved with `role: "assistant"` and a caller sends `find_decisions` in its words

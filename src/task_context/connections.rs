@@ -181,9 +181,21 @@ fn citation(
     quote: &str,
     links: Vec<Value>,
 ) -> Value {
-    json!({"task_id":task.task_id,"task_revision":task.revision,"entry_id":item.entry.id,
+    with_role(
+        &item.entry,
+        json!({"task_id":task.task_id,"task_revision":task.revision,"entry_id":item.entry.id,
         "sha256":item.sha256,"author":item.entry.author,"source":item.entry.provenance,
-        "offset":offset,"end":offset+quote.len(),"quote":quote,"source_links":links})
+        "offset":offset,"end":offset+quote.len(),"quote":quote,"source_links":links}),
+    )
+}
+
+/// A quoted passage names its speaker's role beside its author when one was
+/// saved. An entry saved without a role gets no key: nothing is filled in.
+fn with_role(entry: &Entry, mut quoted: Value) -> Value {
+    if let Some(role) = entry.role {
+        quoted["role"] = json!(role);
+    }
+    quoted
 }
 
 /// Deliver a decision after matching its wording. The full short rule may

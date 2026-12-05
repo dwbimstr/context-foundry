@@ -19,6 +19,10 @@
           "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "reconfirm_link", "handoff", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
         },
         "decision":{"type":"string"},"question":{"type":"string"},"original":{"type":"string"},"source_links":{"type":"array","items":{"type":"string"}},
+        "turn_id": {"type":"string","minLength":1,"maxLength":256,"description":"With capture: your own ID for the turn, such as a host message ID. A retry with the same ID and text is saved once."},
+        "role": {"enum":["operator","assistant","tool"],"description":"With capture or handoff: who spoke. Omit when unknown; none is assumed."},
+        "answers": {"type":"string","description":"With capture or handoff: the earlier entry ID this replies to. A handoff decision naming a question answers it."},
+        "closes": {"enum":["declined","abandoned"],"description":"With capture and answers naming a question: close it without an answer."},
         "core_only": {"type":"boolean","description":"Skip local semantic ranking for this find_decisions call."},
         "review_token": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Final review token. Mark only on explicit request."},
         "recent": {"type":"boolean","description":"List the five latest notebook edits. Omit after_id."},
@@ -82,6 +86,9 @@
                   },
                   "supersedes": {"type": ["string", "null"]},
                   "action_key": {"type": ["string", "null"]},
+                  "role": {"enum": ["operator", "assistant", "tool"]},
+                  "answers": {"type": "string", "description": "Earlier entry ID this replies to. A decision naming a question answers it."},
+                  "closes": {"enum": ["declined", "abandoned"], "description": "On a non-decision whose answers names a question: close it without an answer."},
                   "assertions": {
                     "type": "array",
                     "maxItems": 16,
@@ -185,10 +192,10 @@
             "required": ["op", "expected_revision", "source"],
             "not": {"required": ["text", "lines"]},
             "additionalProperties": false,
-            "properties": {"op": {}, "expected_revision": {}, "source": {}, "text": {}, "lines": {}, "author": {}, "supersedes": {}}
+            "properties": {"op": {}, "expected_revision": {}, "source": {}, "text": {}, "lines": {}, "author": {}, "supersedes": {}, "turn_id": {}, "role": {}, "answers": {}, "closes": {}}
           }
         },
-        {"if":{"properties":{"op":{"const":"handoff"}}},"then":{"required":["title","expected_revision","decision","author","source"],"additionalProperties":false,"properties":{"op":{},"title":{},"expected_revision":{},"decision":{},"author":{},"source":{},"question":{},"original":{},"supersedes":{},"source_links":{}}}},
+        {"if":{"properties":{"op":{"const":"handoff"}}},"then":{"required":["title","expected_revision","decision","author","source"],"additionalProperties":false,"properties":{"op":{},"title":{},"expected_revision":{},"decision":{},"author":{},"source":{},"question":{},"original":{},"supersedes":{},"source_links":{},"role":{},"answers":{}}}},
         {"if":{"properties":{"op":{"const":"reconfirm_link"}}},"then":{"required":["expected_revision","entry_id","handle","author"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"entry_id":{},"handle":{},"author":{},"to":{}}}},
         {"if": {"properties": {"op": {"const": "inspect"}}}, "then": {"required": ["op"], "maxProperties": 1}},
         {"if": {"properties": {"op": {"const": "render"}}}, "then": {"required": ["op", "max_bytes"], "maxProperties": 2}},

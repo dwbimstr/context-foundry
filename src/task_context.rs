@@ -151,6 +151,14 @@ pub enum Command {
         author: Option<String>,
         #[serde(default)]
         supersedes: Option<String>,
+        #[serde(default)]
+        turn_id: Option<String>,
+        #[serde(default)]
+        role: Option<Role>,
+        #[serde(default)]
+        answers: Option<String>,
+        #[serde(default)]
+        closes: Option<Closure>,
     },
     Advise {
         action_key: String,
@@ -210,7 +218,7 @@ pub enum Command {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
-    Add { entry: Entry },
+    Add { entry: Box<Entry> },
     Select { entry_id: String, selected: bool },
     Pin { entry_id: String, pinned: bool },
     Fold { entry_id: String, summary: String },
@@ -246,6 +254,25 @@ pub enum Disposition {
     Dismiss,
 }
 
+/// Who spoke an entry's words, as the caller states it. Nothing verifies it,
+/// and an entry saved without one is never given one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Operator,
+    Assistant,
+    Tool,
+}
+
+/// How a non-decision entry closes the question it names: the person asked
+/// chose not to answer, or the question was dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Closure {
+    Declined,
+    Abandoned,
+}
+
 /// An exact, single-valued caller fact or constraint. Keys include any scope or
 /// environment identity the caller needs; prose is never interpreted as a rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,6 +303,12 @@ pub struct Handoff {
     pub supersedes: Option<String>,
     #[serde(default)]
     pub source_links: Vec<String>,
+    /// Applies to every entry the handoff saves.
+    #[serde(default)]
+    pub role: Option<Role>,
+    /// Applies to the decision only.
+    #[serde(default)]
+    pub answers: Option<String>,
 }
 
 impl Handoff {
@@ -295,6 +328,14 @@ impl Handoff {
             action_key: None,
             assertions: Vec::new(),
             relies_on: None,
+            turn_id: None,
+            role: self.role,
+            answers: if kind == Kind::Decision {
+                self.answers.clone()
+            } else {
+                None
+            },
+            closes: None,
         };
         entry.id = if kind == Kind::Observation {
             entry.capture_id()
@@ -325,6 +366,17 @@ pub struct Entry {
     pub assertions: Vec<Assertion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relies_on: Option<Box<DecisionRef>>,
+    /// The client's own identity for a captured turn, such as a host message ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+    /// An earlier entry of the same notebook that this one replies to. A
+    /// decision that names a question answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closes: Option<Closure>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -430,6 +482,19 @@ impl StoredEntry {
         }
         if let Some(reference) = &self.entry.relies_on {
             value["declared_relies_on"] = json!(reference);
+        }
+        // Exchange fields are reported only when saved; an absent one adds no key.
+        if let Some(turn) = &self.entry.turn_id {
+            value["turn_id"] = json!(turn);
+        }
+        if let Some(role) = self.entry.role {
+            value["role"] = json!(role);
+        }
+        if let Some(answered) = &self.entry.answers {
+            value["answers"] = json!(answered);
+        }
+        if let Some(closes) = self.entry.closes {
+            value["closes"] = json!(closes);
         }
         if let Some(digest) = &self.assertions_sha256 {
             value["assertions"] = json!(self.entry.assertions);
@@ -564,6 +629,27 @@ fn entry_valid(entry: &Entry) -> FResult<()> {
     if let Some(parent) = &entry.supersedes {
         id(parent)?;
     }
+    if let Some(turn) = &entry.turn_id {
+        if turn.is_empty() || turn.len() > 256 || turn.chars().any(char::is_control) {
+            return Err(invalid(
+                "turn_id is 1 to 256 bytes without control characters",
+            ));
+        }
+        if !entry.is_captured_source() {
+            return Err(invalid("turn_id belongs only to a captured original"));
+        }
+    }
+    if let Some(answered) = &entry.answers {
+        id(answered)?;
+        if *answered == entry.id {
+            return Err(invalid("answers names another, earlier entry"));
+        }
+    }
+    if entry.closes.is_some() && (entry.kind == Kind::Decision || entry.answers.is_none()) {
+        return Err(invalid(
+            "closes belongs to a non-decision entry whose answers names a question; a decision answers a question by naming it",
+        ));
+    }
     Ok(())
 }
 /// What `link_state` adds to its entry's encoded row; an empty one is not written.
@@ -578,6 +664,59 @@ impl Task {
         self.entries
             .iter()
             .any(|e| e.entry.supersedes.as_deref() == Some(id))
+    }
+    /// The first wording of the question `id` names, or `None` when `id` is
+    /// not a question. A reworded question keeps this one identity.
+    fn question_root(&self, id: &str) -> Option<&str> {
+        let mut at = self.entries.iter().find(|e| e.entry.id == id)?;
+        if at.entry.kind != Kind::Question {
+            return None;
+        }
+        // Supersession names an earlier entry of the same kind, so this ends.
+        while let Some(parent) = &at.entry.supersedes {
+            at = self.entries.iter().find(|e| e.entry.id == *parent)?;
+        }
+        Some(&at.entry.id)
+    }
+    /// The current entry that closes the question with first wording `root`:
+    /// a decision that names any wording of it, or a non-decision with
+    /// `closes`. Derived from current entries on every read, so a restored
+    /// view can neither close nor reopen a question.
+    fn question_closer(&self, root: &str) -> Option<&StoredEntry> {
+        self.entries.iter().find(|e| {
+            (e.entry.kind == Kind::Decision || e.entry.closes.is_some())
+                && !self.superseded(&e.entry.id)
+                && e.entry
+                    .answers
+                    .as_deref()
+                    .and_then(|named| self.question_root(named))
+                    == Some(root)
+        })
+    }
+    /// `question_state`, `question_id` when the question was reworded, and the
+    /// closing entry, for a question row.
+    fn with_question_state(&self, item: &StoredEntry, mut value: Value) -> Value {
+        let Some(root) = self.question_root(&item.entry.id) else {
+            return value;
+        };
+        if root != item.entry.id {
+            value["question_id"] = json!(root);
+        }
+        let closer = self.question_closer(root);
+        value["question_state"] = json!(match closer.map(|c| c.entry.closes) {
+            None => "open",
+            Some(None) => "answered",
+            Some(Some(Closure::Declined)) => "declined",
+            Some(Some(Closure::Abandoned)) => "abandoned",
+        });
+        if let Some(closer) = closer {
+            let mut by = json!({"entry_id":closer.entry.id,"author":closer.entry.author});
+            if let Some(role) = closer.entry.role {
+                by["role"] = json!(role);
+            }
+            value["closed_by"] = by;
+        }
+        value
     }
     /// Keys on which shown entries assert values that cannot all hold: two
     /// different `equals`, or `equals` and `not_equals` of one value. Each row
@@ -897,6 +1036,16 @@ impl Task {
                     "supersession must name an earlier, unsuperseded entry of the same kind",
                 ));
             }
+            if let Some(answered) = &e.answers {
+                let Some(kind) = seen.get(answered.as_str()) else {
+                    return Err(invalid(
+                        "answers names an entry already in the notebook or added earlier in the batch",
+                    ));
+                };
+                if e.closes.is_some() && *kind != Kind::Question {
+                    return Err(invalid("closes requires answers to name a question"));
+                }
+            }
             seen.insert(&e.id, e.kind);
             validate_view(&item.view)?;
             if e.kind.protected()
@@ -905,6 +1054,17 @@ impl Task {
                 return Err(invalid(
                     "requirements and constraints must stay selected, pinned and expanded",
                 ));
+            }
+        }
+        let mut closed = BTreeSet::new();
+        for item in &self.entries {
+            let e = &item.entry;
+            if (e.kind == Kind::Decision || e.closes.is_some())
+                && !superseded.contains(e.id.as_str())
+                && let Some(root) = e.answers.as_deref().and_then(|q| self.question_root(q))
+                && !closed.insert(root)
+            {
+                return Err(invalid("a question has two current closing entries"));
             }
         }
         for entry_id in &self.dismissed {
@@ -957,12 +1117,30 @@ impl Task {
                     let old = self.entry_mut(parent)?;
                     if old.entry.kind != entry.kind {
                         return Err(invalid(
-                            "supersedes requires the same entry kind. To answer a question, add the decision and select the original question with selected:false in the same apply.",
+                            "supersedes requires the same entry kind. To answer a question, add a decision whose answers names it.",
+                        ));
+                    }
+                    if entry.kind == Kind::Question
+                        && let Some(root) = self.question_root(parent)
+                        && self.question_closer(root).is_some()
+                    {
+                        return Err(invalid(
+                            "an answered, declined or abandoned question cannot be reworded; ask a new question",
                         ));
                     }
                 }
+                if (entry.kind == Kind::Decision || entry.closes.is_some())
+                    && let Some(root) = entry.answers.as_deref().and_then(|q| self.question_root(q))
+                    && let Some(closer) = self.question_closer(root)
+                    && entry.supersedes.as_deref() != Some(closer.entry.id.as_str())
+                {
+                    return Err(FoundryError::Conflict(format!(
+                        "question {root} is already closed by {}; supersede that entry to correct it",
+                        closer.entry.id
+                    )));
+                }
                 self.entries.push(StoredEntry {
-                    entry: entry.clone(),
+                    entry: (**entry).clone(),
                     decision_revision: None,
                     capture_revision: None,
                     sha256: crate::digest(entry.text.as_bytes()),
@@ -1359,6 +1537,7 @@ fn render_view(
             if let Some(previous) = &e.entry.supersedes {
                 value["supersedes"] = json!(previous);
             }
+            value = task.with_question_state(e, value);
             if let Some(reference) = &e.entry.relies_on {
                 connections::relies_on_status(tx, &task.workspace_id, &mut owners, reference, &mut value)?;
             }
@@ -1709,7 +1888,15 @@ impl Engine {
                                     }
                                     Kind::RejectedAttempt if relevant => "related_failed_attempt",
                                     Kind::Work if *finishing => "open_work",
-                                    Kind::Question if *finishing => "open_question",
+                                    Kind::Question
+                                        if *finishing
+                                            && task
+                                                .question_root(&item.entry.id)
+                                                .and_then(|root| task.question_closer(root))
+                                                .is_none() =>
+                                    {
+                                        "open_question"
+                                    }
                                     Kind::Requirement if *finishing => "requirement_check",
                                     _ => continue,
                                 }
@@ -1825,7 +2012,7 @@ impl Engine {
                         result["title"] = json!(task.title);
                         result["checkpoints"] = json!(task.checkpoints.keys().collect::<Vec<_>>());
                         let mut sources = LinkSources::default();
-                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
+                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(task.with_question_state(e, e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view})))) }).collect::<FResult<_>>()?);
                     }
                     Command::Peek {
                         entry_id,
@@ -1933,11 +2120,11 @@ impl Engine {
         };
         let handoff_edits = handoff.map(|h| {
             let mut edits = vec![Edit::Add {
-                entry: h.entry(Kind::Decision, &h.decision),
+                entry: Box::new(h.entry(Kind::Decision, &h.decision)),
             }];
             if let Some(words) = &h.question {
                 edits.push(Edit::Add {
-                    entry: h.entry(Kind::Question, words),
+                    entry: Box::new(h.entry(Kind::Question, words)),
                 })
             }
             edits
@@ -1956,6 +2143,38 @@ impl Engine {
                 .get(request.task_id.as_str())?
                 .map(|v| decode(v.value(), &request.task_id, &request.workspace_id))
                 .transpose()?;
+            // A handoff whose every entry is already saved, identical, is a
+            // retry after a lost acknowledgement: answer it and write nothing.
+            if let (Some(task), Some(h), Some(edits)) = (&previous, handoff, &handoff_edits)
+                && h.title == task.title
+            {
+                let saved = |entry: &Entry| task.entries.iter().find(|e| e.entry == *entry);
+                let added = || {
+                    edits.iter().filter_map(|edit| match edit {
+                        Edit::Add { entry } => Some(entry),
+                        _ => None,
+                    })
+                };
+                if added().all(|entry| saved(entry).is_some())
+                    && capture.as_ref().is_none_or(|entry| saved(entry).is_some())
+                {
+                    let mut result = json!({"task_id":task.task_id,"revision":task.revision,"outcome":"existing"});
+                    for entry in added() {
+                        if entry.kind == Kind::Decision {
+                            result["decision_entry_id"] = json!(entry.id);
+                            result["historical"] = json!(task.superseded(&entry.id));
+                        } else {
+                            result["question_entry_id"] = json!(entry.id);
+                        }
+                    }
+                    if let Some(original) = capture.as_ref().and_then(saved) {
+                        result["entry_id"] = json!(original.entry.id);
+                        result["sha256"] = json!(original.sha256);
+                        result["capture_revision"] = json!(original.capture_revision.unwrap_or(0));
+                    }
+                    return Ok(result);
+                }
+            }
             if let (Some(task), Some(entry)) = (&previous, &capture)
                 && let Some(existing) = task.entries.iter().find(|e| e.entry.id == entry.id)
             {
@@ -1968,6 +2187,23 @@ impl Engine {
                         "historical":task.superseded(&entry.id),"capture_revision":existing.capture_revision.unwrap_or(0)}));
                 }
                 capture = None;
+            }
+            // One turn ID holds one text: other words under it are a correction
+            // and must name the capture they replace.
+            if let (Some(task), Some(entry)) = (&previous, &capture)
+                && let Some(turn) = &entry.turn_id
+                && let Some(held) = task.entries.iter().find(|e| {
+                    e.entry.turn_id.as_ref() == Some(turn)
+                        && e.entry.text != entry.text
+                        && e.entry.is_captured_source()
+                        && !task.superseded(&e.entry.id)
+                        && entry.supersedes.as_deref() != Some(e.entry.id.as_str())
+                })
+            {
+                return Err(FoundryError::Conflict(format!(
+                    "turn_id is already held by {} with other text; name it in supersedes to correct it",
+                    held.entry.id
+                )));
             }
             if previous.as_ref().is_some_and(|t| t.proposal.is_some())
                 && !matches!(
@@ -2077,6 +2313,15 @@ impl Engine {
                     Some(task),
                 ) => {
                     if task.revision != *expected_revision {
+                        // A stale revision with the latest saved answer, exactly,
+                        // is a retry after a lost acknowledgement.
+                        if let Command::ClarifyProposal { answer, .. } = &request.command
+                            && task.latest_answer_is(answer)
+                        {
+                            return Ok(
+                                json!({"task_id":task.task_id,"revision":task.revision,"outcome":"existing"}),
+                            );
+                        }
                         return Err(FoundryError::Conflict(
                             "task revision changed; inspect and retry".into(),
                         ));
@@ -2115,7 +2360,9 @@ impl Engine {
                 }
                 let link_state = anchored_links(&tx, &request.workspace_id, &entry.source_links)?;
                 let excerpt = capture::excerpt(&entry.text).map(str::to_owned);
-                task.edit(&Edit::Add { entry })?;
+                task.edit(&Edit::Add {
+                    entry: Box::new(entry),
+                })?;
                 let added = task.entries.last_mut().expect("just added capture");
                 added.link_state = link_state;
                 if let Some(excerpt) = excerpt {
@@ -2198,8 +2445,14 @@ impl Engine {
                     action_key: None,
                     assertions: Vec::new(),
                     relies_on: None,
+                    turn_id: None,
+                    role: None,
+                    answers: None,
+                    closes: None,
                 };
-                task.edit(&Edit::Add { entry })?;
+                task.edit(&Edit::Add {
+                    entry: Box::new(entry),
+                })?;
                 archived = Some((entry_id, memory_id, memory_revision));
             }
             let mut promoted = None;
