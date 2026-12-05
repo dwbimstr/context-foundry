@@ -1,5 +1,114 @@
 # Validation
 
+## What survives a correction — 2026-12-04
+
+The OpenSpec change `what-survives-a-correction`, at `63ad7a1` on
+`experimental/what-survives-a-correction`, changes the reader brief of a
+notebook (`change_brief` with `reader_view`) in four ways:
+- it pages whole features within 4,096 bytes, with a cursor scoped to the notebook;
+- it gives each feature an action (`stands`, `needs_person`, `needs_decision`)
+  with up to four reasons;
+- it reports `surviving_support` on a claim that needs review;
+- with `memory_id`, it reports the archive guard's facts for one named copy.
+
+The gate answers Q1–Q7 are the session's reversible defaults, taken under the
+owner's "then implement it with the agents" ([tasks](../openspec/changes/what-survives-a-correction/tasks.md)).
+They are not saved Foundry decisions.
+
+**Self-review.** In-session agents implemented each group test-first. A
+separate verifier then checked each group, and every confirmed defect was
+fixed under a test that failed first. These included:
+- lineage for recreated originals;
+- notebook questions cut before an oversized feature;
+- reasons for a re-cited claim;
+- omitted rows over their budget;
+- a copy that pushed a fitting feature off its page;
+- routing for an incomplete reply that has no cursor.
+
+The real-consumer replay below found one more defect. Page 1 reserved 719
+bytes for a named copy whose real size was 205 bytes, which turned the live
+brief into three pages. `63ad7a1` compacts the copy: the approval's revision
+and a reviewer cut to 64 bytes, a 355-byte reservation, and the full receipt
+from the read-only memory `archive_status`. Three verifiers reviewed that
+fix: worst-case size, contract wording, and replay. Four wording defects were
+confirmed and fixed. This review is self-review, not independent.
+
+**Local gates** on clean `63ad7a1` (21:12–21:26 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0; **1,393 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 133 passed, 1 ignored. Log SHA-256 prefixes: Clippy `45f75b19…`,
+test `a26592cb…`, pilot Clippy `11156af0…`, pilot tests `66421866…`, MSRV check
+`bb727938…`, MSRV Clippy `33c64f06…`, MSRV pilot check `f187f6ff…`. The
+pre-repair head `9265a18` also passed all eight (1,392 passed). Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
+**Store copies (8.3).** The everyday owner's closed-store backup from its
+17:35 install matched the live owner: task revision 124, source revision 750
+and the same recent tasks. Four copies of it, each verified with `diff -r`,
+went under `runs/`: `live`, `corrected`, `approved` and `edited`. The owner
+was not stopped. Setup writes on the copies were test-labelled:
+- `approved`: the reviewer's copy `review-copy-1253729` approved at revision 7;
+- `edited`: the same approval, then an edit to revision 258;
+- `corrected`: a spec capture that contradicts the decision and supersedes
+  `capture-55df17…`, not re-cited.
+
+A stdio MCP client measured each delivered tool-result text against the
+`63ad7a1` binary:
+
+| Store | Brief on `desktop-check-originals-112bee0` | Pages (bytes) | Page 1 |
+| --- | --- | --- | --- |
+| live | no copy | 3,521 / 2,517 | Cleanup r83 and Handoff r120, both `stands` |
+| live | `review-copy-1253729` (`approval_required`, no approval) | 3,615 / 2,517 | same features |
+| approved | reviewer's copy (`approved`, approval revision 7) | 3,650 / 2,517 | same features |
+| edited | reviewer's copy (`approval_required` at 258, approval revision 7) | 3,661 / 2,517 | same features |
+| corrected | no copy | 4,021 / 2,518 | Cleanup and Handoff, both `needs_decision` |
+| corrected | reviewer's copy | 3,149 / 3,677 / 2,518 | Cleanup alone |
+
+- Every reply was at most 4,096 bytes.
+- Page 1's `omitted` names `retained-copy-readback` as `stands`, with
+  `support_revised_and_recited`.
+- The features on each page were byte-identical with and without a copy, and
+  across the copy states, in `live`, `approved` and `edited`.
+- In `corrected`, Cleanup and Handoff carry `surviving_support` (2 and 3
+  current, separate capture lineage), and the retained copy stays `stands`.
+- Cleanup's spec support shows no `previous_original`. That is correct: the
+  decision's first citation was already the v2 spec (notebook revision 81).
+
+**Fails:** in `corrected`, naming the copy takes three pages, one follow-up
+over the budget. Fitting it would mean trimming page-1 features, which is an
+open format choice ([design risks](../openspec/changes/what-survives-a-correction/design.md)).
+
+**Archive states (8.4).** Disposable copies, with replies recorded:
+- On `approved`, `archive_copy` exited 0. `peek` of `archived-copy-258` shows
+  the approval at revision 258.
+- On `edited`, archiving at the approved revision 259 and at the current
+  revision 260 both exited 1 with `conflict`. `memory get` still returns
+  revision 260 with its edited text. `archive_status` still shows the approval
+  at revision 259.
+- The earlier receipt `archived-copy-11` kept the same text and digest in both
+  stores.
+- `foundry --shared-owner task-context` against an HTTP owner on `live` (with a
+  generated token) returned the same JSON as MCP on all five brief pages.
+
+**Controls (8.5)** on all four copies, with the decision profile's semantic
+path running (`local_decision_passages`, never `provider_timeout` or
+`provider_busy`):
+- Billing and payroll, in the canonical and the operator's wordings: 0
+  candidates each. Two `semantic_leads` per query are recorded separately (Q6).
+- The restore lookup returns the full 197-byte rule with both links fresh.
+- The moved-link claim stays `needs_review` (`indexed_source_changed`).
+- The `correcting-a-copied-decision` brief is complete in one page of 2,435 bytes.
+- The contradictory correction leaves Cleanup's decision unchanged and
+  `needs_review`.
+
+Workspace `source_review` is not bound to 4,096 bytes. It returned 12,417
+bytes in `corrected` and is outside this change.
+
+**Not done.**
+- 8.6, the owner's fresh ChatGPT chat on the approved and edited states, needs
+  an approved install on the everyday owner.
+- The `corrected` state with a named copy stays at three pages, pending the
+  format choice above.
+
 ## Status capabilities and layered doctor codes — 2026-12-04
 
 The OpenSpec change `status-states-capabilities`, at `71fecfa` on

@@ -71,7 +71,7 @@ fn review_row(
     if let Some(reference) = &entry.relies_on {
         let (via, supports) = decision_supports(tx, &task.workspace_id, reference, control)?;
         row["relies_on"] = json!({"task_id":reference.task_id,"entry_id":reference.entry_id,
-            "status":via["status"],"sources":supports.iter().map(citation_state).collect::<Vec<_>>()});
+            "status":via["status"],"sources":supports.iter().map(|(s, _)| citation_state(s)).collect::<Vec<_>>()});
     }
     Ok(row)
 }

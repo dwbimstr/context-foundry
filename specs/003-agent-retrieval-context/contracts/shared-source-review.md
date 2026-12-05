@@ -47,16 +47,87 @@ can open it. Label previews and stale dependencies. A question deselected after 
 Its original remains available.
 
 The brief gives the client evidence to distinguish local work from release
-permission. A current citation alone cannot authorize either. The compact
-read permits 4,096 UTF-8 result bytes. In a single read transaction, scan
+permission. A current citation alone cannot authorize either. Each page
+permits 4,096 UTF-8 result bytes. In a single read transaction, scan
 up to 1 MiB of serialized notebook and proposal records, checking the request
 deadline between records and entries. A workspace can use all its notebook
-slots and still receive a complete brief. If either byte budget is exhausted,
-return an incomplete brief without partial claims and direct the client to paginated
-source review and the feature originals. Acceptance uses the recorded release
+slots and still receive a complete brief. If the scan budget is exhausted,
+return an incomplete reply without features, with that reason, and direct the
+client to paginated source review and the feature originals. Linked evidence
+larger than one page continues on later pages of the same brief, described
+below; it never sends the reader to `source_review`. Acceptance uses the recorded release
 meeting, both versions of spec 003 and two affected features. First verify
 the outstanding choice as of the handoff, then read again after its recorded
 answer. Billing wording alone must produce no additional dependency.
+
+#### Pages of one brief
+
+A page holds whole features, or a feature shortened to its claims. A page
+that does not finish the brief has `complete: false`, a `reason` and
+`next_after_id`. Send the same request with `after_id` set to that value for
+the next page. The cursor is scoped to the notebook: a write to the notebook
+or a linked feature, a reindexed source, a changed option (`reader_view`,
+`include_code`, `memory_id`) or, with `memory_id`, a change to the copy or its
+approval refuses the continuation with a conflict that says to restart
+`change_brief`. A write to an unlinked notebook does not.
+A malformed cursor is an invalid argument. Page 1 alone carries the
+notebook's own decisions and questions; when they would leave room for no
+feature they are cut, with `notebook_questions_complete: false` and the
+count left out.
+
+`omitted` names each linked feature not delivered so far: task ID, title,
+revision, action and reasons, at most eight rows within 1,024 bytes, with
+`omitted_count` when more remain and `reasons_cut` on a row whose reasons
+were shortened. A feature too large for an empty page is delivered with
+`claims_only: true` and the count of what was left out. If its claims alone
+do not fit, it appears only in `omitted` with `oversized: true`, and no page
+of that brief is `complete`. Every page that is not the last delivers at
+least one feature or one `oversized` row. Only the last page of a brief that
+delivered every feature in full is `complete`. `include_sha256` and
+`if_sha256` apply to a complete single page; an incomplete page never answers
+`unchanged`.
+
+#### An action and its reasons
+
+Features are ordered by action, `needs_decision`, then `needs_person`, then
+`stands`, and then by task ID, across every page. Each feature and each
+`omitted` row carries `action` and one to four `reasons`, each an entry ID
+and a `why`:
+
+| Action | When | Reasons |
+| --- | --- | --- |
+| `needs_decision` | a claim is `needs_review` | `support_changed`, `link_not_fresh`, `decision_changed`, `decision_source_changed` |
+| `needs_person` | no claim needs review and the feature lists a selected open question | `open_question` |
+| `stands` | neither | `support_revised_and_recited` (with `original` and `previous_original` passage indices) for each support carrying `previous_original`, then `supports_current` |
+
+The action is a derived label. It changes no status, permits nothing and
+never says that a copy may be archived. `evidence_key.actions` in the reader
+view repeats that definition.
+
+#### A decision quoted once per page
+
+When a claim relies on a decision that is an earlier claim on the same page,
+its dependency carries `claim: [feature_index, claim_index]` pointing at that
+claim instead of an `original` passage, so the decision's words appear once.
+A decision on another page, or in a feature listed later, is still quoted as
+an `original` passage. A dependency passage cut from a record longer than 512
+bytes keeps `quote_complete: false` and `original_bytes`.
+
+#### The archive guard's facts for one named copy
+
+With `memory_id`, page 1, or a scan-budget reply, carries `copy`: the ID,
+its live revision, the guard `status` (`approved` or `approval_required`)
+and the stored `approval` (revision, and reviewer cut to 64 bytes with
+`reviewer_complete: false` when cut), or `{id, status: "not_live"}` when no
+live copy has the ID. The brief leaves out the approval's provenance; the
+read-only `memory archive_status` returns the full receipt. These are facts,
+not permission: `copy` carries no action and no feature link, and the brief
+never writes, approves or archives. Archiving is a separate `archive_copy`
+that the guard checks at write time. Page 1 reserves a fixed 355 bytes for
+the `copy` field (its key and the largest copy, 347 bytes) whatever its state,
+so page boundaries are the same for a copy that is not live, approved or edited
+after approval; a first feature that fits an empty page but not beside the
+reservation starts page 2 whole.
 
 For an action handoff, request `reader_view: true`. The brief explains which
 fields identify records, what current support means, and how to distinguish
@@ -308,6 +379,18 @@ establish independent authorship. `needs_source_review` flags a change in
 the decision's direct citations or the returned requirement's direct
 citations. Wording-only leads remain clarification questions. The complete
 support comparison is available in `source_review`.
+
+A `needs_review` claim in `source_review` or `change_brief` carries
+`surviving_support`: `current`, the number of its direct and inherited
+supports whose status is `current`, and `separate_capture_lineage`, true
+when a current support cites an original whose capture lineage no changed
+support of the claim shares. A missing or recreated original has no lineage,
+and a retired decision passes on no inherited support. Like
+`same_capture_lineage_as_decision`, the flag compares capture lineage only;
+it does not establish independent authorship and never changes the claim's
+status. A correction that contradicts the decision leaves the decision in
+place and its claim `needs_review`: the operator decides. Other claims carry
+no `surviving_support`.
 
 Read every page using `next_after_id`. Each page scans up to 1 MiB of
 serialized task records under the request deadline and returns up to four

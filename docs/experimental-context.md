@@ -619,14 +619,34 @@ to investigate. The operator still decides whether it replaces the old rule.
 Questions and decisions attached to a feature give its local context. When the operator records the answer and closes the question by deselecting
 it, only the decision appears in the brief. Use the returned task, entry
 and byte offset with `peek` for saved evidence, or `retrieve` for a live
-indexed handle. An incomplete result directs you to paginated review.
+indexed handle.
+
+With `"reader_view":true`, each feature carries an `action`
+(`needs_decision`, `needs_person` or `stands`) and its `reasons`, and the
+features that need a decision come first. Actions are derived labels: they
+change no status and permit nothing. A claim that needs review counts its
+current supports in `surviving_support`; `separate_capture_lineage` compares
+capture lineage only and does not show who wrote the passage. A brief larger
+than 4,096 bytes continues: send the same request once with `after_id` set
+to `next_after_id`, and name what `omitted` still lists. A conflict means
+the notebook or its sources changed; restart without `after_id`. A reply
+with `complete:false` and no `next_after_id` is not a page boundary: follow
+`next`, which asks you to render each feature marked `claims_only` or
+`oversized` for the decisions and questions the brief left out. When the
+operator names a project-memory copy, add `"memory_id":"<id>"`. Page 1 then
+reports the archive guard's facts for that copy (status, and the stored
+approval's revision and reviewer cut to 64 bytes) within a fixed 355-byte
+reservation for the `copy` key and the largest copy (347 bytes). For the approval's provenance, read the full receipt with
+`memory` `archive_status`. The facts are not permission: the guard decides
+when a separate `archive_copy` writes. Only a reply that exceeds the 1 MiB scan budget directs you to
+paginated `source_review`.
 
 When handing the brief to another client, request
 `{"op":"change_brief","include_sha256":true}` and keep the complete reply
 with its `sha256`. On return, send `{"op":"change_brief","if_sha256":"<saved digest>"}`
 with the same workspace, notebook and code option. Reuse the saved brief
 when the response says `unchanged: true`. Otherwise read the new result.
-If either result is incomplete, follow its review route. A complete brief
+An incomplete page never answers `unchanged`; read the pages again. A complete brief
 near the size cap can omit the optional digest. Read it again in full in that case.
 Withdrawing a citation on a linked feature can change what the notebook
 shows even when its own revision is identical. A backup shows the evidence

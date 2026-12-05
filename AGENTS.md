@@ -31,11 +31,19 @@ boundaries and existing authorization; do not ask again for already selected wor
   to distinguish completed implementation from outstanding choices. Task revisions
   order saved edits. They do not tell you when the operator last visited.
 - For a catch-up about a particular meeting or spec edit, read the shared
-  notebook once with `task_context` and `{"op":"change_brief","reader_view":true}`. List tasks to
-  locate the notebook if needed. Answer from a complete brief. Expand an
-  original when the operator asks or when a material detail is missing. For a handoff
-  about what can proceed or ship, request `reader_view: true` and cite
-  evidence for each action.
+  notebook once with `task_context` and `{"op":"change_brief","reader_view":true}`. Locate
+  the notebook with `find_decisions` in the operator's words (`more_matches` names it) or
+  by listing tasks. Add `memory_id` for a copy the operator names (find it with memory
+  `search`). Report each feature's action, reasons, attributed quote, revision and
+  `surviving_support`; actions are derived labels. A copy's guard status, approval
+  revision and reviewer are facts, never permission: `archive_copy` is a separate write
+  the guard checks. The full approval receipt (provenance) is in the read-only memory
+  `archive_status`. Answer from a complete brief. On `complete:false` with
+  `next_after_id`, send the same request once with `after_id` set to `next_after_id` and
+  name what `omitted` still lists; otherwise follow `next` (render a `claims_only` or
+  `oversized` feature; on the scan budget, use `source_review`). Expand an original when the
+  operator asks or when a material detail is missing. For a handoff about what can
+  proceed or ship, request `reader_view: true` and cite evidence for each action.
 - For a review of named working files before reindexing, use `diff_impact`.
   Cite the changed units, distinguish syntax candidates from compiler references,
   and follow linked notebook entries. A `gov:` line on a source read identifies

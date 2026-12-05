@@ -62,6 +62,26 @@ fn status(record: &MemoryRecord, approval: Option<&Approval>) -> Value {
         "status":if approved {"approved"} else {"approval_required"},"approval":approval})
 }
 
+/// The archive guard's facts for one live copy, or `None` when no live copy
+/// has the ID. A store that never recorded an approval has none.
+pub(crate) fn archive_state(
+    tx: &redb::ReadTransaction,
+    workspace_id: &str,
+    id: &str,
+) -> FResult<Option<Value>> {
+    let record = match live_copy(&tx.open_table(MEMORY)?, id, workspace_id) {
+        Ok(record) => record,
+        Err(FoundryError::NotFound) => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    let approval = match tx.open_table(APPROVALS) {
+        Ok(table) => approval_for(&table, &record)?,
+        Err(redb::TableError::TableDoesNotExist(_)) => None,
+        Err(err) => return Err(err.into()),
+    };
+    Ok(Some(status(&record, approval.as_ref())))
+}
+
 pub(crate) fn clear_approval(tx: &WriteTransaction, id: &str) -> FResult<()> {
     tx.open_table(APPROVALS)?.remove(id)?;
     Ok(())
@@ -71,14 +91,7 @@ impl Engine {
     pub fn memory_archive_status(&self, workspace_id: &str, id: &str) -> FResult<Value> {
         check_workspace(self, workspace_id)?;
         Self::validate_id(id)?;
-        let tx = self.db.begin_read()?;
-        let record = live_copy(&tx.open_table(MEMORY)?, id, workspace_id)?;
-        let approval = match tx.open_table(APPROVALS) {
-            Ok(table) => approval_for(&table, &record)?,
-            Err(redb::TableError::TableDoesNotExist(_)) => None,
-            Err(err) => return Err(err.into()),
-        };
-        Ok(status(&record, approval.as_ref()))
+        archive_state(&self.db.begin_read()?, workspace_id, id)?.ok_or(FoundryError::NotFound)
     }
 
     pub fn memory_approve_archive(
@@ -157,4 +170,80 @@ pub(crate) fn take_approved_copy(
     let snapshot = serde_json::to_string(&json!({"copy":record,"approval":approval}))?;
     remove_live_copy(tx, &mut memory, id)?;
     Ok(snapshot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn copy(revision: u64) -> MemoryRecord {
+        MemoryRecord {
+            id: "copy".into(),
+            workspace_id: "w".into(),
+            revision,
+            text: "Edited wording.".into(),
+            author: "Editor".into(),
+            provenance: "test".into(),
+            source_links: Vec::new(),
+        }
+    }
+
+    fn write(db: &redb::Database, record: &MemoryRecord, approved: Option<u64>) {
+        let tx = db.begin_write().unwrap();
+        let row = serde_json::to_string(record).unwrap();
+        tx.open_table(MEMORY)
+            .unwrap()
+            .insert("copy", row.as_str())
+            .unwrap();
+        if let Some(revision) = approved {
+            let approval = Approval {
+                workspace_id: "w".into(),
+                id: "copy".into(),
+                revision,
+                reviewer: "Reviewer".into(),
+                provenance: "Explicit approval".into(),
+            };
+            let row = serde_json::to_string(&approval).unwrap();
+            tx.open_table(APPROVALS)
+                .unwrap()
+                .insert("copy", row.as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    fn state(db: &redb::Database, id: &str) -> Option<Value> {
+        archive_state(&db.begin_read().unwrap(), "w", id).unwrap()
+    }
+
+    #[test]
+    fn archive_state_reports_the_guard_facts_of_one_live_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = redb::Database::create(dir.path().join("store.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        tx.open_table(MEMORY).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(state(&db, "copy"), None);
+
+        // No approvals table yet is no approval.
+        write(&db, &copy(3), None);
+        let unapproved = state(&db, "copy").unwrap();
+        assert_eq!(unapproved["status"], "approval_required");
+        assert_eq!(unapproved["revision"], 3);
+        assert!(unapproved["approval"].is_null());
+
+        write(&db, &copy(3), Some(3));
+        let approved = state(&db, "copy").unwrap();
+        assert_eq!(approved["status"], "approved");
+        assert_eq!(approved["approval"]["revision"], 3);
+        assert_eq!(approved["approval"]["reviewer"], "Reviewer");
+
+        // An edit keeps the earlier approval, which no longer names the copy.
+        write(&db, &copy(4), None);
+        let edited = state(&db, "copy").unwrap();
+        assert_eq!(edited["status"], "approval_required");
+        assert_eq!(edited["revision"], 4);
+        assert_eq!(edited["approval"]["revision"], 3);
+        assert_eq!(state(&db, "other"), None);
+    }
 }
