@@ -3234,6 +3234,24 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         };
         assert_eq!(claim("cleanup")["status"], review);
         assert_eq!(claim("handoff")["status"], review);
+        let reasons = |name: &str| {
+            let row = rows.iter().find(|row| row["task_id"] == name).unwrap();
+            (row["action"].clone(), row["reasons"].clone())
+        };
+        if state != "fresh" {
+            let why = |entry: &str, why: &str| json!([{"entry_id":entry,"why":why}]);
+            assert_eq!(
+                reasons("cleanup"),
+                (json!("needs_decision"), why("keep", "link_not_fresh"))
+            );
+            assert_eq!(
+                reasons("handoff"),
+                (
+                    json!("needs_decision"),
+                    why("independent", "decision_source_changed")
+                )
+            );
+        }
     };
     check_code("fresh");
     let project = |command| send(&engine, None, command).unwrap();
@@ -4182,7 +4200,7 @@ fn editorial_fixture(engine: &Engine, one_page: bool) -> Value {
         "Bill monthly per decision and spec",
         None,
     );
-    json!({"meeting":meeting,"spec":spec,"closure":closure,"retained":retained})
+    json!({"meeting":meeting,"spec":spec,"closure":closure,"retained":retained,"copy_spec":copy_spec})
 }
 
 /// Capture `text` as a correction superseding the editorial spec v1.
@@ -4516,7 +4534,11 @@ fn change_brief_pages_whole_features_with_a_notebook_scoped_cursor() {
         omitted[0]["revision"],
         revision_of(&engine, "retained-copy")
     );
-    assert_eq!(omitted[0]["status"], "current");
+    assert_eq!(omitted[0]["action"], "stands");
+    assert_eq!(
+        omitted[0]["reasons"],
+        json!([{"entry_id":"reopen-surviving-copy","why":"supports_current"}])
+    );
     assert_eq!(
         feature(first, "handoff")["claims"][0]["dependency"]["claim"],
         json!([0, 0])
@@ -4621,13 +4643,21 @@ fn change_brief_pages_whole_features_with_a_notebook_scoped_cursor() {
     let pages = brief_pages(&engine, "originals", request.clone());
     assert_eq!(pages.len(), 2, "{pages:?}");
     assert!(pages.iter().all(|p| p["complete"] == false), "{pages:?}");
-    let last = &pages[1];
-    let shortened = feature(last, "retained-copy");
-    assert_eq!(shortened["claims_only"], true, "{last}");
+    // The open question makes the feature need a person, so it leads.
+    let delivered: Vec<_> = pages.iter().flat_map(page_ids).collect();
+    assert_eq!(delivered, ["retained-copy", "cleanup", "handoff"]);
+    let first = &pages[0];
+    let shortened = feature(first, "retained-copy");
+    assert_eq!(shortened["claims_only"], true, "{first}");
     assert_eq!(shortened["left_out"], 1);
     assert!(shortened.get("feature_decisions_and_questions").is_none());
     assert_eq!(shortened["claims"][0]["entry_id"], "reopen-surviving-copy");
-    assert!(!last["next"].as_str().unwrap().contains("source_review"));
+    assert_eq!(shortened["action"], "needs_person");
+    assert_eq!(
+        shortened["reasons"],
+        json!([{"entry_id":"copy-left","why":"open_question"}])
+    );
+    assert!(!pages[1]["next"].as_str().unwrap().contains("source_review"));
 
     // A feature whose claims alone exceed an empty page is named, never
     // delivered, and the brief cannot end complete.
@@ -4663,7 +4693,11 @@ fn change_brief_pages_whole_features_with_a_notebook_scoped_cursor() {
         .find(|r| r["task_id"] == "huge")
         .unwrap_or_else(|| panic!("{last}"));
     assert_eq!(row["oversized"], true);
-    assert_eq!(row["status"], "current");
+    assert_eq!(row["action"], "stands");
+    assert_eq!(
+        row["reasons"],
+        json!([{"entry_id":"everything","why":"supports_current"}])
+    );
     assert!(pages.iter().all(|p| !p.to_string().contains("hhhh")));
 
     // Notebook questions that crowd out every feature are cut and marked.
@@ -4884,6 +4918,387 @@ fn surviving_support_marks_a_correction_of_the_changed_original_as_the_same_line
         decision["surviving_support"],
         json!({"current":0,"separate_capture_lineage":false})
     );
+}
+
+/// A feature's action and its reasons as `(entry_id, why)` pairs.
+fn action_of(feature: &Value) -> (String, Vec<(String, String)>) {
+    let reasons = feature["reasons"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{feature}"))
+        .iter()
+        .map(|r| {
+            (
+                r["entry_id"].as_str().unwrap().to_owned(),
+                r["why"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    (feature["action"].as_str().unwrap().to_owned(), reasons)
+}
+
+fn reasons(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(e, w)| ((*e).to_owned(), (*w).to_owned()))
+        .collect()
+}
+
+/// Every page of the reader brief, the features in delivery order, and a
+/// check that each `omitted` row repeats its feature's action and reasons
+/// without page-local passage indices.
+fn action_pages(engine: &Engine) -> (Vec<Value>, Vec<Value>) {
+    let request = json!({"op":"change_brief","reader_view":true});
+    let pages = brief_pages(engine, "originals", request.clone());
+    // Page boundaries are a function of the snapshot and the request.
+    assert_eq!(brief_pages(engine, "originals", request), pages);
+    let features: Vec<Value> = pages
+        .iter()
+        .flat_map(|p| p["features"].as_array().unwrap().clone())
+        .collect();
+    for page in &pages {
+        for row in page["omitted"].as_array().into_iter().flatten() {
+            for reason in row["reasons"].as_array().unwrap() {
+                let keys: Vec<_> = reason.as_object().unwrap().keys().collect();
+                assert_eq!(keys, ["entry_id", "why"], "{row}");
+            }
+            // An oversized feature is never delivered to compare against.
+            if row["oversized"] == true {
+                continue;
+            }
+            let delivered = features
+                .iter()
+                .find(|f| f["task_id"] == row["task_id"])
+                .unwrap_or_else(|| panic!("{row}"));
+            assert_eq!(row["action"], delivered["action"], "{row}");
+            // A row that would overrun the omitted budget lists a prefix
+            // of its reasons and counts the rest as `reasons_cut`.
+            let (_, mut expected) = action_of(delivered);
+            let cut = row["reasons_cut"].as_u64().unwrap_or(0) as usize;
+            expected.truncate(expected.len() - cut);
+            assert_eq!(action_of(row).1, expected, "{row}");
+        }
+    }
+    (pages, features)
+}
+
+fn delivered_order(features: &[Value]) -> Vec<&str> {
+    features
+        .iter()
+        .map(|f| f["task_id"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn change_brief_reports_each_feature_action_and_reason() {
+    let found = |features: &[Value], task: &str| {
+        features
+            .iter()
+            .find(|f| f["task_id"] == task)
+            .cloned()
+            .unwrap_or_else(|| panic!("{task}: {features:?}"))
+    };
+    // State (a): every claim is current, so every feature stands.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, true);
+    let (pages, features) = action_pages(&engine);
+    assert_eq!(
+        delivered_order(&features),
+        ["cleanup", "handoff", "retained-copy"]
+    );
+    for (task, entry) in [
+        ("cleanup", "archive-approval-per-revision"),
+        ("handoff", "handoff-approved-revision"),
+        ("retained-copy", "reopen-surviving-copy"),
+    ] {
+        assert_eq!(
+            action_of(&found(&features, task)),
+            ("stands".to_owned(), reasons(&[(entry, "supports_current")])),
+            "{pages:?}"
+        );
+    }
+    let key = pages[0]["evidence_key"]["actions"].as_str().unwrap();
+    assert!(key.contains("needs_decision") && key.contains("permit nothing"));
+
+    // State (b): the spec correction is not re-cited. Cleanup's decision
+    // and Handoff's requirement (through its inherited spec support) need a
+    // decision and come first; the retained copy still stands.
+    correct_editorial_spec(&engine, &fixture, false);
+    let (pages, features) = action_pages(&engine);
+    assert_eq!(
+        delivered_order(&features),
+        ["cleanup", "handoff", "retained-copy"]
+    );
+    assert_eq!(
+        action_of(&found(&features, "cleanup")),
+        (
+            "needs_decision".to_owned(),
+            reasons(&[("archive-approval-per-revision", "support_changed")])
+        ),
+        "{pages:?}"
+    );
+    assert_eq!(
+        action_of(&found(&features, "handoff")),
+        (
+            "needs_decision".to_owned(),
+            reasons(&[("handoff-approved-revision", "support_changed")])
+        )
+    );
+    assert_eq!(found(&features, "retained-copy")["action"], "stands");
+
+    // State (c): the correction is re-cited. Page 1 names the passage pair
+    // for Cleanup and shows that Handoff relies on Cleanup's claim, current.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, true);
+    correct_editorial_spec(&engine, &fixture, true);
+    let (pages, _) = action_pages(&engine);
+    let first = &pages[0];
+    let cleanup = feature(first, "cleanup");
+    assert_eq!(cleanup["action"], "stands", "{first}");
+    let revised = cleanup["reasons"].as_array().unwrap();
+    assert_eq!(revised.len(), 1, "{first}");
+    assert_eq!(revised[0]["entry_id"], "archive-approval-per-revision");
+    assert_eq!(revised[0]["why"], "support_revised_and_recited");
+    assert_eq!(
+        passage(first, &revised[0]["original"])["quote"],
+        SPEC_V2_WORDS
+    );
+    assert_eq!(
+        passage(first, &revised[0]["previous_original"])["quote"],
+        SPEC_V1_WORDS
+    );
+    let handoff = feature(first, "handoff");
+    assert_eq!(
+        action_of(handoff),
+        (
+            "stands".to_owned(),
+            reasons(&[("handoff-approved-revision", "supports_current")])
+        )
+    );
+    let index = page_ids(first).iter().position(|t| t == "cleanup").unwrap();
+    let dependency = &handoff["claims"][0]["dependency"];
+    assert_eq!(dependency["claim"], json!([index, 0]), "{first}");
+    assert_eq!(dependency["status"], "current");
+
+    // A superseded decision leaves the requirement relying on it undecided.
+    let mut successor = add(
+        "archive-after-approval",
+        "decision",
+        "Archive a copy only after its reviewer approves it.",
+    );
+    successor["entry"]["supersedes"] = json!("archive-approval-per-revision");
+    editorial_apply(&engine, "cleanup", json!([successor]));
+    let (_, features) = action_pages(&engine);
+    assert_eq!(
+        action_of(&found(&features, "handoff")),
+        (
+            "needs_decision".to_owned(),
+            reasons(&[("handoff-approved-revision", "decision_changed")])
+        ),
+        "{features:?}"
+    );
+    assert_eq!(delivered_order(&features)[0], "handoff");
+
+    // A selected open question needs a person, ahead of features that stand.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    editorial_fixture(&engine, true);
+    editorial_entry(
+        &engine,
+        "retained-copy",
+        "copy-owner",
+        "question",
+        "Who owns the retained copy?",
+        None,
+    );
+    let (_, features) = action_pages(&engine);
+    assert_eq!(
+        delivered_order(&features),
+        ["retained-copy", "cleanup", "handoff"]
+    );
+    assert_eq!(
+        action_of(&features[0]),
+        (
+            "needs_person".to_owned(),
+            reasons(&[("copy-owner", "open_question")])
+        )
+    );
+
+    // A feature that needs a decision leads even though two features that
+    // stand sort before it by task ID.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, true);
+    let request = json!({"op":"capture","source":"Memory spec","author":"Project owner",
+        "text":"A project-memory copy edited after promotion is archived with its task.",
+        "supersedes":fixture["copy_spec"]["entry_id"],
+        "expected_revision":revision_of(&engine, "copied-decision")});
+    ask(&engine, "copied-decision", request).unwrap();
+    let (pages, features) = action_pages(&engine);
+    assert_eq!(
+        delivered_order(&features),
+        ["retained-copy", "cleanup", "handoff"],
+        "{pages:?}"
+    );
+    assert_eq!(page_ids(&pages[0])[0], "retained-copy");
+    assert_eq!(
+        action_of(&features[0]),
+        (
+            "needs_decision".to_owned(),
+            reasons(&[("reopen-surviving-copy", "support_changed")])
+        )
+    );
+
+    // Unpadded state (b): the two features that need a decision fill page 1,
+    // its omitted row repeats the retained copy's action, and every passage
+    // and claim pointer resolves on its own page.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, false);
+    correct_editorial_spec(&engine, &fixture, false);
+    let (pages, features) = action_pages(&engine);
+    assert_eq!(pages.len(), 2, "{pages:?}");
+    assert_eq!(page_ids(&pages[0]), ["cleanup", "handoff"]);
+    assert_eq!(
+        feature(&pages[0], "handoff")["claims"][0]["dependency"]["claim"],
+        json!([0, 0])
+    );
+    let row = &pages[0]["omitted"][0];
+    assert_eq!(row["task_id"], "retained-copy", "{row}");
+    assert_eq!(
+        action_of(row),
+        (
+            "stands".to_owned(),
+            reasons(&[("reopen-surviving-copy", "supports_current")])
+        )
+    );
+    assert_eq!(
+        delivered_order(&features),
+        ["cleanup", "handoff", "retained-copy"]
+    );
+}
+
+/// A notebook of two captures: the meeting minutes and the spec, v1.
+fn short_originals(engine: &Engine) -> (Value, Value) {
+    ask(
+        engine,
+        "originals",
+        json!({"op":"create","title":"Editorial originals"}),
+    )
+    .unwrap();
+    let meeting = editorial_capture(
+        engine,
+        "originals",
+        "Editorial meeting",
+        "Mina",
+        MEETING_WORDS,
+    );
+    let spec = editorial_capture(engine, "originals", "Editorial spec", "Ivo", SPEC_V1_WORDS);
+    (meeting, spec)
+}
+
+#[test]
+fn stands_lists_re_cited_support_first() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let (meeting, spec) = short_originals(&engine);
+    ask(&engine, "wide", json!({"op":"create","title":"Wide"})).unwrap();
+    for i in 1..=4 {
+        let id = format!("claim-{i}");
+        let text = format!("Keep the edited copy, rule {i}.");
+        editorial_entry(&engine, "wide", &id, "requirement", &text, None);
+        editorial_cite(&engine, "wide", &id, "originals", &meeting, MEETING_WORDS);
+    }
+    let last = "claim-5-revised";
+    editorial_entry(&engine, "wide", last, "requirement", CLEANUP_WORDS, None);
+    editorial_cite(&engine, "wide", last, "originals", &spec, SPEC_V1_WORDS);
+    let v2 = capture_spec_correction(&engine, &json!({"spec":spec}), SPEC_V2_WORDS);
+    editorial_cite(&engine, "wide", last, "originals", &v2, SPEC_V2_WORDS);
+    let (pages, features) = action_pages(&engine);
+    assert_eq!(delivered_order(&features), ["wide"], "{pages:?}");
+    let wide = feature(&pages[0], "wide");
+    assert_eq!(wide["claims"].as_array().unwrap().len(), 5, "{wide}");
+    assert_eq!(
+        action_of(wide),
+        (
+            "stands".to_owned(),
+            reasons(&[
+                (last, "support_revised_and_recited"),
+                ("claim-1", "supports_current"),
+                ("claim-2", "supports_current"),
+                ("claim-3", "supports_current"),
+            ])
+        ),
+        "{wide}"
+    );
+    let revised = &wide["reasons"][0];
+    assert_eq!(
+        passage(&pages[0], &revised["original"])["quote"],
+        SPEC_V2_WORDS
+    );
+    assert_eq!(
+        passage(&pages[0], &revised["previous_original"])["quote"],
+        SPEC_V1_WORDS
+    );
+}
+
+#[test]
+fn omitted_row_fits_with_longest_ids() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let (_, spec) = short_originals(&engine);
+    ask(&engine, "a-first", json!({"op":"create","title":"First"})).unwrap();
+    let long_rule = format!("{RETAINED_WORDS}{RETAINED_DETAIL}");
+    editorial_entry(
+        &engine,
+        "a-first",
+        "first-rule",
+        "requirement",
+        &long_rule,
+        None,
+    );
+    editorial_cite(
+        &engine,
+        "a-first",
+        "first-rule",
+        "originals",
+        &spec,
+        SPEC_V1_WORDS,
+    );
+    let task = format!("b{}", "x".repeat(127));
+    ask(
+        &engine,
+        &task,
+        json!({"op":"create","title":"T".repeat(200)}),
+    )
+    .unwrap();
+    let entries: Vec<String> = (0..4).map(|i| format!("{i}{}", "e".repeat(127))).collect();
+    for (i, id) in entries.iter().enumerate() {
+        let text = format!("Archive only the approved revision, rule {i}.");
+        editorial_entry(&engine, &task, id, "requirement", &text, None);
+        editorial_cite(&engine, &task, id, "originals", &spec, SPEC_V1_WORDS);
+    }
+    // The correction is not re-cited, so every claim needs a decision.
+    capture_spec_correction(&engine, &json!({"spec":spec}), SPEC_V2_WORDS);
+    let (pages, features) = action_pages(&engine);
+    assert_eq!(delivered_order(&features), ["a-first", task.as_str()]);
+    let first = &pages[0];
+    assert_eq!(page_ids(first), ["a-first"], "{first}");
+    let row = &first["omitted"][0];
+    assert_eq!(row["task_id"], task.as_str(), "{first}");
+    assert_eq!(row["feature"], "T".repeat(128));
+    assert_eq!(row["feature_complete"], false);
+    assert_eq!(row["revision"], revision_of(&engine, &task));
+    assert_eq!(row["action"], "needs_decision");
+    // The reasons that do not fit the omitted budget are counted, not listed.
+    let listed = row["reasons"].as_array().unwrap().len();
+    assert_eq!(
+        listed + row["reasons_cut"].as_u64().unwrap() as usize,
+        4,
+        "{row}"
+    );
+    assert!(first.get("omitted_count").is_none(), "{first}");
 }
 
 #[test]

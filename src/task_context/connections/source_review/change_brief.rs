@@ -8,6 +8,76 @@ const BRIEF_BYTES: usize = 4096;
 const OMITTED_ROWS: usize = 8;
 const OMITTED_BYTES: usize = 1024;
 const TITLE_BYTES: usize = 128;
+const REASONS: usize = 4;
+
+/// The action a feature's statuses point to, in delivery order, and one to
+/// four `{entry_id, why}` reasons. A derived label: it changes no status and
+/// permits nothing. `stale_links` names claims whose own code links are not
+/// fresh, which the feature shows only with `include_code`.
+fn feature_action(feature: &Value, stale_links: &[String]) -> (&'static str, Vec<Value>) {
+    let reason = |entry: &Value, why: &str| json!({"entry_id":entry,"why":why});
+    let claims = feature["claims"].as_array().expect("constructed claims");
+    let mut reasons = Vec::new();
+    for claim in claims.iter().filter(|c| c["status"] == "needs_review") {
+        let entry = &claim["entry_id"];
+        let supports = claim["supports"].as_array().expect("constructed supports");
+        if supports.iter().any(|s| s["status"] != "current") {
+            reasons.push(reason(entry, "support_changed"));
+        }
+        if stale_links.iter().any(|id| *entry == **id) {
+            reasons.push(reason(entry, "link_not_fresh"));
+        }
+        let dependency = claim["dependency"]["status"].as_str();
+        if let Some(why @ ("decision_changed" | "decision_source_changed")) = dependency {
+            reasons.push(reason(entry, why));
+        }
+    }
+    let action = if !reasons.is_empty() {
+        "needs_decision"
+    } else {
+        let questions = feature["feature_decisions_and_questions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row["kind"] == "question");
+        reasons.extend(questions.map(|q| reason(&q["entry_id"], "open_question")));
+        if !reasons.is_empty() {
+            "needs_person"
+        } else {
+            // Re-cited supports come first, so the cut to four reasons never
+            // drops the passage pair that shows what changed.
+            let mut unrevised = Vec::new();
+            for claim in claims {
+                let entry = &claim["entry_id"];
+                let before = reasons.len();
+                let supports = claim["supports"].as_array().expect("constructed supports");
+                for support in supports {
+                    if let Some(previous) = support.get("previous_original") {
+                        let mut revised = reason(entry, "support_revised_and_recited");
+                        revised["original"] = support["original"].clone();
+                        revised["previous_original"] = previous.clone();
+                        reasons.push(revised);
+                    }
+                }
+                if reasons.len() == before {
+                    unrevised.push(reason(entry, "supports_current"));
+                }
+            }
+            reasons.extend(unrevised);
+            "stands"
+        }
+    };
+    reasons.truncate(REASONS);
+    (action, reasons)
+}
+
+fn action_rank(action: &Value) -> u8 {
+    match action.as_str() {
+        Some("needs_decision") => 0,
+        Some("needs_person") => 1,
+        _ => 2,
+    }
+}
 
 fn fits(page: &Value) -> FResult<bool> {
     Ok(crate::json_len(page)? < BRIEF_BYTES)
@@ -279,11 +349,28 @@ impl Brief<'_> {
             let mut listed = Vec::new();
             let mut bytes = 0;
             for row in &rows {
-                bytes += crate::json_len(row)? + 1;
-                if listed.len() == OMITTED_ROWS || bytes > OMITTED_BYTES {
+                if listed.len() == OMITTED_ROWS {
                     break;
                 }
-                listed.push(row.clone());
+                // A row with long IDs lists a prefix of its reasons and
+                // counts the rest, so the first row always fits the budget.
+                let mut row = row.clone();
+                let total = row["reasons"].as_array().map_or(0, Vec::len);
+                let mut size = crate::json_len(&row)? + 1;
+                while bytes + size > OMITTED_BYTES {
+                    let Some(kept) = row["reasons"].as_array_mut().filter(|r| !r.is_empty()) else {
+                        break;
+                    };
+                    kept.pop();
+                    let cut = total - kept.len();
+                    row["reasons_cut"] = json!(cut);
+                    size = crate::json_len(&row)? + 1;
+                }
+                if bytes + size > OMITTED_BYTES {
+                    break;
+                }
+                bytes += size;
+                listed.push(row);
             }
             if listed.len() < rows.len() {
                 brief["omitted_count"] = json!(rows.len());
@@ -294,7 +381,7 @@ impl Brief<'_> {
             brief["evidence_key"] = json!({
                 "in_notebook":"IDs locate records. These passages use the notebook and revision.",
                 "current":"Cited support is current.",
-                "actions":"Distinguish preparation from permission to ship."
+                "actions":"needs_decision: a claim needs review; needs_person: an open question is selected; stands: neither. Derived labels; they permit nothing."
             });
         }
         Ok(brief)
@@ -550,6 +637,7 @@ impl Task {
     ) -> FResult<Option<Value>> {
         let active = task.active_citations();
         let mut claims = Vec::new();
+        let mut stale_links = Vec::new();
         for item in &task.entries {
             control.check()?;
             let id = &item.entry.id;
@@ -598,6 +686,9 @@ impl Task {
             }
             let links = source_links(tx, item)?;
             let mut changed = links.iter().any(|link| link["status"] != "fresh");
+            if changed {
+                stale_links.push(id.clone());
+            }
             if include_code && !links.is_empty() {
                 row["source_links"] = json!(links);
             }
@@ -652,9 +743,12 @@ impl Task {
         let feature_context = task.brief_decisions_and_questions(tx, control, |id| {
             claims.iter().any(|c| c["entry_id"] == id)
         })?;
-        Ok(Some(
-            json!({"task_id":task.task_id,"feature":task.title,"revision":task.revision,"claims":claims,"feature_decisions_and_questions":feature_context}),
-        ))
+        let mut feature = json!({"task_id":task.task_id,"feature":task.title,"revision":task.revision,
+            "claims":claims,"feature_decisions_and_questions":feature_context});
+        let (action, reasons) = feature_action(&feature, &stale_links);
+        feature["action"] = json!(action);
+        feature["reasons"] = json!(reasons);
+        Ok(Some(feature))
     }
 
     /// Pages of whole features, each at most 4,096 bytes. Pass 1 finds the
@@ -705,27 +799,37 @@ impl Task {
             else {
                 continue;
             };
-            let review = feature["claims"]
+            // Passage indices are local to a page, so a row keeps only the
+            // entry ID and why of each reason.
+            let reasons: Vec<Value> = feature["reasons"]
                 .as_array()
-                .expect("constructed claims")
+                .expect("constructed reasons")
                 .iter()
-                .any(|c| c["status"] == "needs_review");
+                .map(|r| json!({"entry_id":r["entry_id"],"why":r["why"]}))
+                .collect();
             let title = prefix(&task.title, TITLE_BYTES);
             let mut row = json!({"task_id":task.task_id,"feature":title,"revision":task.revision,
-                "status":if review { "needs_review" } else { "current" }});
+                "action":feature["action"],"reasons":reasons});
             if title.len() < task.title.len() {
                 row["feature_complete"] = json!(false);
             }
             linked.push(Linked { task, row });
         }
+        // Features that need a decision come first, then those that need a
+        // person, then those that stand; task IDs break ties.
+        linked.sort_by(|a, b| {
+            (action_rank(&a.row["action"]), &a.task.task_id)
+                .cmp(&(action_rank(&b.row["action"]), &b.task.task_id))
+        });
         let meta = tx.open_table(META)?;
         let source_revision = store::read_counter(&meta, "source_revision")?;
-        // The cursor covers the notebook, each linked feature's revision in
-        // delivery order, the source revision and the view options, so a
-        // write to an unlinked notebook does not restart the brief.
+        // The cursor covers the notebook, each linked feature's revision and
+        // action in delivery order, the source revision and the view options,
+        // so a write to an unlinked notebook does not restart the brief unless
+        // it changes a linked feature's action, and so its place in the order.
         let pairs: Vec<_> = linked
             .iter()
-            .map(|l| (l.task.task_id.as_str(), l.task.revision))
+            .map(|l| (l.task.task_id.as_str(), l.task.revision, &l.row["action"]))
             .collect();
         let scope = format!(
             "{source_revision}.{}",

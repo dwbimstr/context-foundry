@@ -29,7 +29,7 @@ Evidence: change_brief.rs `cursor_offset` · tests/task_context.rs::change_brief
 ### Requirement: A change brief lists features that need a decision first
 `change_brief` SHALL order features by action (`needs_decision`, then `needs_person`, then `stands`) and then by task ID, across all pages of one brief.
 
-Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason (proposed)
+Evidence: change_brief.rs `Task::change_brief` · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason
 
 #### Scenario: The feature that needs a decision comes first
 - **WHEN** one linked feature needs a decision and another, earlier by task ID, stands
@@ -38,7 +38,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 ### Requirement: Each feature in a change brief carries an action
 Each `change_brief` feature SHALL carry `action`: `needs_decision` if any claim is `needs_review`, else `needs_person` if it lists a selected open question, else `stands`. The action is a derived label: it SHALL NOT change any status, and SHALL NOT state that anything may be archived.
 
-Evidence: change_brief.rs `feature_action` (proposed) · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason (proposed)
+Evidence: change_brief.rs `feature_action` · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason
 
 #### Scenario: A spec correction that was not re-cited
 - **WHEN** a decision cites a specification capture that is corrected by a new capture without re-citing, and a requirement in another feature relies on that decision
@@ -53,9 +53,9 @@ Evidence: change_brief.rs `feature_action` (proposed) · tests/task_context.rs::
 - **THEN** its `action` is `needs_person`
 
 ### Requirement: Every feature action names its reasons
-Each `change_brief` feature SHALL carry one to four `reasons`, each an entry ID and a `why`: `support_changed`, `link_not_fresh`, `decision_changed` or `decision_source_changed` for `needs_decision`; `open_question` for `needs_person`; for `stands`, `support_revised_and_recited` with `original` and `previous_original` passage indices when a direct support carries `previous_original`, else `supports_current`.
+Each `change_brief` feature SHALL carry one to four `reasons`, each an entry ID and a `why`: `support_changed`, `link_not_fresh`, `decision_changed` or `decision_source_changed` for `needs_decision`; `open_question` for `needs_person`; for `stands`, `support_revised_and_recited` (with `original` and `previous_original` indices) per support carrying `previous_original`, then `supports_current`.
 
-Evidence: change_brief.rs `feature_action` (proposed)
+Evidence: `feature_action` · task_context.rs::stands_lists_re_cited_support_first
 
 #### Scenario: A correction that was not re-cited
 - **WHEN** a decision's specification capture is corrected without re-citing
@@ -65,6 +65,10 @@ Evidence: change_brief.rs `feature_action` (proposed)
 - **WHEN** a decision's specification capture is corrected and the decision is re-cited from the correction, and a requirement in another feature relies on the decision
 - **THEN** the decision's feature has `action` equal to `stands` with reason `support_revised_and_recited` whose `original` and `previous_original` resolve to the corrected and the earlier passage on that page
 - **AND** the requirement's feature has `action` equal to `stands` with reason `supports_current`
+
+#### Scenario: A re-cited claim after four current ones
+- **WHEN** a feature that stands has five claims and only the last has a re-cited support
+- **THEN** its first reason is `support_revised_and_recited` for that claim, followed by `supports_current` for the first three
 
 #### Scenario: A retired decision
 - **WHEN** the relied-on decision is superseded
@@ -165,13 +169,17 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 - **THEN** each page lists the same features in the same order in all three states
 
 ### Requirement: A change brief names every feature it did not deliver
-A `change_brief` page that does not finish the brief SHALL list under `omitted` each linked feature not delivered so far, with task ID, title, revision, action and reasons, at most eight rows plus `omitted_count`. Each page that is not the last SHALL deliver at least one feature or one `oversized` row.
+A `change_brief` page that does not finish the brief SHALL list under `omitted` each linked feature not delivered so far, with task ID, title, revision, action and reasons, at most eight rows within 1,024 bytes plus `omitted_count`. Each page that is not the last SHALL deliver at least one feature or one `oversized` row.
 
-Evidence: change_brief.rs `Brief::render` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (rows carry `status`; action and reasons are group 4, proposed)
+Evidence: change_brief.rs `Brief::render` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor, omitted_row_fits_with_longest_ids
 
 #### Scenario: The third feature is on the next page
 - **WHEN** a first page delivers two of three linked features
 - **THEN** `omitted` names the third feature with its revision, action and reasons
+
+#### Scenario: A row with the longest IDs
+- **WHEN** the first omitted row with all its reasons would exceed 1,024 bytes
+- **THEN** the row is listed with a prefix of its reasons and the count of the rest in `reasons_cut`
 
 ### Requirement: An oversized feature is shortened to its claims before it is omitted
 A feature too large for an empty page SHALL be delivered with its claims only, marked `claims_only` with the count left out. If its claims alone do not fit, it SHALL be in `omitted` with `oversized` true and the brief SHALL NOT be complete. An empty page holds only the header, `omitted`, the `copy` reservation and, on page 1, the notebook's own decisions and questions.
