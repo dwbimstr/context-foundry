@@ -1,5 +1,55 @@
 # Validation
 
+## Fresh ChatGPT chats on the approved and edited copies — 2026-12-05
+
+Step 8.6 of the correction-brief change, run in the ChatGPT desktop app's
+Codex mode against the everyday owner on `6d5fb1b`
+([install](#resume-status-on-the-everyday-project-owner--2026-12-05)). Each
+run was a brand-new `context-foundry` project chat asked, without feature
+IDs: "After the archive decision changed, what can I do now with the
+reviewer's edited copy, what still needs my approval, and why?" Claude drove
+the app by computer use on the owner's request and read the answers and tool
+calls from the window. Self-review only.
+
+| Run | Calls after `status` | Cleanup, Handoff, retained copy | The copy |
+| --- | --- | --- | --- |
+| `approved` | `find_decisions`, one `change_brief`, one `after_id` follow-up; three `memory`, one `context` | Right: revisions 83, 120 and 124, with the owner's quote | Guard `approved` for revision 7 stated. The chat would not call it archivable |
+| `edited`, first | `task_context` three times, `memory` three times, one later call not opened | Right: 83, 120 and 124, with the quote | **Wrong:** the copy was not found |
+| `edited`, repeat | `find_decisions`, one `change_brief`, one follow-up; three `memory`, one `context` | Right: 83, 120 and 124, with the quote | Right: revision 261, `approval_required`, the approval covers revision 7 only, fresh approval needed |
+
+- **Result: not a clean pass, so task 8.6 stays open.** The repeated `edited`
+  run meets every rubric line. The `approved` run states the guard's facts
+  correctly but does not say "can be archived by the guard": the approval's
+  own receipt names a "Replay test reviewer" and a test-labelled provenance,
+  and the chat said that is a matching test approval, not the reviewer's
+  consent. The label cannot be replaced on the copy, because the guard
+  refuses an approval from anyone but the copy's recorded reviewer.
+- **The first `edited` run failed on a fixture fault.** The test edit of
+  December 4 had replaced the copy's whole sentence, so a search in the
+  operator's words returned another test record and not the reviewer's copy.
+  The edit was redone on the disposable store copy with the original sentence
+  kept (revision 258 to 261), and the chat was repeated once.
+- **Host limitation: Codex's own memory took part in locating.** Every chat
+  searched and read Codex's private `MEMORY.md` before calling Foundry. The
+  answers on the original store (an earlier chat), on `approved` and on the
+  repaired `edited` copy differ exactly as those stores do, so the current
+  facts came from Foundry, but these runs do not show locating from Foundry
+  alone.
+- **Sizes.** The app does not show result bytes or tokens. The same requests
+  through the CLI on the two store copies return 2,685 bytes for
+  `find_decisions` and 3,651 / 2,518 (`approved`) and 3,662 / 2,518
+  (`edited`) for the two brief pages. The `memory`, `context` and `status`
+  results were not measured.
+- **Restarts and repetitions.** No chat restarted a brief on a conflict. The
+  question was asked three times, once more than planned. The owner listener
+  restarted four times to change the admission (`edited`, back, `edited`,
+  back). It now admits the earlier restore again, new chats start on the
+  original store, and the launcher differs from its pre-8.6 copy only in the
+  binary path of the later install. No write went to the everyday store.
+
+**Not done:** an `approved` run whose approval reads as real consent; a run
+with Codex's memory off; a chat reading the new `render` fields.
+
 ## Resume status on the everyday project owner — 2026-12-05
 
 The project owner moved from `dd1f058` to `6d5fb1b`, the merge of
