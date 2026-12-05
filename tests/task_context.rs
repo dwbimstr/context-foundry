@@ -2934,6 +2934,45 @@ fn change_brief_scans_past_unrelated_claims_and_refuses_oversized_input() {
     assert_eq!(limited["complete"], false);
     assert!(limited["reason"].as_str().unwrap().contains("scan budget"));
     assert!(limited.get("features").is_none());
+    assert!(limited.get("copy").is_none());
+    // A named copy's guard facts still arrive on the scan-budget reply.
+    let put = engine
+        .memory_put(&context_foundry::memory::PutInput {
+            workspace_id: e.wid.clone(),
+            fields: context_foundry::memory::RecordFields {
+                id: "approved".into(),
+                text: "The reviewer's approved wording.".into(),
+                author: "Editor".into(),
+                provenance: "synthetic fixture".into(),
+                source_links: vec![],
+            },
+        })
+        .unwrap();
+    engine
+        .memory_approve_archive(
+            &e.wid,
+            "approved",
+            put.revision,
+            "Reviewer",
+            "Explicit approval",
+        )
+        .unwrap();
+    for (id, status) in [("approved", "approved"), ("never-saved", "not_live")] {
+        let named = send(
+            "minutes",
+            json!({"op":"change_brief","reader_view":true,"memory_id":id}),
+        );
+        assert!(named["reason"].as_str().unwrap().contains("scan budget"));
+        assert_eq!(named["copy"]["id"], id, "{named}");
+        assert_eq!(named["copy"]["status"], status, "{named}");
+    }
+    let named = send(
+        "minutes",
+        json!({"op":"change_brief","memory_id":"approved"}),
+    );
+    assert_eq!(named["copy"]["revision"], put.revision);
+    assert_eq!(named["copy"]["approval"]["revision"], put.revision);
+    assert_eq!(named["copy"]["approval"]["reviewer"], "Reviewer");
 }
 
 #[test]

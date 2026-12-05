@@ -139,9 +139,9 @@ Evidence: change_brief.rs `passage_id` · tests/task_context.rs::source_review_m
 - **THEN** the dependency's passage has `quote_complete` equal to false and `original_bytes` equal to the decision's length
 
 ### Requirement: A change brief can report the archive guard's facts for one named copy
-With `memory_id`, the first `change_brief` page SHALL carry `copy`: the copy's ID, revision, the guard's `status` and stored approval, or `status` equal to `not_live` when no live copy has that ID. `copy` SHALL carry no action, permission or feature link, and the brief SHALL NOT write, approve or archive anything.
+With `memory_id`, the first `change_brief` page, or a scan-budget reply, SHALL carry `copy`: ID, revision, guard `status` and stored approval, or `status` `not_live` when no live copy has the ID. `copy` SHALL carry no action, permission or feature link; the brief SHALL NOT write, approve or archive.
 
-Evidence: archive.rs `archive_state` and its unit test · tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision (proposed)
+Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision · tests/task_context.rs::change_brief_scans_past_unrelated_claims_and_refuses_oversized_input
 
 #### Scenario: The reviewer approved the current revision
 - **WHEN** the copy's reviewer approved its current revision r and a caller sends `change_brief` with `memory_id`
@@ -159,14 +159,31 @@ Evidence: archive.rs `archive_state` and its unit test · tests/memory.rs::same_
 - **WHEN** an earlier `archived-copy` receipt exists in either state
 - **THEN** `peek` returns it unchanged
 
+#### Scenario: The scan budget stops the brief
+- **WHEN** the notebook records exceed the 1 MiB scan budget and the caller sends `change_brief` with `memory_id`
+- **THEN** the incomplete reply carries `copy` with the same facts
+
 ### Requirement: Page boundaries do not depend on the copy's state
 With `memory_id`, the first page SHALL reserve a fixed size for `copy` whatever its state, cutting long approval fields with a marker, so that for one snapshot and one `memory_id` page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
 
-Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision (proposed)
+Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision, copy_states_share_page_boundaries_inside_the_reservation_band
 
 #### Scenario: Three copy states
 - **WHEN** the same paged `change_brief` request names a copy that is not live, approved, or edited after approval
 - **THEN** each page lists the same features in the same order in all three states
+
+#### Scenario: A page boundary inside the reservation
+- **WHEN** two features fit one page beside the smallest copy but not beside the reservation
+- **THEN** in every copy state page 1 delivers the first and page 2 the second
+
+### Requirement: The copy reservation never shortens or omits a feature
+With `memory_id`, a first feature that fits an empty later page but not page 1 beside the `copy` reservation SHALL start page 2 whole. Page 1 then carries only the header, `copy`, `omitted` and the notebook's own rows, and is the one non-final page that delivers no feature.
+
+Evidence: change_brief.rs `Brief::fill` · tests/memory.rs::naming_a_copy_moves_a_first_feature_too_large_for_its_reservation_to_page_two_whole
+
+#### Scenario: A first feature too large beside the reservation
+- **WHEN** the only linked feature fits an empty page but not page 1 beside the copy reservation
+- **THEN** page 2 delivers it whole, byte-identical to the brief without `memory_id`, and no page marks it `claims_only` or `oversized`
 
 ### Requirement: A change brief names every feature it did not deliver
 A `change_brief` page that does not finish the brief SHALL list under `omitted` each linked feature not delivered so far, with task ID, title, revision, action and reasons, at most eight rows within 1,024 bytes plus `omitted_count`. Each page that is not the last SHALL deliver at least one feature or one `oversized` row.
@@ -182,7 +199,7 @@ Evidence: change_brief.rs `Brief::render` · tests/task_context.rs::change_brief
 - **THEN** the row is listed with a prefix of its reasons and the count of the rest in `reasons_cut`
 
 ### Requirement: An oversized feature is shortened to its claims before it is omitted
-A feature too large for an empty page SHALL be delivered with its claims only, marked `claims_only` with the count left out. If its claims alone do not fit, it SHALL be in `omitted` with `oversized` true and the brief SHALL NOT be complete. An empty page holds only the header, `omitted`, the `copy` reservation and, on page 1, the notebook's own decisions and questions.
+A feature too large for an empty page SHALL be delivered with its claims only, marked `claims_only` with the count left out. If its claims alone do not fit, it SHALL be in `omitted` with `oversized` true and the brief SHALL NOT be complete. An empty page holds only the header, `omitted` and, on page 1, the notebook's own decisions and questions.
 
 Evidence: change_brief.rs `Brief::fill` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor
 

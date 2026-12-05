@@ -204,22 +204,46 @@ struct Brief<'a> {
 }
 
 impl Brief<'_> {
-    fn fits(&self, start: usize, page: &Value) -> FResult<bool> {
-        fits_with(page, if start == 0 { self.copy_reserve } else { 0 })
+    fn fits(&self, first: bool, page: &Value) -> FResult<bool> {
+        fits_with(page, if first { self.copy_reserve } else { 0 })
     }
 
-    /// Pack the page starting at feature `start`. Page 1 also carries the
-    /// notebook's own decisions and questions; they are cut, last first, only
-    /// when they leave room for no feature. A feature too large for a page
-    /// without them is marked oversized instead and cuts nothing.
-    fn pack(&self, start: usize, oversized: &[usize], shortened: bool) -> FResult<Page> {
-        let rows = if start == 0 {
-            self.notebook_rows.len()
-        } else {
-            0
-        };
+    /// Whether `feature` alone fits an empty later page starting at `index`.
+    fn fits_later(
+        &self,
+        index: usize,
+        feature: &Value,
+        originals: &[Value],
+        oversized: &[usize],
+        shortened: bool,
+    ) -> FResult<bool> {
+        let page = self.render(
+            false,
+            0,
+            std::slice::from_ref(feature),
+            originals,
+            index + 1,
+            oversized,
+            shortened,
+        )?;
+        self.fits(false, &page)
+    }
+
+    /// Pack page 1 (`first`) or the later page starting at feature `start`.
+    /// Page 1 also carries the notebook's own decisions and questions; they
+    /// are cut, last first, only when they leave room for no feature. A
+    /// feature too large for a page without them is marked oversized instead
+    /// and cuts nothing.
+    fn pack(
+        &self,
+        first: bool,
+        start: usize,
+        oversized: &[usize],
+        shortened: bool,
+    ) -> FResult<Page> {
+        let rows = if first { self.notebook_rows.len() } else { 0 };
         for keep in (0..=rows).rev() {
-            if let Some(page) = self.fill(start, keep, oversized, shortened)? {
+            if let Some(page) = self.fill(first, start, keep, oversized, shortened)? {
                 return Ok(page);
             }
         }
@@ -228,6 +252,7 @@ impl Brief<'_> {
 
     fn fill(
         &self,
+        first: bool,
         start: usize,
         keep: usize,
         oversized: &[usize],
@@ -239,11 +264,14 @@ impl Brief<'_> {
         let mut shortened = shortened;
         let mut end = start;
         let mut value = self.render(
-            start, keep, &features, &originals, end, &oversized, shortened,
+            first, keep, &features, &originals, end, &oversized, shortened,
         )?;
-        if !self.fits(start, &value)? {
+        if !self.fits(first, &value)? {
             return Ok(None);
         }
+        // Page 1 with a copy reservation closes before a first feature that
+        // fits only a later empty page, so the copy never shortens one.
+        let defer = first && self.copy_reserve > 0;
         for index in start..self.linked.len() {
             let mark = originals.len();
             let mut feature = self
@@ -260,7 +288,7 @@ impl Brief<'_> {
                 .expect("a linked feature in the same snapshot");
             features.push(feature);
             let page = self.render(
-                start,
+                first,
                 keep,
                 &features,
                 &originals,
@@ -268,12 +296,14 @@ impl Brief<'_> {
                 &oversized,
                 shortened,
             )?;
-            if self.fits(start, &page)? {
+            if self.fits(first, &page)? {
                 (value, end) = (page, index + 1);
                 continue;
             }
             feature = features.pop().expect("the feature just placed");
-            if !features.is_empty() {
+            if !features.is_empty()
+                || defer && self.fits_later(index, &feature, &originals, &oversized, shortened)?
+            {
                 break;
             }
             // Nothing is on this page yet: shorten the feature to its claims.
@@ -281,7 +311,7 @@ impl Brief<'_> {
             if shorter {
                 features.push(feature);
                 let page = self.render(
-                    start,
+                    first,
                     keep,
                     &features,
                     &originals,
@@ -289,18 +319,21 @@ impl Brief<'_> {
                     &oversized,
                     true,
                 )?;
-                if self.fits(start, &page)? {
+                if self.fits(first, &page)? {
                     (value, end, shortened) = (page, index + 1, true);
                     continue;
                 }
                 feature = features.pop().expect("the feature just placed");
+                if defer && self.fits_later(index, &feature, &originals, &oversized, true)? {
+                    break;
+                }
             }
             // Cut notebook rows only when that makes room for this feature;
             // one too large even for a page without them is oversized now.
             if keep > 0 {
                 features.push(feature);
                 let alone = self.render(
-                    start,
+                    first,
                     0,
                     &features,
                     &originals,
@@ -309,14 +342,14 @@ impl Brief<'_> {
                     shortened || shorter,
                 )?;
                 features.pop();
-                if self.fits(start, &alone)? {
+                if self.fits(first, &alone)? {
                     return Ok(None);
                 }
             }
             originals.truncate(mark);
             oversized.push(index);
             let page = self.render(
-                start,
+                first,
                 keep,
                 &features,
                 &originals,
@@ -324,7 +357,7 @@ impl Brief<'_> {
                 &oversized,
                 shortened,
             )?;
-            if !self.fits(start, &page)? {
+            if !self.fits(first, &page)? {
                 return Ok(None);
             }
             (value, end) = (page, index + 1);
@@ -340,7 +373,7 @@ impl Brief<'_> {
     #[allow(clippy::too_many_arguments)]
     fn render(
         &self,
-        start: usize,
+        first: bool,
         keep: usize,
         features: &[Value],
         originals: &[Value],
@@ -354,7 +387,7 @@ impl Brief<'_> {
                 .iter()
                 .any(|o| o["task_id"] == notebook.task_id && o["entry_id"] == row["entry_id"])
         };
-        let (shown, cut) = if start == 0 {
+        let (shown, cut) = if first {
             let (shown, cut) = self.notebook_rows.split_at(keep);
             (
                 shown.iter().filter(quoted).cloned().collect::<Vec<_>>(),
@@ -828,6 +861,13 @@ impl Task {
         if if_sha256.is_some_and(|s| !crate::is_lower_hex(s, 64)) {
             return Err(invalid("if_sha256 must be a lowercase SHA-256 digest"));
         }
+        let copy = match memory_id {
+            Some(id) => Some(copy_facts(
+                id,
+                crate::memory::archive::archive_state(tx, &self.workspace_id, id)?,
+            )),
+            None => None,
+        };
         let tasks = tx.open_table(TASKS)?;
         let mut linked = Vec::new();
         let mut scanned_bytes = 0;
@@ -836,11 +876,15 @@ impl Task {
             let (key, raw) = row?;
             scanned_bytes += raw.value().len();
             if scanned_bytes > MAX_REQUEST_BYTES {
-                return Ok(json!({
+                let mut reply = json!({
                     "task_id": self.task_id, "complete":false,
                     "reason":"notebook records exceed the 1 MiB scan budget",
                     "next":"Use workspace source_review with your question, follow next_after_id, then inspect the linked features for current decisions and open questions."
-                }));
+                });
+                if let Some(copy) = copy {
+                    reply["copy"] = copy;
+                }
+                return Ok(reply);
             }
             if key.value() == self.task_id {
                 continue;
@@ -891,13 +935,6 @@ impl Task {
             .iter()
             .map(|l| (l.task.task_id.as_str(), l.task.revision, &l.row["action"]))
             .collect();
-        let copy = match memory_id {
-            Some(id) => Some(copy_facts(
-                id,
-                crate::memory::archive::archive_state(tx, &self.workspace_id, id)?,
-            )),
-            None => None,
-        };
         let mut scoped = json!([
             self.task_id,
             self.revision,
@@ -924,7 +961,7 @@ impl Task {
             None => 0,
             Some(cursor) => cursor_offset(cursor, &scope)?,
         };
-        if offset > 0 && offset >= linked.len() {
+        if after_id.is_some() && offset >= linked.len() {
             return Err(invalid("use the change_brief cursor"));
         }
         let brief = Brief {
@@ -938,23 +975,26 @@ impl Task {
             copy_reserve: if copy.is_some() { COPY_RESERVE } else { 0 },
             control,
         };
-        let mut start = 0;
-        let mut oversized = Vec::new();
-        let mut shortened = false;
-        let mut page = loop {
-            let page = brief.pack(start, &oversized, shortened)?;
-            if start == offset {
-                break page.value;
+        // A cursor names a later page by its first feature; page 1 can end
+        // before feature 0 when it defers that feature past its reservation.
+        let mut packed = brief.pack(true, 0, &[], false)?;
+        if after_id.is_some() {
+            loop {
+                if packed.end >= linked.len() || packed.end > offset {
+                    // Evidence outside the cursor's scope moved a page boundary.
+                    return Err(FoundryError::Conflict(
+                        "notebook or sources changed; restart change_brief".into(),
+                    ));
+                }
+                let start = packed.end;
+                packed = brief.pack(false, start, &packed.oversized, packed.shortened)?;
+                if start == offset {
+                    break;
+                }
             }
-            if page.end >= linked.len() || page.end > offset {
-                // Evidence outside the cursor's scope moved a page boundary.
-                return Err(FoundryError::Conflict(
-                    "notebook or sources changed; restart change_brief".into(),
-                ));
-            }
-            (start, oversized, shortened) = (page.end, page.oversized, page.shortened);
-        };
-        if offset == 0
+        }
+        let mut page = packed.value;
+        if after_id.is_none()
             && let Some(copy) = copy
         {
             page["copy"] = copy;
