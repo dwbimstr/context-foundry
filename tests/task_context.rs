@@ -3675,13 +3675,44 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
     )
     .unwrap();
     assert_eq!(still_incomplete, too_large);
-    assert!(too_large.get("features").is_none());
+    // Cleanup fills the first page; the oversized Handoff follows on the next
+    // with its claims and the count of the questions left out. No page sends
+    // the reader to source_review.
+    for page in [&too_large, &still_incomplete] {
+        assert!(serde_json::to_vec(page).unwrap().len() <= 4096);
+    }
+    assert_eq!(
+        too_large["features"][0]["task_id"], "cleanup",
+        "{too_large}"
+    );
+    assert_eq!(too_large["omitted"][0]["task_id"], "handoff");
     assert!(
-        too_large["next"]
+        !too_large["next"]
             .as_str()
             .unwrap()
             .contains("source_review")
     );
+    let shortened = send(
+        &engine,
+        Some("notebook"),
+        json!({"op":"change_brief","after_id":too_large["next_after_id"]}),
+    )
+    .unwrap();
+    assert!(serde_json::to_vec(&shortened).unwrap().len() <= 4096);
+    assert_eq!(shortened["complete"], false, "{shortened}");
+    assert!(shortened.get("next_after_id").is_none());
+    assert!(
+        !shortened["next"]
+            .as_str()
+            .unwrap()
+            .contains("source_review")
+    );
+    let handoff = &shortened["features"][0];
+    assert_eq!(handoff["task_id"], "handoff", "{shortened}");
+    assert_eq!(handoff["claims_only"], true);
+    assert_eq!(handoff["left_out"], 2);
+    assert!(handoff.get("feature_decisions_and_questions").is_none());
+    assert_eq!(handoff["claims"][0]["entry_id"], "independent");
 
     // A retired decision: the dependent requirement keeps its meeting support
     // and the brief quotes the retired words beside their successor.
@@ -4185,6 +4216,7 @@ fn reader_brief(engine: &Engine) -> (Value, usize) {
         json!({"op":"change_brief","reader_view":true}),
     )
     .unwrap();
+    assert_page_resolves(&brief);
     let bytes = serde_json::to_vec(&brief).unwrap().len();
     (brief, bytes)
 }
@@ -4380,6 +4412,347 @@ fn change_brief_quotes_a_decision_of_a_later_feature() {
     let handoff = &feature(&brief, "handoff")["claims"][0]["dependency"];
     assert_eq!(handoff["claim"], json!([1, 0]));
     assert_eq!(brief.to_string().matches(CLEANUP_WORDS).count(), 2);
+}
+
+fn page_ids(page: &Value) -> Vec<String> {
+    page["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["task_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Every passage index and every `claim` pointer on a change_brief page
+/// resolves on that same page; a pointer names an earlier feature.
+fn assert_page_resolves(page: &Value) {
+    let originals = page["originals"].as_array().map_or(0, Vec::len);
+    let resolves = |v: &Value| v.as_u64().is_some_and(|i| (i as usize) < originals);
+    let features = page["features"].as_array().cloned().unwrap_or_default();
+    for (index, feature) in features.iter().enumerate() {
+        for claim in feature["claims"].as_array().unwrap() {
+            for support in claim["supports"].as_array().unwrap() {
+                for field in ["original", "current_excerpt", "previous_original"] {
+                    if let Some(v) = support.get(field) {
+                        assert!(resolves(v), "{field} {v}: {page}");
+                    }
+                }
+            }
+            let Some(dependency) = claim.get("dependency") else {
+                continue;
+            };
+            if let Some(v) = dependency.get("original") {
+                assert!(resolves(v), "dependency {v}: {page}");
+            }
+            if let Some(pointer) = dependency.get("claim") {
+                let f = pointer[0].as_u64().unwrap() as usize;
+                let c = pointer[1].as_u64().unwrap() as usize;
+                assert!(f < index, "{pointer}: {page}");
+                assert_eq!(features[f]["task_id"], dependency["task_id"], "{page}");
+                assert_eq!(
+                    features[f]["claims"][c]["entry_id"], dependency["entry_id"],
+                    "{page}"
+                );
+            }
+        }
+    }
+    for passage in page["originals"].as_array().into_iter().flatten() {
+        if let Some(v) = passage.get("same_source_as") {
+            assert!(resolves(v), "same_source_as {v}: {page}");
+        }
+    }
+}
+
+/// Follow `next_after_id` to the end of a brief, checking each page's size,
+/// its passage indices and that a non-final page delivers something.
+fn brief_pages(engine: &Engine, task: &str, request: Value) -> Vec<Value> {
+    let mut request = request;
+    let mut pages = Vec::new();
+    loop {
+        let page = ask(engine, task, request.clone()).unwrap();
+        let bytes = serde_json::to_vec(&page).unwrap().len();
+        assert!(bytes <= 4096, "{bytes}: {page}");
+        assert_page_resolves(&page);
+        let next = page.get("next_after_id").cloned();
+        if next.is_some() {
+            assert_eq!(page["complete"], false, "{page}");
+            let oversized = page["omitted"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|r| r["oversized"] == true));
+            assert!(
+                !page["features"].as_array().unwrap().is_empty() || oversized,
+                "{page}"
+            );
+            assert!(!page["next"].as_str().unwrap().contains("source_review"));
+        }
+        pages.push(page);
+        match next {
+            Some(cursor) => request["after_id"] = cursor,
+            None => break,
+        }
+        assert!(pages.len() < 16, "{pages:?}");
+    }
+    pages
+}
+
+#[test]
+fn change_brief_pages_whole_features_with_a_notebook_scoped_cursor() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    editorial_fixture(&engine, false);
+    let request = json!({"op":"change_brief","reader_view":true});
+    let pages = brief_pages(&engine, "originals", request.clone());
+    assert_eq!(pages.len(), 2, "{pages:?}");
+    let first = &pages[0];
+    assert_eq!(first["complete"], false, "{first}");
+    assert!(first["reason"].is_string());
+    assert!(!first["next"].as_str().unwrap().contains("source_review"));
+    assert_eq!(page_ids(first), ["cleanup", "handoff"]);
+    let omitted = first["omitted"].as_array().unwrap();
+    assert_eq!(omitted.len(), 1, "{first}");
+    assert_eq!(omitted[0]["task_id"], "retained-copy");
+    assert_eq!(omitted[0]["feature"], "Reopening a retained copy");
+    assert_eq!(
+        omitted[0]["revision"],
+        revision_of(&engine, "retained-copy")
+    );
+    assert_eq!(omitted[0]["status"], "current");
+    assert_eq!(
+        feature(first, "handoff")["claims"][0]["dependency"]["claim"],
+        json!([0, 0])
+    );
+    let second = &pages[1];
+    assert_eq!(second["complete"], true, "{second}");
+    assert_eq!(page_ids(second), ["retained-copy"]);
+    assert!(second.get("omitted").is_none());
+    assert!(second.get("next_after_id").is_none());
+    let dependency = &feature(second, "retained-copy")["claims"][0]["dependency"];
+    assert_eq!(
+        passage(second, &dependency["original"])["entry_id"],
+        "preserve-edited-copy"
+    );
+    for page in &pages {
+        let text = page.to_string();
+        assert!(!text.contains("Bill monthly") && !text.contains("\"billing\""));
+    }
+
+    // The cursor is scoped to the notebook, its linked features, the source
+    // revision and the request's options.
+    let cursor = first["next_after_id"].as_str().unwrap().to_owned();
+    let resume = |task: &str, mut request: Value, cursor: &str| {
+        request["after_id"] = json!(cursor);
+        ask(&engine, task, request)
+    };
+    editorial_entry(
+        &engine,
+        "billing",
+        "yearly",
+        "decision",
+        "Bill yearly as well",
+        None,
+    );
+    assert_eq!(
+        &resume("originals", request.clone(), &cursor).unwrap(),
+        second
+    );
+    let conflict = |result: Result<Value, FoundryError>| {
+        let error = result.unwrap_err();
+        assert!(matches!(error, FoundryError::Conflict(_)), "{error}");
+        assert!(
+            error.to_string().contains("restart change_brief"),
+            "{error}"
+        );
+    };
+    conflict(resume("originals", json!({"op":"change_brief"}), &cursor));
+    conflict(resume(
+        "originals",
+        json!({"op":"change_brief","reader_view":true,"include_code":true}),
+        &cursor,
+    ));
+    conflict(resume("copied-decision", request.clone(), &cursor));
+    let (scope, _) = cursor.split_once('/').unwrap();
+    for malformed in [
+        "garbage".to_owned(),
+        format!("{scope}/zz"),
+        format!("{scope}/7"),
+    ] {
+        let error = resume("originals", request.clone(), &malformed).unwrap_err();
+        assert!(
+            matches!(error, FoundryError::InvalidArgument(_)),
+            "{malformed}: {error}"
+        );
+    }
+    let fresh_cursor = || {
+        ask(&engine, "originals", request.clone()).unwrap()["next_after_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    editorial_entry(
+        &engine,
+        "handoff",
+        "note",
+        "work",
+        "Checked the copy.",
+        None,
+    );
+    conflict(resume("originals", request.clone(), &cursor));
+    let cursor = fresh_cursor();
+    editorial_entry(&engine, "originals", "note", "work", "Minutes filed.", None);
+    conflict(resume("originals", request.clone(), &cursor));
+    let cursor = fresh_cursor();
+    engine.replace_source("notes.md", "Reindexed.").unwrap();
+    conflict(resume("originals", request.clone(), &cursor));
+    resume("originals", request.clone(), &fresh_cursor()).unwrap();
+
+    // A feature too large for an empty page is delivered with its claims.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    editorial_fixture(&engine, false);
+    let question = "q".repeat(4600);
+    editorial_entry(
+        &engine,
+        "retained-copy",
+        "copy-left",
+        "question",
+        &question,
+        None,
+    );
+    let pages = brief_pages(&engine, "originals", request.clone());
+    assert_eq!(pages.len(), 2, "{pages:?}");
+    assert!(pages.iter().all(|p| p["complete"] == false), "{pages:?}");
+    let last = &pages[1];
+    let shortened = feature(last, "retained-copy");
+    assert_eq!(shortened["claims_only"], true, "{last}");
+    assert_eq!(shortened["left_out"], 1);
+    assert!(shortened.get("feature_decisions_and_questions").is_none());
+    assert_eq!(shortened["claims"][0]["entry_id"], "reopen-surviving-copy");
+    assert!(!last["next"].as_str().unwrap().contains("source_review"));
+
+    // A feature whose claims alone exceed an empty page is named, never
+    // delivered, and the brief cannot end complete.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, false);
+    ask(&engine, "huge", json!({"op":"create","title":"Huge"})).unwrap();
+    editorial_entry(
+        &engine,
+        "huge",
+        "everything",
+        "requirement",
+        &"h".repeat(3800),
+        None,
+    );
+    editorial_cite(
+        &engine,
+        "huge",
+        "everything",
+        "originals",
+        &fixture["meeting"],
+        MEETING_WORDS,
+    );
+    let pages = brief_pages(&engine, "originals", request.clone());
+    assert!(pages.iter().all(|p| p["complete"] == false), "{pages:?}");
+    let delivered: Vec<_> = pages.iter().flat_map(page_ids).collect();
+    assert_eq!(delivered, ["cleanup", "handoff", "retained-copy"]);
+    let last = pages.last().unwrap();
+    let row = last["omitted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["task_id"] == "huge")
+        .unwrap_or_else(|| panic!("{last}"));
+    assert_eq!(row["oversized"], true);
+    assert_eq!(row["status"], "current");
+    assert!(pages.iter().all(|p| !p.to_string().contains("hhhh")));
+
+    // Notebook questions that crowd out every feature are cut and marked.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    editorial_fixture(&engine, false);
+    editorial_entry(
+        &engine,
+        "originals",
+        "first-open",
+        "question",
+        &"a".repeat(2500),
+        None,
+    );
+    editorial_entry(
+        &engine,
+        "originals",
+        "second-open",
+        "question",
+        &"b".repeat(2500),
+        None,
+    );
+    let pages = brief_pages(&engine, "originals", request.clone());
+    let first = &pages[0];
+    assert_eq!(first["notebook_questions_complete"], false, "{first}");
+    assert!(first["notebook_questions_left_out"].as_u64().unwrap() >= 1);
+    assert!(!page_ids(first).is_empty());
+    let delivered: Vec<_> = pages.iter().flat_map(page_ids).collect();
+    assert_eq!(delivered, ["cleanup", "handoff", "retained-copy"]);
+}
+
+#[test]
+fn change_brief_keeps_notebook_questions_beside_an_oversized_first_feature() {
+    // A feature too large for any page is marked oversized at once; it does
+    // not cut the notebook's questions, which only page 1 can carry.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, false);
+    editorial_entry(
+        &engine,
+        "originals",
+        "archive-sign-off",
+        "question",
+        "Who signs off the archive?",
+        None,
+    );
+    ask(&engine, "aaa-huge", json!({"op":"create","title":"Huge"})).unwrap();
+    editorial_entry(
+        &engine,
+        "aaa-huge",
+        "everything",
+        "requirement",
+        &"h".repeat(3800),
+        None,
+    );
+    editorial_cite(
+        &engine,
+        "aaa-huge",
+        "everything",
+        "originals",
+        &fixture["meeting"],
+        MEETING_WORDS,
+    );
+    let request = json!({"op":"change_brief","reader_view":true});
+    let pages = brief_pages(&engine, "originals", request);
+    let first = &pages[0];
+    assert!(
+        first.get("notebook_questions_complete").is_none(),
+        "{first}"
+    );
+    assert!(
+        first.get("notebook_questions_left_out").is_none(),
+        "{first}"
+    );
+    assert!(
+        first.to_string().contains("Who signs off the archive?"),
+        "{first}"
+    );
+    let row = first["omitted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["task_id"] == "aaa-huge")
+        .unwrap_or_else(|| panic!("{first}"));
+    assert_eq!(row["oversized"], true);
+    let delivered: Vec<_> = pages.iter().flat_map(page_ids).collect();
+    assert_eq!(delivered, ["cleanup", "handoff", "retained-copy"]);
+    assert!(pages.iter().all(|p| p["complete"] == false), "{pages:?}");
+    assert!(pages.iter().all(|p| !p.to_string().contains("hhhh")));
 }
 
 fn claim_of<'a>(brief: &'a Value, task: &str) -> &'a Value {

@@ -3,7 +3,7 @@
 ### Requirement: A change brief continues on a page scoped to its notebook
 A `change_brief` page that is not the last SHALL carry `next_after_id`. Sending the same request with `after_id` set to it SHALL return the next page of the same brief.
 
-Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
+Evidence: change_brief.rs `Task::change_brief`, `Brief::pack` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor
 
 #### Scenario: Two pages
 - **WHEN** three features cite a notebook, the first two fit one page and all three do not, and a caller sends `change_brief` with `reader_view`
@@ -12,7 +12,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 ### Requirement: A change brief continuation is refused when its notebook's evidence changes
 A `change_brief` cursor SHALL be refused with a conflict when the notebook, a linked feature, the source revision or, with `memory_id`, the copy or its approval changed since it was issued, or when the request's options differ. A write to an unlinked notebook SHALL NOT refuse it. A malformed cursor SHALL be an invalid argument.
 
-Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
+Evidence: change_brief.rs `cursor_offset` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor
 
 #### Scenario: A linked feature is edited between pages
 - **WHEN** a caller reads the first page, a linked feature is then edited, and the caller sends the second-page request
@@ -167,7 +167,7 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 ### Requirement: A change brief names every feature it did not deliver
 A `change_brief` page that does not finish the brief SHALL list under `omitted` each linked feature not delivered so far, with task ID, title, revision, action and reasons, at most eight rows plus `omitted_count`. Each page that is not the last SHALL deliver at least one feature or one `oversized` row.
 
-Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
+Evidence: change_brief.rs `Brief::render` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (rows carry `status`; action and reasons are group 4, proposed)
 
 #### Scenario: The third feature is on the next page
 - **WHEN** a first page delivers two of three linked features
@@ -176,7 +176,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 ### Requirement: An oversized feature is shortened to its claims before it is omitted
 A feature too large for an empty page SHALL be delivered with its claims only, marked `claims_only` with the count left out. If its claims alone do not fit, it SHALL be in `omitted` with `oversized` true and the brief SHALL NOT be complete. An empty page holds only the header, `omitted`, the `copy` reservation and, on page 1, the notebook's own decisions and questions.
 
-Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
+Evidence: change_brief.rs `Brief::fill` · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor
 
 #### Scenario: A large question on one feature
 - **WHEN** one linked feature lists a question that makes it larger than an empty page, and its claims alone fit
@@ -187,9 +187,13 @@ Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebo
 - **THEN** no page carries it, `omitted` lists it with `oversized` equal to true and its reasons, and no page has `complete` equal to true
 
 ### Requirement: Notebook questions that crowd out every feature are cut and marked
-When the notebook's own decisions and questions leave room for no feature on the first page, the brief SHALL cut them, set `notebook_questions_complete` to false and give the count left out.
+When the notebook's own decisions and questions leave room for no feature on the first page, the brief SHALL cut them, set `notebook_questions_complete` to false and give the count left out. A feature too large even without them SHALL be `oversized` and cause no cut.
 
-Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
+Evidence: change_brief.rs `Brief::fill` · tests/task_context.rs::change_brief_keeps_notebook_questions_beside_an_oversized_first_feature
+
+#### Scenario: An oversized first feature beside a short question
+- **WHEN** the first linked feature is too large even as claims for a page without the notebook's questions, and the notebook has one short open question
+- **THEN** the first page delivers the question without `notebook_questions_complete`, and `omitted` lists the feature with `oversized` equal to true
 
 #### Scenario: A notebook with long open questions
 - **WHEN** the notebook's own open questions alone serialize to more than 4,096 bytes
@@ -200,7 +204,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 ### Requirement: A change brief fits in 4,096 bytes or says it is incomplete
 Every `change_brief` page SHALL be at most 4,096 UTF-8 bytes and hold whole or claims-only features. When the linked features do not all fit, a page SHALL have `complete` false, a `reason` and `next_after_id`. Only the last page of a brief that delivered every feature in full SHALL be `complete`. Overflow SHALL NOT send the reader to `source_review`.
 
-Evidence: tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit (proposed amendment)
+Evidence: tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit
 
 #### Scenario: Linked evidence is too large
 - **WHEN** the linked claims, passages and questions of a notebook serialize to more than 4,096 bytes

@@ -3,6 +3,303 @@
 use super::*;
 
 const BRIEF_BYTES: usize = 4096;
+/// `omitted` lists at most this many rows within this many bytes, then
+/// gives `omitted_count`, so the rows never crowd out a feature.
+const OMITTED_ROWS: usize = 8;
+const OMITTED_BYTES: usize = 1024;
+const TITLE_BYTES: usize = 128;
+
+fn fits(page: &Value) -> FResult<bool> {
+    Ok(crate::json_len(page)? < BRIEF_BYTES)
+}
+
+/// `{source_revision}.{digest}/{offset}`: a malformed cursor is an invalid
+/// argument, one from another snapshot or request a conflict.
+fn cursor_offset(cursor: &str, scope: &str) -> FResult<usize> {
+    let malformed = || invalid("use the change_brief cursor");
+    let (given, position) = cursor.split_once('/').ok_or_else(malformed)?;
+    let (revision, digest) = given.split_once('.').ok_or_else(malformed)?;
+    if revision.is_empty()
+        || !revision.bytes().all(|b| b.is_ascii_digit())
+        || !crate::is_lower_hex(digest, 64)
+        || position.is_empty()
+        || !position.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(malformed());
+    }
+    let offset = position.parse().map_err(|_| malformed())?;
+    if given != scope {
+        return Err(FoundryError::Conflict(
+            "notebook or sources changed; restart change_brief".into(),
+        ));
+    }
+    Ok(offset)
+}
+
+/// Deliver a feature too large for an empty page with its claims only.
+fn claims_only(feature: &mut Value) -> bool {
+    let fields = feature.as_object_mut().expect("constructed feature");
+    let left_out = fields
+        .get("feature_decisions_and_questions")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    if left_out == 0 {
+        return false;
+    }
+    fields.remove("feature_decisions_and_questions");
+    fields.insert("claims_only".into(), Value::Bool(true));
+    fields.insert("left_out".into(), json!(left_out));
+    true
+}
+
+/// A feature that cites the notebook, and its `omitted` row.
+struct Linked {
+    task: Task,
+    row: Value,
+}
+
+/// A packed page: the features it consumed end at `end`; `oversized` and
+/// `shortened` carry over to later pages, which cannot end complete.
+struct Page {
+    value: Value,
+    end: usize,
+    oversized: Vec<usize>,
+    shortened: bool,
+}
+
+struct Brief<'a> {
+    tx: &'a redb::ReadTransaction,
+    notebook: &'a Task,
+    linked: &'a [Linked],
+    reader_view: bool,
+    include_code: bool,
+    scope: &'a str,
+    notebook_rows: Vec<Value>,
+    control: &'a Control,
+}
+
+impl Brief<'_> {
+    /// Pack the page starting at feature `start`. Page 1 also carries the
+    /// notebook's own decisions and questions; they are cut, last first, only
+    /// when they leave room for no feature. A feature too large for a page
+    /// without them is marked oversized instead and cuts nothing.
+    fn pack(&self, start: usize, oversized: &[usize], shortened: bool) -> FResult<Page> {
+        let rows = if start == 0 {
+            self.notebook_rows.len()
+        } else {
+            0
+        };
+        for keep in (0..=rows).rev() {
+            if let Some(page) = self.fill(start, keep, oversized, shortened)? {
+                return Ok(page);
+            }
+        }
+        Err(invalid("change_brief page header exceeds 4096 bytes"))
+    }
+
+    fn fill(
+        &self,
+        start: usize,
+        keep: usize,
+        oversized: &[usize],
+        shortened: bool,
+    ) -> FResult<Option<Page>> {
+        let mut features = Vec::new();
+        let mut originals = Vec::new();
+        let mut oversized = oversized.to_vec();
+        let mut shortened = shortened;
+        let mut end = start;
+        let mut value = self.render(
+            start, keep, &features, &originals, end, &oversized, shortened,
+        )?;
+        if !fits(&value)? {
+            return Ok(None);
+        }
+        for index in start..self.linked.len() {
+            let mark = originals.len();
+            let mut feature = self
+                .notebook
+                .brief_feature(
+                    self.tx,
+                    &self.linked[index].task,
+                    self.reader_view,
+                    self.include_code,
+                    &mut originals,
+                    &features,
+                    self.control,
+                )?
+                .expect("a linked feature in the same snapshot");
+            features.push(feature);
+            let page = self.render(
+                start,
+                keep,
+                &features,
+                &originals,
+                index + 1,
+                &oversized,
+                shortened,
+            )?;
+            if fits(&page)? {
+                (value, end) = (page, index + 1);
+                continue;
+            }
+            feature = features.pop().expect("the feature just placed");
+            if !features.is_empty() {
+                break;
+            }
+            // Nothing is on this page yet: shorten the feature to its claims.
+            let shorter = claims_only(&mut feature);
+            if shorter {
+                features.push(feature);
+                let page = self.render(
+                    start,
+                    keep,
+                    &features,
+                    &originals,
+                    index + 1,
+                    &oversized,
+                    true,
+                )?;
+                if fits(&page)? {
+                    (value, end, shortened) = (page, index + 1, true);
+                    continue;
+                }
+                feature = features.pop().expect("the feature just placed");
+            }
+            // Cut notebook rows only when that makes room for this feature;
+            // one too large even for a page without them is oversized now.
+            if keep > 0 {
+                features.push(feature);
+                let alone = self.render(
+                    start,
+                    0,
+                    &features,
+                    &originals,
+                    index + 1,
+                    &oversized,
+                    shortened || shorter,
+                )?;
+                features.pop();
+                if fits(&alone)? {
+                    return Ok(None);
+                }
+            }
+            originals.truncate(mark);
+            oversized.push(index);
+            let page = self.render(
+                start,
+                keep,
+                &features,
+                &originals,
+                index + 1,
+                &oversized,
+                shortened,
+            )?;
+            if !fits(&page)? {
+                return Ok(None);
+            }
+            (value, end) = (page, index + 1);
+        }
+        Ok(Some(Page {
+            value,
+            end,
+            oversized,
+            shortened,
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render(
+        &self,
+        start: usize,
+        keep: usize,
+        features: &[Value],
+        originals: &[Value],
+        end: usize,
+        oversized: &[usize],
+        shortened: bool,
+    ) -> FResult<Value> {
+        let notebook = self.notebook;
+        let quoted = |row: &&Value| {
+            !originals
+                .iter()
+                .any(|o| o["task_id"] == notebook.task_id && o["entry_id"] == row["entry_id"])
+        };
+        let (shown, cut) = if start == 0 {
+            let (shown, cut) = self.notebook_rows.split_at(keep);
+            (
+                shown.iter().filter(quoted).cloned().collect::<Vec<_>>(),
+                cut.iter().filter(quoted).count(),
+            )
+        } else {
+            (Vec::new(), 0)
+        };
+        let mut features = features.to_vec();
+        let mut originals = originals.to_vec();
+        if self.reader_view {
+            notebook.reader_brief(&mut features, &mut originals);
+        }
+        let more = end < self.linked.len();
+        let complete = !more && oversized.is_empty() && !shortened;
+        let mut brief = json!({"workspace_id":notebook.workspace_id,"notebook":notebook.task_id,
+            "revision":notebook.revision,"complete":complete,"features":features,"originals":originals});
+        if !shown.is_empty() {
+            brief["notebook_decisions_and_questions"] = json!(shown);
+        }
+        if cut > 0 {
+            brief["notebook_questions_complete"] = json!(false);
+            brief["notebook_questions_left_out"] = json!(cut);
+        }
+        if more {
+            brief["reason"] = json!("linked evidence exceeds 4096 bytes; the brief continues");
+            brief["next_after_id"] = json!(format!("{}/{end}", self.scope));
+            brief["next"] = json!(
+                "Send the same request with after_id set to next_after_id. omitted names the features still to come."
+            );
+        } else if !complete {
+            brief["reason"] = json!(if oversized.is_empty() {
+                "a linked feature was delivered with its claims only"
+            } else {
+                "a linked feature exceeds 4096 bytes even as claims"
+            });
+            brief["next"] = json!(
+                "Render each feature marked claims_only or oversized for what this brief left out."
+            );
+        }
+        let rows: Vec<Value> = oversized
+            .iter()
+            .map(|&i| {
+                let mut row = self.linked[i].row.clone();
+                row["oversized"] = json!(true);
+                row
+            })
+            .chain(self.linked[end..].iter().map(|l| l.row.clone()))
+            .collect();
+        if !rows.is_empty() {
+            let mut listed = Vec::new();
+            let mut bytes = 0;
+            for row in &rows {
+                bytes += crate::json_len(row)? + 1;
+                if listed.len() == OMITTED_ROWS || bytes > OMITTED_BYTES {
+                    break;
+                }
+                listed.push(row.clone());
+            }
+            if listed.len() < rows.len() {
+                brief["omitted_count"] = json!(rows.len());
+            }
+            brief["omitted"] = json!(listed);
+        }
+        if self.reader_view {
+            brief["evidence_key"] = json!({
+                "in_notebook":"IDs locate records. These passages use the notebook and revision.",
+                "current":"Cited support is current.",
+                "actions":"Distinguish preparation from permission to ship."
+            });
+        }
+        Ok(brief)
+    }
+}
 
 fn entry_quote(item: &StoredEntry) -> Value {
     json!({"entry_id":item.entry.id,"quote":prefix(&item.entry.text, BRIEF_BYTES),"author":item.entry.author})
@@ -236,6 +533,134 @@ impl Task {
         }
     }
 
+    /// One linked feature of this notebook as a brief row, or `None` when
+    /// none of its claims cites the notebook. Passages are appended to
+    /// `originals` only, so a caller rolls a feature back by truncation.
+    /// `on_page` holds the features already placed on the same page.
+    #[allow(clippy::too_many_arguments)]
+    fn brief_feature(
+        &self,
+        tx: &redb::ReadTransaction,
+        task: &Task,
+        reader_view: bool,
+        include_code: bool,
+        originals: &mut Vec<Value>,
+        on_page: &[Value],
+        control: &Control,
+    ) -> FResult<Option<Value>> {
+        let active = task.active_citations();
+        let mut claims = Vec::new();
+        for item in &task.entries {
+            control.check()?;
+            let id = &item.entry.id;
+            if !item.view.selected || task.superseded(id) || task.dismissed.contains(id) {
+                continue;
+            }
+            if !claim(item) {
+                continue;
+            }
+            let direct: Vec<_> = active
+                .values()
+                .copied()
+                .filter(|link| link.entry_id == *id)
+                .collect();
+            let reference = item.entry.relies_on.as_deref();
+            let (dependency, inherited) = match reference {
+                Some(reference) => decision_supports(tx, &self.workspace_id, reference, control)?,
+                None => (Value::Null, Vec::new()),
+            };
+            let retired = match reference {
+                Some(r) if dependency["status"] == "decision_changed" => {
+                    retired_rule(tx, self, r, control)?
+                }
+                _ => None,
+            };
+            if !direct
+                .iter()
+                .any(|link| link.origin_task_id == self.task_id)
+                && retired.is_none()
+                && reference.is_none_or(|r| r.task_id != self.task_id)
+                && !inherited
+                    .iter()
+                    .any(|(s, _)| s["origin_task_id"] == self.task_id)
+            {
+                continue;
+            }
+            let mut row = entry_quote(item);
+            if reader_view {
+                for assertion in &item.entry.assertions {
+                    let relation = match assertion.relation {
+                        Relation::Equals => "equals",
+                        Relation::NotEquals => "not_equals",
+                    };
+                    row["asserted"][relation][&assertion.key] = json!(assertion.value);
+                }
+            }
+            let links = source_links(tx, item)?;
+            let mut changed = links.iter().any(|link| link["status"] != "fresh");
+            if include_code && !links.is_empty() {
+                row["source_links"] = json!(links);
+            }
+            if let Some(r) = reference {
+                changed |= dependency["status"] != "current";
+                let mut via = json!({"task_id":r.task_id,"entry_id":r.entry_id,"status":dependency["status"]});
+                if let Some(rule) = dependency.get("decision") {
+                    match earlier_claim(on_page, r) {
+                        Some(position) => via["claim"] = json!(position),
+                        None => via["original"] = json!(passage_id(originals, rule)),
+                    }
+                    if include_code
+                        && let Some(links) =
+                            rule["source_links"].as_array().filter(|v| !v.is_empty())
+                    {
+                        via["source_links"] = json!(links);
+                    }
+                } else if let Some(history) = retired {
+                    via["history"] = history;
+                }
+                row["dependency"] = via;
+            }
+            let mut supports = Vec::new();
+            let mut lineages = Vec::new();
+            for link in direct {
+                let compact = link.brief_support(task, tx, originals)?;
+                changed |= compact["status"] != "current";
+                supports.push(compact);
+                lineages.push(link.lineage());
+            }
+            for (evidence, lineage) in inherited {
+                changed |= evidence["status"] != "current";
+                supports.push(compact_support(originals, &evidence));
+                lineages.push(lineage);
+            }
+            if changed {
+                // A compact support keeps `original` only when verified.
+                let current = supports
+                    .iter()
+                    .zip(&lineages)
+                    .map(|(s, l)| (s["status"] == "current", s.get("original").is_some(), l));
+                row["surviving_support"] = surviving_support(current);
+            }
+            row["kind"] = json!(item.entry.kind);
+            row["supports"] = json!(supports);
+            row["status"] = json!(if changed { "needs_review" } else { "current" });
+            claims.push(row);
+        }
+        if claims.is_empty() {
+            return Ok(None);
+        }
+        let feature_context = task.brief_decisions_and_questions(tx, control, |id| {
+            claims.iter().any(|c| c["entry_id"] == id)
+        })?;
+        Ok(Some(
+            json!({"task_id":task.task_id,"feature":task.title,"revision":task.revision,"claims":claims,"feature_decisions_and_questions":feature_context}),
+        ))
+    }
+
+    /// Pages of whole features, each at most 4,096 bytes. Pass 1 finds the
+    /// linked features in one snapshot; pass 2 packs them from the first page
+    /// up to the requested one, so a cursor names an exact feature offset.
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::task_context) fn change_brief(
         &self,
         tx: &redb::ReadTransaction,
@@ -243,187 +668,124 @@ impl Task {
         include_code: bool,
         include_sha256: bool,
         if_sha256: Option<&str>,
+        after_id: Option<&str>,
         control: &Control,
     ) -> FResult<Value> {
         if if_sha256.is_some_and(|s| !crate::is_lower_hex(s, 64)) {
             return Err(invalid("if_sha256 must be a lowercase SHA-256 digest"));
         }
-        let partial = |reason: &str| {
-            json!({
-                "task_id": self.task_id, "complete":false, "reason":reason,
-                "next":"Use workspace source_review with your question, follow next_after_id, then inspect the linked features for current decisions and open questions."
-            })
-        };
         let tasks = tx.open_table(TASKS)?;
-        let mut originals = Vec::new();
-        let mut features = Vec::new();
+        let mut linked = Vec::new();
         let mut scanned_bytes = 0;
         for row in tasks.iter()? {
             control.check()?;
             let (key, raw) = row?;
             scanned_bytes += raw.value().len();
             if scanned_bytes > MAX_REQUEST_BYTES {
-                return Ok(partial("notebook records exceed the 1 MiB scan budget"));
+                return Ok(json!({
+                    "task_id": self.task_id, "complete":false,
+                    "reason":"notebook records exceed the 1 MiB scan budget",
+                    "next":"Use workspace source_review with your question, follow next_after_id, then inspect the linked features for current decisions and open questions."
+                }));
             }
             if key.value() == self.task_id {
                 continue;
             }
             let task = decode(raw.value(), key.value(), &self.workspace_id)?;
-            let active = task.active_citations();
-            let mut claims = Vec::new();
-            for item in &task.entries {
-                control.check()?;
-                let id = &item.entry.id;
-                if !item.view.selected || task.superseded(id) || task.dismissed.contains(id) {
-                    continue;
-                }
-                if !claim(item) {
-                    continue;
-                }
-                let direct: Vec<_> = active
-                    .values()
-                    .copied()
-                    .filter(|link| link.entry_id == *id)
-                    .collect();
-                let reference = item.entry.relies_on.as_deref();
-                let (dependency, inherited) = match reference {
-                    Some(reference) => {
-                        decision_supports(tx, &self.workspace_id, reference, control)?
-                    }
-                    None => (Value::Null, Vec::new()),
-                };
-                let retired = match reference {
-                    Some(r) if dependency["status"] == "decision_changed" => {
-                        retired_rule(tx, self, r, control)?
-                    }
-                    _ => None,
-                };
-                if !direct
-                    .iter()
-                    .any(|link| link.origin_task_id == self.task_id)
-                    && retired.is_none()
-                    && reference.is_none_or(|r| r.task_id != self.task_id)
-                    && !inherited
-                        .iter()
-                        .any(|(s, _)| s["origin_task_id"] == self.task_id)
-                {
-                    continue;
-                }
-                let mut row = entry_quote(item);
-                if reader_view {
-                    for assertion in &item.entry.assertions {
-                        let relation = match assertion.relation {
-                            Relation::Equals => "equals",
-                            Relation::NotEquals => "not_equals",
-                        };
-                        row["asserted"][relation][&assertion.key] = json!(assertion.value);
-                    }
-                }
-                let links = source_links(tx, item)?;
-                let mut changed = links.iter().any(|link| link["status"] != "fresh");
-                if include_code && !links.is_empty() {
-                    row["source_links"] = json!(links);
-                }
-                if let Some(r) = reference {
-                    changed |= dependency["status"] != "current";
-                    let mut via = json!({"task_id":r.task_id,"entry_id":r.entry_id,"status":dependency["status"]});
-                    if let Some(rule) = dependency.get("decision") {
-                        match earlier_claim(&features, r) {
-                            Some(position) => via["claim"] = json!(position),
-                            None => via["original"] = json!(passage_id(&mut originals, rule)),
-                        }
-                        if include_code
-                            && let Some(links) =
-                                rule["source_links"].as_array().filter(|v| !v.is_empty())
-                        {
-                            via["source_links"] = json!(links);
-                        }
-                    } else if let Some(history) = retired {
-                        via["history"] = history;
-                    }
-                    row["dependency"] = via;
-                }
-                let mut supports = Vec::new();
-                let mut lineages = Vec::new();
-                for link in direct {
-                    let compact = link.brief_support(&task, tx, &mut originals)?;
-                    changed |= compact["status"] != "current";
-                    supports.push(compact);
-                    lineages.push(link.lineage());
-                }
-                for (evidence, lineage) in inherited {
-                    changed |= evidence["status"] != "current";
-                    supports.push(compact_support(&mut originals, &evidence));
-                    lineages.push(lineage);
-                }
-                if changed {
-                    // A compact support keeps `original` only when verified.
-                    let current = supports
-                        .iter()
-                        .zip(&lineages)
-                        .map(|(s, l)| (s["status"] == "current", s.get("original").is_some(), l));
-                    row["surviving_support"] = surviving_support(current);
-                }
-                row["kind"] = json!(item.entry.kind);
-                row["supports"] = json!(supports);
-                row["status"] = json!(if changed { "needs_review" } else { "current" });
-                claims.push(row);
-            }
-            if !claims.is_empty() {
-                let feature_context = task.brief_decisions_and_questions(tx, control, |id| {
-                    claims.iter().any(|c| c["entry_id"] == id)
-                })?;
-                features.push(json!({"task_id":task.task_id,"feature":task.title,"revision":task.revision,"claims":claims,"feature_decisions_and_questions":feature_context}));
-                // A reader view coalesces repeated addresses before delivery.
-                // Keep its intermediate allocation bounded as well.
-                let scan_bytes = if reader_view {
-                    BRIEF_BYTES * 2
-                } else {
-                    BRIEF_BYTES
-                };
-                if crate::json_len(&features)? + crate::json_len(&originals)? > scan_bytes {
-                    return Ok(partial("linked evidence exceeds 4096 bytes"));
-                }
-            }
-        }
-        let notebook_context = self.brief_decisions_and_questions(tx, control, |id| {
-            originals
+            let mut scratch = Vec::new();
+            let Some(feature) = self.brief_feature(
+                tx,
+                &task,
+                reader_view,
+                include_code,
+                &mut scratch,
+                &[],
+                control,
+            )?
+            else {
+                continue;
+            };
+            let review = feature["claims"]
+                .as_array()
+                .expect("constructed claims")
                 .iter()
-                .any(|o| o["task_id"] == self.task_id && o["entry_id"] == id)
-        })?;
-        if reader_view {
-            self.reader_brief(&mut features, &mut originals);
+                .any(|c| c["status"] == "needs_review");
+            let title = prefix(&task.title, TITLE_BYTES);
+            let mut row = json!({"task_id":task.task_id,"feature":title,"revision":task.revision,
+                "status":if review { "needs_review" } else { "current" }});
+            if title.len() < task.title.len() {
+                row["feature_complete"] = json!(false);
+            }
+            linked.push(Linked { task, row });
         }
-        let mut brief = json!({"workspace_id":self.workspace_id,"notebook":self.task_id,"revision":self.revision,
-            "complete":true,"features":features,"originals":originals});
-        if !notebook_context.is_empty() {
-            brief["notebook_decisions_and_questions"] = json!(notebook_context);
+        let meta = tx.open_table(META)?;
+        let source_revision = store::read_counter(&meta, "source_revision")?;
+        // The cursor covers the notebook, each linked feature's revision in
+        // delivery order, the source revision and the view options, so a
+        // write to an unlinked notebook does not restart the brief.
+        let pairs: Vec<_> = linked
+            .iter()
+            .map(|l| (l.task.task_id.as_str(), l.task.revision))
+            .collect();
+        let scope = format!(
+            "{source_revision}.{}",
+            crate::digest(&serde_json::to_vec(&json!([
+                self.task_id,
+                self.revision,
+                pairs,
+                reader_view,
+                include_code
+            ]))?)
+        );
+        let offset = match after_id {
+            None => 0,
+            Some(cursor) => cursor_offset(cursor, &scope)?,
+        };
+        if offset > 0 && offset >= linked.len() {
+            return Err(invalid("use the change_brief cursor"));
         }
-        if reader_view {
-            brief["evidence_key"] = json!({
-                "in_notebook":"IDs locate records. These passages use the notebook and revision.",
-                "current":"Cited support is current.",
-                "actions":"Distinguish preparation from permission to ship."
-            });
-        }
-        if crate::json_len(&brief)? + 1 > BRIEF_BYTES {
-            return Ok(partial("linked evidence exceeds 4096 bytes"));
-        }
-        if include_sha256 || if_sha256.is_some() {
-            let digest = crate::digest(&serde_json::to_vec(&brief)?);
+        let brief = Brief {
+            tx,
+            notebook: self,
+            linked: &linked,
+            reader_view,
+            include_code,
+            scope: &scope,
+            notebook_rows: self.brief_decisions_and_questions(tx, control, |_| false)?,
+            control,
+        };
+        let mut start = 0;
+        let mut oversized = Vec::new();
+        let mut shortened = false;
+        let mut page = loop {
+            let page = brief.pack(start, &oversized, shortened)?;
+            if start == offset {
+                break page.value;
+            }
+            if page.end >= linked.len() || page.end > offset {
+                // Evidence outside the cursor's scope moved a page boundary.
+                return Err(FoundryError::Conflict(
+                    "notebook or sources changed; restart change_brief".into(),
+                ));
+            }
+            (start, oversized, shortened) = (page.end, page.oversized, page.shortened);
+        };
+        // A digest names one complete brief; an incomplete page never answers unchanged.
+        if after_id.is_none() && page["complete"] == true && (include_sha256 || if_sha256.is_some())
+        {
+            let digest = crate::digest(&serde_json::to_vec(&page)?);
             if if_sha256 == Some(digest.as_str()) {
                 return Ok(
                     json!({"workspace_id":self.workspace_id,"notebook":self.task_id,"unchanged":true,"sha256":digest}),
                 );
             }
-            brief["sha256"] = json!(digest);
-            if crate::json_len(&brief)? + 1 > BRIEF_BYTES {
-                brief
-                    .as_object_mut()
+            page["sha256"] = json!(digest);
+            if !fits(&page)? {
+                page.as_object_mut()
                     .expect("constructed brief")
                     .remove("sha256");
             }
         }
-        Ok(brief)
+        Ok(page)
     }
 }

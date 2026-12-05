@@ -89,6 +89,8 @@ pub enum Command {
         #[serde(default)]
         include_sha256: bool,
         if_sha256: Option<String>,
+        #[serde(default)]
+        after_id: Option<String>,
     },
     SourceReview {
         text: String,
@@ -1731,6 +1733,7 @@ impl Engine {
                         include_code,
                         include_sha256,
                         if_sha256,
+                        after_id,
                     } => {
                         return task.change_brief(
                             &tx,
@@ -1738,6 +1741,7 @@ impl Engine {
                             *include_code,
                             *include_sha256,
                             if_sha256.as_deref(),
+                            after_id.as_deref(),
                             control,
                         );
                     }
