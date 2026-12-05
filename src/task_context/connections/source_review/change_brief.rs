@@ -37,28 +37,18 @@ fn passage_id(originals: &mut Vec<Value>, passage: &Value) -> usize {
 
 /// Locate a decision already quoted as a claim earlier in this reply, as
 /// `[feature, claim]` positions, so a dependency on it is not quoted twice.
-fn earlier_claim(
-    features: &[Value],
-    task_id: &str,
-    claims: &[Value],
-    reference: &DecisionRef,
-) -> Option<[usize; 2]> {
-    let position = |owner: &str, claims: &[Value]| {
-        if owner != reference.task_id {
+/// `relies_on` names another feature, so only earlier features can hold it.
+fn earlier_claim(features: &[Value], reference: &DecisionRef) -> Option<[usize; 2]> {
+    features.iter().enumerate().find_map(|(index, feature)| {
+        if feature["task_id"] != reference.task_id {
             return None;
         }
-        claims
+        let claims = feature["claims"].as_array()?;
+        let position = claims
             .iter()
-            .position(|c| c["entry_id"] == reference.entry_id)
-    };
-    features
-        .iter()
-        .enumerate()
-        .find_map(|(index, feature)| {
-            let claims = feature["claims"].as_array()?;
-            Some([index, position(feature["task_id"].as_str()?, claims)?])
-        })
-        .or_else(|| Some([features.len(), position(task_id, claims)?]))
+            .position(|c| c["entry_id"] == reference.entry_id)?;
+        Some([index, position])
+    })
 }
 
 fn compact_support(originals: &mut Vec<Value>, evidence: &Value) -> Value {
@@ -315,7 +305,7 @@ impl Task {
                     && reference.is_none_or(|r| r.task_id != self.task_id)
                     && !inherited
                         .iter()
-                        .any(|s| s["origin_task_id"] == self.task_id)
+                        .any(|(s, _)| s["origin_task_id"] == self.task_id)
                 {
                     continue;
                 }
@@ -338,7 +328,7 @@ impl Task {
                     changed |= dependency["status"] != "current";
                     let mut via = json!({"task_id":r.task_id,"entry_id":r.entry_id,"status":dependency["status"]});
                     if let Some(rule) = dependency.get("decision") {
-                        match earlier_claim(&features, &task.task_id, &claims, r) {
+                        match earlier_claim(&features, r) {
                             Some(position) => via["claim"] = json!(position),
                             None => via["original"] = json!(passage_id(&mut originals, rule)),
                         }
@@ -354,14 +344,25 @@ impl Task {
                     row["dependency"] = via;
                 }
                 let mut supports = Vec::new();
+                let mut lineages = Vec::new();
                 for link in direct {
                     let compact = link.brief_support(&task, tx, &mut originals)?;
                     changed |= compact["status"] != "current";
                     supports.push(compact);
+                    lineages.push(link.lineage());
                 }
-                for evidence in inherited {
+                for (evidence, lineage) in inherited {
                     changed |= evidence["status"] != "current";
                     supports.push(compact_support(&mut originals, &evidence));
+                    lineages.push(lineage);
+                }
+                if changed {
+                    // A compact support keeps `original` only when verified.
+                    let current = supports
+                        .iter()
+                        .zip(&lineages)
+                        .map(|(s, l)| (s["status"] == "current", s.get("original").is_some(), l));
+                    row["surviving_support"] = surviving_support(current);
                 }
                 row["kind"] = json!(item.entry.kind);
                 row["supports"] = json!(supports);

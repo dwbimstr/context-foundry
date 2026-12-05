@@ -8,7 +8,7 @@ The dependency-evidence gap audit of 2026-12-04 (ranked row 2 of the repository-
 
 ## What Changes
 
-Owner gates are listed once, in [tasks.md](tasks.md#owner-gates); each spec requirement that waits on one starts with `(gated: Qn)`.
+Owner gates are listed once, in [tasks.md](tasks.md#owner-gates), with the defaults taken on 2026-12-04.
 
 - **Paged reader brief (Q1, Q3).** `change_brief` returns pages of whole features, each at most 4,096 bytes. A feature too large for an empty page is shortened to its claims before it is omitted. A page that does not finish the brief has `complete:false`, an `omitted` list naming every undelivered feature with its action and reasons, and `next_after_id`, a cursor scoped to the notebook, its linked features, the view options and the source revision. Features that need a decision come first. The overflow no longer points to `source_review`.
 - **An action per feature (Q2).** Each feature carries `action` (`stands`, `needs_person` or `needs_decision`) and one to four `reasons`, derived from statuses the brief already computes. A `stands` feature says why: `supports_current`, or `support_revised_and_recited` with the corrected and earlier passages. A label, never a clearance.

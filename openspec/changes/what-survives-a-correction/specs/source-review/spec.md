@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A change brief continues on a page scoped to its notebook
-(gated: Q1, Q3) A `change_brief` page that is not the last SHALL carry `next_after_id`. Sending the same request with `after_id` set to it SHALL return the next page of the same brief.
+A `change_brief` page that is not the last SHALL carry `next_after_id`. Sending the same request with `after_id` set to it SHALL return the next page of the same brief.
 
 Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
 
@@ -10,7 +10,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 - **THEN** the first page lists the first two features and `next_after_id`, and the same request with `after_id` returns the third feature with `complete` equal to true
 
 ### Requirement: A change brief continuation is refused when its notebook's evidence changes
-(gated: Q1, Q3) A `change_brief` cursor SHALL be refused with a conflict when the notebook, a linked feature, the source revision or, with `memory_id`, the copy or its approval changed since it was issued, or when the request's options differ. A write to an unlinked notebook SHALL NOT refuse it. A malformed cursor SHALL be an invalid argument.
+A `change_brief` cursor SHALL be refused with a conflict when the notebook, a linked feature, the source revision or, with `memory_id`, the copy or its approval changed since it was issued, or when the request's options differ. A write to an unlinked notebook SHALL NOT refuse it. A malformed cursor SHALL be an invalid argument.
 
 Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
 
@@ -27,7 +27,7 @@ Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebo
 - **THEN** the request is refused with a conflict
 
 ### Requirement: A change brief lists features that need a decision first
-(gated: Q1, Q2) `change_brief` SHALL order features by action (`needs_decision`, then `needs_person`, then `stands`) and then by task ID, across all pages of one brief.
+`change_brief` SHALL order features by action (`needs_decision`, then `needs_person`, then `stands`) and then by task ID, across all pages of one brief.
 
 Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason (proposed)
 
@@ -36,7 +36,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 - **THEN** the first page lists the feature that needs a decision first
 
 ### Requirement: Each feature in a change brief carries an action
-(gated: Q2) Each `change_brief` feature SHALL carry `action`: `needs_decision` if any claim is `needs_review`, else `needs_person` if it lists a selected open question, else `stands`. The action is a derived label: it SHALL NOT change any status, and SHALL NOT state that anything may be archived.
+Each `change_brief` feature SHALL carry `action`: `needs_decision` if any claim is `needs_review`, else `needs_person` if it lists a selected open question, else `stands`. The action is a derived label: it SHALL NOT change any status, and SHALL NOT state that anything may be archived.
 
 Evidence: change_brief.rs `feature_action` (proposed) · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason (proposed)
 
@@ -53,7 +53,7 @@ Evidence: change_brief.rs `feature_action` (proposed) · tests/task_context.rs::
 - **THEN** its `action` is `needs_person`
 
 ### Requirement: Every feature action names its reasons
-(gated: Q2) Each `change_brief` feature SHALL carry one to four `reasons`, each an entry ID and a `why`: `support_changed`, `link_not_fresh`, `decision_changed` or `decision_source_changed` for `needs_decision`; `open_question` for `needs_person`; for `stands`, `support_revised_and_recited` with `original` and `previous_original` passage indices when a direct support carries `previous_original`, else `supports_current`.
+Each `change_brief` feature SHALL carry one to four `reasons`, each an entry ID and a `why`: `support_changed`, `link_not_fresh`, `decision_changed` or `decision_source_changed` for `needs_decision`; `open_question` for `needs_person`; for `stands`, `support_revised_and_recited` with `original` and `previous_original` passage indices when a direct support carries `previous_original`, else `supports_current`.
 
 Evidence: change_brief.rs `feature_action` (proposed)
 
@@ -73,7 +73,7 @@ Evidence: change_brief.rs `feature_action` (proposed)
 ### Requirement: A claim that needs review counts its current supports
 A `needs_review` claim in `change_brief` or `source_review` SHALL carry `surviving_support.current`, the number of its direct and inherited supports whose status is `current`. Other claims SHALL NOT carry `surviving_support`.
 
-Evidence: change_brief.rs, source_review.rs `Engine::source_review` (proposed) · tests/task_context.rs::change_brief_reports_each_feature_action_and_reason (proposed)
+Evidence: source_review.rs `surviving_support`, `Engine::source_review` · change_brief.rs `Task::change_brief` · tests/task_context.rs::change_brief_counts_surviving_support · tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit
 
 #### Scenario: A meeting passage survives a specification edit
 - **WHEN** a requirement cites a meeting passage and relies on a decision whose only citation is a specification passage, the specification is edited and reindexed, and a caller sends `change_brief` on the meeting's notebook
@@ -92,9 +92,9 @@ Evidence: change_brief.rs, source_review.rs `Engine::source_review` (proposed) �
 - **THEN** the claim has `review_status` equal to `current` and no `surviving_support` field
 
 ### Requirement: A claim that needs review says whether a current support is on a separate capture lineage
-`surviving_support.separate_capture_lineage` SHALL be true when a current support cites an original whose capture lineage no changed support of the claim shares, else false. It SHALL NOT change the claim's status.
+`surviving_support.separate_capture_lineage` SHALL be true when a current support cites an original whose capture lineage no changed support of the claim shares, else false. A missing or recreated original has no lineage. It SHALL NOT change the claim's status.
 
-Evidence: change_brief.rs, source_review.rs (proposed) · tests/task_context.rs::surviving_support_marks_a_correction_of_the_changed_original_as_the_same_lineage (proposed)
+Evidence: source_review.rs `surviving_support` · tests/task_context.rs::change_brief_counts_surviving_support · tests/task_context.rs::surviving_support_marks_a_correction_of_the_changed_original_as_the_same_lineage
 
 #### Scenario: The surviving passage is from another original
 - **WHEN** a requirement's meeting support is current and its inherited specification support changed
@@ -108,28 +108,36 @@ Evidence: change_brief.rs, source_review.rs (proposed) · tests/task_context.rs:
 - **WHEN** a requirement and the decision it relies on both cite one captured meeting, the meeting is corrected by a new capture, and only the requirement is re-cited from the correction
 - **THEN** the requirement is `needs_review` with `surviving_support.current` equal to 1 and `surviving_support.separate_capture_lineage` false
 
-### Requirement: A change brief does not quote a decision twice on one page
-When a claim relies on a decision that is an earlier claim on the same page, its dependency SHALL carry `claim` with that claim's feature and claim positions instead of an `original` passage. A decision on another page SHALL still be quoted.
+#### Scenario: A recapture under reused IDs is a separate lineage
+- **WHEN** the notebook is recreated, its meeting recaptured under the same entry ID, and a requirement re-cited from it while its decision's support is `recreated_original`
+- **THEN** `surviving_support` is `{current:1, separate_capture_lineage:true}`, matching `same_capture_lineage_as_decision:false`
 
-Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_refers_to_an_earlier_claim_instead_of_requoting_it (proposed)
+### Requirement: A change brief does not quote a decision twice on one page
+When a claim relies on a decision that is an earlier claim on the same page, its dependency SHALL carry `claim` with that claim's feature and claim positions instead of an `original` passage. A decision on another page or in a later feature SHALL still be quoted.
+
+Evidence: change_brief.rs `earlier_claim` · tests/task_context.rs::change_brief_refers_to_an_earlier_claim_instead_of_requoting_it · tests/task_context.rs::change_brief_quotes_a_decision_of_a_later_feature
 
 #### Scenario: A requirement relies on a decision shown above it
 - **WHEN** a notebook's brief lists a decision and, later on the same page, a requirement with different wording that relies on it
 - **THEN** the requirement's dependency has `claim` and no `original`, and the decision's words occur once in the reply
 
+#### Scenario: A requirement in an earlier feature relies on a later feature's decision
+- **WHEN** the feature holding the requirement is listed before the feature holding the decision
+- **THEN** the requirement's dependency quotes the decision as an `original` passage
+
 ### Requirement: A cut dependency quote stays marked in a change brief
 A passage that a change brief quotes from a cut record SHALL keep `quote_complete` equal to false and `original_bytes`.
 
-Evidence: change_brief.rs `passage_id` (proposed) · tests/task_context.rs::source_review_marks_a_cut_claim_and_dependency (proposed extension)
+Evidence: change_brief.rs `passage_id` · tests/task_context.rs::source_review_marks_a_cut_claim_and_dependency
 
 #### Scenario: A long relied-on decision
 - **WHEN** a requirement relies on a decision longer than 512 bytes and a caller sends `change_brief`
 - **THEN** the dependency's passage has `quote_complete` equal to false and `original_bytes` equal to the decision's length
 
 ### Requirement: A change brief can report the archive guard's facts for one named copy
-(gated: Q4) With `memory_id`, the first `change_brief` page SHALL carry `copy`: the copy's ID, revision, the guard's `status` and stored approval, or `status` equal to `not_live` when no live copy has that ID. `copy` SHALL carry no action, permission or feature link, and the brief SHALL NOT write, approve or archive anything.
+With `memory_id`, the first `change_brief` page SHALL carry `copy`: the copy's ID, revision, the guard's `status` and stored approval, or `status` equal to `not_live` when no live copy has that ID. `copy` SHALL carry no action, permission or feature link, and the brief SHALL NOT write, approve or archive anything.
 
-Evidence: archive.rs `archive_state` (proposed) · tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision (proposed)
+Evidence: archive.rs `archive_state` and its unit test · tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision (proposed)
 
 #### Scenario: The reviewer approved the current revision
 - **WHEN** the copy's reviewer approved its current revision r and a caller sends `change_brief` with `memory_id`
@@ -148,7 +156,7 @@ Evidence: archive.rs `archive_state` (proposed) · tests/memory.rs::same_request
 - **THEN** `peek` returns it unchanged
 
 ### Requirement: Page boundaries do not depend on the copy's state
-(gated: Q4) With `memory_id`, the first page SHALL reserve a fixed size for `copy` whatever its state, cutting long approval fields with a marker, so that for one snapshot and one `memory_id` page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
+With `memory_id`, the first page SHALL reserve a fixed size for `copy` whatever its state, cutting long approval fields with a marker, so that for one snapshot and one `memory_id` page boundaries SHALL be the same whether the copy is not live, approved or edited after approval.
 
 Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_only_the_approved_revision (proposed)
 
@@ -157,7 +165,7 @@ Evidence: tests/memory.rs::same_request_reports_the_guard_facts_and_archives_onl
 - **THEN** each page lists the same features in the same order in all three states
 
 ### Requirement: A change brief names every feature it did not deliver
-(gated: Q1, Q2) A `change_brief` page that does not finish the brief SHALL list under `omitted` each linked feature not delivered so far, with task ID, title, revision, action and reasons, at most eight rows plus `omitted_count`. Each page that is not the last SHALL deliver at least one feature or one `oversized` row.
+A `change_brief` page that does not finish the brief SHALL list under `omitted` each linked feature not delivered so far, with task ID, title, revision, action and reasons, at most eight rows plus `omitted_count`. Each page that is not the last SHALL deliver at least one feature or one `oversized` row.
 
 Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
 
@@ -166,7 +174,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 - **THEN** `omitted` names the third feature with its revision, action and reasons
 
 ### Requirement: An oversized feature is shortened to its claims before it is omitted
-(gated: Q1) A feature too large for an empty page SHALL be delivered with its claims only, marked `claims_only` with the count left out. If its claims alone do not fit, it SHALL be in `omitted` with `oversized` true and the brief SHALL NOT be complete. An empty page holds only the header, `omitted`, the `copy` reservation and, on page 1, the notebook's own decisions and questions.
+A feature too large for an empty page SHALL be delivered with its claims only, marked `claims_only` with the count left out. If its claims alone do not fit, it SHALL be in `omitted` with `oversized` true and the brief SHALL NOT be complete. An empty page holds only the header, `omitted`, the `copy` reservation and, on page 1, the notebook's own decisions and questions.
 
 Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
 
@@ -179,7 +187,7 @@ Evidence: tests/task_context.rs::change_brief_pages_whole_features_with_a_notebo
 - **THEN** no page carries it, `omitted` lists it with `oversized` equal to true and its reasons, and no page has `complete` equal to true
 
 ### Requirement: Notebook questions that crowd out every feature are cut and marked
-(gated: Q1) When the notebook's own decisions and questions leave room for no feature on the first page, the brief SHALL cut them, set `notebook_questions_complete` to false and give the count left out.
+When the notebook's own decisions and questions leave room for no feature on the first page, the brief SHALL cut them, set `notebook_questions_complete` to false and give the count left out.
 
 Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.rs::change_brief_pages_whole_features_with_a_notebook_scoped_cursor (proposed)
 
@@ -190,7 +198,7 @@ Evidence: change_brief.rs `Task::change_brief` (proposed) · tests/task_context.
 ## MODIFIED Requirements
 
 ### Requirement: A change brief fits in 4,096 bytes or says it is incomplete
-(gated: Q1) Every `change_brief` page SHALL be at most 4,096 UTF-8 bytes and hold whole or claims-only features. When the linked features do not all fit, a page SHALL have `complete` false, a `reason` and `next_after_id`. Only the last page of a brief that delivered every feature in full SHALL be `complete`. Overflow SHALL NOT send the reader to `source_review`.
+Every `change_brief` page SHALL be at most 4,096 UTF-8 bytes and hold whole or claims-only features. When the linked features do not all fit, a page SHALL have `complete` false, a `reason` and `next_after_id`. Only the last page of a brief that delivered every feature in full SHALL be `complete`. Overflow SHALL NOT send the reader to `source_review`.
 
 Evidence: tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit (proposed amendment)
 
@@ -205,7 +213,7 @@ Evidence: tests/task_context.rs::shared_originals_report_direct_and_inherited_im
 ### Requirement: A change brief shows the history of a retired decision
 When a claim still relies on a superseded decision that belonged to the notebook or cited it, its dependency SHALL carry a `history` with the retired decision's words and, when one exists, the current successor. A decision recreated under a reused entry ID SHALL NOT be followed.
 
-Evidence: change_brief.rs `retired_rule` · tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit (proposed extension)
+Evidence: change_brief.rs `retired_rule` · tests/task_context.rs::shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit
 
 #### Scenario: A requirement still points at a retired decision
 - **WHEN** a notebook decision is superseded while another feature's requirement still relies on the old one, and a caller sends `change_brief` on the notebook
