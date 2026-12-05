@@ -225,6 +225,41 @@ model and trace options belong on the owner.
 `foundry --store DIR doctor` reports the index and store identity. For an
 advertised owner it also reads live runtime status and the listening address.
 For a busy unadvertised store it reports the file-holding PIDs when available.
+`connection` and the exit status are unchanged. Beside them, `layers` answers
+three separate questions:
+- `registration`: is the host registered for this store?
+- `owner`: is a process holding the store?
+- `live`: does that owner answer?
+
+Each layer has a stable `code`, a `blocking` flag and a one-line `fix`.
+
+| Layer | Code | Blocking | Meaning |
+| --- | --- | --- | --- |
+| `registration` | `not_checked` | no | No host file was named. |
+| `registration` | `registered` | no | Foundry's entry names this store; an HTTP entry or stdio bridge also names the published owner's port and token variable. |
+| `registration` | `missing` | yes | The file has no Foundry entry. |
+| `registration` | `edited` | yes | Foundry's entry no longer matches what Foundry wrote, or Foundry never recorded it. For `codex` and `chatgpt-desktop`, which keep no receipt, this covers damaged markers and an entry whose URL, token variable or `--store` is no longer in the form Foundry writes; other edits inside the markers are not detected. |
+| `registration` | `other_store` | yes | The entry names another `--store`. |
+| `registration` | `endpoint_mismatch` | yes | An HTTP entry or stdio bridge names a port or token variable the published owner does not advertise. |
+| `registration` | `unverified` | yes | An HTTP entry names no store, and this store publishes no owner to compare it with. |
+| `registration` | `unreadable` | yes | The file is missing, a link, over 1 MiB or not a JSON object. |
+| `owner` | `advertised` | no | A published record names this store's owner. |
+| `owner` | `busy_unadvertised` | yes | A server without a published record holds the store. |
+| `owner` | `offline` | no | Nothing holds the store; commands open it directly. |
+| `owner` | `record_invalid` | yes | A published record exists but is not private, belongs to another store location or does not parse; no connection is tried. |
+| `live` | `connected` | no | The advertised owner answered for this store. |
+| `live` | `not_attempted` | no | There is no valid published record to connect to. |
+| `live` | `credential_unavailable` | yes | The owner's token variable is not set in this shell, or the owner rejected its value. |
+| `live` | `unreachable` | yes | The connection failed or timed out. |
+| `live` | `other_store` | yes | The published port answers for another store. |
+| `live` | `refused` | yes | The owner returned an error or missed the read deadline. |
+
+`doctor --host HOST --host-config FILE` fills the registration layer.
+- It reads FILE without writing it, and prints nothing from any other entry.
+- It accepts the same hosts as `connect`; an unknown host fails with
+  `host_unsupported`.
+- The two options must be given together. They are refused with
+  `--shared-owner` or `--worktree-of`.
 `connect --shared-http PORT --token-env NAME` prints shared configuration.
 Claude, Cursor, Antigravity and OpenCode use a stdio bridge to the advertised
 owner. The client must supply the named environment variable to the bridge.

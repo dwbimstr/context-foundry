@@ -133,6 +133,26 @@ impl FoundryMcp {
         Self::for_session(state, None)
     }
 
+    /// The `status` `capabilities` object: fixed at launch and derived from
+    /// the same fields as the session's tool list, never from the router, so
+    /// a test comparing the two catches a drift in either.
+    fn capabilities(&self) -> serde_json::Value {
+        let on_off = |on: bool| if on { "on" } else { "off" };
+        let memory = if self.state.no_memory {
+            serde_json::json!({"state": "off", "reason": "no_memory_flag"})
+        } else {
+            serde_json::json!({"state": "on"})
+        };
+        serde_json::json!({
+            "code_context": "on",
+            "notebooks": on_off(self.state.experimental_task_context),
+            "memory": memory,
+            "desktop_store": on_off(self.desktop.is_some()),
+            "transport": self.state.transport,
+            "capture": "explicit_submission_only",
+        })
+    }
+
     pub(super) fn for_session(
         original: Arc<Shared>,
         desktop: Option<Arc<desktop::Stores>>,
@@ -153,7 +173,7 @@ impl FoundryMcp {
         }
         if state.experimental_task_context && !state.no_memory {
             let route = tool_router.map.get_mut("memory").expect("memory route");
-            route.attr.description = Some("Explicit project memory records. Use archive_status with id and workspace_id to check the current copy. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());
+            route.attr.description = Some("Explicit project memory records. Use archive_status with id and workspace_id to check the current copy and read its full approval receipt. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());
         }
         if state.experimental_task_context {
             for name in ["context", "retrieve"] {
@@ -1458,6 +1478,9 @@ impl FoundryMcp {
         };
         // 013 T003: the policy state (no engine work).
         outcome["policy"] = self.state.policy.status();
+        // What this owner offers, from the same launch facts `for_session`
+        // reads to build the tool list (no store or model work).
+        outcome["capabilities"] = self.capabilities();
         #[cfg(feature = "semantic")]
         if let Some(slot) = &self.state.decision_semantic {
             outcome["decision_semantic"] = serde_json::json!(match slot {
@@ -1478,12 +1501,12 @@ Notebook reader handoff: {"workspace_id":"WORKSPACE","task_id":"NOTEBOOK","comma
 Workspace catch-up: {"workspace_id":"WORKSPACE","command":{"op":"list","recent":true}}
 Other examples below show the inner command only.
 Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority; reconfirm_link (expected_revision, entry_id, handle, author; to unless moved) only on operator request.
-Single meeting/spec handoff: on its notebook use {"op":"change_brief","reader_view":true}. Report what can proceed, what needs a decision and why. Cite features and originals (supports use zero-based indices). Answer from a complete brief. Reopen a quoted original by its task_id and entry_id with peek. Follow next on incomplete. include_code adds handles for retrieval; include_sha256 then if_sha256 refreshes a saved handoff.
-Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. Only mark_reviewed on explicit request using the final review_token. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
+Single meeting/spec handoff (what changed, what can proceed or needs approval, why): find the notebook with find_decisions in the operator's words (more_matches names it), then on it send {"op":"change_brief","reader_view":true}; add memory_id for a copy the operator names (find it with memory op search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support; cite originals (supports use zero-based indices). Actions are derived labels. copy gives guard status, approval revision and reviewer as facts, never permission (the full approval receipt, with provenance, is in the read-only memory archive_status); archive_copy is a separate write the guard checks. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists (a conflict means restart without after_id); otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review). Reopen a quoted original by task_id and entry_id with peek. include_code adds handles for retrieval; include_sha256 then if_sha256 refreshes a saved handoff.
+Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. Only mark_reviewed on explicit request using the final review_token. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. An entry whose relies_on_status is not current is unsettled: name it and quote relies_on_now (the decision that stands now) before acting on it; put each disagreements row to the operator; other entries can proceed. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
 Checkpoint in one call: handoff takes title, expected_revision (0 creates), decision, author, source; optional question, original and source_links. Reopen with render.
 Save: choose task_id for create, then use the revision from create or inspect. Nest each add inside command.edits and its fields inside entry. Example:
 {"workspace_id":"<workspace_id from status>","task_id":"retry-policy","command":{"op":"apply","expected_revision":1,"edits":[{"op":"add","entry":{"id":"retry-limit","kind":"decision","text":"Keep the retry limit at three.","author":"Project owner","provenance":"Planning meeting","source_links":[]}}]}}
-Capture an original once. cite_source links its capture_revision and exact quote. On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision and returns decision_ref for a confirmed relies_on requirement. For a superseded dependency, send workspace {"op":"source_review","text":"<question>"} and quote changed and surviving support. Follow next_after_id. After capture, connections finds earlier promises. Ask on ambiguity; review_connection records an explicit choice. Add supersedes for a correction.
+Capture an original once. cite_source links its capture_revision and exact quote. On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision and returns decision_ref for a confirmed relies_on requirement. For a question across notebooks, workspace {"op":"source_review","text":"<question>"} quotes changed and surviving support; follow next_after_id. After capture, connections finds earlier promises. Ask on ambiguity; review_connection records an explicit choice. Add supersedes for a correction.
 For a proposed change use workspace propose_change with verbatim text, author and source. Reopen proposal_impact by returned task_id. Show dependency and guard, ask before clarifying scope. Only accept with the offered scope_token. archive_copy requires recorded reviewer approval for the exact memory_revision. Export uses CLI."#,
         input_schema = schema(include_str!("task_context.schema.json")),
         annotations(read_only_hint = false, open_world_hint = false)

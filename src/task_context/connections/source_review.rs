@@ -46,6 +46,32 @@ impl SourceCitation {
     fn key(&self) -> (&str, &str, &str) {
         (&self.entry_id, &self.origin_task_id, &self.root_entry_id)
     }
+
+    fn lineage(&self) -> Lineage {
+        (self.origin_task_id.clone(), self.root_entry_id.clone())
+    }
+}
+
+/// A cited original's capture lineage: its notebook and first capture.
+type Lineage = (String, String);
+
+/// For a claim that needs review, count its current supports and say whether
+/// one is on a capture lineage that no changed support shares. Capture
+/// lineage only: it confirms nothing and leaves the claim's status alone.
+///
+/// Each support is (current, has a verified original, lineage). As in
+/// `describe_cited_originals`, a support without a verified original (a
+/// missing or recreated capture) has no lineage: a later capture under reused
+/// IDs neither shares nor inherits its identity.
+fn surviving_support<'a>(supports: impl IntoIterator<Item = (bool, bool, &'a Lineage)>) -> Value {
+    let (current, changed): (Vec<_>, Vec<_>) = supports
+        .into_iter()
+        .map(|(current, verified, lineage)| (current, verified.then_some(lineage)))
+        .partition(|(c, _)| *c);
+    let separate = current.iter().any(|(_, lineage)| {
+        lineage.is_some_and(|l| changed.iter().all(|(_, other)| *other != Some(l)))
+    });
+    json!({"current":current.len(),"separate_capture_lineage":separate})
 }
 
 fn claim(entry: &StoredEntry) -> bool {
@@ -583,32 +609,21 @@ fn head_citation(task: &Task, item: &StoredEntry, links: Vec<Value>) -> Value {
 
 /// Follow the feature's existing documented decision reference. A recreated
 /// same-name decision has a different token and cannot inherit the old support.
+/// Each inherited support comes with its capture lineage, kept out of its JSON.
 fn decision_supports(
     tx: &redb::ReadTransaction,
     workspace: &str,
     reference: &DecisionRef,
     control: &Control,
-) -> FResult<(Value, Vec<Value>)> {
-    let mut via = json!({"decision_ref":reference,"status":"decision_changed"});
-    let table = tx.open_table(TASKS)?;
-    let Some(row) = table.get(reference.task_id.as_str())? else {
+) -> FResult<(Value, Vec<(Value, Lineage)>)> {
+    let owner = dependents::reference_owner(tx, workspace, reference)?;
+    let (status, found) = reference.resolve(tx, owner.as_ref())?;
+    let mut via = json!({"decision_ref":reference,"status":status});
+    let (Some(owner), Some((decision, links))) = (&owner, found) else {
         return Ok((via, Vec::new()));
     };
-    let owner = decode(row.value(), &reference.task_id, workspace)?;
-    let Ok(decision) = owner.current_decision(&reference.entry_id) else {
-        return Ok((via, Vec::new()));
-    };
-    if owner.decision_ref(decision)? != *reference {
-        return Ok((via, Vec::new()));
-    }
-    let links = source_links(tx, decision)?;
-    via["status"] = json!(if links.iter().all(|l| l["status"] == "fresh") {
-        "current"
-    } else {
-        "decision_source_changed"
-    });
     via["feature"] = json!(owner.title);
-    via["decision"] = head_citation(&owner, decision, links);
+    via["decision"] = head_citation(owner, decision, links);
     let mut supports = Vec::new();
     for link in owner
         .active_citations()
@@ -618,7 +633,7 @@ fn decision_supports(
         control.check()?;
         let mut support = link.evidence(tx, workspace, true)?;
         support["via_decision"] = json!(reference);
-        supports.push(support);
+        supports.push((support, link.lineage()));
     }
     Ok((via, supports))
 }
@@ -695,15 +710,20 @@ impl Engine {
                 }
                 control.check()?;
                 let mut supports = Vec::new();
+                let mut lineages = Vec::new();
                 for link in active.values().filter(|c| c.entry_id == entry.entry.id) {
                     control.check()?;
                     supports.push(link.evidence(&tx, workspace, true)?);
+                    lineages.push(link.lineage());
                 }
                 let mut dependency = Value::Null;
                 if let Some(reference) = &entry.entry.relies_on {
                     let (via, inherited) = decision_supports(&tx, workspace, reference, control)?;
                     dependency = via;
-                    supports.extend(inherited);
+                    for (support, lineage) in inherited {
+                        supports.push(support);
+                        lineages.push(lineage);
+                    }
                 }
                 let mut matching = [
                     feature.title.as_str(),
@@ -745,8 +765,15 @@ impl Engine {
                     };
                     // Only a claim that is shown has its links located.
                     let links = located_links(&tx, entry, &mut sources)?;
-                    claims.push(json!({"feature":feature.title,"claim":head_citation(&feature,entry,links),
-                        "review_status":why,"question_match":matching,"supports":supports,"declared_dependency":dependency}));
+                    let mut row = json!({"feature":feature.title,"claim":head_citation(&feature,entry,links),
+                        "review_status":why,"question_match":matching,"supports":supports,"declared_dependency":dependency});
+                    if changed {
+                        row["surviving_support"] =
+                            surviving_support(supports.iter().zip(&lineages).map(|(s, l)| {
+                                (s["status"] == "current", s.get("original").is_some(), l)
+                            }));
+                    }
+                    claims.push(row);
                 }
                 position = Some(format!("{}:{}", key.value(), entry.entry.id));
             }

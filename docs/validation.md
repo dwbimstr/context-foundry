@@ -1,5 +1,373 @@
 # Validation
 
+## Fresh ChatGPT chats on the approved and edited copies — 2026-12-05
+
+Step 8.6 of the correction-brief change, run in the ChatGPT desktop app's
+Codex mode against the everyday owner on `6d5fb1b`
+([install](#resume-status-on-the-everyday-project-owner--2026-12-05)). Each
+run was a brand-new `context-foundry` project chat asked, without feature
+IDs: "After the archive decision changed, what can I do now with the
+reviewer's edited copy, what still needs my approval, and why?" Claude drove
+the app by computer use on the owner's request and read the answers and tool
+calls from the window. Self-review only.
+
+| Run | Calls after `status` | Cleanup, Handoff, retained copy | The copy |
+| --- | --- | --- | --- |
+| `approved` | `find_decisions`, one `change_brief`, one `after_id` follow-up; three `memory`, one `context` | Right: revisions 83, 120 and 124, with the owner's quote | Guard `approved` for revision 7 stated. The chat would not call it archivable |
+| `edited`, first | `task_context` three times, `memory` three times, one later call not opened | Right: 83, 120 and 124, with the quote | **Wrong:** the copy was not found |
+| `edited`, repeat | `find_decisions`, one `change_brief`, one follow-up; three `memory`, one `context` | Right: 83, 120 and 124, with the quote | Right: revision 261, `approval_required`, the approval covers revision 7 only, fresh approval needed |
+
+- **Owner decision, 2026-12-05: "Accept and tick".** The owner accepted the
+  two limitations below, the test-labelled approval and Codex's memory taking
+  part in locating, and task 8.6 is closed on that basis.
+- **Result: not a clean pass.** The repeated `edited`
+  run meets every rubric line. The `approved` run states the guard's facts
+  correctly but does not say "can be archived by the guard": the approval's
+  own receipt names a "Replay test reviewer" and a test-labelled provenance,
+  and the chat said that is a matching test approval, not the reviewer's
+  consent. The label cannot be replaced on the copy, because the guard
+  refuses an approval from anyone but the copy's recorded reviewer.
+- **The first `edited` run failed on a fixture fault.** The test edit of
+  December 4 had replaced the copy's whole sentence, so a search in the
+  operator's words returned another test record and not the reviewer's copy.
+  The edit was redone on the disposable store copy with the original sentence
+  kept (revision 258 to 261), and the chat was repeated once.
+- **Host limitation: Codex's own memory took part in locating.** Every chat
+  searched and read Codex's private `MEMORY.md` before calling Foundry. The
+  answers on the original store (an earlier chat), on `approved` and on the
+  repaired `edited` copy differ exactly as those stores do, so the current
+  facts came from Foundry, but these runs do not show locating from Foundry
+  alone.
+- **Sizes.** The app does not show result bytes or tokens. The same requests
+  through the CLI on the two store copies return 2,685 bytes for
+  `find_decisions` and 3,651 / 2,518 (`approved`) and 3,662 / 2,518
+  (`edited`) for the two brief pages. The `memory`, `context` and `status`
+  results were not measured.
+- **Restarts and repetitions.** No chat restarted a brief on a conflict. The
+  question was asked three times, once more than planned. The owner listener
+  restarted four times to change the admission (`edited`, back, `edited`,
+  back). It now admits the earlier restore again, new chats start on the
+  original store, and the launcher differs from its pre-8.6 copy only in the
+  binary path of the later install. No write went to the everyday store.
+
+**Not done:** an `approved` run whose approval reads as real consent; a run
+with Codex's memory off; a chat reading the new `render` fields.
+
+## Resume status on the everyday project owner — 2026-12-05
+
+The project owner moved from `dd1f058` to `6d5fb1b`, the merge of
+[#77](https://github.com/dwbimstr/context-foundry/pull/77). Its tree is
+identical to the gated `f5cfe01`, whose code is `075df67`
+([receipt](#resuming-work-shows-which-requirements-still-hold--2026-12-05)).
+A locked, offline default-feature debug build produced the installed
+executable, with SHA-256
+`d73e91bdf6da62501ea67fa94acb962261f1cfff51e81b717464f8bd16e67769`, the same
+bytes the store-copy replays used.
+
+- Only the project listener and its embed worker restarted. The demo-store
+  processes kept their PIDs. The launcher changed only in its binary path, so
+  the `approved` copy stays admitted as the desktop restore and new chats
+  still start on the original store.
+- The store was copied while no process held it, and the copy compared
+  identical. It is at
+  `runs/survives-correction-2026-12-04/rollout-6d5fb1b/store-backup-dd1f058`,
+  with the earlier launcher beside it. Going back means pointing the launcher
+  at the `dd1f058` binary and restarting the listener.
+- Twelve read-only reads were byte-identical before and after: `status`, two
+  `find_decisions`, `render` of `restore-location-handoff` at 8,192 bytes,
+  `search`, `retrieve`, `diff_impact`, `desktop_store` `describe`, and the
+  four pages of the editorial reader brief (3,521 / 2,517 bytes plain,
+  3,615 / 2,517 with the reviewer's copy).
+- The ordinary views of two notebooks with a dependency each grew by 29
+  bytes: `desktop-check-handoff-112bee0` (`handoff-approved-revision`) and
+  `retained-copy-readback` (`reopen-surviving-copy`) now carry
+  `relies_on_status: current`. Neither has a `disagreements` field.
+
+**Not done:** no chat has read the new fields, and no decision on the everyday
+store has been superseded to show `decision_changed` there; that state was
+shown only on a store copy. The two fresh ChatGPT chats of 8.6 remain.
+
+## Resuming work shows which requirements still hold — 2026-12-05
+
+`075df67` on `experimental/render-dependency-status` makes two changes. The
+owner's direction of 2026-12-05 set the goal: "a person can say 'Continue the
+work' and Foundry's ordinary notebook view identifies the affected
+requirement, quotes the changed decision, leaves unrelated work clear to
+proceed, and surfaces any conflicting saved assertions for the operator to
+resolve", with the same result in an exported worker packet. Conflict leads on
+save (gate R2 of [render-dependency-status](../openspec/changes/render-dependency-status/tasks.md))
+stay a separate, open choice.
+
+- **`render` reports dependencies and disagreements.** Each entry that
+  declares `relies_on` carries `relies_on_status` (`current`,
+  `decision_source_changed`, `decision_changed`), worked out on read over one
+  hop and never stored. When the decision changed and another stands in its
+  place, `relies_on_now` quotes up to 256 bytes of it with its notebook,
+  revision, entry ID and author. Saved assertions of one notebook that cannot
+  all hold are listed once per key under `disagreements`; no side is picked.
+  The exported host packet and the packed task view carry the same fields.
+  The routing text (AGENTS.md, bootstrap, the `task_context` description) asks a
+  resuming chat to name unsettled entries, quote `relies_on_now` and put each
+  disagreement to the operator.
+- **A named copy no longer adds a page to the reader brief.** With
+  `memory_id`, `copy` rides on the first page that has the fixed 355-byte
+  reservation to spare, and earlier pages carry `copy_follows: true`. Page 1
+  reserves the room only when no page has it. This closes the three-page case
+  of the [December 4 receipt](#what-survives-a-correction--2026-12-04) without
+  removing any evidence.
+
+**Self-review.** One session wrote and checked both changes; this is not an
+independent review. The `render` test was written with the implementation, so
+its sensitivity was checked by mutation: forcing the changed status to
+`current` fails at the `decision_changed` assertion, and disabling the
+`equals`/`equals` clash fails at the `disagreements` assertion.
+`find_decisions` on the everyday owner returned no saved rule that governs
+either change.
+
+**Local gates** on clean `075df67` (00:30–00:45 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0; **1,395 passed, 0 failed, 35 ignored** across 49
+suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256 prefixes: Clippy
+`0c2c52ad…`, test `7a51e57e…`, pilot Clippy `9a4e1f06…`, pilot tests
+`3a99c8ee…`, MSRV check `9f55cb9d…`, MSRV Clippy `1e1b9c1a…`, MSRV pilot check
+`b1c0c04d…`. Not run: CI (Actions unavailable) and native macOS acceptance (F7).
+
+**`render` on a store copy.** A disposable copy of the `live` store copy was
+read through the CLI by the installed `dd1f058` binary and the `075df67` debug
+build, `render` at 8,192 bytes on all 19 notebooks:
+
+- No request changed outcome. Fourteen notebooks were byte-identical. The five
+  with a dependency each grew by 29 bytes (`relies_on_status: current`).
+- A test-labelled decision then superseded `archive-approval-per-revision` in
+  the Cleanup notebook of that copy. The Handoff notebook's own revision did
+  not change. Its view went from 2,295 to 2,663 bytes: `handoff-approved-revision`
+  is `decision_changed`, with `relies_on_now` naming the new decision, its
+  author, the Cleanup notebook at revision 125 and its full 135-character
+  text. The other four dependents stayed `current`. The installed binary
+  showed no difference in that state.
+
+**Reader brief on store copies**, `desktop-check-originals-112bee0`, delivered
+JSON bytes per page, plain / with `review-copy-1253729`:
+
+| Store copy | `dd1f058` | `075df67` |
+| --- | --- | --- |
+| `live` | 3,521 + 2,517 / 3,615 + 2,517 | identical |
+| `approved` | 3,521 + 2,517 / 3,650 + 2,517 | identical |
+| `edited` | 3,521 + 2,517 / 3,661 + 2,517 | identical |
+| `corrected` | 4,021 + 2,518 / 3,149 + 3,677 + 2,518 | 4,021 + 2,518 / 4,041 + 2,612 |
+
+On `corrected` with the copy, page 1 now delivers Cleanup and Handoff with
+`copy_follows`, and page 2 delivers the retained copy with `copy`
+(`approval_required`). Each page's features are identical to the plain brief.
+
+**Step 8.6 preparation.** `verify-restore` accepted the `approved` and
+`edited` store copies against the everyday owner's Cleanup view (revision 83,
+decision `archive-approval-per-revision`). The everyday owner restarted once
+at 00:05 with the `approved` manifest as its desktop restore; new chats still
+start on the original store. The earlier admission's launcher is kept, and
+`runs/survives-correction-2026-12-04/rollout/restore-8.6/admit.sh` switches
+the admission to `edited` or back to `previous` with one restart each.
+
+**Not done:** the two fresh ChatGPT chats of 8.6; a chat reading the new
+`render` fields; conflict leads on save (R2). The everyday owner was moved to
+this code later the same day
+([install](#resume-status-on-the-everyday-project-owner--2026-12-05)).
+
+## What survives a correction on the everyday project owner — 2026-12-04
+
+The project owner moved from `3aa9883` to `dd1f058`, the merge of
+[#75](https://github.com/dwbimstr/context-foundry/pull/75). Its tree is identical
+to `f38245c`, whose code is the gated `63ad7a1`
+([receipt](#what-survives-a-correction--2026-12-04)). A locked, offline
+default-feature debug build produced the installed executable, with SHA-256
+`0ea761e83a65a6cf6d5b6dcec9ae0dd37ac1b844e50a54c02868f377df32e544`.
+
+- Only the project listener and its embed worker restarted. The demo-store
+  processes kept their PIDs. The launcher changed only in its binary path.
+- The store was copied while no process held it, and the copy compared
+  identical. It is at `runs/survives-correction-2026-12-04/rollout/store-backup-3aa9883`,
+  with the earlier launcher beside it. Going back means pointing the launcher at
+  the `3aa9883` binary and restarting the listener.
+- Six of the seven read-only reads of the earlier rollout (two `find_decisions`,
+  `render` at 8,192 bytes, `search`, `retrieve`, `diff_impact`) were
+  byte-identical before and after. `status` added the `capabilities` object of
+  [#74](https://github.com/dwbimstr/context-foundry/pull/74), which the previous
+  install predated. It keeps the same store location, workspace and source
+  revision 750.
+- The editorial reader brief on `desktop-check-originals-112bee0`:
+  - before the install: the 263-byte refusal, and the old binary rejected
+    `memory_id`;
+  - after: two pages without a copy (3,521 / 2,517 bytes) and two with the
+    reviewer's copy (3,615 / 2,517 bytes). All four pages are JSON-identical
+    to the store-copy replay.
+
+**Not done:** no chat has used the new brief yet. Step 8.6 needs a fresh
+ChatGPT chat on an approved and an edited copy. The everyday store holds
+`review-copy-1253729` at revision 7 with no approval, so the paired run needs
+a restore admission for each state.
+
+## What survives a correction — 2026-12-04
+
+The OpenSpec change `what-survives-a-correction`, at `63ad7a1` on
+`experimental/what-survives-a-correction`, changes the reader brief of a
+notebook (`change_brief` with `reader_view`) in four ways:
+- it pages whole features within 4,096 bytes, with a cursor scoped to the notebook;
+- it gives each feature an action (`stands`, `needs_person`, `needs_decision`)
+  with up to four reasons;
+- it reports `surviving_support` on a claim that needs review;
+- with `memory_id`, it reports the archive guard's facts for one named copy.
+
+The gate answers Q1–Q7 are the session's reversible defaults, taken under the
+owner's "then implement it with the agents" ([tasks](../openspec/changes/what-survives-a-correction/tasks.md)).
+They are not saved Foundry decisions.
+
+**Self-review.** In-session agents implemented each group test-first. A
+separate verifier then checked each group, and every confirmed defect was
+fixed under a test that failed first. These included:
+- lineage for recreated originals;
+- notebook questions cut before an oversized feature;
+- reasons for a re-cited claim;
+- omitted rows over their budget;
+- a copy that pushed a fitting feature off its page;
+- routing for an incomplete reply that has no cursor.
+
+The real-consumer replay below found one more defect. Page 1 reserved 719
+bytes for a named copy whose real size was 205 bytes, which turned the live
+brief into three pages. `63ad7a1` compacts the copy: the approval's revision
+and a reviewer cut to 64 bytes, a 355-byte reservation, and the full receipt
+from the read-only memory `archive_status`. Three verifiers reviewed that
+fix: worst-case size, contract wording, and replay. Four wording defects were
+confirmed and fixed. This review is self-review, not independent.
+
+**Local gates** on clean `63ad7a1` (21:12–21:26 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0; **1,393 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 133 passed, 1 ignored. Log SHA-256 prefixes: Clippy `45f75b19…`,
+test `a26592cb…`, pilot Clippy `11156af0…`, pilot tests `66421866…`, MSRV check
+`bb727938…`, MSRV Clippy `33c64f06…`, MSRV pilot check `f187f6ff…`. The
+pre-repair head `9265a18` also passed all eight (1,392 passed). Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
+**Store copies (8.3).** The everyday owner's closed-store backup from its
+17:35 install matched the live owner: task revision 124, source revision 750
+and the same recent tasks. Four copies of it, each verified with `diff -r`,
+went under `runs/`: `live`, `corrected`, `approved` and `edited`. The owner
+was not stopped. Setup writes on the copies were test-labelled:
+- `approved`: the reviewer's copy `review-copy-1253729` approved at revision 7;
+- `edited`: the same approval, then an edit to revision 258;
+- `corrected`: a spec capture that contradicts the decision and supersedes
+  `capture-55df17…`, not re-cited.
+
+A stdio MCP client measured each delivered tool-result text against the
+`63ad7a1` binary:
+
+| Store | Brief on `desktop-check-originals-112bee0` | Pages (bytes) | Page 1 |
+| --- | --- | --- | --- |
+| live | no copy | 3,521 / 2,517 | Cleanup r83 and Handoff r120, both `stands` |
+| live | `review-copy-1253729` (`approval_required`, no approval) | 3,615 / 2,517 | same features |
+| approved | reviewer's copy (`approved`, approval revision 7) | 3,650 / 2,517 | same features |
+| edited | reviewer's copy (`approval_required` at 258, approval revision 7) | 3,661 / 2,517 | same features |
+| corrected | no copy | 4,021 / 2,518 | Cleanup and Handoff, both `needs_decision` |
+| corrected | reviewer's copy | 3,149 / 3,677 / 2,518 | Cleanup alone |
+
+- Every reply was at most 4,096 bytes.
+- Page 1's `omitted` names `retained-copy-readback` as `stands`, with
+  `support_revised_and_recited`.
+- The features on each page were byte-identical with and without a copy, and
+  across the copy states, in `live`, `approved` and `edited`.
+- In `corrected`, Cleanup and Handoff carry `surviving_support` (2 and 3
+  current, separate capture lineage), and the retained copy stays `stands`.
+- Cleanup's spec support shows no `previous_original`. That is correct: the
+  decision's first citation was already the v2 spec (notebook revision 81).
+
+**Fails:** in `corrected`, naming the copy takes three pages, one follow-up
+over the budget. Fitting it would mean trimming page-1 features, which is an
+open format choice ([design risks](../openspec/changes/what-survives-a-correction/design.md)).
+
+**Archive states (8.4).** Disposable copies, with replies recorded:
+- On `approved`, `archive_copy` exited 0. `peek` of `archived-copy-258` shows
+  the approval at revision 258.
+- On `edited`, archiving at the approved revision 259 and at the current
+  revision 260 both exited 1 with `conflict`. `memory get` still returns
+  revision 260 with its edited text. `archive_status` still shows the approval
+  at revision 259.
+- The earlier receipt `archived-copy-11` kept the same text and digest in both
+  stores.
+- `foundry --shared-owner task-context` against an HTTP owner on `live` (with a
+  generated token) returned the same JSON as MCP on all five brief pages.
+
+**Controls (8.5)** on all four copies, with the decision profile's semantic
+path running (`local_decision_passages`, never `provider_timeout` or
+`provider_busy`):
+- Billing and payroll, in the canonical and the operator's wordings: 0
+  candidates each. Two `semantic_leads` per query are recorded separately (Q6).
+- The restore lookup returns the full 197-byte rule with both links fresh.
+- The moved-link claim stays `needs_review` (`indexed_source_changed`).
+- The `correcting-a-copied-decision` brief is complete in one page of 2,435 bytes.
+- The contradictory correction leaves Cleanup's decision unchanged and
+  `needs_review`.
+
+Workspace `source_review` is not bound to 4,096 bytes. It returned 12,417
+bytes in `corrected` and is outside this change.
+
+**Not done.**
+- 8.6, the owner's fresh ChatGPT chat on the approved and edited states, needs
+  an approved install on the everyday owner.
+- The `corrected` state with a named copy stays at three pages, pending the
+  format choice above.
+
+## Status capabilities and layered doctor codes — 2026-12-04
+
+The OpenSpec change `status-states-capabilities`, at `71fecfa` on
+`experimental/status-states-capabilities`:
+- `status` returns a fixed `capabilities` object that agrees with `tools/list`;
+- `doctor` adds `registration`, `owner` and `live` layers with stable codes;
+- `doctor --host HOST --host-config FILE` checks a host file read-only;
+- a focused test requires every offered `task_context` operation to be named
+  in its description or listed with a reason.
+
+**Self-review.** An in-session review ran four lenses. A separate refuter checked
+each finding, and five defects were confirmed. Each was fixed and has a test:
+- an HTTP entry with no published owner was `registered`; it is now `unverified`;
+- a stale bridge or HTTP port or token variable was not caught; it is now
+  `endpoint_mismatch`;
+- a TOML URL moved off loopback was `registered`; it is now `edited`;
+- a token the owner rejects was `unreachable`; it is now
+  `credential_unavailable`;
+- an invalid owner record showed as `advertised`; it is now `record_invalid`,
+  and no connection is tried.
+
+**Tests before the gates.** `mcp` 100, `memory` 35, `multiroot` 20, `watch` 4,
+`policy` 22 and `task_context` 61 passed, with none failed. No existing test
+pinned `status` bytes. The optional Drive adapter check was not run.
+
+**Local gates** on clean `71fecfa` (17:48–18:08 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0; **1,376 passed, 0 failed, 35 ignored** across 49 suites;
+`pilot-test` 134 passed, 1 ignored. Log SHA-256 prefixes: Clippy `64efe94b…`,
+test `5cfcc837…`, pilot Clippy `18fc4b2b…`, pilot tests `5086bd19…`, MSRV check
+`b8b91304…`, MSRV Clippy `5126f445…`, MSRV pilot check `b1325033…`. Not run: CI
+(Actions unavailable) and native macOS acceptance (F7).
+
+**Replay with no model.** A disposable shared owner ran on a disposable store
+under `runs/`, with `--experimental-task-context` and a generated token. Its
+OMP entry was applied to a disposable host file.
+`foundry --store DIR --shared-owner status` returned
+`{"capture":"explicit_submission_only","code_context":"on","desktop_store":"off","memory":{"state":"on"},"notebooks":"on","transport":"streamable_http"}`.
+
+| `doctor --host omp --host-config FILE` | `connection` | registration | owner | live |
+| --- | --- | --- | --- | --- |
+| Owner running, token set | `authenticated_http` | `registered` | `advertised` | `connected` |
+| Owner running, token unset | `advertised_unavailable` | `registered` | `advertised` | `credential_unavailable` (blocking) |
+| Owner stopped cleanly | `offline` | `unverified` (blocking) | `offline` | `not_attempted` |
+
+The stopped owner removed its record, so the HTTP entry had nothing to compare
+against and was reported `unverified`. The host file was byte-identical
+throughout, and no output or log contained the token.
+
+**Not done.** The operator has not yet chosen whether to route each of the
+seven operations kept schema-only (task 2.3); they stay schema-only. The
+`task_context` entry measures 14,995 bytes through `tools/list`, 5,005 under
+the 20,000-byte cap. No ChatGPT or Claude chat used the new fields. The host
+approval state, exit status and Claude Code's native call stay unmeasured.
+
 ## Host usage of the two recorded desktop chats — 2026-12-04
 
 Step 1 of the OpenSpec change `measure-at-the-host`. No code changed. The

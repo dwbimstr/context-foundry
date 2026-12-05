@@ -16,6 +16,7 @@ use super::*;
 pub(super) fn open_owner(
     mut options: ServerOptions,
     shutdown: CancellationToken,
+    transport: &'static str,
 ) -> AResult<Arc<Shared>> {
     #[cfg(feature = "semantic")]
     let share_with_code = options.semantic.as_ref().is_some_and(|s| s.share_with_code);
@@ -139,6 +140,7 @@ pub(super) fn open_owner(
         slot_hooks: SlotHooks::default(),
         shutdown,
         no_memory: options.no_memory,
+        transport,
         experimental_task_context: options.experimental_task_context,
         #[cfg(feature = "semantic")]
         decision_semantic,

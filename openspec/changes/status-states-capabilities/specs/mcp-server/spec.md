@@ -3,7 +3,7 @@
 ### Requirement: Status states what this owner offers
 `status` SHALL include a `capabilities` object, fixed at launch, with six keys: `code_context`, `notebooks`, `memory` (a state, plus a reason when off), `desktop_store`, `transport` and `capture`. `capture` is always `explicit_submission_only`: Foundry saves only what a client submits and collects no transcript. Computing the object MUST NOT read the store or start a model.
 
-Evidence: src/mcp/tools.rs `status` (proposed) · tests/mcp.rs::status_capabilities_agree_with_the_tool_list (proposed)
+Evidence: src/mcp/tools.rs `status` · tests/mcp.rs::status_capabilities_agree_with_the_tool_list
 
 #### Scenario: Default stdio launch
 - **WHEN** a client calls `status` on an owner launched with `foundry --store DIR mcp --root ROOT`
@@ -28,7 +28,7 @@ Evidence: src/mcp/tools.rs `status` (proposed) · tests/mcp.rs::status_capabilit
 ### Requirement: Capabilities agree with the tool list
 For every launch, the `capabilities` object and `tools/list` of the same session MUST agree: `memory` is on exactly when `memory` is listed, `notebooks` is on exactly when `task_context` and `diff_impact` are listed, and `desktop_store` is on exactly when `desktop_store` is listed. Neither ever changes while the owner serves.
 
-Evidence: src/mcp/tools.rs `FoundryMcp::for_session`, `status` (proposed) · tests/mcp.rs::status_capabilities_agree_with_the_tool_list (proposed)
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session`, `status` · tests/mcp.rs::status_capabilities_agree_with_the_tool_list
 
 #### Scenario: Three launches compared
 - **WHEN** a client lists tools and calls `status` on owners launched with no flags, with `--experimental-task-context`, and with `--experimental-task-context --no-memory`
@@ -37,7 +37,7 @@ Evidence: src/mcp/tools.rs `FoundryMcp::for_session`, `status` (proposed) · tes
 ### Requirement: Each offered operation is named in its tool's description
 For every listed tool whose input schema fixes `op` to an enum, each operation SHALL appear as a whole word in that tool's description, unless it is on a written unrouted list that gives a reason for each entry. An operation on that list stays reachable through the schema.
 
-Evidence: src/mcp/tools.rs `task_context`, `desktop_store` descriptions; src/mcp/task_context.schema.json · tests/task_context.rs::every_offered_operation_is_routed_or_listed (proposed)
+Evidence: src/mcp/tools.rs `task_context`, `desktop_store` descriptions; src/mcp/task_context.schema.json · tests/task_context.rs::every_offered_operation_is_routed_or_listed
 
 #### Scenario: Notebook tool on a task-context launch
 - **WHEN** a client lists tools on an owner launched with `--experimental-task-context`

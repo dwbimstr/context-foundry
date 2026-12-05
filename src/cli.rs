@@ -72,7 +72,14 @@ enum Command {
         tokens: usize,
     },
     /// Diagnose store identity, index coverage, and the available owner.
-    Doctor,
+    Doctor {
+        /// The host whose configuration file `--host-config` names.
+        #[arg(long, requires = "host_config")]
+        host: Option<String>,
+        /// Check Foundry's entry in this host file without writing it.
+        #[arg(long = "host-config", value_name = "FILE", requires = "host")]
+        host_config: Option<PathBuf>,
+    },
     /// Serve an advertised local HTTP owner to a stdio-only MCP client.
     OwnerStdio {
         #[arg(long)]
@@ -800,8 +807,21 @@ fn shared_read(cli: &Cli, matches: &clap::ArgMatches, store_explicit: bool) -> A
     {
         return Err(FoundryError::InvalidArgument("--worktree-of uses the named primary's notebook; use this checkout's own store for source reads".into()).into());
     }
+    if matches!(
+        cli.command,
+        Command::Doctor { host: Some(_), .. }
+            | Command::Doctor {
+                host_config: Some(_),
+                ..
+            }
+    ) {
+        return Err(FoundryError::InvalidArgument(
+            "--host and --host-config check a local host file; run doctor without --shared-owner or --worktree-of".into(),
+        )
+        .into());
+    }
     let (tool, args) = match &cli.command {
-        Command::Doctor
+        Command::Doctor { .. }
         | Command::Status {
             policy_config: None,
         } => ("status", serde_json::json!({})),
@@ -938,10 +958,11 @@ fn run() -> AResult<()> {
         Command::OwnerStdio { port, token_env } => {
             crate::shared_owner::serve_stdio(&cli.store, port, &token_env)?
         }
-        Command::Doctor => {
+        Command::Doctor { host, host_config } => {
+            let named = host.as_deref().zip(host_config.as_deref());
             println!(
                 "{}",
-                serde_json::to_string_pretty(&crate::shared_owner::doctor(&cli.store)?)?
+                serde_json::to_string_pretty(&crate::shared_owner::doctor(&cli.store, named)?)?
             );
         }
         Command::Rebind { root } => {

@@ -22,6 +22,40 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Resuming work shows which requirements still hold, December 5.** A
+notebook's ordinary view (`render`) now marks each requirement whose relied-on
+decision changed, quotes the decision that stands now, and lists saved
+assertions that cannot all hold. Unrelated entries are unmarked, and an
+exported worker packet carries the same fields. In the reader brief, a named
+copy no longer adds a page, which closes the three-page case below. The
+everyday owner runs it
+([install](validation.md#resume-status-on-the-everyday-project-owner--2026-12-05));
+no chat has read the new fields yet, and conflict leads on save remain an open
+choice.
+[Receipt](validation.md#resuming-work-shows-which-requirements-still-hold--2026-12-05).
+
+**A reader brief says what survives a correction, December 4.** A
+notebook's reader brief now pages whole features within 4,096 bytes. It gives
+each feature an action with reasons and counts the support that survives a
+correction. With `memory_id`, it also states the archive guard's facts for
+the named copy. On a copy of the everyday store, the editorial question takes
+one brief plus one follow-up with or without the reviewer's copy. One case
+took a third page until December 5: after a further, uncited spec correction,
+with the copy named. The everyday owner runs it
+([install](validation.md#what-survives-a-correction-on-the-everyday-project-owner--2026-12-04));
+the fresh-chat runs of 8.6 were made on December 5 and closed on the owner's
+acceptance, not on a clean pass: the edited copy's answer was right on a
+repeat, and the approved copy's answer stated the guard's facts but treated
+the test-labelled approval as no consent
+([runs](validation.md#fresh-chatgpt-chats-on-the-approved-and-edited-copies--2026-12-05)).
+[Receipt](validation.md#what-survives-a-correction--2026-12-04).
+
+**Status says what the owner offers, December 4.** `status` now reports a
+fixed `capabilities` object. `doctor` reports registration, owner and live
+layers with stable codes, and checks a named host file read-only. The seven
+`task_context` operations kept schema-only await the operator's routing choice.
+[Receipt](validation.md#status-capabilities-and-layered-doctor-codes--2026-12-04).
+
 **Whole-chat usage of the two desktop chats, December 4.** Foundry's existing Codex
 import read both December 1 desktop chats:
 - the 57-read chat used 336,882 input tokens, 96% of them cached;

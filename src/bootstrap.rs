@@ -659,7 +659,8 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
   request, using the final review_token with mark_reviewed.
 - For an open-ended project catch-up, use workspace task_context with {"op":"list","recent":true}. Open the recently edited records, their implementation evidence and outstanding questions. For a particular meeting or spec, use its notebook’s change_brief. For a handoff about what can proceed or ship, request reader_view:true.
-- When resuming a saved work item, including after chat compaction, reopen its current Foundry view before drafting an answer or running code. Use its workspace_id and task_id with task_context and {"op":"render","max_bytes":8192}. If you need the task ID, list the workspace's tasks first. If the view is unavailable, say which decisions you could not verify."#,
+- When asked what changed, what can proceed and what still needs approval, find the notebook with find_decisions in the operator's words (more_matches names it) and send its change_brief with reader_view:true, adding memory_id for a copy the operator names (find it with memory search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support. Actions are derived labels; a copy's guard status, approval revision and reviewer are facts, never permission, because archive_copy is a separate write the guard checks; the full approval receipt (provenance) is in the read-only memory archive_status. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists; otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review).
+- When resuming a saved work item, including after chat compaction, reopen its current Foundry view before drafting an answer or running code. Use its workspace_id and task_id with task_context and {"op":"render","max_bytes":8192}. If you need the task ID, list the workspace's tasks first. If the view is unavailable, say which decisions you could not verify. An entry whose relies_on_status is not current is unsettled: name it, quote relies_on_now (the decision that stands now) and wait for the operator before acting on it. Put each disagreements row to the operator without picking a side. Entries with neither can proceed."#,
         );
         instructions.push_str(concat!(
             "\n- Before editing product behavior, check the request against relevant saved decisions with find_decisions. ",
@@ -1149,4 +1150,229 @@ fn read_host_config(path: &Path) -> AResult<Vec<u8>> {
         return Err(FoundryError::InvalidArgument("config file exceeds 1 MiB".into()).into());
     }
     Ok(existing)
+}
+
+/// Foundry's entry in a host file, as read without writing it.
+pub(crate) enum Owned {
+    Unreadable,
+    Missing,
+    Edited,
+    /// The owned entry's text: a JSON member value, or the TOML block.
+    Present(String),
+}
+
+/// What `doctor --host HOST --host-config FILE` found for Foundry's entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Registration {
+    Registered,
+    Missing,
+    Edited,
+    OtherStore,
+    /// An HTTP entry names a port or token variable the published owner
+    /// does not advertise.
+    EndpointMismatch,
+    /// An HTTP entry carries no store identity, and no published owner
+    /// record exists to compare it with.
+    Unverified,
+    Unreadable,
+}
+
+impl Registration {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Registered => "registered",
+            Self::Missing => "missing",
+            Self::Edited => "edited",
+            Self::OtherStore => "other_store",
+            Self::EndpointMismatch => "endpoint_mismatch",
+            Self::Unverified => "unverified",
+            Self::Unreadable => "unreadable",
+        }
+    }
+
+    pub fn blocking(self) -> bool {
+        self != Self::Registered
+    }
+
+    pub fn fix(self) -> &'static str {
+        match self {
+            Self::Registered => "None needed: the host file names this store.",
+            Self::Missing => "Run foundry connect --host HOST --apply-config FILE for this store.",
+            Self::Edited => {
+                "Foundry's entry no longer matches what Foundry wrote; reconcile it by hand, then apply it again."
+            }
+            Self::OtherStore => {
+                "The entry names another store; apply this store's entry, or run doctor on that store."
+            }
+            Self::EndpointMismatch => {
+                "The entry names a port or token variable this store's owner does not advertise; run connect again with the owner's port and token variable, and apply it."
+            }
+            Self::Unverified => {
+                "The entry names an HTTP owner and this store publishes none to compare it with; start this store's shared owner, then rerun doctor."
+            }
+            Self::Unreadable => "Name an existing regular host file of at most 1 MiB.",
+        }
+    }
+}
+
+/// Read Foundry's own entry in a host file without writing it, and report
+/// whether it names `store`. Only the entry's state is returned; no other
+/// byte of the file reaches the caller. `owner` is the published owner's
+/// port and token variable, against which an HTTP entry is compared.
+pub fn registration(
+    host: &str,
+    path: &Path,
+    store: &Path,
+    owner: Option<(u16, &str)>,
+) -> AResult<Registration> {
+    let json_native = match host {
+        "omp" | "claude-desktop" | "claude-code" | "opencode" | "cursor" | "antigravity" => true,
+        "chatgpt-desktop" | "codex" => false,
+        _ => {
+            return Err(AdapterError::named(
+                "host_unsupported",
+                format!(
+                    "`{host}` is not an implemented host; supported: chatgpt-desktop, codex, omp, claude-desktop, claude-code, opencode, cursor, antigravity"
+                ),
+            ));
+        }
+    };
+    let entry = if json_native {
+        json_config::owned_entry(path)
+    } else {
+        owned_toml_entry(path)
+    };
+    let text = match entry {
+        Owned::Unreadable => return Ok(Registration::Unreadable),
+        Owned::Missing => return Ok(Registration::Missing),
+        Owned::Edited => return Ok(Registration::Edited),
+        Owned::Present(text) => text,
+    };
+    let Some(target) = entry_target(&text, json_native) else {
+        return Ok(Registration::Edited);
+    };
+    if let Some(named) = &target.store
+        && !same_path(Path::new(named), store)
+    {
+        return Ok(Registration::OtherStore);
+    }
+    let Some(endpoint) = target.endpoint else {
+        return Ok(Registration::Registered);
+    };
+    // Foundry always writes both; an entry missing either was edited.
+    let (Some(port), Some(token_env)) = endpoint else {
+        return Ok(Registration::Edited);
+    };
+    Ok(match owner {
+        Some(published) if published == (port, token_env.as_str()) => Registration::Registered,
+        Some(_) => Registration::EndpointMismatch,
+        // A bridge entry names this store; its endpoint waits for the owner.
+        None if target.store.is_some() => Registration::Registered,
+        None => Registration::Unverified,
+    })
+}
+
+/// The owned TOML block of a host file, read without writing it.
+fn owned_toml_entry(path: &Path) -> Owned {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.is_file() && m.len() <= 1024 * 1024 => {}
+        _ => return Owned::Unreadable,
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return Owned::Unreadable;
+    };
+    match owned_lines(&bytes) {
+        Err(_) => Owned::Edited,
+        Ok(None) if !occurrences(&bytes, b"[mcp_servers.context-foundry]").is_empty() => {
+            Owned::Edited
+        }
+        Ok(None) => Owned::Missing,
+        Ok(Some(owned)) => match std::str::from_utf8(&bytes[owned.begin..owned.end]) {
+            Ok(block) => Owned::Present(block.to_owned()),
+            Err(_) => Owned::Edited,
+        },
+    }
+}
+
+/// Where an owned entry points. `store` is its `--store` argument. `endpoint`
+/// is the owner port and token variable of an HTTP entry or a stdio bridge;
+/// either is `None` when it is absent or not in the form Foundry writes.
+struct Target {
+    store: Option<String>,
+    endpoint: Option<(Option<u16>, Option<String>)>,
+}
+
+/// The port of `http://127.0.0.1:PORT/mcp`, the only URL form Foundry writes.
+fn url_port(url: &str) -> Option<u16> {
+    let port: u16 = url
+        .strip_prefix("http://127.0.0.1:")?
+        .strip_suffix("/mcp")?
+        .parse()
+        .ok()?;
+    (port != 0 && url == format!("http://127.0.0.1:{port}/mcp")).then_some(port)
+}
+
+/// The value after `flag` in an argument list.
+fn arg_after(args: &[String], flag: &str) -> Option<String> {
+    let at = args.iter().position(|a| a == flag)?;
+    args.get(at + 1).cloned()
+}
+
+/// What an owned entry names; `None` when it names neither a URL nor a
+/// `--store`, which an entry Foundry wrote always does.
+fn entry_target(text: &str, json_native: bool) -> Option<Target> {
+    let args: Vec<String> = if json_native {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        if let Some(url) = value.get("url").and_then(serde_json::Value::as_str) {
+            let token_env = value
+                .pointer("/headers/Authorization")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|h| h.strip_prefix("Bearer ${")?.strip_suffix('}'))
+                .map(str::to_owned);
+            return Some(Target {
+                store: None,
+                endpoint: Some((url_port(url), token_env)),
+            });
+        }
+        let list = value.get("args").or_else(|| value.get("command"))?;
+        serde_json::from_value(list.clone()).ok()?
+    } else {
+        // `toml_string` writes JSON-compatible basic strings, so the owned
+        // `url`, `bearer_token_env_var` and `args` values parse as JSON.
+        let line = |key: &str| {
+            text.lines()
+                .find_map(|l| l.strip_prefix(key).map(str::to_owned))
+        };
+        let string = |key: &str| serde_json::from_str::<String>(&line(key)?).ok();
+        if line("url = ").is_some() {
+            return Some(Target {
+                store: None,
+                endpoint: Some((
+                    string("url = ").as_deref().and_then(url_port),
+                    string("bearer_token_env_var = "),
+                )),
+            });
+        }
+        serde_json::from_str(&line("args = ")?).ok()?
+    };
+    let store = arg_after(&args, "--store")?;
+    let endpoint = args.iter().any(|a| a == "owner-stdio").then(|| {
+        (
+            arg_after(&args, "--port").and_then(|p| p.parse().ok()),
+            arg_after(&args, "--token-env"),
+        )
+    });
+    Some(Target {
+        store: Some(store),
+        endpoint,
+    })
+}
+
+/// Whether two store paths name the same directory: canonical paths when
+/// both resolve, else their absolute forms.
+fn same_path(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => std::path::absolute(a).ok() == std::path::absolute(b).ok(),
+    }
 }

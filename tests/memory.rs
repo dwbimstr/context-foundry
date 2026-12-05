@@ -2154,3 +2154,718 @@ fn archives_require_the_reviewers_approval_of_the_live_revision() {
         assert_eq!(status(id)["status"], "approval_required");
     }
 }
+
+/// Keys anywhere under `value`, for asserting that no field joins a copy to a feature.
+fn keys_in(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                out.push(key.clone());
+                keys_in(inner, out);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|inner| keys_in(inner, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn same_request_reports_the_guard_facts_and_archives_only_the_approved_revision() {
+    let e = env();
+    let task = |task_id: &str, command: Value| {
+        run(
+            &e.store,
+            &["task-context"],
+            Some(
+                &json!({"workspace_id": e.wid, "task_id": task_id, "command": command}).to_string(),
+            ),
+        )
+    };
+    let revision = |task_id: &str| {
+        stdout_json(&ok(task(task_id, json!({"op":"inspect"}))))["revision"].clone()
+    };
+    let capture = |source: &str, author: &str, text: &str, supersedes: Option<&Value>| {
+        let mut command = json!({"op":"capture","source":source,"author":author,"text":text,
+            "expected_revision":revision("originals")});
+        if let Some(entry) = supersedes {
+            command["supersedes"] = entry.clone();
+        }
+        stdout_json(&ok(task("originals", command)))
+    };
+    let entry = |task_id: &str, id: &str, kind: &str, text: &str, relies_on: Option<&Value>| {
+        let mut entry = json!({"id":id,"kind":kind,"text":text,"author":"Fixture operator",
+            "provenance":"synthetic fixture","source_links":[]});
+        if let Some(reference) = relies_on {
+            entry["relies_on"] = reference.clone();
+        }
+        ok(task(
+            task_id,
+            json!({"op":"apply","expected_revision":revision(task_id),"edits":[{"op":"add","entry":entry}]}),
+        ));
+    };
+    let cite = |task_id: &str, id: &str, receipt: &Value, quote: &str| {
+        ok(task(
+            task_id,
+            json!({"op":"cite_source","entry_id":id,"expected_revision":revision(task_id),
+                "origin_task_id":"originals","origin_entry_id":receipt["entry_id"],
+                "capture_revision":receipt["capture_revision"],"quote":quote,"author":"Rowan"}),
+        ));
+    };
+    let create = |task_id: &str, title: &str| {
+        ok(task(task_id, json!({"op":"create","title":title})));
+    };
+    let approve = |id: &str, revision: u64| {
+        ok(run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"workspace_id":e.wid,"id":id,"expected_revision":revision,
+                    "author":"Reviewer","provenance":"Explicit fixture reviewer confirmation"})
+                .to_string(),
+            ),
+        ));
+    };
+    let status = |id: &str| {
+        stdout_json(&ok(run(
+            &e.store,
+            &[
+                "memory",
+                "archive-status",
+                "--workspace-id",
+                &e.wid,
+                "--id",
+                id,
+            ],
+            None,
+        )))
+    };
+    let archive = |id: &str, revision: u64| {
+        task(
+            "originals",
+            json!({"op":"archive_copy","memory_id":id,"memory_revision":revision,
+                "expected_revision":revision_now(&e, "originals")}),
+        )
+    };
+    let peek = |entry_id: &str| {
+        let peek = stdout_json(&ok(task(
+            "originals",
+            json!({"op":"peek","entry_id":entry_id,"offset":0,"bytes":4096}),
+        )));
+        peek["text"].as_str().unwrap().to_owned()
+    };
+    let put = |id: &str, text: &str| {
+        stdout_json(&ok(e.put(&e.body(id, text, "Editor", &[]))))["revision"]
+            .as_u64()
+            .unwrap()
+    };
+    // Every page of the reader brief with `memory_id`, following the cursor.
+    let pages = |memory_id: &str| {
+        let mut pages = Vec::new();
+        let mut command = json!({"op":"change_brief","reader_view":true,"memory_id":memory_id});
+        loop {
+            let out = ok(task("originals", command.clone()));
+            assert!(out.stdout.len() <= 4096, "{}", out.stdout.len());
+            let page = stdout_json(&out);
+            let next = page["next_after_id"].clone();
+            pages.push(page);
+            if next.is_null() {
+                return pages;
+            }
+            command["after_id"] = next;
+        }
+    };
+
+    // A notebook of originals, a decision citing it, and features that need two pages.
+    create("originals", "Editorial originals");
+    let meeting = capture(
+        "Editorial meeting",
+        "Mina",
+        "The handoff keeps whatever copy the reviewer edited on their own.",
+        None,
+    );
+    let spec_words = "Keep an edited copy when its parent folder is removed.";
+    let spec = capture("Editorial spec", "Ivo", spec_words, None);
+    let closure_words = "Closed: keep the copy and archive it only with approval of that revision.";
+    let closure = capture(
+        "Folder review closure",
+        "Project owner",
+        closure_words,
+        None,
+    );
+    create("cleanup", "Cleanup");
+    entry(
+        "cleanup",
+        "archive-approval-per-revision",
+        "decision",
+        "Keep the reviewer's edited copy when the original folder goes away. Archiving requires the reviewer's approval for that exact revision.",
+        None,
+    );
+    cite(
+        "cleanup",
+        "archive-approval-per-revision",
+        &spec,
+        spec_words,
+    );
+    cite(
+        "cleanup",
+        "archive-approval-per-revision",
+        &closure,
+        closure_words,
+    );
+    let decision = stdout_json(&ok(task(
+        "cleanup",
+        json!({"op":"decision_uses","entry_id":"archive-approval-per-revision",
+            "expected_revision":revision("cleanup")}),
+    )))["decision_ref"]
+        .clone();
+    create("handoff", "Editorial handoff");
+    entry(
+        "handoff",
+        "handoff-approved-revision",
+        "requirement",
+        "Archive only the revision the reviewer approved. After any edit obtain approval again.",
+        Some(&decision),
+    );
+    cite(
+        "handoff",
+        "handoff-approved-revision",
+        &meeting,
+        "The handoff keeps whatever copy the reviewer edited on their own.",
+    );
+    create("retained-copy", "Reopening a retained copy");
+    let retained = format!(
+        "Reopen the surviving copy after its task is forgotten.{}",
+        " Name the copy's revision, its last editor and the stored approval beside it.".repeat(28)
+    );
+    entry(
+        "retained-copy",
+        "reopen-surviving-copy",
+        "requirement",
+        &retained,
+        None,
+    );
+    cite(
+        "retained-copy",
+        "reopen-surviving-copy",
+        &meeting,
+        "The handoff keeps whatever copy the reviewer edited on their own.",
+    );
+
+    // An earlier receipt, an approved copy and a copy edited after approval.
+    let earlier = put("earlier", "An earlier archived wording.");
+    approve("earlier", earlier);
+    let receipt_k = stdout_json(&ok(archive("earlier", earlier)));
+    let receipt_k = receipt_k["entry_id"].as_str().unwrap().to_owned();
+    assert_eq!(receipt_k, format!("archived-copy-{earlier}"));
+    let receipt_k_text = peek(&receipt_k);
+    let approved_text = "The reviewer's approved wording.";
+    let r = put("approved", approved_text);
+    approve("approved", r);
+    let edited_text = "A later correction after approval.";
+    let edited_r = put("edited", "The wording the reviewer approved.");
+    approve("edited", edited_r);
+    let edited_body = e.body("edited", edited_text, "Editor", &[]);
+    let edited_next = stdout_json(&ok(e.update(&edited_body, edited_r)))["revision"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(edited_next, edited_r + 1);
+
+    // The same request in three copy states: identical features and page boundaries.
+    let states: Vec<(&str, Vec<Value>)> = ["approved", "edited", "never-saved-copy"]
+        .into_iter()
+        .map(|id| (id, pages(id)))
+        .collect();
+    let ids = |page: &Value| -> Vec<String> {
+        page["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["task_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    for (id, pages) in &states {
+        assert_eq!(pages.len(), 2, "{id}: {pages:?}");
+        assert_eq!(ids(&pages[0]), ["cleanup", "handoff"], "{id}");
+        assert_eq!(ids(&pages[1]), ["retained-copy"], "{id}");
+        assert_eq!(pages[1]["complete"], true, "{id}");
+        assert!(pages[1].get("copy").is_none(), "{id}: copy on page 2");
+        let copy = pages[0]["copy"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{id}: {}", pages[0]));
+        for key in copy.keys() {
+            assert!(
+                ["id", "revision", "status", "approval"].contains(&key.as_str()),
+                "{id}: {key}"
+            );
+        }
+        assert_eq!(copy["id"], *id);
+        for (page, first) in pages.iter().zip(&states[0].1) {
+            assert_eq!(
+                serde_json::to_vec(&page["features"]).unwrap(),
+                serde_json::to_vec(&first["features"]).unwrap(),
+                "{id}"
+            );
+            assert_eq!(page["originals"], first["originals"], "{id}");
+        }
+    }
+    let copy = |state: usize| states[state].1[0]["copy"].clone();
+    assert_eq!(copy(0)["status"], "approved");
+    assert_eq!(copy(0)["revision"], r);
+    assert_eq!(copy(0)["approval"]["revision"], r);
+    assert_eq!(copy(0)["approval"]["reviewer"], "Reviewer");
+    // The brief's approval leaves out provenance; archive_status keeps the receipt.
+    assert!(
+        copy(0)["approval"].get("provenance").is_none(),
+        "{}",
+        copy(0)
+    );
+    let receipt = status("approved")["approval"].clone();
+    assert_eq!(receipt["revision"], r);
+    assert_eq!(receipt["reviewer"], "Reviewer");
+    assert_eq!(
+        receipt["provenance"],
+        "Explicit fixture reviewer confirmation"
+    );
+    assert_eq!(copy(1)["status"], "approval_required");
+    assert_eq!(copy(1)["revision"], edited_next);
+    assert_eq!(copy(1)["approval"]["revision"], edited_r);
+    assert_eq!(
+        copy(2),
+        json!({"id":"never-saved-copy","status":"not_live"})
+    );
+
+    // The guard decides: the approved revision archives, the edited one is refused.
+    let receipt = stdout_json(&ok(archive("approved", r)));
+    assert_eq!(receipt["entry_id"], format!("archived-copy-{r}"));
+    let archived: Value = serde_json::from_str(&peek(&format!("archived-copy-{r}"))).unwrap();
+    assert_eq!(archived["copy"]["text"], approved_text);
+    assert_eq!(archived["approval"]["reviewer"], "Reviewer");
+    assert_eq!(archived["approval"]["revision"], r);
+    assert_eq!(peek(&receipt_k), receipt_k_text);
+    let refused = archive("edited", edited_next);
+    assert!(
+        String::from_utf8_lossy(&refused.stderr)
+            .contains("reviewer approval required for this exact copy revision"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    fails(refused, "conflict");
+    let live = stdout_json(&ok(e.get("edited")));
+    assert_eq!(live["revision"], edited_next);
+    assert_eq!(live["text"], edited_text);
+    assert_eq!(status("edited")["approval"]["revision"], edited_r);
+    assert_eq!(peek(&receipt_k), receipt_k_text);
+
+    // An approved copy and a decision whose cited spec was corrected stay apart.
+    let again = put("approved", approved_text);
+    approve("approved", again);
+    capture(
+        "Editorial spec",
+        "Ivo",
+        "Ask the reviewer to approve the exact revision before archiving an edited copy.",
+        Some(&spec["entry_id"]),
+    );
+    let corrected = pages("approved");
+    let first = &corrected[0];
+    assert_eq!(first["copy"]["status"], "approved");
+    assert_eq!(first["copy"]["approval"]["revision"], again);
+    let cleanup = first["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["task_id"] == "cleanup")
+        .unwrap();
+    assert_eq!(cleanup["action"], "needs_decision");
+    for page in &corrected {
+        let mut keys = Vec::new();
+        keys_in(&page["features"], &mut keys);
+        keys_in(&page["omitted"], &mut keys);
+        assert!(
+            !keys.iter().any(|k| k == "copy" || k == "memory_id"),
+            "{keys:?}"
+        );
+    }
+    let copy_keys: Vec<_> = first["copy"].as_object().unwrap().keys().cloned().collect();
+    assert_eq!(copy_keys.len(), 4, "{copy_keys:?}");
+
+    // The cursor covers the named copy: another ID or an edit restarts the brief.
+    let cursor = first["next_after_id"].clone();
+    let next = |memory_id: &str| {
+        task(
+            "originals",
+            json!({"op":"change_brief","reader_view":true,"memory_id":memory_id,"after_id":cursor}),
+        )
+    };
+    ok(next("approved"));
+    fails(next("edited"), "conflict");
+    ok(e.update(
+        &e.body("approved", "An edit after approval.", "Editor", &[]),
+        again,
+    ));
+    fails(next("approved"), "conflict");
+}
+
+fn task_request(e: &Env, task_id: &str, command: Value) -> Output {
+    run(
+        &e.store,
+        &["task-context"],
+        Some(&json!({"workspace_id": e.wid, "task_id": task_id, "command": command}).to_string()),
+    )
+}
+
+/// Notebook `notebook` with one meeting capture, and per `(feature, text)` a
+/// feature whose requirement `text` cites it.
+fn cited_features(e: &Env, notebook: &str, features: &[(&str, String)]) {
+    ok(task_request(
+        e,
+        notebook,
+        json!({"op":"create","title":"Editorial originals"}),
+    ));
+    let quote = "The handoff keeps whatever copy the reviewer edited on their own.";
+    let capture = stdout_json(&ok(task_request(
+        e,
+        notebook,
+        json!({"op":"capture","source":"Editorial meeting","author":"Mina","text":quote,
+            "expected_revision":revision_now(e, notebook)}),
+    )));
+    for (id, text) in features {
+        ok(task_request(e, id, json!({"op":"create","title":id})));
+        let entry = json!({"id":"rule","kind":"requirement","text":text,"author":"Fixture operator",
+            "provenance":"synthetic fixture","source_links":[]});
+        ok(task_request(
+            e,
+            id,
+            json!({"op":"apply","expected_revision":revision_now(e, id),"edits":[{"op":"add","entry":entry}]}),
+        ));
+        ok(task_request(
+            e,
+            id,
+            json!({"op":"cite_source","entry_id":"rule","expected_revision":revision_now(e, id),
+                "origin_task_id":notebook,"origin_entry_id":capture["entry_id"],
+                "capture_revision":capture["capture_revision"],"quote":quote,"author":"Rowan"}),
+        ));
+    }
+}
+
+/// Every page of `notebook`'s reader brief, following the cursor, with the
+/// bytes each reply wrote to stdout.
+fn reader_pages(e: &Env, notebook: &str, memory_id: Option<&str>) -> Vec<(usize, Value)> {
+    let mut command = json!({"op":"change_brief","reader_view":true});
+    if let Some(id) = memory_id {
+        command["memory_id"] = json!(id);
+    }
+    let mut pages = Vec::new();
+    loop {
+        let out = ok(task_request(e, notebook, command.clone()));
+        let page = stdout_json(&out);
+        let next = page["next_after_id"].clone();
+        pages.push((out.stdout.len(), page));
+        if next.is_null() {
+            return pages;
+        }
+        assert!(pages.len() < 8, "{pages:?}");
+        command["after_id"] = next;
+    }
+}
+
+fn feature_ids(page: &Value) -> Vec<String> {
+    page["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["task_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A retained-copy requirement of `repeats` sentences after its first.
+fn copy_requirement(repeats: usize) -> String {
+    format!(
+        "Reopen the surviving copy after its task is forgotten.{}",
+        " Name the copy's revision, its last editor and the stored approval beside it."
+            .repeat(repeats)
+    )
+}
+
+#[test]
+fn naming_a_copy_moves_a_first_feature_too_large_for_its_reservation_to_page_two_whole() {
+    let e = env();
+    cited_features(&e, "originals", &[("retained-copy", copy_requirement(36))]);
+    let plain = reader_pages(&e, "originals", None);
+    assert_eq!(plain.len(), 1, "{plain:?}");
+    let (bytes, whole) = &plain[0];
+    assert_eq!(whole["complete"], true, "{whole}");
+    assert_eq!(feature_ids(whole), ["retained-copy"]);
+    assert!(whole["features"][0].get("claims_only").is_none(), "{whole}");
+    // Too large for page 1 beside the 355-byte copy reservation, small
+    // enough for any later page.
+    assert!((3760..4000).contains(bytes), "{bytes}");
+
+    let named = reader_pages(&e, "originals", Some("some-copy"));
+    assert_eq!(named.len(), 2, "{named:?}");
+    let (first_bytes, first) = &named[0];
+    assert!(*first_bytes <= 4096, "{first_bytes}");
+    assert_eq!(first["complete"], false, "{first}");
+    assert!(feature_ids(first).is_empty(), "{first}");
+    assert_eq!(first["copy"], json!({"id":"some-copy","status":"not_live"}));
+    let omitted = first["omitted"].as_array().unwrap();
+    assert_eq!(omitted.len(), 1, "{first}");
+    assert_eq!(omitted[0]["task_id"], "retained-copy");
+    assert!(omitted[0].get("oversized").is_none(), "{first}");
+    let (second_bytes, second) = &named[1];
+    assert!(*second_bytes <= 4096, "{second_bytes}");
+    assert_eq!(second["complete"], true, "{second}");
+    assert!(second.get("copy").is_none(), "{second}");
+    assert_eq!(
+        serde_json::to_vec(&second["features"]).unwrap(),
+        serde_json::to_vec(&whole["features"]).unwrap()
+    );
+    assert_eq!(second["originals"], whole["originals"]);
+}
+
+#[test]
+fn copy_states_share_page_boundaries_inside_the_reservation_band() {
+    let e = env();
+    cited_features(
+        &e,
+        "originals",
+        &[
+            ("a-first", copy_requirement(8)),
+            ("b-second", copy_requirement(24)),
+        ],
+    );
+    let plain = reader_pages(&e, "originals", None);
+    assert_eq!(plain.len(), 1, "{plain:?}");
+    let (bytes, whole) = &plain[0];
+    assert_eq!(feature_ids(whole), ["a-first", "b-second"]);
+    // Both features fit beside the smallest copy (`not_live`, about 50
+    // bytes) but not beside the 355-byte reservation, so a reservation that
+    // is missing or follows the copy's state keeps `b-second` on page 1.
+    assert!((3760..3980).contains(bytes), "{bytes}");
+
+    let longest = "c".repeat(128);
+    let approve = |id: &str, revision: u64, reviewer: &str, provenance: &str| {
+        ok(run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"workspace_id":e.wid,"id":id,"expected_revision":revision,
+                    "author":reviewer,"provenance":provenance})
+                .to_string(),
+            ),
+        ));
+    };
+    let put = |id: &str, text: &str| {
+        stdout_json(&ok(e.put(&e.body(id, text, "Editor", &[]))))["revision"]
+            .as_u64()
+            .unwrap()
+    };
+    let r = put(&longest, "The reviewer's approved wording.");
+    approve(&longest, r, &"R".repeat(256), &"P".repeat(1024));
+    let edited = put("edited", "The wording the reviewer approved.");
+    approve(
+        "edited",
+        edited,
+        "Reviewer",
+        "Explicit fixture reviewer confirmation",
+    );
+    ok(e.update(
+        &e.body("edited", "A later correction.", "Editor", &[]),
+        edited,
+    ));
+
+    let states: Vec<_> = ["never-saved-copy", longest.as_str(), "edited"]
+        .into_iter()
+        .map(|id| (id, reader_pages(&e, "originals", Some(id))))
+        .collect();
+    for (id, pages) in &states {
+        assert_eq!(pages.len(), 2, "{id}: {pages:?}");
+        assert_eq!(feature_ids(&pages[0].1), ["a-first"], "{id}");
+        assert_eq!(feature_ids(&pages[1].1), ["b-second"], "{id}");
+        assert_eq!(pages[0].1["copy"]["id"], *id);
+        for ((bytes, page), (_, first)) in pages.iter().zip(&states[0].1) {
+            assert!(*bytes <= 4096, "{id}: {bytes}");
+            assert_eq!(
+                serde_json::to_vec(&page["features"]).unwrap(),
+                serde_json::to_vec(&first["features"]).unwrap(),
+                "{id}"
+            );
+        }
+    }
+    let copy = &states[1].1[0].1["copy"];
+    assert_eq!(copy["status"], "approved");
+    assert_eq!(copy["approval"]["reviewer_complete"], false, "{copy}");
+    assert!(copy["approval"].get("provenance").is_none(), "{copy}");
+    assert!(serde_json::to_vec(copy).unwrap().len() >= 300, "{copy}");
+    assert_eq!(states[2].1[0].1["copy"]["status"], "approval_required");
+}
+
+#[test]
+fn a_named_copy_rides_on_the_first_page_with_room_and_adds_no_page() {
+    // Shaped like the everyday store after a spec correction: page 1 is too
+    // full for the 355-byte copy reservation and page 2 is not. The copy
+    // goes to page 2, page 1 says it follows, and no feature moves.
+    let e = env();
+    cited_features(
+        &e,
+        "originals",
+        &[
+            ("a-first", copy_requirement(8)),
+            ("b-second", copy_requirement(19)),
+            ("c-third", copy_requirement(24)),
+        ],
+    );
+    let plain = reader_pages(&e, "originals", None);
+    assert_eq!(plain.len(), 2, "{plain:?}");
+    assert_eq!(feature_ids(&plain[0].1), ["a-first", "b-second"]);
+    assert_eq!(feature_ids(&plain[1].1), ["c-third"]);
+    // No room for the reservation, room for `copy_follows`.
+    let bytes = plain[0].0;
+    assert!((3742..4070).contains(&bytes), "{bytes}");
+    assert!(plain[0].1.get("copy_follows").is_none());
+
+    let longest = "c".repeat(128);
+    let put = |id: &str, text: &str| {
+        stdout_json(&ok(e.put(&e.body(id, text, "Editor", &[]))))["revision"]
+            .as_u64()
+            .unwrap()
+    };
+    let approve = |id: &str, revision: u64, reviewer: &str| {
+        ok(run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"workspace_id":e.wid,"id":id,"expected_revision":revision,
+                    "author":reviewer,"provenance":"P".repeat(1024)})
+                .to_string(),
+            ),
+        ));
+    };
+    let r = put(&longest, "The reviewer's approved wording.");
+    approve(&longest, r, &"R".repeat(256));
+    let edited = put("edited", "The wording the reviewer approved.");
+    approve("edited", edited, "Reviewer");
+    ok(e.update(
+        &e.body("edited", "A later correction.", "Editor", &[]),
+        edited,
+    ));
+
+    for (id, status) in [
+        ("never-saved-copy", "not_live"),
+        (longest.as_str(), "approved"),
+        ("edited", "approval_required"),
+    ] {
+        let named = reader_pages(&e, "originals", Some(id));
+        assert_eq!(named.len(), plain.len(), "{id}: {named:?}");
+        let (first_bytes, first) = &named[0];
+        let (second_bytes, second) = &named[1];
+        assert!(*first_bytes <= 4096 && *second_bytes <= 4096, "{id}");
+        assert_eq!(first["copy_follows"], true, "{id}: {first}");
+        assert!(first.get("copy").is_none(), "{id}: {first}");
+        assert_eq!(first_bytes - bytes, r#","copy_follows":true"#.len(), "{id}");
+        assert_eq!(second["copy"]["id"], id);
+        assert_eq!(second["copy"]["status"], status, "{id}");
+        assert!(second.get("copy_follows").is_none(), "{id}: {second}");
+        assert_eq!(second["complete"], true, "{id}");
+        for ((_, page), (_, without)) in named.iter().zip(&plain) {
+            assert_eq!(
+                serde_json::to_vec(&page["features"]).unwrap(),
+                serde_json::to_vec(&without["features"]).unwrap(),
+                "{id}"
+            );
+            assert_eq!(page["originals"], without["originals"], "{id}");
+            assert_eq!(page["omitted"], without["omitted"], "{id}");
+        }
+    }
+}
+
+#[test]
+fn naming_a_copy_keeps_the_plain_first_page_whose_features_leave_room_for_a_compact_copy() {
+    // Shaped like the everyday store's originals notebook: two features on
+    // page 1 (about 3.5 KB) and a third on page 2. A copy of any state fits
+    // beside them, so naming it must not move the second feature to page 2.
+    let e = env();
+    cited_features(
+        &e,
+        "originals",
+        &[
+            ("a-first", copy_requirement(8)),
+            ("b-second", copy_requirement(15)),
+            ("c-third", copy_requirement(24)),
+        ],
+    );
+    let plain = reader_pages(&e, "originals", None);
+    assert_eq!(plain.len(), 2, "{plain:?}");
+    assert_eq!(feature_ids(&plain[0].1), ["a-first", "b-second"]);
+    assert_eq!(feature_ids(&plain[1].1), ["c-third"]);
+    // Inside the band the compact copy leaves room for and the former
+    // 719-byte reservation did not.
+    let bytes = plain[0].0;
+    assert!((3420..3700).contains(&bytes), "{bytes}");
+
+    let longest = "c".repeat(128);
+    let approve = |id: &str, revision: u64, reviewer: &str| {
+        ok(run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"workspace_id":e.wid,"id":id,"expected_revision":revision,
+                    "author":reviewer,"provenance":"P".repeat(1024)})
+                .to_string(),
+            ),
+        ));
+    };
+    let put = |id: &str, text: &str| {
+        stdout_json(&ok(e.put(&e.body(id, text, "Editor", &[]))))["revision"]
+            .as_u64()
+            .unwrap()
+    };
+    let r = put(&longest, "The reviewer's approved wording.");
+    approve(&longest, r, &"R".repeat(256));
+    let edited = put("edited", "The wording the reviewer approved.");
+    approve("edited", edited, "Reviewer");
+    ok(e.update(
+        &e.body("edited", "A later correction.", "Editor", &[]),
+        edited,
+    ));
+
+    for (id, status) in [
+        ("never-saved-copy", "not_live"),
+        (longest.as_str(), "approved"),
+        ("edited", "approval_required"),
+    ] {
+        let named = reader_pages(&e, "originals", Some(id));
+        assert_eq!(named[0].1["copy"]["status"], status, "{id}");
+        let shape = |pages: &[(usize, Value)]| -> Vec<(usize, Vec<String>)> {
+            pages.iter().map(|(b, p)| (*b, feature_ids(p))).collect()
+        };
+        assert_eq!(
+            named.len(),
+            plain.len(),
+            "{id}: with copy {:?}, without {:?}",
+            shape(&named),
+            shape(&plain)
+        );
+        for ((bytes, page), (_, without)) in named.iter().zip(&plain) {
+            assert!(*bytes <= 4096, "{id}: {bytes}");
+            assert_eq!(feature_ids(page), feature_ids(without), "{id}");
+            assert_eq!(
+                serde_json::to_vec(&page["features"]).unwrap(),
+                serde_json::to_vec(&without["features"]).unwrap(),
+                "{id}"
+            );
+        }
+    }
+}
+
+/// The task's current revision, read outside the closures that borrow `e`.
+fn revision_now(e: &Env, task_id: &str) -> Value {
+    let out = ok(run(
+        &e.store,
+        &["task-context"],
+        Some(
+            &json!({"workspace_id": e.wid, "task_id": task_id, "command": {"op":"inspect"}})
+                .to_string(),
+        ),
+    ));
+    stdout_json(&out)["revision"].clone()
+}
