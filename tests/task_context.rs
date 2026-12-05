@@ -1736,6 +1736,14 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 && instructions.contains("omitted"),
             enabled
         );
+        // The brief's copy names only the approval's revision and a cut reviewer;
+        // the full receipt (provenance) comes from memory archive_status.
+        assert_eq!(
+            instructions.contains("approval revision and reviewer")
+                && instructions.contains("memory archive_status"),
+            enabled
+        );
+        assert!(!instructions.contains("stored approval"));
         // complete:false without next_after_id (a claims_only or oversized feature, or the
         // scan budget) still routes through next, so the reader does not answer from it.
         assert_eq!(
@@ -1772,6 +1780,8 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 "omitted",
                 "surviving_support",
                 "archive_copy",
+                "approval revision and reviewer",
+                "memory archive_status",
             ] {
                 assert!(handoff.contains(phrase), "handoff line lacks {phrase}");
             }

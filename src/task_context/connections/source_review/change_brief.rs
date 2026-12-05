@@ -14,8 +14,9 @@ const REASONS: usize = 4;
 /// approval's provenance: `memory archive_status` returns the whole receipt.
 const COPY_REVIEWER_BYTES: usize = 64;
 /// Page 1 reserves this many bytes for `,"copy":{..}` whatever the copy's
-/// state, so page boundaries never depend on it: the serialized size of the
-/// largest copy (longest accepted ID, largest revisions, cut reviewer).
+/// state, so page boundaries never depend on it: the 8-byte key prefix and
+/// the largest copy, 347 bytes (longest accepted ID, largest revisions, cut
+/// reviewer).
 const COPY_RESERVE: usize = 355;
 
 /// The longest prefix of `text` whose JSON string body fits `bytes`, and
@@ -1043,6 +1044,8 @@ mod tests {
         let plain = "p".repeat(crate::memory::MAX_PROVENANCE_BYTES);
         let worst = copy_facts(&id, state(u64::MAX, Some((u64::MAX - 1, &quoted, &plain))));
         assert_eq!(added(&worst), COPY_RESERVE, "{worst}");
+        // The documented largest copy: the reserve adds the 8-byte `,"copy":`.
+        assert_eq!(crate::json_len(&worst).unwrap(), 347, "{worst}");
         assert_eq!(worst["approval"]["reviewer_complete"], false);
         assert_eq!(worst["status"], "approval_required");
         let len = crate::json_len(&worst["approval"]["reviewer"]).unwrap();

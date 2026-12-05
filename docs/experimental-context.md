@@ -636,7 +636,7 @@ with `complete:false` and no `next_after_id` is not a page boundary: follow
 operator names a project-memory copy, add `"memory_id":"<id>"`. Page 1 then
 reports the archive guard's facts for that copy (status, and the stored
 approval's revision and reviewer cut to 64 bytes) within a fixed 355-byte
-reservation. For the approval's provenance, read the full receipt with
+reservation for the `copy` key and the largest copy (347 bytes). For the approval's provenance, read the full receipt with
 `memory` `archive_status`. The facts are not permission: the guard decides
 when a separate `archive_copy` writes. Only a reply that exceeds the 1 MiB scan budget directs you to
 paginated `source_review`.

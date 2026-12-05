@@ -124,10 +124,10 @@ read-only `memory archive_status` returns the full receipt. These are facts,
 not permission: `copy` carries no action and no feature link, and the brief
 never writes, approves or archives. Archiving is a separate `archive_copy`
 that the guard checks at write time. Page 1 reserves a fixed 355 bytes for
-`copy`, the largest copy, whatever its state, so page boundaries are the same
-for a copy that is not live, approved or edited after approval; a first
-feature that fits an empty page but not beside the reservation starts page 2
-whole.
+the `copy` field (its key and the largest copy, 347 bytes) whatever its state,
+so page boundaries are the same for a copy that is not live, approved or edited
+after approval; a first feature that fits an empty page but not beside the
+reservation starts page 2 whole.
 
 For an action handoff, request `reader_view: true`. The brief explains which
 fields identify records, what current support means, and how to distinguish

@@ -2413,6 +2413,19 @@ fn same_request_reports_the_guard_facts_and_archives_only_the_approved_revision(
     assert_eq!(copy(0)["revision"], r);
     assert_eq!(copy(0)["approval"]["revision"], r);
     assert_eq!(copy(0)["approval"]["reviewer"], "Reviewer");
+    // The brief's approval leaves out provenance; archive_status keeps the receipt.
+    assert!(
+        copy(0)["approval"].get("provenance").is_none(),
+        "{}",
+        copy(0)
+    );
+    let receipt = status("approved")["approval"].clone();
+    assert_eq!(receipt["revision"], r);
+    assert_eq!(receipt["reviewer"], "Reviewer");
+    assert_eq!(
+        receipt["provenance"],
+        "Explicit fixture reviewer confirmation"
+    );
     assert_eq!(copy(1)["status"], "approval_required");
     assert_eq!(copy(1)["revision"], edited_next);
     assert_eq!(copy(1)["approval"]["revision"], edited_r);
