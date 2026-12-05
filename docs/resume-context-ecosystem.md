@@ -43,10 +43,10 @@ one brief plus one follow-up with or without the reviewer's copy. One case
 took a third page until December 5: after a further, uncited spec correction,
 with the copy named. The everyday owner runs it
 ([install](validation.md#what-survives-a-correction-on-the-everyday-project-owner--2026-12-04));
-the fresh-chat runs of 8.6 were made on December 5 and are not a clean pass:
-the edited copy's answer was right on a repeat, and the approved copy's
-answer stated the guard's facts but treated the test-labelled approval as no
-consent
+the fresh-chat runs of 8.6 were made on December 5 and closed on the owner's
+acceptance, not on a clean pass: the edited copy's answer was right on a
+repeat, and the approved copy's answer stated the guard's facts but treated
+the test-labelled approval as no consent
 ([runs](validation.md#fresh-chatgpt-chats-on-the-approved-and-edited-copies--2026-12-05)).
 [Receipt](validation.md#what-survives-a-correction--2026-12-04).
 

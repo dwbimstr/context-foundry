@@ -17,7 +17,10 @@ calls from the window. Self-review only.
 | `edited`, first | `task_context` three times, `memory` three times, one later call not opened | Right: 83, 120 and 124, with the quote | **Wrong:** the copy was not found |
 | `edited`, repeat | `find_decisions`, one `change_brief`, one follow-up; three `memory`, one `context` | Right: 83, 120 and 124, with the quote | Right: revision 261, `approval_required`, the approval covers revision 7 only, fresh approval needed |
 
-- **Result: not a clean pass, so task 8.6 stays open.** The repeated `edited`
+- **Owner decision, 2026-12-05: "Accept and tick".** The owner accepted the
+  two limitations below, the test-labelled approval and Codex's memory taking
+  part in locating, and task 8.6 is closed on that basis.
+- **Result: not a clean pass.** The repeated `edited`
   run meets every rubric line. The `approved` run states the guard's facts
   correctly but does not say "can be archived by the guard": the approval's
   own receipt names a "Replay test reviewer" and a test-labelled provenance,
