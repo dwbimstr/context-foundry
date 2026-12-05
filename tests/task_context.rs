@@ -3275,10 +3275,15 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
         .iter()
         .find(|f| f["task_id"] == "handoff")
         .unwrap();
+    // Cleanup's decision is already a claim on this page; Handoff's
+    // dependency points at it instead of quoting it again.
     let rule = &handoff["claims"][0]["dependency"];
-    let source = &originals[rule["original"].as_u64().unwrap() as usize];
+    assert!(rule.get("original").is_none());
+    let position = rule["claim"].as_array().unwrap();
+    let source = &reader["features"][position[0].as_u64().unwrap() as usize]["claims"]
+        [position[1].as_u64().unwrap() as usize];
     assert_eq!(source["entry_id"], "keep");
-    assert_eq!(source["task_id"], "cleanup");
+    assert_eq!(rule["task_id"], "cleanup");
     assert!(serde_json::to_vec(&reader).unwrap().len() < 4096);
     assert_eq!(
         token,
@@ -3649,6 +3654,61 @@ fn shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit() {
             .unwrap()
             .contains("source_review")
     );
+
+    // A retired decision: the dependent requirement keeps its meeting support
+    // and the brief quotes the retired words beside their successor.
+    let handoff = send(&engine, Some("handoff"), json!({"op":"inspect"})).unwrap();
+    send(&engine, Some("handoff"), json!({"op":"apply","expected_revision":handoff["revision"],
+        "edits":[{"op":"select","entry_id":"padded","selected":false},{"op":"select","entry_id":"pending","selected":false}]}))
+    .unwrap();
+    let owner = send(&engine, Some("cleanup"), json!({"op":"inspect"})).unwrap();
+    let mut successor = add(
+        "keep-approved",
+        "decision",
+        "Retain an edited child only after the editor approves it.",
+    );
+    successor["entry"]["supersedes"] = json!("keep");
+    send(
+        &engine,
+        Some("cleanup"),
+        json!({"op":"apply","expected_revision":owner["revision"],"edits":[successor]}),
+    )
+    .unwrap();
+    let retired = send(&engine, Some("notebook"), json!({"op":"change_brief"})).unwrap();
+    assert_eq!(retired["complete"], true, "{retired}");
+    assert!(serde_json::to_vec(&retired).unwrap().len() <= 4096);
+    let handoff = retired["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["task_id"] == "handoff")
+        .unwrap();
+    let claim = &handoff["claims"][0];
+    assert_eq!(claim["entry_id"], "independent");
+    let dependency = &claim["dependency"];
+    assert_eq!(dependency["status"], "decision_changed");
+    assert_eq!(
+        dependency["history"]["historical"]["quote"],
+        "Retain a separately edited child when deleting its original."
+    );
+    assert_eq!(
+        dependency["history"]["successor"]["entry_id"],
+        "keep-approved"
+    );
+    // The recreated meeting is current; the spec citation from the
+    // forgotten notebook stays missing.
+    let meeting = claim["supports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s.get("original").is_some())
+        .unwrap();
+    assert_eq!(meeting["status"], "current");
+    let index = meeting["original"].as_u64().unwrap() as usize;
+    assert_eq!(
+        retired["originals"][index]["quote"],
+        "Keep the separately edited copy."
+    );
 }
 
 #[test]
@@ -3841,6 +3901,371 @@ fn source_review_marks_a_cut_claim_and_dependency() {
     assert_eq!(dry["quote"], short);
     assert!(dry.get("original_bytes").is_none());
     assert!(dry.get("quote_complete").is_none());
+    // The museum requirement relies on the cut decision; a change brief on
+    // the decision's notebook quotes it as a passage that stays marked.
+    let brief = run("investigation", json!({"op":"change_brief"}));
+    assert_eq!(brief["complete"], true, "{brief}");
+    let museum = brief["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["task_id"] == "museum")
+        .unwrap_or_else(|| panic!("{brief}"));
+    let dependency = &museum["claims"][0]["dependency"];
+    let index = dependency["original"].as_u64().unwrap() as usize;
+    let passage = &brief["originals"][index];
+    assert_eq!(passage["entry_id"], "depot");
+    assert_eq!(passage["quote"], &decision[..512]);
+    assert_eq!(passage["original_bytes"], 700);
+    assert_eq!(passage["quote_complete"], false);
+}
+
+// The editorial case: one notebook of originals cited by three features, one
+// of which relies on a decision sourced elsewhere, and an unrelated feature.
+const CLEANUP_WORDS: &str = "Keep the reviewer’s edited copy when the original folder goes away. Archiving requires the reviewer’s approval for that exact revision. Require fresh reviewer approval after an edit.";
+const HANDOFF_WORDS: &str = "Preserve the reviewer’s independently edited copy. Archive only the revision the reviewer approved. After any edit obtain approval again.";
+const MEETING_WORDS: &str = "The handoff keeps whatever copy the reviewer edited on their own.";
+const SPEC_V1_WORDS: &str = "Keep an edited copy when its parent folder is removed.";
+const SPEC_V2_WORDS: &str =
+    "Ask the reviewer to approve the exact revision before archiving an edited copy.";
+const CLOSURE_WORDS: &str =
+    "Closed: keep the copy and archive it only with approval of that revision.";
+const COPY_SPEC_WORDS: &str =
+    "A project-memory copy edited after promotion survives forgetting its task.";
+const RETAINED_WORDS: &str =
+    "Reopen the surviving project-memory copy after its task is forgotten.";
+// Added to the retained-copy requirement unless the brief must fit one page.
+const RETAINED_DETAIL: &str = " Show the copy's revision, its last editor and the stored approval beside it, read the copy back from project memory rather than from the forgotten task, keep any later edit as a new revision, and say when no live copy is left so that the reader does not mistake an archived receipt for the copy itself. Keep the original wording of each restored passage, name the notebook it came from and the revision at which it was captured, and never merge two passages that only look alike. When the copy was promoted from a task that has since been corrected, show both the promoted wording and the correction, say which one the copy still carries, and leave the choice between them to the reader. When the reader reopens a copy that was edited by several people, list each editor with the revision they produced and the approval, if any, that names that exact revision, so that nobody has to guess whether an approval still applies after a later edit or after a restore from a backup taken on another day. If the reader asks to archive the copy, report the revision that was approved and the revision that is live, and leave the archive itself to the guard, which compares the two and refuses when they differ; a copy that cannot be read back at all is reported as missing, never as approved, and its last known revision is named so that the reader can look for a backup that still holds it.";
+
+fn ask(engine: &Engine, task: &str, command: Value) -> Result<Value, FoundryError> {
+    let wid = engine.workspace_id().unwrap();
+    let request = json!({"workspace_id":wid,"task_id":task,"command":command});
+    engine.task_context(&task_context::parse(request)?, &Control::unbounded())
+}
+
+fn revision_of(engine: &Engine, task: &str) -> Value {
+    ask(engine, task, json!({"op":"inspect"})).unwrap()["revision"].clone()
+}
+
+fn editorial_capture(engine: &Engine, task: &str, source: &str, author: &str, text: &str) -> Value {
+    let request = json!({"op":"capture","source":source,"author":author,"text":text,
+        "expected_revision":revision_of(engine, task)});
+    ask(engine, task, request).unwrap()
+}
+
+fn editorial_cite(
+    engine: &Engine,
+    task: &str,
+    entry: &str,
+    origin: &str,
+    receipt: &Value,
+    quote: &str,
+) -> Value {
+    let request = json!({"op":"cite_source","entry_id":entry,"expected_revision":revision_of(engine, task),
+        "origin_task_id":origin,"origin_entry_id":receipt["entry_id"],
+        "capture_revision":receipt["capture_revision"],"quote":quote,"author":"Rowan"});
+    ask(engine, task, request).unwrap()
+}
+
+fn editorial_apply(engine: &Engine, task: &str, edits: Value) -> Value {
+    let request = json!({"op":"apply","expected_revision":revision_of(engine, task),"edits":edits});
+    ask(engine, task, request).unwrap()
+}
+
+fn editorial_entry(
+    engine: &Engine,
+    task: &str,
+    id: &str,
+    kind: &str,
+    text: &str,
+    relies_on: Option<Value>,
+) {
+    let mut edit = add(id, kind, text);
+    if let Some(reference) = relies_on {
+        edit["entry"]["relies_on"] = reference;
+    }
+    editorial_apply(engine, task, json!([edit]));
+}
+
+fn decision_ref(engine: &Engine, task: &str, id: &str) -> Value {
+    let request =
+        json!({"op":"decision_uses","entry_id":id,"expected_revision":revision_of(engine, task)});
+    ask(engine, task, request).unwrap()["decision_ref"].clone()
+}
+
+/// Build the editorial fixture (state a). With `one_page`, the retained-copy
+/// requirement is short enough that the whole reader brief fits 4,096 bytes;
+/// otherwise Cleanup and Handoff fit one page and all three features do not.
+fn editorial_fixture(engine: &Engine, one_page: bool) -> Value {
+    let create = |task: &str, title: &str| {
+        ask(engine, task, json!({"op":"create","title":title})).unwrap();
+    };
+    create("originals", "Editorial originals");
+    let meeting = editorial_capture(
+        engine,
+        "originals",
+        "Editorial meeting",
+        "Mina",
+        MEETING_WORDS,
+    );
+    let spec = editorial_capture(engine, "originals", "Editorial spec", "Ivo", SPEC_V1_WORDS);
+    let closure = editorial_capture(
+        engine,
+        "originals",
+        "Folder review closure",
+        "Project owner",
+        CLOSURE_WORDS,
+    );
+    create("cleanup", "Cleanup");
+    editorial_entry(
+        engine,
+        "cleanup",
+        "archive-approval-per-revision",
+        "decision",
+        CLEANUP_WORDS,
+        None,
+    );
+    editorial_cite(
+        engine,
+        "cleanup",
+        "archive-approval-per-revision",
+        "originals",
+        &spec,
+        SPEC_V1_WORDS,
+    );
+    editorial_cite(
+        engine,
+        "cleanup",
+        "archive-approval-per-revision",
+        "originals",
+        &closure,
+        CLOSURE_WORDS,
+    );
+    let cleanup = decision_ref(engine, "cleanup", "archive-approval-per-revision");
+    create("handoff", "Editorial handoff");
+    editorial_entry(
+        engine,
+        "handoff",
+        "handoff-approved-revision",
+        "requirement",
+        HANDOFF_WORDS,
+        Some(cleanup),
+    );
+    editorial_cite(
+        engine,
+        "handoff",
+        "handoff-approved-revision",
+        "originals",
+        &meeting,
+        MEETING_WORDS,
+    );
+    create("copied-decision", "Correcting a copied decision");
+    let copy_spec = editorial_capture(
+        engine,
+        "copied-decision",
+        "Memory spec",
+        "Project owner",
+        COPY_SPEC_WORDS,
+    );
+    editorial_entry(
+        engine,
+        "copied-decision",
+        "preserve-edited-copy",
+        "decision",
+        "Preserve an edited project-memory copy when its task is forgotten.",
+        None,
+    );
+    editorial_cite(
+        engine,
+        "copied-decision",
+        "preserve-edited-copy",
+        "copied-decision",
+        &copy_spec,
+        COPY_SPEC_WORDS,
+    );
+    let preserve = decision_ref(engine, "copied-decision", "preserve-edited-copy");
+    create("retained-copy", "Reopening a retained copy");
+    let retained = if one_page {
+        RETAINED_WORDS.to_owned()
+    } else {
+        format!("{RETAINED_WORDS}{RETAINED_DETAIL}")
+    };
+    editorial_entry(
+        engine,
+        "retained-copy",
+        "reopen-surviving-copy",
+        "requirement",
+        &retained,
+        Some(preserve),
+    );
+    editorial_cite(
+        engine,
+        "retained-copy",
+        "reopen-surviving-copy",
+        "originals",
+        &meeting,
+        MEETING_WORDS,
+    );
+    create("billing", "Billing");
+    editorial_entry(
+        engine,
+        "billing",
+        "monthly",
+        "decision",
+        "Bill monthly per decision and spec",
+        None,
+    );
+    json!({"meeting":meeting,"spec":spec,"closure":closure,"retained":retained})
+}
+
+/// Move the fixture to state (b), a spec correction that is not re-cited, or
+/// with `recite` to state (c), where Cleanup's decision is re-cited from it.
+fn correct_editorial_spec(engine: &Engine, fixture: &Value, recite: bool) -> Value {
+    let request = json!({"op":"capture","source":"Editorial spec","author":"Ivo","text":SPEC_V2_WORDS,
+        "supersedes":fixture["spec"]["entry_id"],"expected_revision":revision_of(engine, "originals")});
+    let v2 = ask(engine, "originals", request).unwrap();
+    if recite {
+        editorial_cite(
+            engine,
+            "cleanup",
+            "archive-approval-per-revision",
+            "originals",
+            &v2,
+            SPEC_V2_WORDS,
+        );
+    }
+    v2
+}
+
+fn reader_brief(engine: &Engine) -> (Value, usize) {
+    let brief = ask(
+        engine,
+        "originals",
+        json!({"op":"change_brief","reader_view":true}),
+    )
+    .unwrap();
+    let bytes = serde_json::to_vec(&brief).unwrap().len();
+    (brief, bytes)
+}
+
+fn feature<'a>(brief: &'a Value, task: &str) -> &'a Value {
+    brief["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["task_id"] == task)
+        .unwrap_or_else(|| panic!("{task}: {brief}"))
+}
+
+fn passage<'a>(brief: &'a Value, index: &Value) -> &'a Value {
+    &brief["originals"][index.as_u64().unwrap() as usize]
+}
+
+#[test]
+fn editorial_brief_reports_three_features_and_keeps_billing_out() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    editorial_fixture(&engine, true);
+    let (brief, bytes) = reader_brief(&engine);
+    assert_eq!(brief["complete"], true, "{bytes}: {brief}");
+    assert!(bytes < 4096, "{bytes}");
+    let ids: Vec<_> = brief["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["task_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["cleanup", "handoff", "retained-copy"]);
+    for (task, entry) in [
+        ("cleanup", "archive-approval-per-revision"),
+        ("handoff", "handoff-approved-revision"),
+        ("retained-copy", "reopen-surviving-copy"),
+    ] {
+        let claims = feature(&brief, task)["claims"].as_array().unwrap();
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0]["entry_id"], entry);
+        assert_eq!(claims[0]["status"], "current");
+        for support in claims[0]["supports"].as_array().unwrap() {
+            assert_eq!(support["status"], "current");
+        }
+    }
+    let dependency = &feature(&brief, "retained-copy")["claims"][0]["dependency"];
+    assert_eq!(dependency["status"], "current");
+    let decision = passage(&brief, &dependency["original"]);
+    assert_eq!(decision["task_id"], "copied-decision");
+    assert_eq!(decision["entry_id"], "preserve-edited-copy");
+    let text = brief.to_string();
+    assert!(!text.contains("Bill monthly"));
+    assert!(!text.contains("\"billing\""));
+
+    // Without the shorter requirement the three features overflow one page,
+    // while Cleanup and Handoff alone fit (the requirement is pinned, so its
+    // feature is forgotten to measure them).
+    let wide = env();
+    let engine = Engine::open_existing(&wide.store).unwrap();
+    editorial_fixture(&engine, false);
+    let (all, all_bytes) = reader_brief(&engine);
+    assert_eq!(all["complete"], false, "{all_bytes}: {all}");
+    let forget = json!({"op":"forget","expected_revision":revision_of(&engine, "retained-copy")});
+    ask(&engine, "retained-copy", forget).unwrap();
+    let (two, two_bytes) = reader_brief(&engine);
+    assert_eq!(two["complete"], true);
+    assert!(two_bytes < 4096, "{two_bytes}");
+    assert_eq!(two["features"].as_array().unwrap().len(), 2);
+
+    // State (c): the corrected spec is re-cited. The decision's own support
+    // keeps the earlier passage; inherited supports do not carry it.
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let fixture = editorial_fixture(&engine, true);
+    correct_editorial_spec(&engine, &fixture, true);
+    let (brief, bytes) = reader_brief(&engine);
+    assert_eq!(brief["complete"], true, "{bytes}: {brief}");
+    let supports = feature(&brief, "cleanup")["claims"][0]["supports"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let revised = supports
+        .iter()
+        .find(|s| passage(&brief, &s["original"])["quote"] == SPEC_V2_WORDS)
+        .unwrap_or_else(|| panic!("{brief}"));
+    assert_eq!(revised["status"], "current");
+    assert_eq!(
+        passage(&brief, &revised["previous_original"])["quote"],
+        SPEC_V1_WORDS
+    );
+    let inherited = feature(&brief, "handoff")["claims"][0]["supports"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert!(inherited.iter().any(|s| s["via_decision"] == true));
+    assert!(
+        inherited
+            .iter()
+            .all(|s| s.get("previous_original").is_none())
+    );
+}
+
+#[test]
+fn change_brief_refers_to_an_earlier_claim_instead_of_requoting_it() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    editorial_fixture(&engine, true);
+    let (brief, _) = reader_brief(&engine);
+    assert_eq!(brief["complete"], true);
+    let index = brief["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|f| f["task_id"] == "cleanup")
+        .unwrap();
+    let dependency = &feature(&brief, "handoff")["claims"][0]["dependency"];
+    assert_eq!(dependency["claim"], json!([index, 0]), "{brief}");
+    assert!(dependency.get("original").is_none());
+    assert_eq!(dependency["status"], "current");
+    let reply = String::from_utf8(serde_json::to_vec(&brief).unwrap()).unwrap();
+    assert_eq!(reply.matches(CLEANUP_WORDS).count(), 1);
+    assert_eq!(reply.matches(HANDOFF_WORDS).count(), 1);
 }
 
 #[test]

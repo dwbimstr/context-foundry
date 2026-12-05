@@ -21,6 +21,8 @@ fn passage_id(originals: &mut Vec<Value>, passage: &Value) -> usize {
         "handle",
         "text",
         "role",
+        "original_bytes",
+        "quote_complete",
     ] {
         if let Some(value) = passage.get(field) {
             out[field] = value.clone();
@@ -31,6 +33,32 @@ fn passage_id(originals: &mut Vec<Value>, passage: &Value) -> usize {
     }
     originals.push(out);
     originals.len() - 1
+}
+
+/// Locate a decision already quoted as a claim earlier in this reply, as
+/// `[feature, claim]` positions, so a dependency on it is not quoted twice.
+fn earlier_claim(
+    features: &[Value],
+    task_id: &str,
+    claims: &[Value],
+    reference: &DecisionRef,
+) -> Option<[usize; 2]> {
+    let position = |owner: &str, claims: &[Value]| {
+        if owner != reference.task_id {
+            return None;
+        }
+        claims
+            .iter()
+            .position(|c| c["entry_id"] == reference.entry_id)
+    };
+    features
+        .iter()
+        .enumerate()
+        .find_map(|(index, feature)| {
+            let claims = feature["claims"].as_array()?;
+            Some([index, position(feature["task_id"].as_str()?, claims)?])
+        })
+        .or_else(|| Some([features.len(), position(task_id, claims)?]))
 }
 
 fn compact_support(originals: &mut Vec<Value>, evidence: &Value) -> Value {
@@ -310,7 +338,10 @@ impl Task {
                     changed |= dependency["status"] != "current";
                     let mut via = json!({"task_id":r.task_id,"entry_id":r.entry_id,"status":dependency["status"]});
                     if let Some(rule) = dependency.get("decision") {
-                        via["original"] = json!(passage_id(&mut originals, rule));
+                        match earlier_claim(&features, &task.task_id, &claims, r) {
+                            Some(position) => via["claim"] = json!(position),
+                            None => via["original"] = json!(passage_id(&mut originals, rule)),
+                        }
                         if include_code
                             && let Some(links) =
                                 rule["source_links"].as_array().filter(|v| !v.is_empty())

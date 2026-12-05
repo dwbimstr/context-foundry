@@ -15,13 +15,15 @@ In-session self-review at `4128b78`; nothing was built or run. Sizes are the pro
 | 1 | [name-what-was-left-out](name-what-was-left-out/proposal.md) | Bounded reads say what they cut: short requirements arrive whole, a third match is named, `render`, `gov:` and `diff_impact` say which bound fired | Small-medium, about 120-200 lines | None | Extend `ordinary_discovery_delivers_short_conditions_and_marks_long_excerpts`: a two-sentence constraint is quoted whole |
 | 2 | [measure-at-the-host](measure-at-the-host/proposal.md) | Whole-chat tokens and operator turns for the two real desktop chats; a Claude Code usage import; whether a saved rule reached the agent after compaction | Medium, about 450 lines; step 1 is no code | None (one judgment call on unreadable sub-agent files) | Task 1.1: run the existing Codex import on the 11-read desktop chat record |
 | 3 | [status-states-capabilities](status-states-capabilities/proposal.md) | `status` says what the owner offers and why memory is off; `doctor` says which layer failed, with a fix; a test catches unrouted operations | Small, about 150-250 lines | Route or keep schema-only seven operations; may `doctor` read a named host file | `status_capabilities_agree_with_the_tool_list` |
-| 4 | [what-survives-a-correction](what-survives-a-correction/proposal.md) | After a correction, each claim says how many supports still stand; `render` marks a requirement whose decision changed; disagreements and conflict leads are shown | Small-medium, about 200-300 lines | Two small: the lead cap of two, and leads on the save reply | Extend `shared_originals_report_direct_and_inherited_impact_after_an_indexed_edit` with `surviving_support` |
+| 4 | [what-survives-a-correction](what-survives-a-correction/proposal.md) | After a correction, one paged `change_brief` gives each feature an action, its reasons and the supports that still stand, plus the archive guard's facts for a named copy; the render and save parts moved to [render-dependency-status](render-dependency-status/proposal.md), scheduled after this change's receipt | Medium | Seven gates, listed in its [tasks](what-survives-a-correction/tasks.md#owner-gates) | `editorial_brief_reports_three_features_and_keeps_billing_out` (passes today), then `change_brief_refers_to_an_earlier_claim_instead_of_requoting_it` |
 | 5 | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Captures keep turn, speaker role and what they answer; questions close as answered, declined or abandoned; a lost reply can be retried safely | Small-medium, about 200-350 lines | None for the slice; accept the one-way store format | `exchange_turns_keep_identical_replies_apart_and_retries_single` |
 | 6 | [guard-durable-memory-content](guard-durable-memory-content/proposal.md) | A pasted credential is refused at save, hidden characters are flagged, and an owner can serve memory read-only | Medium, one new module of about 200 lines plus hooks | Four defaults to confirm (no override, one read-only flag per owner, refuse `propose_change`, flags to the writer only) | `credential_shaped_values_are_refused_and_use_no_revision` |
 | 7 | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | After a Claude Code compaction or resume, the pinned task's view comes back before the next turn; folded rows say what their summary dropped | Medium, about 300-450 lines | Three: which task, whether Foundry prints hook settings, `hypothesis` in handoff | Extend the fold lifecycle test with `original_bytes` and `summary_author` |
 | 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A (built) or B; languages after Rust | `comment_only_links_follow_unchanged_code` |
 | 9 | [portable-decision-card](portable-decision-card/proposal.md) | One rule and its code bytes as a small self-checking file a worker can verify against Git; `recheck_card` says what moved | Small, about 200-300 lines | Command line only, or also MCP and shared route | Unit test `a_fixed_card_has_a_pinned_digest` |
 | 10 | [record-decision-outcomes](record-decision-outcomes/proposal.md) | A rule shows whether someone checked its code and the result: passed, failed, inconclusive or needs review | Small, about 250-350 lines | Yes, before building: select the slice, one-way format, annotate only, who may record | `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` |
+
+An eleventh change, [render-dependency-status](render-dependency-status/proposal.md), was split from row 4 on 2026-12-04. It is not ranked; it starts after row 4's receipt (its gate R1).
 
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
@@ -77,7 +79,7 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
    original. [redeliver-after-compaction task-notebook delta](redeliver-after-compaction/specs/task-notebook/spec.md)
    rewrites the handoff field list with `hypothesis` but without `role` or `answers`, and
    the retry rule does not mention a hypothesis.
-   [what-survives-a-correction task-notebook delta](what-survives-a-correction/specs/task-notebook/spec.md)
+   [render-dependency-status task-notebook delta](render-dependency-status/specs/task-notebook/spec.md)
    adds `possible_conflicts` to the handoff reply without saying what an `existing` retry
    returns (it could name its own saved decision as a lead). guard-durable-memory-content
    adds `content_flags` and a refusal. Whichever lands second must amend the others' text
@@ -97,7 +99,7 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
    comment-only-link-changes (code digest on the anchor) each make notebooks unreadable by
    an older binary. Batch them behind one store copy and one install on the everyday owner.
 8. **Several changes grow the same bounded replies.** `render` grows in
-   name-what-was-left-out (marker), what-survives-a-correction (status and disagreements),
+   name-what-was-left-out (marker), render-dependency-status (status and disagreements),
    redeliver-after-compaction (three fields per folded row), capture-exchange-identity
    (role and question state) and comment-only-link-changes. The hook in
    redeliver-after-compaction reads `render` at 8,192 bytes, so each of these makes its

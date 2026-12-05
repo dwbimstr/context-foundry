@@ -44,7 +44,7 @@ Evidence: src/task_context.rs `render_view` · tests/task_context.rs::render_mar
 - **THEN** `render` is refused with `invalid_argument` as for any view over budget
 
 ### Requirement: Saving a decision returns up to two possible conflicts
-When `apply` or `handoff` adds a decision without `supersedes`, the reply SHALL carry `possible_conflicts`: at most two leads, each with feature, entry ID, kind, author, quote and a `basis` of `same_assertion_key` (listed first) or `wording_match`.
+(gated: R2) When `apply` or `handoff` adds a decision without `supersedes`, the reply SHALL carry `possible_conflicts`: at most two leads, each with feature, entry ID, kind, author, quote and a `basis` of `same_assertion_key` (listed first) or `wording_match`.
 
 Evidence: src/task_context.rs `Engine::task_mutate` · tests/task_context.rs::saving_a_decision_returns_conflict_leads_and_changes_nothing (proposed)
 
@@ -73,7 +73,7 @@ Evidence: src/task_context.rs `Engine::task_mutate` · tests/task_context.rs::sa
 - **THEN** the reply has no `possible_conflicts` field
 
 ### Requirement: A conflict lead changes nothing
-A lead SHALL NOT supersede, deselect, dismiss or link any entry, and the write's revision and outcome SHALL be the same with or without leads. If the leads cannot be worked out after the write commits, the reply SHALL still report the committed write, with `possible_conflicts` null and `conflict_check` equal to `not_run`.
+(gated: R2) A lead SHALL NOT supersede, deselect, dismiss or link any entry, and the write's revision and outcome SHALL be the same with or without leads. If the leads cannot be worked out after the write commits, the reply SHALL still report the committed write, with `possible_conflicts` null and `conflict_check` equal to `not_run`.
 
 Evidence: src/task_context.rs `Engine::task_mutate` · tests/task_context.rs::saving_a_decision_returns_conflict_leads_and_changes_nothing (proposed)
 
