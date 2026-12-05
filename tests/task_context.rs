@@ -1729,6 +1729,13 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 && instructions.contains("reconfirm_link only on the operator's explicit request"),
             enabled
         );
+        // The notebook handoff mirrors the tool description: page once, name the copy.
+        assert_eq!(
+            instructions.contains("after_id=next_after_id")
+                && instructions.contains("memory_id")
+                && instructions.contains("omitted"),
+            enabled
+        );
         let catalog = client.list_tools(None).await.unwrap();
         assert_eq!(
             catalog.tools.iter().any(|t| t.name == "task_context"),
@@ -1743,6 +1750,24 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             assert!(serde_json::to_vec(tool).unwrap().len() < 20_000);
             // Desktop clients can see the description even when arguments render as unknown.
             let description = tool.description.as_deref().unwrap();
+            // A notebook handoff pages with after_id, names what omitted still lists and
+            // reads a named copy's guard facts; it no longer detours to source_review.
+            let handoff = description
+                .lines()
+                .find(|line| line.starts_with("Single meeting/spec handoff"))
+                .expect("catalog routes a notebook handoff");
+            for phrase in [
+                "find_decisions",
+                "memory_id",
+                "after_id",
+                "next_after_id",
+                "omitted",
+                "surviving_support",
+                "archive_copy",
+            ] {
+                assert!(handoff.contains(phrase), "handoff line lacks {phrase}");
+            }
+            assert!(!description.contains("For a superseded dependency, send workspace"));
             assert!(description.contains(r#"{"op":"render","max_bytes":"#));
             let reader = description
                 .lines()
@@ -1780,6 +1805,10 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             assert_eq!(command["properties"]["reader_view"]["type"], "boolean");
             assert_eq!(brief["then"]["additionalProperties"], false);
             assert!(brief["then"]["properties"].get("reader_view").is_some());
+            for field in ["after_id", "memory_id"] {
+                assert!(brief["then"]["properties"].get(field).is_some(), "{field}");
+                assert!(command["properties"].get(field).is_some(), "{field}");
+            }
             let dependency = rules
                 .iter()
                 .find(|r| r["if"]["properties"]["op"]["const"] == "decision_uses")
