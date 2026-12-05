@@ -78,21 +78,39 @@ Three rules were checked (rules file outside the tree, SHA-256
 decision Foundry returned after the last compaction is `live`, one returned
 only before it is `compacted`, and one never requested is `not_seen`.
 
+**Replay on a session with Foundry mounted.** Rechecked the same day at the
+owner's request. 2,099 Claude session records on the Mac held no tool call with
+Foundry in its name, and no Foundry server was configured for Claude Code or as
+a desktop extension. Two records of this project reach Foundry through 150
+shell calls to the loopback endpoint (136 in the session replayed above); the
+import counts those as `Bash`. The owner then had the everyday project owner
+registered in the checkout's git-ignored `.mcp.json` as the HTTP server
+`context-foundry` and started one new session in the app, which called
+`status` and `search` once each. The debug build of `627b343` read a settled
+copy of that record (Claude Code 2.1.334, SHA-256
+`98b1ea97c8528d6ed1ff42b414b57372db1f7523c1c6e2c2896e7e975b38126d`);
+`complete: true`, no unparsed line, no unattributed result.
+
+| Figure | Import | Independent count |
+| --- | --- | --- |
+| Provider messages | 7 | 7 distinct message ids |
+| `foundry.status` calls, result bytes | 1, 593 | 1 `mcp__context-foundry__status`, 593 |
+| `foundry.search` calls, result bytes | 1, 49 | 1 `mcp__context-foundry__search`, 49 |
+| Other tool calls | 3 | 3 |
+| Operator turns | 1 | 1 |
+| Input, cache read, cache write, output tokens | 668,307, 608,572, 59,721, 3,365 | the same |
+
+The session's opening brief was written by another session and delivered by
+the app; its line carries no human origin and is not counted. The one counted
+turn is a message the owner typed there afterwards.
+
 **Gaps.**
-- No Claude Code session on this Mac has called Foundry over MCP. In the
-  replayed session Foundry was reached through the shell, so there is no
-  `foundry.*` row and both rule deliveries arrived in shell results. The
-  `mcp__context-foundry__` naming is shown only by the fixture.
-  Rechecked the same day at the owner's request: 2,099 Claude session records
-  on the Mac hold no tool call with Foundry in its name, and no Foundry server
-  is configured for Claude Code or as a desktop extension. Two records of this
-  project do reach Foundry, with 150 shell calls to the loopback endpoint (136
-  in the replayed session); the import counts those as `Bash`, so it reports no
-  Foundry delivery for a Claude Code session that used Foundry throughout. One
-  headless Claude Code run with the project owner mounted as `context-foundry`
-  and limited to `status` and `search` was attempted and made no model call:
-  the terminal CLI's login had expired. Computer use cannot open the Claude
-  app's own window.
+- Sessions that reach Foundry through the shell, including every Claude
+  session of this project before the mount, show no Foundry delivery in the
+  import. Only new sessions in the main checkout get the mounted tools.
+- A headless `claude -p` run was attempted twice and made no model call: the
+  terminal CLI was logged out. Computer use cannot open the Claude app's own
+  window.
 - No record on the Mac holds a Codex `user_message` event, so that marker and
   the both-markers case are shown only by fixtures.
 - A goal the operator set in Codex is not counted as a turn.

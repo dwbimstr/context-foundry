@@ -65,7 +65,11 @@ reached the agent. The first replay on real Codex records reported no operator
 turns at all, because those records mark typed messages differently from the
 design's assumption; the recipe was repaired and now matches a separate count
 on all 77 importable records. The two December 1 desktop chats hold no typed
-message. Not installed on the everyday project owner.
+message. Claude sessions of this project had reached Foundry only through the
+shell, which the import counts as `Bash`; the project owner is now mounted for
+new Claude Code sessions in the main checkout, and one such session's
+`foundry.status` and `foundry.search` calls import equal to a separate count.
+Not installed on the everyday project owner.
 [Receipt](validation.md#host-usage-for-claude-code-operator-turns-and-rule-presence--2026-12-05).
 
 **Whole-chat usage of the two desktop chats, December 4.** Foundry's existing Codex
