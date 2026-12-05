@@ -37,8 +37,10 @@ boundaries and existing authorization; do not ask again for already selected wor
   `search`). Report each feature's action, reasons, attributed quote, revision and
   `surviving_support`; actions are derived labels. A copy's guard status and stored
   approval are facts, never permission: `archive_copy` is a separate write the guard
-  checks. On `complete:false` send the same request once with `after_id` set to
-  `next_after_id` and name what `omitted` still lists. Expand an original when the
+  checks. Answer from a complete brief. On `complete:false` with `next_after_id`, send
+  the same request once with `after_id` set to `next_after_id` and name what `omitted`
+  still lists; otherwise follow `next` (render a `claims_only` or `oversized` feature; on
+  the scan budget, use `source_review`). Expand an original when the
   operator asks or when a material detail is missing. For a handoff about what can
   proceed or ship, request `reader_view: true` and cite evidence for each action.
 - For a review of named working files before reindexing, use `diff_impact`.

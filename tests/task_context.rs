@@ -1736,6 +1736,14 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 && instructions.contains("omitted"),
             enabled
         );
+        // complete:false without next_after_id (a claims_only or oversized feature, or the
+        // scan budget) still routes through next, so the reader does not answer from it.
+        assert_eq!(
+            instructions.contains("otherwise follow next")
+                && instructions.contains("claims_only")
+                && instructions.contains("on the scan budget, use source_review"),
+            enabled
+        );
         let catalog = client.list_tools(None).await.unwrap();
         assert_eq!(
             catalog.tools.iter().any(|t| t.name == "task_context"),
@@ -1764,6 +1772,16 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 "omitted",
                 "surviving_support",
                 "archive_copy",
+            ] {
+                assert!(handoff.contains(phrase), "handoff line lacks {phrase}");
+            }
+            // A complete:false reply without next_after_id (claims_only or oversized
+            // features, or the 1 MiB scan budget) is not a page boundary: follow next.
+            for phrase in [
+                "with next_after_id",
+                "otherwise follow next",
+                "claims_only or oversized",
+                "on the scan budget, use source_review",
             ] {
                 assert!(handoff.contains(phrase), "handoff line lacks {phrase}");
             }

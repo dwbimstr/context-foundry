@@ -629,7 +629,10 @@ current supports in `surviving_support`; `separate_capture_lineage` compares
 capture lineage only and does not show who wrote the passage. A brief larger
 than 4,096 bytes continues: send the same request once with `after_id` set
 to `next_after_id`, and name what `omitted` still lists. A conflict means
-the notebook or its sources changed; restart without `after_id`. When the
+the notebook or its sources changed; restart without `after_id`. A reply
+with `complete:false` and no `next_after_id` is not a page boundary: follow
+`next`, which asks you to render each feature marked `claims_only` or
+`oversized` for the decisions and questions the brief left out. When the
 operator names a project-memory copy, add `"memory_id":"<id>"`. Page 1 then
 reports the archive guard's facts for that copy (status and stored approval).
 They are not permission: the guard decides when a separate `archive_copy`
