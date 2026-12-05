@@ -91,6 +91,9 @@ pub enum Command {
         if_sha256: Option<String>,
         #[serde(default)]
         after_id: Option<String>,
+        /// Report the archive guard's facts for this copy on page 1.
+        #[serde(default)]
+        memory_id: Option<String>,
     },
     SourceReview {
         text: String,
@@ -1734,7 +1737,11 @@ impl Engine {
                         include_sha256,
                         if_sha256,
                         after_id,
+                        memory_id,
                     } => {
+                        if let Some(memory_id) = memory_id {
+                            id(memory_id)?;
+                        }
                         return task.change_brief(
                             &tx,
                             *reader_view,
@@ -1742,6 +1749,7 @@ impl Engine {
                             *include_sha256,
                             if_sha256.as_deref(),
                             after_id.as_deref(),
+                            memory_id.as_deref(),
                             control,
                         );
                     }

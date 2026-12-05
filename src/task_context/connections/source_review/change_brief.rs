@@ -9,6 +9,55 @@ const OMITTED_ROWS: usize = 8;
 const OMITTED_BYTES: usize = 1024;
 const TITLE_BYTES: usize = 128;
 const REASONS: usize = 4;
+/// A copy's approval names its reviewer and source of consent within these
+/// serialized bytes, marked `*_complete:false` when cut.
+const COPY_REVIEWER_BYTES: usize = 128;
+const COPY_PROVENANCE_BYTES: usize = 256;
+/// Page 1 reserves this many bytes for `,"copy":{..}` whatever the copy's
+/// state, so page boundaries never depend on it: the serialized size of the
+/// largest copy (longest accepted ID, largest revisions, cut approval).
+const COPY_RESERVE: usize = 719;
+
+/// The longest prefix of `text` whose JSON string body fits `bytes`, and
+/// whether it was cut.
+fn json_prefix(text: &str, bytes: usize) -> (&str, bool) {
+    let mut used = 0;
+    for (at, c) in text.char_indices() {
+        used += match c {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+            c if c < ' ' => 6,
+            c => c.len_utf8(),
+        };
+        if used > bytes {
+            return (&text[..at], true);
+        }
+    }
+    (text, false)
+}
+
+/// The archive guard's facts for one named copy: its ID, revision, status
+/// and stored approval, or `not_live`. A fact for the reader; it names no
+/// feature and permits nothing.
+fn copy_facts(id: &str, state: Option<Value>) -> Value {
+    let Some(state) = state else {
+        return json!({"id":id,"status":"not_live"});
+    };
+    let approval = state["approval"].as_object().map(|stored| {
+        let mut out = json!({"revision":stored["revision"]});
+        for (field, bytes) in [
+            ("reviewer", COPY_REVIEWER_BYTES),
+            ("provenance", COPY_PROVENANCE_BYTES),
+        ] {
+            let (kept, cut) = json_prefix(stored[field].as_str().unwrap_or_default(), bytes);
+            out[field] = json!(kept);
+            if cut {
+                out[format!("{field}_complete")] = json!(false);
+            }
+        }
+        out
+    });
+    json!({"id":id,"revision":state["revision"],"status":state["status"],"approval":approval})
+}
 
 /// The action a feature's statuses point to, in delivery order, and one to
 /// four `{entry_id, why}` reasons. A derived label: it changes no status and
@@ -80,7 +129,11 @@ fn action_rank(action: &Value) -> u8 {
 }
 
 fn fits(page: &Value) -> FResult<bool> {
-    Ok(crate::json_len(page)? < BRIEF_BYTES)
+    fits_with(page, 0)
+}
+
+fn fits_with(page: &Value, reserved: usize) -> FResult<bool> {
+    Ok(crate::json_len(page)? + reserved < BRIEF_BYTES)
 }
 
 /// `{source_revision}.{digest}/{offset}`: a malformed cursor is an invalid
@@ -145,10 +198,16 @@ struct Brief<'a> {
     include_code: bool,
     scope: &'a str,
     notebook_rows: Vec<Value>,
+    /// Bytes page 1 keeps for `copy` (0 without `memory_id`).
+    copy_reserve: usize,
     control: &'a Control,
 }
 
 impl Brief<'_> {
+    fn fits(&self, start: usize, page: &Value) -> FResult<bool> {
+        fits_with(page, if start == 0 { self.copy_reserve } else { 0 })
+    }
+
     /// Pack the page starting at feature `start`. Page 1 also carries the
     /// notebook's own decisions and questions; they are cut, last first, only
     /// when they leave room for no feature. A feature too large for a page
@@ -182,7 +241,7 @@ impl Brief<'_> {
         let mut value = self.render(
             start, keep, &features, &originals, end, &oversized, shortened,
         )?;
-        if !fits(&value)? {
+        if !self.fits(start, &value)? {
             return Ok(None);
         }
         for index in start..self.linked.len() {
@@ -209,7 +268,7 @@ impl Brief<'_> {
                 &oversized,
                 shortened,
             )?;
-            if fits(&page)? {
+            if self.fits(start, &page)? {
                 (value, end) = (page, index + 1);
                 continue;
             }
@@ -230,7 +289,7 @@ impl Brief<'_> {
                     &oversized,
                     true,
                 )?;
-                if fits(&page)? {
+                if self.fits(start, &page)? {
                     (value, end, shortened) = (page, index + 1, true);
                     continue;
                 }
@@ -250,7 +309,7 @@ impl Brief<'_> {
                     shortened || shorter,
                 )?;
                 features.pop();
-                if fits(&alone)? {
+                if self.fits(start, &alone)? {
                     return Ok(None);
                 }
             }
@@ -265,7 +324,7 @@ impl Brief<'_> {
                 &oversized,
                 shortened,
             )?;
-            if !fits(&page)? {
+            if !self.fits(start, &page)? {
                 return Ok(None);
             }
             (value, end) = (page, index + 1);
@@ -763,6 +822,7 @@ impl Task {
         include_sha256: bool,
         if_sha256: Option<&str>,
         after_id: Option<&str>,
+        memory_id: Option<&str>,
         control: &Control,
     ) -> FResult<Value> {
         if if_sha256.is_some_and(|s| !crate::is_lower_hex(s, 64)) {
@@ -831,15 +891,34 @@ impl Task {
             .iter()
             .map(|l| (l.task.task_id.as_str(), l.task.revision, &l.row["action"]))
             .collect();
+        let copy = match memory_id {
+            Some(id) => Some(copy_facts(
+                id,
+                crate::memory::archive::archive_state(tx, &self.workspace_id, id)?,
+            )),
+            None => None,
+        };
+        let mut scoped = json!([
+            self.task_id,
+            self.revision,
+            pairs,
+            reader_view,
+            include_code
+        ]);
+        // With a copy, its revision and approval enter the scope too.
+        if let Some(copy) = &copy {
+            scoped
+                .as_array_mut()
+                .expect("constructed scope")
+                .push(json!([
+                    copy["id"],
+                    copy["revision"],
+                    copy["approval"]["revision"]
+                ]));
+        }
         let scope = format!(
             "{source_revision}.{}",
-            crate::digest(&serde_json::to_vec(&json!([
-                self.task_id,
-                self.revision,
-                pairs,
-                reader_view,
-                include_code
-            ]))?)
+            crate::digest(&serde_json::to_vec(&scoped)?)
         );
         let offset = match after_id {
             None => 0,
@@ -856,6 +935,7 @@ impl Task {
             include_code,
             scope: &scope,
             notebook_rows: self.brief_decisions_and_questions(tx, control, |_| false)?,
+            copy_reserve: if copy.is_some() { COPY_RESERVE } else { 0 },
             control,
         };
         let mut start = 0;
@@ -874,6 +954,11 @@ impl Task {
             }
             (start, oversized, shortened) = (page.end, page.oversized, page.shortened);
         };
+        if offset == 0
+            && let Some(copy) = copy
+        {
+            page["copy"] = copy;
+        }
         // A digest names one complete brief; an incomplete page never answers unchanged.
         if after_id.is_none() && page["complete"] == true && (include_sha256 || if_sha256.is_some())
         {
@@ -891,5 +976,70 @@ impl Task {
             }
         }
         Ok(page)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Bytes `copy` adds to a non-empty page object: `,"copy":` and its value.
+    fn added(copy: &Value) -> usize {
+        crate::json_len(&json!({ "copy": copy })).unwrap() - 1
+    }
+
+    fn state(revision: u64, approval: Option<(u64, &str, &str)>) -> Option<Value> {
+        let approval = approval.map(|(revision, reviewer, provenance)| {
+            json!({"workspace_id":"w","id":"c","revision":revision,"reviewer":reviewer,"provenance":provenance})
+        });
+        let status = match approval.as_ref() {
+            Some(a) if a["revision"] == revision => "approved",
+            _ => "approval_required",
+        };
+        Some(
+            json!({"workspace_id":"w","id":"c","revision":revision,"status":status,"approval":approval}),
+        )
+    }
+
+    #[test]
+    fn every_copy_state_serializes_within_the_fixed_reservation() {
+        let id = "x".repeat(crate::memory::MAX_ID_BYTES);
+        let quoted = "\"".repeat(crate::memory::MAX_AUTHOR_BYTES);
+        let plain = "p".repeat(crate::memory::MAX_PROVENANCE_BYTES);
+        let worst = copy_facts(&id, state(u64::MAX, Some((u64::MAX - 1, &quoted, &plain))));
+        assert_eq!(added(&worst), COPY_RESERVE, "{worst}");
+        assert_eq!(worst["approval"]["reviewer_complete"], false);
+        assert_eq!(worst["approval"]["provenance_complete"], false);
+        assert_eq!(worst["status"], "approval_required");
+        for (field, bytes) in [
+            ("reviewer", COPY_REVIEWER_BYTES),
+            ("provenance", COPY_PROVENANCE_BYTES),
+        ] {
+            let len = crate::json_len(&worst["approval"][field]).unwrap();
+            assert!(len <= bytes + 2, "{field}: {len}");
+        }
+        let long = "é".repeat(200);
+        let control = "\u{1}".repeat(crate::memory::MAX_PROVENANCE_BYTES);
+        let states = [
+            copy_facts(&id, None),
+            copy_facts(&id, state(u64::MAX, None)),
+            copy_facts(&id, state(7, Some((7, "Reviewer", "Explicit approval")))),
+            copy_facts(&id, state(8, Some((7, "Reviewer", "Explicit approval")))),
+            copy_facts(&id, state(u64::MAX, Some((u64::MAX, &long, &long)))),
+            copy_facts(&id, state(u64::MAX, Some((u64::MAX, &control, &control)))),
+        ];
+        assert_eq!(states[0], json!({"id":id,"status":"not_live"}));
+        assert_eq!(states[2]["status"], "approved");
+        assert!(states[2]["approval"].get("reviewer_complete").is_none());
+        assert_eq!(states[3]["status"], "approval_required");
+        assert_eq!(states[3]["approval"]["revision"], 7);
+        assert_eq!(states[4]["approval"]["reviewer_complete"], false);
+        for copy in &states {
+            assert!(added(copy) <= COPY_RESERVE, "{copy}");
+            assert!(copy.get("workspace_id").is_none());
+            for key in copy.as_object().unwrap().keys() {
+                assert!(["id", "revision", "status", "approval"].contains(&key.as_str()));
+            }
+        }
     }
 }
