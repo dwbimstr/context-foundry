@@ -1,5 +1,38 @@
 # Validation
 
+## What survives a correction on the everyday project owner — 2026-12-04
+
+The project owner moved from `3aa9883` to `dd1f058`, the merge of
+[#75](https://github.com/dwbimstr/context-foundry/pull/75). Its tree is identical
+to `f38245c`, whose code is the gated `63ad7a1`
+([receipt](#what-survives-a-correction--2026-12-04)). A locked, offline
+default-feature debug build produced the installed executable, with SHA-256
+`0ea761e83a65a6cf6d5b6dcec9ae0dd37ac1b844e50a54c02868f377df32e544`.
+
+- Only the project listener and its embed worker restarted. The demo-store
+  processes kept their PIDs. The launcher changed only in its binary path.
+- The store was copied while no process held it, and the copy compared
+  identical. It is at `runs/survives-correction-2026-12-04/rollout/store-backup-3aa9883`,
+  with the earlier launcher beside it. Going back means pointing the launcher at
+  the `3aa9883` binary and restarting the listener.
+- Six of the seven read-only reads of the earlier rollout (two `find_decisions`,
+  `render` at 8,192 bytes, `search`, `retrieve`, `diff_impact`) were
+  byte-identical before and after. `status` added the `capabilities` object of
+  [#74](https://github.com/dwbimstr/context-foundry/pull/74), which the previous
+  install predated. It keeps the same store location, workspace and source
+  revision 750.
+- The editorial reader brief on `desktop-check-originals-112bee0`:
+  - before the install: the 263-byte refusal, and the old binary rejected
+    `memory_id`;
+  - after: two pages without a copy (3,521 / 2,517 bytes) and two with the
+    reviewer's copy (3,615 / 2,517 bytes). All four pages are JSON-identical
+    to the store-copy replay.
+
+**Not done:** no chat has used the new brief yet. Step 8.6 needs a fresh
+ChatGPT chat on an approved and an edited copy. The everyday store holds
+`review-copy-1253729` at revision 7 with no approval, so the paired run needs
+a restore admission for each state.
+
 ## What survives a correction — 2026-12-04
 
 The OpenSpec change `what-survives-a-correction`, at `63ad7a1` on
