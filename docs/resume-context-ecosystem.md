@@ -29,7 +29,9 @@ correction. With `memory_id`, it also states the archive guard's facts for
 the named copy. On a copy of the everyday store, the editorial question takes
 one brief plus one follow-up with or without the reviewer's copy. One case
 takes a third page: after a further, uncited spec correction, with the copy
-named. The owner's fresh-chat run (8.6) needs an install.
+named. The everyday owner runs it
+([install](validation.md#what-survives-a-correction-on-the-everyday-project-owner--2026-12-04));
+the owner's fresh-chat run (8.6) remains.
 [Receipt](validation.md#what-survives-a-correction--2026-12-04).
 
 **Status says what the owner offers, December 4.** `status` now reports a
