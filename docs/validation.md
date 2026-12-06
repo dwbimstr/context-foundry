@@ -1,5 +1,144 @@
 # Validation
 
+## A comment edit keeps a rule on its code — 2026-12-06
+
+The OpenSpec change [`comment-only-link-changes`](../openspec/changes/comment-only-link-changes/proposal.md),
+at `a07c173` on `experimental/store-format-batch`. The owner chose option A on
+2026-12-06 ("accept all recommended choices and build next"): a link whose
+comments changed stays stale until one explicit re-confirmation. Rust only.
+Self-review only; no model ran.
+
+- **A recorded code digest.** When a decision is linked to a span of a Rust
+  file, the notebook now also records the count, SHA-256 and first of the
+  span's code tokens: the leaves of its syntax tree without ordinary comments
+  and whitespace. A doc comment and a string, raw string, byte string or char
+  literal each count as one token of their whole text.
+- **Nothing uncertain is recorded.** No digest is kept for a file that is not
+  Rust or does not parse cleanly, for a span whose edge falls inside a token
+  or a comment, or for a span with no code token. Every byte outside a token
+  or a comment must be ASCII whitespace.
+- **The new state.** A stale link whose exact bytes are gone and whose code
+  tokens occur exactly once in the current file reads `bytes: "comment_only"`
+  with `current_handle` and `lines`, on `inspect`, `render`, `source_review`
+  claims and the `withheld` list of `find_decisions`. No run, two runs, a file
+  that no longer parses, a link without a digest and a search that reaches
+  the existing work limit all read `changed`.
+- **It authorizes nothing.** The link is still stale: its rule stays out of
+  decision candidates and `decision_uses` still fails with `stale_handle`. An
+  earlier confirmation does not make it fresh.
+- **The rule follows its code.** With `--experimental-task-context`, a read
+  that overlaps the code's current position carries a `gov:` row with status
+  `comment_only_link`, the rule's quote, the cited link, `current_handle` and
+  `lines`. A read of whatever now lies at the cited offsets carries no row
+  for that rule.
+- **One explicit confirmation.** `reconfirm_link` without `to` records the
+  current handle with the new basis `identical_tokens` and replaces the
+  recorded span with that of the current bytes. A `to` naming other bytes is
+  refused and names the handle that was found.
+- **Earlier links.** A later write gives a fresh Rust link the digest it
+  lacks, within the existing 32-a-write budget and room check. A stale link
+  never gains one.
+
+**Stored format.** A Rust link's anchor gains an optional `code` field, and a
+confirmation can carry basis `identical_tokens`. Builds before this one
+refuse a notebook that holds either. This is one of the one-way changes that
+install together from this branch; rolling back means restoring the store
+copy taken before the upgrade.
+
+**Choices made in session.** None is a saved owner decision; the
+[design](../openspec/changes/comment-only-link-changes/design.md#as-built-2026-12-06)
+states each one. The main ones: `current_handle` runs from the first to the
+last code token, so it can be narrower than the citation; a no-break space
+between tokens is uncertain, because the grammar reads it as whitespace and
+the compiler does not; an uncertain fresh link is read again by later writes
+and each read counts against the write's budget.
+
+**Self-review.**
+- The focused test `tests/task_context.rs::comment_only_links_follow_unchanged_code`
+  was written first and failed on its first assertion (no `code` field).
+  Eight unit tests cover the token walk and the token search.
+- Forty-seven one-line mutations were tried one at a time; 43 fail at least
+  one test. The first pass left one real gap: nothing exercised the rule
+  that a byte outside every token and comment must be whitespace. That rule
+  is now a function of its own with a direct test, which catches its two
+  mutations.
+- Four survive and are understood. Treating a char literal as an ordinary
+  leaf changes nothing, because it has no children. Skipping the whitespace
+  rule after a clean parse changes nothing today: no source was found that
+  parses cleanly and leaves such a byte, so the rule guards a grammar change.
+  Recording a plain anchor at a fresh or operator-selected re-confirmation
+  is repaired inside the same write, where the pass for earlier links adds
+  the digest; a test would need more than 32 such links to see it.
+
+**Replay.** `runs/survives-correction-2026-12-04/comment-replay/replay.py`
+(outside Git) ran the executable the gates built (SHA-256 `4c774857…`) on a
+store made for the run. A scratch copy of this repository at `48885e4^`,
+before `reconfirm_link` existed, was indexed; a stdio `foundry mcp` server
+saved two decisions, one linked to `Engine::store_location_id` and one, as
+the control, linked to `located_links`. The copy was then replaced with
+`a07c173` plus one comment line inside `store_location_id` (an edit to the
+scratch copy, not a commit), and reindexed.
+
+All 12 rows passed, twice. No model ran.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| save two rules linked to Rust functions | each anchor has a code digest | `identity: 30 tokens from `pub`; detail: 350 tokens` | pass |
+| find_decisions before any edit | the rule is a candidate | `identity` | pass |
+| the edit | one comment line added inside the function; its code unchanged | `125 -> 192 bytes` | pass |
+| inspect: the commented function | stale, comment_only, current_handle of the function now | `{"status": "stale", "bytes": "comment_only", "lines": {"current": "393-396"}}` | pass |
+| inspect: the rewritten function (control) | stale, changed, no current_handle | `{"status": "stale", "bytes": "changed", "current_handle": null}` | pass |
+| retrieve the function | one gov row: comment_only_link with the rule and this handle | `{"status": "comment_only_link", "entry_id": "identity", "lines": {"current": "393-396"}}` | pass |
+| retrieve the control at its cited offsets | a stale_link row without the rule | `{"status": "stale_link", "quote": null, "current_handle": null}` | pass |
+| find_decisions after the edit | no candidate; withheld names the link as comment_only | `{"candidates": 0, "withheld": [["identity", "comment_only"]]}` | pass |
+| reconfirm_link on the control, no `to` | refused: link is changed | `{"code":"invalid_argument","message":"invalid argument: link` | pass |
+| reconfirm_link on the commented function, no `to` | committed, basis identical_tokens, the current handle | `{"outcome": "committed", "basis": "identical_tokens", "lines": {"current": "393-396"}}` | pass |
+| render after the confirmation | the link is fresh at the current handle; the control is still stale | `{"identity": "fresh", "detail": "stale"}` | pass |
+| find_decisions after the confirmation | the rule is a candidate again | `identity` | pass |
+
+**Gates.** `scripts/gates.sh` on the clean tree at `a07c173`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,443 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `978cc27040b08a3855d0cadff4d2b7d772e18d8642b19c431b87688a476d8d6b` |
+| `test.log` | `5a8a48e91ee0de66c65cbdc470c47ba7d990b6c062a7a53e8ae7735adf35a1fe` |
+| `pilot-clippy.log` | `10d765074eadbf8e2b53dba29b5d8b32db057daec4f53143424adf792fddebe3` |
+| `pilot-test.log` | `ac04f0f9cc319ed4566b592ca6a1191a85ee60e243f8134d2cfc39b1878933df` |
+| `msrv-check.log` | `f0bcb3b8c9cd32010ee9ef25e35a3cd81526992f41e50bc01def9a0935f71f09` |
+| `msrv-clippy.log` | `97c38ad27d0d9087f57caf1a0861b90eaa2c20f5511a071123adc97deddf5f82` |
+| `msrv-pilot-check.log` | `7e4a0d662834f71839030e7aeb83567c17f396a855b8a32f1126569874e0863f` |
+
+**Not done.**
+- No model ran, and no ChatGPT or Claude chat has read the new state or row.
+- Rust only. Go and Java need their own certainty rules and the owner's word.
+- Option B, a uniquely located link counting as fresh, is not built.
+- Not installed on the everyday project owner.
+- `diff_impact` shows the new row through shared code; no test pins it for a
+  comment-only link.
+- A rule whose meaning lives in an ordinary comment inside the span, such as
+  a `SAFETY:` note, reads `comment_only` when that comment is rewritten. The
+  operator still has to re-confirm and should read the span.
+- Upgrading the pinned Rust grammar can change token boundaries; recorded
+  digests would then read `changed` until re-cited. `Cargo.toml` says which
+  tests to run.
+
 ## A pinned task comes back after compaction — 2026-12-06
 
 The OpenSpec change [`redeliver-after-compaction`](../openspec/changes/redeliver-after-compaction/proposal.md),
@@ -112,8 +251,9 @@ GATE msrv-clippy exit=0
 GATE msrv-pilot-check exit=0
 ```
 
-Cargo reported 1,435 passed, zero failed and 35 ignored. The pilot-capture
-unit tests passed 134 with one ignored.
+Cargo reported 1,435 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
 
 | Log | SHA-256 |
 | --- | --- |

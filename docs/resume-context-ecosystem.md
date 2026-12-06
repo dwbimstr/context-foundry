@@ -22,6 +22,14 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**A comment edit keeps a rule on its code, December 6.** On the batch branch,
+a stale link to Rust code whose comments or layout changed reads `comment_only`
+with the code's current handle, reads of that code carry the rule again, and one
+explicit `reconfirm_link` renews it. All eight local gates pass and a replay on
+a copy of this repository passed
+([receipt](validation.md#a-comment-edit-keeps-a-rule-on-its-code--2026-12-06)).
+No model ran and the everyday owner does not have it.
+
 **A pinned task comes back after compaction, December 6.** On the batch branch,
 `foundry session-hook` re-delivers one pinned notebook after a Claude Code
 compaction or resume, a folded row names what its summary dropped, and a

@@ -22,7 +22,7 @@ below is the current plan for everything that is left.
 | 5 | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Captures keep turn, speaker role and what they answer; questions close as answered, declined or abandoned; a lost reply can be retried safely | Small-medium, about 200-350 lines | None. Built on `experimental/store-format-batch` ([receipt](../../docs/validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05)); reaches `main` and the everyday owner with the batch | `exchange_turns_keep_identical_replies_apart_and_retries_single` |
 | 6 | [guard-durable-memory-content](guard-durable-memory-content/proposal.md) | A pasted credential is refused at save, hidden characters are flagged, and an owner can serve memory read-only | Medium, one new module of about 200 lines plus hooks | None. The owner confirmed the four defaults on 2026-12-05. Merged to `main` on 2026-12-06 ([receipt](../../docs/validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06)); not installed on the everyday owner | `credential_shaped_values_are_refused_and_use_no_revision` |
 | 7 | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | After a Claude Code compaction or resume, the pinned task's view comes back before the next turn; folded rows say what their summary dropped | Medium, about 300-450 lines | None. The owner confirmed the three defaults on 2026-12-06. Built on the batch branch at `ee7ec02`; no Claude Code chat has run the hook yet | Extend the fold lifecycle test with `original_bytes` and `summary_author` |
-| 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A is what the change builds and needs no decision; B needs the owner. Next to build | `comment_only_links_follow_unchanged_code` |
+| 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A is what the change builds and needs no decision; B needs the owner. Built 2026-12-06 | `comment_only_links_follow_unchanged_code` |
 | 9 | [portable-decision-card](portable-decision-card/proposal.md) | One rule and its code bytes as a small self-checking file a worker can verify against Git; `recheck_card` says what moved | Small, about 200-300 lines | Milestone choice 1: command line only, or also the terminal's shared route. Built after row 8, on the batch branch | Unit test `a_fixed_card_has_a_pinned_digest` |
 | 10 | [record-decision-outcomes](record-decision-outcomes/proposal.md) | A rule shows whether someone checked its code and the result: passed, failed, inconclusive or needs review | Small, about 250-350 lines | Milestone choice 4: admit the stored shape now, defer, or build all. Then: annotate only, who may record | `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` |
 
@@ -52,7 +52,8 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
   (conflict 7).
   The branch is `experimental/store-format-batch`. capture-exchange-identity is built
   on it ([receipt](../../docs/validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05)),
-  and so is redeliver-after-compaction (2026-12-06). comment-only-link-changes is next;
+  and so are redeliver-after-compaction and comment-only-link-changes (both 2026-12-06).
+  portable-decision-card is next;
   record-decision-outcomes waits on milestone choice 4. Nothing is installed.
 
 ## Milestone, 2026-12-06: a rule stays connected to its code
@@ -70,7 +71,7 @@ worker. All of it reaches the everyday store in one backup and one install.
 | Evolution in the milestone document | Owning change | State on 2026-12-06 | Left to do |
 |---|---|---|---|
 | Keep who agreed and what was answered ("Keep that one") | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Built on the batch branch, 17 of 17 tasks. `main` is merged in at `e0fa1a8`; a retried write is content-checked before it is answered | Ships with the batch |
-| A comment or formatting edit keeps the rule's quote on its code | [comment-only-link-changes](comment-only-link-changes/proposal.md) | Planned, not built. 17 tasks | Build next |
+| A comment or formatting edit keeps the rule's quote on its code | [comment-only-link-changes](comment-only-link-changes/proposal.md) | Built 2026-12-06 at `a07c173`; gates and replay pass ([receipt](../../docs/validation.md#a-comment-edit-keeps-a-rule-on-its-code--2026-12-06)). Not installed | Installs with the batch |
 | The pinned task returns after compaction; a fold names what it dropped; a lead is not a decision | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | Built at `ee7ec02`, self-reviewed with 49 mutations | A real Claude Code chat (tasks 5.3) |
 | One rule as a self-checking card, rechecked before use | [portable-decision-card](portable-decision-card/proposal.md) | Planned, not built. Revised: `recheck_card` knows `comment_only`, the card names the speaker | Build after comment-only; choice 1 |
 | Whether a rule's code was checked, and the result | [record-decision-outcomes](record-decision-outcomes/proposal.md) | Planned, not built. Revised: a first slice that only admits the stored shape | Choice 4 |
@@ -84,7 +85,7 @@ Developer ID signing and the 0.2.0 release.
 
 ### Build order
 
-1. comment-only-link-changes, on `experimental/store-format-batch`.
+1. comment-only-link-changes, on `experimental/store-format-batch`. Built 2026-12-06.
 2. portable-decision-card, on the same branch, because its recheck reports `comment_only`.
 3. record-decision-outcomes group 0, only if the owner picks that answer to choice 4.
 4. install-rule-continuity-batch groups 1 to 3: the clear error, the chain on a
