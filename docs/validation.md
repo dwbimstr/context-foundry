@@ -98,6 +98,9 @@ read the project guidance. A wrapper recorded every MCP message.
   code made a provider call. The prompt named the fields and values to send;
   this shows a real client can send and read them, not that a client chooses
   to on its own.
+- Owner decision, 2026-12-05: "Accept and tick". The Codex CLI chat pair
+  stands as the real-client replay for task 5.2, in place of the desktop
+  chat or OpenCode the task names.
 
 **One-way store format.** On a copy of the replay store, a build from before
 this change (SHA-256 `355ef049d969…`) answered both `inspect` and the
