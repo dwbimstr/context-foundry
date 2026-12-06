@@ -33,7 +33,7 @@ None.
 
 Guard: [003, Native source discovery](../../../specs/003-agent-retrieval-context/spec.md) says "Record whether the selected host supports project instructions only or an actual native tool-selection hook … claim enforced routing only when the real hook controls eligible calls and its bypass cases pass." Under that rule, the printed note claims hook delivery only after a real Claude Code replay. The resume clause in [008](../../../specs/008-scoped-durable-memory/spec.md) ("ask a chat resuming a saved work item to read its current view … An unavailable view leaves the current decisions unverified") stays as it is. The hook adds a second delivery path and keeps the same unverified wording.
 
-Owner choices this proposal needs:
+Owner choices this proposal needed. The owner confirmed all three defaults on 2026-12-06 ("Yes, build it"); [design](design.md#owner-choices-confirmed-2026-12-06) records them:
 
 1. Which task the hook delivers. This proposal requires the operator to pin one with `--resume-task`. The alternative is the most recently edited task.
 2. Whether Foundry may print hook configuration for a host at all. Today it prints MCP settings and instructions only.

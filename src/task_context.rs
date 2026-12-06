@@ -259,14 +259,36 @@ impl Command {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
-    Add { entry: Box<Entry> },
-    Select { entry_id: String, selected: bool },
-    Pin { entry_id: String, pinned: bool },
-    Fold { entry_id: String, summary: String },
-    Expand { entry_id: String },
-    Dismiss { entry_id: String },
-    Checkpoint { name: String },
-    Restore { name: String },
+    Add {
+        entry: Box<Entry>,
+    },
+    Select {
+        entry_id: String,
+        selected: bool,
+    },
+    Pin {
+        entry_id: String,
+        pinned: bool,
+    },
+    Fold {
+        entry_id: String,
+        summary: String,
+        /// Who wrote the summary; a fold without one is shown as `unrecorded`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        author: Option<String>,
+    },
+    Expand {
+        entry_id: String,
+    },
+    Dismiss {
+        entry_id: String,
+    },
+    Checkpoint {
+        name: String,
+    },
+    Restore {
+        name: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -350,6 +372,10 @@ pub struct Handoff {
     /// Applies to the decision only.
     #[serde(default)]
     pub answers: Option<String>,
+    /// An unverified lead, saved as its own `hypothesis` entry and never
+    /// recalled as a decision.
+    #[serde(default)]
+    pub hypothesis: Option<String>,
 }
 
 impl Handoff {
@@ -425,6 +451,10 @@ struct View {
     selected: bool,
     pinned: bool,
     summary: Option<String>,
+    /// Who wrote `summary`. Absent fields are not serialized, so a view
+    /// without one keeps the bytes it had before authors were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    summary_author: Option<String>,
 }
 impl Default for View {
     fn default() -> Self {
@@ -432,6 +462,7 @@ impl Default for View {
             selected: true,
             pinned: false,
             summary: None,
+            summary_author: None,
         }
     }
 }
@@ -1209,12 +1240,20 @@ impl Task {
                     item.view.selected = true;
                 }
             }
-            Edit::Fold { entry_id, summary } => {
+            Edit::Fold {
+                entry_id,
+                summary,
+                author,
+            } => {
                 text(summary, 2048)?;
-                self.entry_mut(entry_id)?.view.summary = Some(summary.clone());
+                let view = &mut self.entry_mut(entry_id)?.view;
+                view.summary = Some(summary.clone());
+                view.summary_author = author.clone();
             }
             Edit::Expand { entry_id } => {
-                self.entry_mut(entry_id)?.view.summary = None;
+                let view = &mut self.entry_mut(entry_id)?.view;
+                view.summary = None;
+                view.summary_author = None;
             }
             Edit::Checkpoint { name } => {
                 id(name)?;
@@ -1246,6 +1285,14 @@ impl Task {
         self.valid()
     }
 }
+/// The reply field naming the entry a handoff saved of this kind.
+fn handoff_reply_key(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Decision => "decision_entry_id",
+        Kind::Hypothesis => "hypothesis_entry_id",
+        _ => "question_entry_id",
+    }
+}
 fn validate_view(view: &View) -> FResult<()> {
     if view.pinned && !view.selected {
         return Err(invalid("a pinned entry cannot be deselected"));
@@ -1253,7 +1300,102 @@ fn validate_view(view: &View) -> FResult<()> {
     if let Some(summary) = &view.summary {
         text(summary, 2048)?;
     }
+    if let Some(author) = &view.summary_author {
+        text(author, 256)?;
+        if view.summary.is_none() {
+            return Err(invalid("a summary author needs a summary"));
+        }
+    }
     Ok(())
+}
+
+/// Words whose loss changes what a rule permits.
+const KEY_WORDS: [&str; 13] = [
+    "never",
+    "not",
+    "no",
+    "none",
+    "must",
+    "shall",
+    "cannot",
+    "only",
+    "except",
+    "unless",
+    "without",
+    "required",
+    "forbidden",
+];
+/// A folded row lists at most this many dropped tokens, each at most this long.
+const DROPPED_TOKENS: usize = 16;
+const DROPPED_TOKEN_BYTES: usize = 128;
+
+/// The key tokens of `original` that `summary` lacks, in order of first
+/// appearance, and how many more were not listed. Key tokens are the fixed
+/// [`KEY_WORDS`], matched as whole words whatever their case, and path-like
+/// tokens, matched exactly: a backticked span, or a word holding `/`, or `.`
+/// or `_` between letters or digits. Nothing else decides what is key.
+/// Adapted from searchsim-org/cikm26-knowledge-triage `a6ceb01a33`
+/// `knowledge_triage/preservation.py` `constraint_key_tokens`, which also
+/// counts capitalised and long words and answers only yes or no.
+fn dropped_key_tokens(original: &str, summary: &str) -> (Vec<String>, usize) {
+    let kept_words: BTreeSet<String> = summary
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let path_like = |token: &str| {
+        token.contains('/')
+            || token.char_indices().any(|(at, c)| {
+                (c == '.' || c == '_')
+                    && token[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(char::is_alphanumeric)
+                    && token[at + c.len_utf8()..]
+                        .chars()
+                        .next()
+                        .is_some_and(char::is_alphanumeric)
+            })
+    };
+    let mut seen = BTreeSet::new();
+    let (mut dropped, mut omitted) = (Vec::new(), 0);
+    let mut note = |token: &str, lost: bool| {
+        if lost && seen.insert(token.to_owned()) {
+            if dropped.len() < DROPPED_TOKENS && token.len() <= DROPPED_TOKEN_BYTES {
+                dropped.push(token.to_owned());
+            } else {
+                omitted += 1;
+            }
+        }
+    };
+    // A piece between two backticks is a span; the rest is ordinary prose,
+    // and so is whatever follows a backtick that is never closed.
+    let pieces: Vec<&str> = original.split('`').collect();
+    for (index, piece) in pieces.iter().enumerate() {
+        if index % 2 == 1 && index + 1 < pieces.len() {
+            let span = piece.trim();
+            if !span.is_empty() {
+                note(span, !summary.contains(span));
+            }
+            continue;
+        }
+        for raw in piece.split_whitespace() {
+            let token = raw
+                .trim_start_matches(['(', '[', '{', '"', '\''])
+                .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'']);
+            if path_like(token) {
+                note(token, !summary.contains(token));
+                continue;
+            }
+            for word in token.split(|c: char| !c.is_alphanumeric()) {
+                let word = word.to_lowercase();
+                if KEY_WORDS.contains(&word.as_str()) {
+                    note(&word, !kept_words.contains(&word));
+                }
+            }
+        }
+    }
+    (dropped, omitted)
 }
 fn decode(raw: &str, task_id: &str, workspace_id: &str) -> FResult<Task> {
     if raw.len() > MAX_RECORD_BYTES {
@@ -1577,6 +1719,21 @@ fn render_view(
             }));
             if let Some(previous) = &e.entry.supersedes {
                 value["supersedes"] = json!(previous);
+            }
+            // The excision receipt: what the summary stands for, who wrote it
+            // and which key tokens of the saved original it lacks. Compared
+            // with the saved text on every render, so a loss cannot compound.
+            if representation == "caller_summary"
+                && let Some(summary) = &e.view.summary
+            {
+                let (dropped, omitted) = dropped_key_tokens(&e.entry.text, summary);
+                value["original_bytes"] = json!(e.entry.text.len());
+                value["summary_author"] =
+                    json!(e.view.summary_author.as_deref().unwrap_or("unrecorded"));
+                value["dropped_key_tokens"] = json!(dropped);
+                if omitted > 0 {
+                    value["dropped_key_tokens_omitted"] = json!(omitted);
+                }
             }
             value = task.with_question_state(e, value);
             if let Some(reference) = &e.entry.relies_on {
@@ -2190,6 +2347,11 @@ impl Engine {
                     entry: Box::new(h.entry(Kind::Question, words)),
                 })
             }
+            if let Some(words) = &h.hypothesis {
+                edits.push(Edit::Add {
+                    entry: Box::new(h.entry(Kind::Hypothesis, words)),
+                })
+            }
             edits
         });
         let mut capture = if let Some(h) = handoff {
@@ -2224,11 +2386,9 @@ impl Engine {
                     let mut result = json!({"task_id":task.task_id,"revision":task.revision,"outcome":"existing"});
                     for entry in added() {
                         if entry.kind == Kind::Decision {
-                            result["decision_entry_id"] = json!(entry.id);
                             result["historical"] = json!(task.superseded(&entry.id));
-                        } else {
-                            result["question_entry_id"] = json!(entry.id);
                         }
+                        result[handoff_reply_key(entry.kind)] = json!(entry.id);
                     }
                     if let Some(original) = capture.as_ref().and_then(saved) {
                         result["entry_id"] = json!(original.entry.id);
@@ -2691,12 +2851,7 @@ impl Engine {
             if let Some(edits) = &handoff_edits {
                 for edit in edits {
                     if let Edit::Add { entry } = edit {
-                        let key = if entry.kind == Kind::Decision {
-                            "decision_entry_id"
-                        } else {
-                            "question_entry_id"
-                        };
-                        result[key] = json!(entry.id);
+                        result[handoff_reply_key(entry.kind)] = json!(entry.id);
                     }
                 }
             }

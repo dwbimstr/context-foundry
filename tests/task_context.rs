@@ -1152,6 +1152,10 @@ fn capture_replays_without_duplication_and_corrections_preserve_separate_account
     let first = call(&engine, input.clone()).unwrap();
     let view = call(&engine, json!({"op":"render","max_bytes":4096})).unwrap();
     assert_eq!(view["entries"][0]["representation"], "source_excerpt");
+    // An excerpt of indexed source is no caller summary and carries no receipt.
+    for key in ["original_bytes", "summary_author", "dropped_key_tokens"] {
+        assert!(view["entries"][0].get(key).is_none(), "{key}");
+    }
     assert_eq!(view["entries"][0]["text"], "a".repeat(1023));
     let other = call(&engine, json!({"op":"capture","expected_revision":first["revision"],"source":"ticket","author":"editor","text":original})).unwrap();
     assert_ne!(other["entry_id"], first["entry_id"]);
@@ -1218,6 +1222,13 @@ fn cli_lifecycle_recovers_non_repository_observation_after_fold_restart_and_rest
     );
     assert_eq!(rendered["entries"][2]["representation"], "caller_summary");
     assert!(!rendered.to_string().contains("73 seconds"));
+    // The folded row says how much it stands for and that nobody signed the summary.
+    assert_eq!(rendered["entries"][2]["original_bytes"], payload.len());
+    assert_eq!(rendered["entries"][2]["summary_author"], "unrecorded");
+    assert!(rendered["entries"][2]["dropped_key_tokens"].is_array());
+    for key in ["original_bytes", "summary_author", "dropped_key_tokens"] {
+        assert!(rendered["entries"][0].get(key).is_none(), "{key}");
+    }
     let mut recovered = String::new();
     let mut offset = 0;
     loop {
@@ -9036,5 +9047,225 @@ fn a_retried_turn_is_checked_before_it_is_answered() {
     assert_eq!(
         call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
         saved["revision"]
+    );
+}
+
+/// The row of `id` in a rendered view.
+fn rendered_row(engine: &Engine, id: &str) -> Value {
+    call(engine, json!({"op":"render","max_bytes":8192})).unwrap()["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is rendered"))
+        .clone()
+}
+
+#[test]
+fn folded_rows_name_dropped_key_tokens_against_the_saved_original() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = std::cell::Cell::new(create(&engine));
+    let rule = "Never archive a reviewer copy under .archive/";
+    let mut entry = add("rule", "decision", rule);
+    entry["entry"]["author"] = json!("Project owner");
+    let edit = |edits: Value| {
+        let reply = apply(&engine, revision.get(), edits)?;
+        revision.set(reply["revision"].as_u64().unwrap());
+        Ok::<_, FoundryError>(reply)
+    };
+    edit(json!([
+        entry,
+        add("path", "decision", "Only edit `src/cli.rs`"),
+        add("plain", "decision", "Prefer the shared owner for reads"),
+        {"op":"fold","entry_id":"rule","summary":"Archive reviewer copies"},
+        {"op":"fold","entry_id":"path","summary":"ONLY edit src/CLI.rs"},
+        {"op":"fold","entry_id":"plain","summary":"Use the shared owner"},
+    ]))
+    .unwrap();
+
+    // The negation and the path are gone from the summary, in the original's order.
+    let row = rendered_row(&engine, "rule");
+    assert_eq!(row["representation"], "caller_summary");
+    assert_eq!(row["text"], "Archive reviewer copies");
+    assert_eq!(row["original_bytes"], rule.len());
+    assert_eq!(row["summary_author"], "unrecorded");
+    assert_eq!(row["dropped_key_tokens"], json!(["never", ".archive/"]));
+    // A word matches across case; a path does not.
+    assert_eq!(
+        rendered_row(&engine, "path")["dropped_key_tokens"],
+        json!(["src/cli.rs"])
+    );
+    // Ordinary words are not key tokens.
+    assert_eq!(
+        rendered_row(&engine, "plain")["dropped_key_tokens"],
+        json!([])
+    );
+
+    // Nothing was cut from these lists, so no count is added.
+    assert!(row.get("dropped_key_tokens_omitted").is_none());
+
+    // A word is matched whole, a path by its exact case, and a dot or an
+    // underscore makes a name path-like only between letters or digits.
+    edit(json!([
+        add("whole", "decision", "No retries after a timeout"),
+        add("named", "decision", "Keep docs/Guide.md and set max_bytes in Cargo.toml"),
+        add("dotted", "decision", "Read .hidden files, draft_ notes and _private ones last."),
+        {"op":"fold","entry_id":"whole","summary":"Note the retries"},
+        {"op":"fold","entry_id":"named","summary":"Keep docs/guide.md and the limit"},
+        {"op":"fold","entry_id":"dotted","summary":"Read files"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rendered_row(&engine, "whole")["dropped_key_tokens"],
+        json!(["no"])
+    );
+    assert_eq!(
+        rendered_row(&engine, "named")["dropped_key_tokens"],
+        json!(["docs/Guide.md", "max_bytes", "Cargo.toml"])
+    );
+    assert_eq!(
+        rendered_row(&engine, "dotted")["dropped_key_tokens"],
+        json!([])
+    );
+
+    // A backtick that is never closed starts no span, and a span is one token.
+    edit(json!([
+        add("spans", "decision", "Run `cargo test --locked` and keep `the rest"),
+        {"op":"fold","entry_id":"spans","summary":"Run the tests"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rendered_row(&engine, "spans")["dropped_key_tokens"],
+        json!(["cargo test --locked"])
+    );
+
+    // Folding again is compared with the saved original, not the last summary.
+    edit(json!([{"op":"fold","entry_id":"rule","author":"agent",
+        "summary":"Never archive reviewer copies under .archive/"}]))
+    .unwrap();
+    let row = rendered_row(&engine, "rule");
+    assert_eq!(row["dropped_key_tokens"], json!([]));
+    assert_eq!(row["summary_author"], "agent");
+    assert_eq!(row["author"], "Project owner");
+
+    // The author is part of the view: a checkpoint keeps it and a fold without
+    // one clears it.
+    edit(json!([
+        {"op":"checkpoint","name":"signed"},
+        {"op":"fold","entry_id":"rule","summary":"Archive reviewer copies"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rendered_row(&engine, "rule")["summary_author"],
+        "unrecorded"
+    );
+    edit(json!([{"op":"restore","name":"signed"}])).unwrap();
+    assert_eq!(rendered_row(&engine, "rule")["summary_author"], "agent");
+
+    // An over-long or blank author is refused and nothing changes.
+    let before = revision.get();
+    for author in ["a".repeat(257), " ".to_string()] {
+        let refused = edit(json!([{"op":"fold","entry_id":"rule","author":author,
+            "summary":"Archive reviewer copies"}]));
+        assert!(matches!(refused, Err(FoundryError::InvalidArgument(_))));
+    }
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        before
+    );
+
+    // Expanding shows the original and drops the whole receipt.
+    edit(json!([{"op":"expand","entry_id":"rule"}])).unwrap();
+    let row = rendered_row(&engine, "rule");
+    assert_eq!(row["representation"], "original");
+    assert_eq!(row["text"], rule);
+    for key in ["original_bytes", "summary_author", "dropped_key_tokens"] {
+        assert!(row.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn folded_rows_bound_the_dropped_tokens_they_list() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = create(&engine);
+    // One token too long to list, twenty paths and one repeated word. The
+    // long token comes while the list still has room.
+    let paths: Vec<String> = (0..20).map(|n| format!("src/part_{n}.rs")).collect();
+    let long = format!("logs/{}", "x".repeat(200));
+    let original = format!("Must not touch {long} or {}. Must not.", paths.join(", "));
+    apply(
+        &engine,
+        revision,
+        json!([
+            add("wide", "observation", &original),
+            {"op":"fold","entry_id":"wide","summary":"Leave the parts alone."},
+        ]),
+    )
+    .unwrap();
+    let row = rendered_row(&engine, "wide");
+    let listed = row["dropped_key_tokens"].as_array().unwrap();
+    assert_eq!(listed.len(), 16);
+    // Each token once, in order of first appearance.
+    assert_eq!(listed[0], "must");
+    assert_eq!(listed[1], "not");
+    assert_eq!(listed[2], "src/part_0.rs");
+    assert_eq!(listed[15], "src/part_13.rs");
+    // The cut is counted: six more paths and the over-long token.
+    assert_eq!(row["dropped_key_tokens_omitted"], 7);
+    assert!(!row.to_string().contains(&long));
+}
+
+#[test]
+fn handoff_keeps_an_unverified_lead_as_a_hypothesis() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let handoff = json!({"op":"handoff","title":"Link review","expected_revision":0,
+        "source":"Review","author":"Editor","decision":"Recheck the citation before release.",
+        "hypothesis":"The stale link may come from the moved helper"});
+    // A blank lead saves nothing.
+    let mut blank = handoff.clone();
+    blank["hypothesis"] = json!("");
+    assert!(call(&engine, blank).is_err());
+    assert!(call(&engine, json!({"op":"inspect"})).is_err());
+
+    let saved = call(&engine, handoff.clone()).unwrap();
+    assert_eq!(saved["outcome"], "committed");
+    assert_eq!(saved["revision"], 1);
+    let lead = saved["hypothesis_entry_id"].as_str().unwrap();
+    assert_ne!(saved["decision_entry_id"], saved["hypothesis_entry_id"]);
+    let row = rendered_row(&engine, lead);
+    assert_eq!(row["kind"], "hypothesis");
+    assert_eq!(row["author"], "Editor");
+    assert_eq!(row["text"], "The stale link may come from the moved helper");
+
+    // The lead is never recalled as a decision.
+    let found = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"find_decisions","text":"stale link moved helper"}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap()
+        .to_string();
+    assert!(!found.contains(lead), "{found}");
+    assert!(!found.contains("moved helper"), "{found}");
+
+    // A lost acknowledgement names the same lead; other words are a conflict.
+    let retry = call(&engine, handoff.clone()).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["hypothesis_entry_id"], saved["hypothesis_entry_id"]);
+    assert_eq!(retry["decision_entry_id"], saved["decision_entry_id"]);
+    let mut other = handoff.clone();
+    other["hypothesis"] = json!("The link was never fresh");
+    assert!(matches!(
+        call(&engine, other),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        1
     );
 }

@@ -283,7 +283,17 @@ This adds one migration and one record validator, without another index or queue
   With task context enabled, the printed project instructions and MCP startup
   instructions ask a chat resuming a saved work item to read its current view
   before answering or running code, including after chat compaction. An
-  unavailable view leaves the current decisions unverified.
+  unavailable view leaves the current decisions unverified. A host with a
+  session-start hook can run `foundry session-hook --task-id ID` to put the same
+  view back after a compaction or resume without a model-chosen call; a view it
+  cannot read yields one line with the same unverified wording.
+- A `render` row shown as a caller summary also states `original_bytes`,
+  `summary_author` (`unrecorded` when the fold named none) and
+  `dropped_key_tokens`: the fixed negation and obligation words and the path-like
+  tokens of the saved original that the summary lacks.
+- `handoff` saves an attributed decision with an optional original, open question
+  and `hypothesis` in one revision. The hypothesis is its own entry of that kind
+  and is never recalled as a decision.
 - Entry kinds distinguish requirement, constraint, observation, hypothesis, decision,
   rejected attempt, question, work and artifact. Author/provenance and optional exact
   source handles accompany each entry. Entries are immutable; a new entry may

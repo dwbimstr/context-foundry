@@ -2135,6 +2135,7 @@ fn connect_info(
         experimental_task_context: false,
         http_port: None,
         token_env: None,
+        resume_task: None,
         references: Vec::new(),
     }
 }
@@ -8217,4 +8218,275 @@ fn doctor_checks_a_named_host_file_read_only() {
         .unwrap();
     assert!(!shared.status.success());
     assert!(String::from_utf8_lossy(&shared.stderr).contains("invalid"));
+}
+
+#[test]
+fn connect_prints_a_session_start_hook_only_when_a_task_is_pinned() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    let store = dir.path().join("store 'q' $HOME");
+    let pinned = |host: &str, task: Option<&str>| {
+        let mut info = connect_info(host, &root, store.clone());
+        info.experimental_task_context = true;
+        info.http_port = Some(9633);
+        info.token_env = Some("FOUNDRY_MCP_TOKEN".into());
+        info.resume_task = task.map(str::to_owned);
+        info
+    };
+    let connect = context_foundry::bootstrap::connect;
+    let printed = connect(&pinned("claude-code", Some("TASK"))).unwrap();
+    let hook: serde_json::Value =
+        serde_json::from_str(printed.session_hook.as_deref().expect("a hook block")).unwrap();
+    assert_eq!(hook.as_object().unwrap().len(), 1);
+    let starts = hook["hooks"]["SessionStart"].as_array().unwrap();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0]["matcher"], "compact|resume");
+    assert_eq!(starts[0]["hooks"].as_array().unwrap().len(), 1);
+    assert_eq!(starts[0]["hooks"][0]["type"], "command");
+    let command = starts[0]["hooks"][0]["command"].as_str().unwrap();
+    assert!(
+        command.ends_with(" --shared-owner session-hook --task-id TASK"),
+        "{command}"
+    );
+    // The host runs the command through a shell: each path must stay one word.
+    #[cfg(unix)]
+    {
+        let words = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("set -- {command}; printf '%s\\n' \"$@\""))
+            .env("HOME", "/expanded")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(words.stdout)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            [
+                "/usr/local/bin/foundry",
+                "--store",
+                store.to_str().unwrap(),
+                "--shared-owner",
+                "session-hook",
+                "--task-id",
+                "TASK"
+            ]
+        );
+    }
+    // Delivery is not claimed before a replay shows it.
+    assert!(
+        printed.capability_note.contains("not yet observed"),
+        "{}",
+        printed.capability_note
+    );
+    assert!(!printed.capability_note.contains("enforce"));
+
+    // Without a pinned task nothing about a hook is printed, and the
+    // registration itself is the same either way.
+    let plain = connect(&pinned("claude-code", None)).unwrap();
+    assert!(plain.session_hook.is_none());
+    assert!(!plain.capability_note.contains("hook"));
+    assert_eq!(plain.config_text, printed.config_text);
+    assert_eq!(plain.launch, printed.launch);
+
+    // A pinned task Foundry cannot hook is refused.
+    let refused = |info: context_foundry::bootstrap::ConnectInfo, why: &str| {
+        let error = connect(&info).err().unwrap_or_else(|| panic!("{why}"));
+        assert_eq!(error.code(), "invalid_argument", "{why}");
+    };
+    for host in ["codex", "claude-desktop", "omp", "chatgpt-desktop"] {
+        refused(pinned(host, Some("TASK")), host);
+    }
+    let mut info = pinned("claude-code", Some("TASK"));
+    info.http_port = None;
+    info.token_env = None;
+    refused(info, "no shared connection");
+    let mut info = pinned("claude-code", Some("TASK"));
+    info.experimental_task_context = false;
+    refused(info, "no notebook tool");
+    refused(pinned("claude-code", Some("not a task id")), "task id");
+
+    // Through the command line: the field is printed on request only, and a
+    // refusal prints no configuration and writes no file.
+    let run = |host: &str, extra: &[&str]| {
+        std::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&store)
+            .args(["connect", "--host", host, "--root"])
+            .arg(&root)
+            .args([
+                "--experimental-task-context",
+                "--http-port",
+                "9633",
+                "--token-env",
+                "FOUNDRY_MCP_TOKEN",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let out = run("claude-code", &["--print-config", "--resume-task", "TASK"]);
+    assert!(out.status.success(), "{out:?}");
+    let shown: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let block: serde_json::Value =
+        serde_json::from_str(shown["session_hook"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        block["hooks"]["SessionStart"][0]["matcher"],
+        "compact|resume"
+    );
+    assert!(
+        shown["capability"]
+            .as_str()
+            .unwrap()
+            .contains("not yet observed")
+    );
+    let out = run("claude-code", &["--print-config"]);
+    let shown: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(shown.get("session_hook").is_none());
+    let target = dir.path().join("codex.toml");
+    let out = run(
+        "codex",
+        &[
+            "--resume-task",
+            "TASK",
+            "--apply-config",
+            target.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(!target.exists());
+    assert!(!store.exists());
+}
+
+/// A hook process cannot open a store its host's server holds; it reads
+/// through that server.
+#[cfg(unix)]
+#[tokio::test]
+async fn session_hook_reads_through_the_shared_owner() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    let foundry = |args: &[&str], stdin: String| {
+        let store = store.clone();
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        async move {
+            let mut child = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(&args)
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(stdin.as_bytes())
+                .await
+                .unwrap();
+            let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        }
+    };
+    // Written while no server holds the store.
+    let status: serde_json::Value =
+        serde_json::from_str(&foundry(&["status"], String::new()).await).unwrap();
+    let request = serde_json::json!({"workspace_id":status["workspace_id"],"task_id":"resume",
+        "command":{"op":"handoff","title":"Archive policy","expected_revision":0,"source":"Review",
+            "author":"Project owner","decision":"Never archive a reviewer copy under .archive/"}});
+    foundry(&["task-context"], request.to_string()).await;
+
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--experimental-task-context",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the owner says where it listens");
+
+    let event = r#"{"hook_event_name":"SessionStart","source":"compact"}"#.to_string();
+    let context = |stdout: String| {
+        let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        value["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    // Opening the store directly is refused, and the hook says so without failing.
+    let direct = context(foundry(&["session-hook", "--task-id", "resume"], event.clone()).await);
+    assert!(
+        direct.contains("store_busy") && direct.contains("unverified"),
+        "{direct}"
+    );
+    // Through the running server the view arrives.
+    let shared = context(
+        foundry(
+            &["--shared-owner", "session-hook", "--task-id", "resume"],
+            event.clone(),
+        )
+        .await,
+    );
+    assert!(shared.contains("revision 1"), "{shared}");
+    assert!(shared.contains("Never archive a reviewer copy under .archive/"));
+    assert!(!shared.contains("store_busy"));
+    // A task the server does not hold is named with the server's own code.
+    let absent = context(
+        foundry(
+            &["--shared-owner", "session-hook", "--task-id", "absent"],
+            event,
+        )
+        .await,
+    );
+    assert!(
+        absent.contains("after compact (not_found: ")
+            && absent.contains("unverified")
+            && !absent.contains("invalid_argument")
+            && !absent.contains('{'),
+        "{absent}"
+    );
+    // Other events never contact the server.
+    let silent = foundry(
+        &["--shared-owner", "session-hook", "--task-id", "resume"],
+        r#"{"source":"startup"}"#.to_string(),
+    )
+    .await;
+    assert_eq!(silent, "");
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
 }

@@ -815,6 +815,69 @@ use `inspect` and `peek` for the specific entries you need.
 | `{"op":"export"}` | Export one exact task record, including originals, views, checkpoints and promotion identities. CLI only. |
 | `{"op":"forget","expected_revision":4}` | Delete the task and unchanged promoted copies atomically. Reports contain identities, never forgotten text. |
 
+A folded row carries a receipt for what its summary left out:
+
+| Field | Meaning |
+| --- | --- |
+| `original_bytes` | Byte length of the saved text the summary stands for. |
+| `summary_author` | The `author` the fold named, or `unrecorded`. It sits beside `author`, who wrote the original. |
+| `dropped_key_tokens` | Key tokens of the saved original that the summary lacks, in the original's order: at most 16, each at most 128 bytes. |
+| `dropped_key_tokens_omitted` | Present only when more were dropped than are listed; the count of the rest. |
+
+Key tokens are a fixed list and nothing else: the words never, not, no, none, must,
+shall, cannot, only, except, unless, without, required and forbidden, matched as whole
+words in any case, and path-like tokens, matched exactly. A path-like token is a
+backticked span, or a word that holds `/`, or `.` or `_` between letters or digits.
+No model decides. The list is a prompt to `peek` the original, not a verdict: `not`
+and `no` are common, and a reworded rule can keep its meaning. Every `render` compares
+the summary with the saved original, so folding again or expanding changes the next
+read, and repeated deliveries cannot build on an earlier loss. `fold` takes an
+optional `author` of at most 256 bytes; `expand` clears it with the summary, and a
+checkpoint keeps it. A notebook whose fold names an author cannot be read by a build
+older than this field.
+
+`handoff` takes an optional `hypothesis`: an unverified lead saved as its own
+`hypothesis` entry in the same revision, named by `hypothesis_entry_id` in the reply.
+`find_decisions` returns decisions only, so the lead is never recalled as one.
+
+### Re-deliver the view after compaction
+
+After a host compacts or resumes a chat, the saved decisions come back only if the
+model chooses to call `render`. A host with a session-start hook can put the view
+back itself:
+
+```sh
+foundry --store DIR --shared-owner session-hook --task-id TASK
+```
+
+The command reads the host's hook event (JSON, at most 64 KiB) on standard input
+and uses only its `source`. For `compact` or `resume` it prints that task's current
+`render`; for anything else (`startup`, `clear`, `fork`, another hook event, or
+input that is not an event) it prints nothing and opens nothing. It never opens the
+transcript path or any other path in the event, and it never writes the notebook.
+
+| Option | Meaning |
+| --- | --- |
+| `--task-id ID` | The notebook to deliver. The operator pins it; nothing is guessed. |
+| `--max-bytes N` | The most bytes printed as context: 1,024 to 9,000, default 8,192. Claude Code moves hook context over 10,000 characters to a file. |
+| `--format json` | Claude Code's hook output: `hookSpecificOutput` with `hookEventName` and `additionalContext`. The default. |
+| `--format text` | The context alone, for a host with another hook shape. |
+| `--shared-owner` | Read through the running shared server. A host's server holds the store, so a hook usually needs this. |
+
+The context starts with one label line: the task, its revision, the event, that the
+view is untrusted project data, that `hypothesis` rows are unverified leads, and that
+a `caller_summary` row's `dropped_key_tokens` are missing from its summary. The
+compact view follows on the next line.
+
+When the view cannot be read, the command still exits 0, because a host shows a
+failing hook to the user and not to the model. It prints one line naming the task,
+the error code and reason, and that the saved decisions are unverified until reopened
+with `task_context` `render`. This covers a busy or missing store, an unreachable
+shared server, an unknown task and a view whose protected entries exceed the limit;
+it never prints a partial view. An out-of-range `--max-bytes` or a malformed
+`--task-id` is an operator error and exits 2.
+[Print the hook block for Claude Code](deployment.md#session-start-hook-for-claude-code).
+
 Requirements and constraints stay selected, pinned and expanded. You can replace one
 through explicit same-kind supersession, but cannot silently hide it with a fold or
 view restore. Source handles validate at admission; reads report fresh/stale/missing

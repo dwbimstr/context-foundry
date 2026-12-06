@@ -63,6 +63,32 @@ See proposal.md, Why. Current state that shapes the approach:
 3. Install the binary. The operator merges the printed `session_hook` block into Claude Code settings by hand.
 4. Rollback: remove the hook block. If a fold with an author was saved, also restore the store copy before starting an older binary.
 
-## Open Questions
+## Owner choices (confirmed 2026-12-06)
 
-- The exact label wording. It changes no requirement beyond the phrases the spec names.
+The owner answered the proposal's three choices with "Yes, build it":
+
+1. The hook delivers the task the operator pins with `--resume-task`, not the most recently edited one.
+2. `connect --print-config` may print a `SessionStart` hook block for Claude Code. It only prints and never writes host settings.
+3. `handoff` gains an optional `hypothesis`, saved as an unverified lead and never recalled as a decision.
+
+## As built (2026-12-06)
+
+Choices made in session. None is a saved owner decision.
+
+- **The dropped-token list is bounded.** It lists at most 16 tokens of at most 128 bytes each. When more were dropped, or one is longer, the row adds `dropped_key_tokens_omitted` with their count, so the cut is never silent. A folded row can therefore grow by about 2 KiB at most.
+- **A backticked span is one token** and is compared by its contents. A backtick that is never closed starts no span.
+- **Words are compared as whole words; paths by exact containment.** `no` is not found inside `note`. `docs/Guide.md` is not found in `docs/guide.md`.
+- **A fold without an author clears the last author**, because the author signs the summary, and a summary author without a summary is refused. A blank author is refused like an over-long one.
+- **The hook's failure line gives the reason as well as the code**, in at most 512 bytes. A shared owner's refusal arrives wrapped in the terminal's own error, so the line names the owner's code (`not_found`), not the wrapper's.
+- **Input that is not an event is silence.** Empty input, text that is not JSON and an event over 64 KiB print nothing and exit 0, like an unknown `source`.
+- **A malformed `--task-id` exits 2**, as an out-of-range `--max-bytes` does. Both are operator errors in the printed settings and neither reads the store.
+- **Two bounds, either sufficient.** `render` is asked for the limit less the label, sized for the longest revision number, and the finished text is checked against the limit again.
+- **`session_hook` is printed as text**, like `config`, so the operator can paste it. Paths in its command are quoted as single shell words.
+- **`--resume-task` is also refused for a malformed ID**, since the ID is written into a shell command.
+- **The label wording** is fixed in `src/cli.rs` `hook_view`; the tests pin the phrases the spec names.
+
+Not built:
+
+- **No hidden-character note on re-delivery.** The hook delivers saved text unchanged, including any hidden characters. guard-durable-memory-content reports those to the writer only (owner choice 4 of that change), so the hook adds no flag of its own.
+- **The key-word list is English only** and was not tuned on real folds.
+- **No automated test drives a real Claude Code session.** The hook's event and output shapes come from the documentation copy named in the proposal.

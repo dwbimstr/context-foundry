@@ -51,8 +51,8 @@ boundaries and existing authorization; do not ask again for already selected wor
   A `moved_link` row means the rule's bytes are unchanged at a new position; its link
   is still not fresh. Use `reconfirm_link` only on the operator's explicit request.
 - When asked to save a handoff, `task_context` with `op: handoff` records
-  an attributed decision and optional original, open question and source handles
-  in one revision. Use `render` for a bounded readback.
+  an attributed decision and optional original, open question, unverified
+  `hypothesis` and source handles in one revision. Use `render` for a bounded readback.
 - When OMP mounts MCP tools as shell commands, read the mounted tool's
   `--help` before its first call. Pass the complete request with `-j`, for example
   `-j '{"workspace_id":"…","task_id":"…","command":{"op":"change_brief","reader_view":true}}' | jq .`.
