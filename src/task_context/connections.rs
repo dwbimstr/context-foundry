@@ -510,7 +510,7 @@ impl Suggestions {
             // The wording did identify a rule. Nothing more is asked of the
             // operator, so the feature-name question below stays out as well.
             [] if !withheld.is_empty() => Some(
-                "A matching saved rule was withheld because its code link needs review. `reconfirm_link` resolves a moved link.".into(),
+                "A matching saved rule was withheld because its code link needs review. `reconfirm_link` resolves a moved or comment-only link.".into(),
             ),
             [] if self.discovery.as_ref().is_some_and(|d| d.weak_wording) => Some(
                 "Which feature or rule do you mean? The passages share too little of your question to identify a decision.".into(),

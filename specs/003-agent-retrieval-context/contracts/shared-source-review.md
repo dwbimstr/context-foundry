@@ -175,8 +175,15 @@ Spec 007 owns admission and routes each retrieval to the handle's workspace.
 A notebook entry's source link names a byte range in one version of a file,
 so an indexed edit anywhere in that file makes the link stale. When a link is
 written, the entry records the length, digest and first bytes of the linked
-span. A later write to the same notebook records them for earlier links
-that are still fresh, at most 32 a write and only while the record has room.
+span. For a span of a Rust file it also records a code digest: the count,
+SHA-256 and first of the span's code tokens, which are the leaves of its
+syntax tree without ordinary comments and whitespace. A doc comment and a
+string, raw string, byte string or char literal each count as one token of
+their whole text. No code digest is recorded when the file does not parse
+cleanly, when an edge of the span falls inside a token or a comment, or when
+the span holds no code token. A later write to the same notebook records the
+span for earlier links that are still fresh, and the code digest for fresh
+Rust links that lack one, at most 32 a write and only while the record has room.
 A captured original saved before this record existed never gains one. A
 stale link without that record is `unanchored`, and Foundry cannot say what
 became of its bytes.
@@ -185,8 +192,16 @@ For a recorded span, compare its bytes with the complete current indexed
 file at the link's path. `moved` means they occur exactly once, at the cited
 offsets or elsewhere. The link then reports `current_handle` and the current
 `lines`. The cited line numbers are not kept. `repeated` means more than one
-occurrence, including overlaps, and no occurrence is chosen. `changed` means
-none. `unchecked` means the search reached its work limit first. `inspect`,
+occurrence, including overlaps, and no occurrence is chosen. `comment_only`
+means the bytes do not occur and exactly one run of the current file's code
+tokens has the recorded code digest: comments or layout changed and the code
+did not. The link reports `current_handle`, from the run's first to its last
+token, and `lines`. `changed` means the bytes do not occur and the link is not
+`comment_only`. That includes a link without a code digest, a file that is
+not Rust or no longer parses cleanly, no matching run or more than one, and a
+token search that reached the work limit; an edited string literal, doc
+comment, attribute or identifier is a code change. `unchecked` means the
+byte search reached its work limit first. `inspect`,
 `render`, a `source_review` claim and the `withheld` list of `find_decisions`
 report this state in `bytes` beside the link's `stale` status. A link whose
 file has left the index has status `missing` and no `bytes`. A stale link
@@ -199,13 +214,15 @@ alone and adds `link_detail: "omitted_for_max_bytes"`. The marker counts
 against the budget; when the plain view and its marker do not fit, `render`
 refuses. The live task view drops the marker with the detail.
 
-A moved link is still stale and authorizes nothing. Its rule stays out of
-decision candidates, and every operation that requires a fresh link still
-refuses it. On a `context` or `retrieve` read and in `diff_impact`, a
-selected decision, constraint or requirement whose moved bytes overlap the
-delivered range has a `gov:` row with status `moved_link`. The row quotes the
-rule and gives `source_link`, `current_handle` and `lines`. It is not
-attached to whatever now occupies the cited offsets. Repeated, changed,
+A moved link is still stale and authorizes nothing, and so is a
+comment-only link. Its rule stays out of decision candidates, and every
+operation that requires a fresh link still refuses it. An earlier
+confirmation does not make it fresh. On a `context` or `retrieve` read and in
+`diff_impact`, a selected decision, constraint or requirement whose moved
+bytes overlap the delivered range has a `gov:` row with status `moved_link`;
+one whose comment-only code overlaps it has status `comment_only_link`. The
+row quotes the rule and gives `source_link`, `current_handle` and `lines`. It
+is not attached to whatever now occupies the cited offsets. Repeated, changed,
 unchecked and unanchored links keep a `stale_link` row at their cited
 offsets, without a quote.
 
@@ -213,7 +230,10 @@ offsets, without a quote.
 the link's `handle` and an author, and a change consumes a notebook revision.
 Nothing re-confirms a link automatically. For a moved link it records the
 handle of the same bytes at the current file hash with basis
-`identical_bytes`. An optional `to` must equal that handle. For a repeated,
+`identical_bytes`. An optional `to` must equal that handle. For a
+comment-only link it records the handle of the unchanged code with basis
+`identical_tokens`, and the recorded span becomes that of the current bytes;
+an optional `to` must equal that handle too. For a repeated,
 changed, unchecked, unanchored or missing link the operator supplies `to`, a
 fresh handle that passes the checks of a new citation and may name another
 path for a renamed file. The basis is `operator_selected` and the recorded

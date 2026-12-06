@@ -49,6 +49,16 @@ fn create(engine: &Engine) -> u64 {
 fn add(id: &str, kind: &str, text: &str) -> Value {
     json!({"op":"add","entry":{"id":id,"kind":kind,"text":text,"author":"sandbox operator","provenance":"synthetic task interaction","source_links":[]}})
 }
+/// The code digest an anchor stores for a Rust span with these code tokens:
+/// each token's length as eight little-endian bytes, then its text.
+fn code_digest(tokens: &[&str]) -> Value {
+    let mut bytes = Vec::new();
+    for token in tokens {
+        bytes.extend((token.len() as u64).to_le_bytes());
+        bytes.extend(token.as_bytes());
+    }
+    json!({"count":tokens.len(),"sha256":context_foundry::digest(&bytes),"head":tokens[0]})
+}
 fn apply(engine: &Engine, revision: u64, edits: Value) -> Result<Value, FoundryError> {
     call(
         engine,
@@ -1734,9 +1744,10 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             instructions.contains(r#"{"op":"render","max_bytes":8192}"#),
             enabled
         );
-        // A moved rule is quoted on a read, so the reader is told it is not yet renewed.
+        // A followed rule is quoted on a read, so the reader is told it is not yet renewed.
         assert_eq!(
             instructions.contains("moved_link")
+                && instructions.contains("a comment_only_link row that only comments or layout changed in its code; either link is still not fresh")
                 && instructions.contains("reconfirm_link only on the operator's explicit request"),
             enabled
         );
@@ -7115,6 +7126,580 @@ async fn a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed(
     client.cancel().await.unwrap();
 }
 
+#[tokio::test]
+async fn comment_only_links_follow_unchanged_code() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let rule = "fn archive_guard(limit: u32) -> bool {\n    let text = \"http://kept\";\n    limit != 0 && text.len() > 3\n}";
+    // The code tokens of `rule`: every leaf of its syntax tree, a literal whole.
+    let tokens = [
+        "fn",
+        "archive_guard",
+        "(",
+        "limit",
+        ":",
+        "u32",
+        ")",
+        "->",
+        "bool",
+        "{",
+        "let",
+        "text",
+        "=",
+        "\"http://kept\"",
+        ";",
+        "limit",
+        "!=",
+        "0",
+        "&&",
+        "text",
+        ".",
+        "len",
+        "(",
+        ")",
+        ">",
+        "3",
+        "}",
+    ];
+    let code = code_digest(&tokens);
+    let anchor = |span: &str| {
+        let mut end = span.len().min(48);
+        while !span.is_char_boundary(end) {
+            end -= 1;
+        }
+        json!({"len":span.len(),"sha256":context_foundry::digest(span.as_bytes()),"head":&span[..end]})
+    };
+    // Longer than a linked span and the bytes before it, so no old range reaches a new one.
+    let note = "// A note longer than the first function and the linked one together, so that no cited range reaches where the code is now.\n";
+    let doc = "/// Guards the archive.\n";
+    let guarded = format!("fn first() {{}}\n{rule}\nfn tail() {{}}\n");
+    let remark = |text: &str| rule.replace("{\n    let", &format!("{{\n    // {text}\n    let"));
+    let commented = remark("reviewed in March");
+    let with = |span: &str| guarded.replace(rule, span);
+    let plain = "// A plain note before the guard.\n";
+    let markdown = "# Release\n\nShip only after review.\n";
+    // Each file as first indexed, the span linked in it, and the file after
+    // the first and the second edit.
+    let files: Vec<(&str, String, String, String, String)> = vec![
+        (
+            "comment",
+            guarded.clone(),
+            rule.into(),
+            format!("{note}{}", with(&commented)),
+            format!("{note}{}", with(&remark("reviewed in April"))),
+        ),
+        (
+            "indent",
+            guarded.clone(),
+            rule.into(),
+            with(&rule.replace("\n    ", "\n\t\t")),
+            String::new(),
+        ),
+        (
+            "string",
+            guarded.clone(),
+            rule.into(),
+            with(&rule.replace("http://kept", "http://moved")),
+            String::new(),
+        ),
+        (
+            "doc",
+            with(&format!("{doc}{rule}")),
+            format!("{doc}{rule}"),
+            with(&format!("/// Guards the archive, always.\n{rule}")),
+            String::new(),
+        ),
+        (
+            "broken",
+            guarded.clone(),
+            rule.into(),
+            format!("{}fn broken( {{\n", with(&commented)),
+            String::new(),
+        ),
+        (
+            "copies",
+            guarded.clone(),
+            rule.into(),
+            format!("{}{}\n", with(&commented), remark("a copy")),
+            String::new(),
+        ),
+        (
+            "operator",
+            guarded.clone(),
+            rule.into(),
+            with(&rule.replace("!=", "<=")),
+            String::new(),
+        ),
+        (
+            "inside",
+            format!("{plain}{rule}\n"),
+            format!("{}{rule}", &plain[5..]),
+            String::new(),
+            String::new(),
+        ),
+        (
+            "notes",
+            markdown.into(),
+            "Ship only after review.".into(),
+            String::new(),
+            String::new(),
+        ),
+        (
+            "confirmed",
+            guarded.clone(),
+            rule.into(),
+            format!("{note}{guarded}"),
+            format!("{note}{}", with(&commented)),
+        ),
+        (
+            "undigested",
+            guarded.clone(),
+            rule.into(),
+            String::new(),
+            String::new(),
+        ),
+        (
+            "unfollowed",
+            guarded.clone(),
+            rule.into(),
+            with(&commented),
+            String::new(),
+        ),
+    ];
+    let entry = |id: &str| files.iter().position(|(file, ..)| *file == id).unwrap();
+    let path = |id: &str| match id {
+        "notes" => "notes.md".to_owned(),
+        id => format!("{id}.rs"),
+    };
+    // The newest edit of each file up to `phase`.
+    let body = |id: &str, phase: usize| {
+        let (_, first, _, second, third) = &files[entry(id)];
+        [first, second, third][..=phase]
+            .iter()
+            .rev()
+            .find(|body| !body.is_empty())
+            .unwrap()
+            .to_string()
+    };
+    let index = |phase: usize| {
+        for (id, ..) in &files {
+            std::fs::write(e.root.join(path(id)), body(id, phase)).unwrap();
+        }
+        assert!(
+            Command::new(BIN)
+                .arg("--store")
+                .arg(&e.store)
+                .arg("index")
+                .arg(&e.root)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    // A handle for `span` where it occurs in the file as indexed now.
+    let handle = |engine: &Engine, id: &str, phase: usize, span: &str| {
+        let start = body(id, phase).find(span).unwrap();
+        context_foundry::SourceHandle {
+            workspace_id: e.wid.clone(),
+            path: path(id),
+            sha256: engine.source(&path(id)).unwrap().unwrap().hash,
+            start: start as u64,
+            end: (start + span.len()) as u64,
+        }
+        .to_v2()
+    };
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    index(0);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let cited: Vec<String> = files
+        .iter()
+        .map(|(id, _, span, ..)| handle(&engine, id, 0, span))
+        .collect();
+    let edits: Vec<Value> = files
+        .iter()
+        .zip(&cited)
+        .map(|((id, ..), link)| {
+            let text = match *id {
+                "comment" => sealed.to_owned(),
+                id => format!("Keep the {id} guard as reviewed."),
+            };
+            // A constraint is what a finishing review would advise on.
+            let kind = match *id {
+                "indent" => "constraint",
+                _ => "decision",
+            };
+            let mut entry = add(id, kind, &text);
+            entry["entry"]["source_links"] = json!([link]);
+            entry
+        })
+        .collect();
+    let r = apply(&engine, create(&engine), json!(edits)).unwrap()["revision"].clone();
+    let stored = |engine: &Engine| {
+        call(engine, json!({"op":"export"})).unwrap()["record"]["entries"].clone()
+    };
+    // A whole Rust function is recorded with the digest of its code tokens.
+    let digested = {
+        let mut anchor = anchor(rule);
+        anchor["code"] = code.clone();
+        anchor
+    };
+    let written = stored(&engine);
+    assert_eq!(
+        written[entry("comment")]["link_state"],
+        json!([{"anchor":digested}])
+    );
+    // A doc comment is one more code token.
+    let doc_anchor = &written[entry("doc")]["link_state"][0]["anchor"];
+    assert_eq!(doc_anchor["code"]["count"], tokens.len() + 1);
+    assert!(
+        doc_anchor["code"]["head"]
+            .as_str()
+            .unwrap()
+            .starts_with("/// Guards the archive."),
+        "{doc_anchor}"
+    );
+    // A span that starts inside a comment and a span of Markdown keep the plain anchor.
+    for id in ["inside", "notes"] {
+        assert_eq!(
+            written[entry(id)]["link_state"],
+            json!([{"anchor":anchor(&files[entry(id)].2)}]),
+            "{id}"
+        );
+    }
+    drop(engine);
+    // Two links as a build before code digests wrote them.
+    let rewrite = |change: &dyn Fn(&mut Value)| {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let raw = table
+                .get("investigation")
+                .unwrap()
+                .unwrap()
+                .value()
+                .to_owned();
+            let mut record: Value = serde_json::from_str(&raw).unwrap();
+            change(&mut record);
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    };
+    rewrite(&|record| {
+        for id in ["undigested", "unfollowed"] {
+            let anchor = &mut record["entries"][entry(id)]["link_state"][0]["anchor"];
+            assert!(anchor.as_object_mut().unwrap().remove("code").is_some());
+        }
+    });
+    index(1);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    // The next write gives a fresh link its code digest and leaves a stale one alone.
+    let r = apply(
+        &engine,
+        r.as_u64().unwrap(),
+        json!([add("later", "work", "Unrelated note.")]),
+    )
+    .unwrap()["revision"]
+        .clone();
+    let backfilled = stored(&engine);
+    assert_eq!(
+        backfilled[entry("undigested")]["link_state"],
+        json!([{"anchor":digested}])
+    );
+    assert_eq!(
+        backfilled[entry("unfollowed")]["link_state"],
+        json!([{"anchor":anchor(rule)}])
+    );
+    assert_eq!(backfilled[entry("comment")], written[entry("comment")]);
+
+    let stale =
+        |id: &str, bytes: &str| json!({"handle":cited[entry(id)],"status":"stale","bytes":bytes});
+    let fresh = |id: &str| json!({"handle":cited[entry(id)],"status":"fresh"});
+    let followed = |id: &str, bytes: &str, current: &str, lines: &str| {
+        let mut link = stale(id, bytes);
+        link["current_handle"] = json!(current);
+        link["lines"] = json!({"current":lines});
+        link
+    };
+    let current = handle(&engine, "comment", 1, &commented);
+    let reindented = handle(&engine, "indent", 1, &rule.replace("\n    ", "\n\t\t"));
+    let moved = handle(&engine, "confirmed", 1, rule);
+    let shown = vec![
+        followed("comment", "comment_only", &current, "3-7"),
+        followed("indent", "comment_only", &reindented, "2-5"),
+        // The text after `//` in a string literal is code.
+        stale("string", "changed"),
+        stale("doc", "changed"),
+        // A file that no longer parses is never read as comment-only.
+        stale("broken", "changed"),
+        // Two runs of the same code are never chosen between.
+        stale("copies", "changed"),
+        stale("operator", "changed"),
+        fresh("inside"),
+        fresh("notes"),
+        followed("confirmed", "moved", &moved, "3-6"),
+        fresh("undigested"),
+        // An anchor without a code digest cannot tell a comment from code.
+        stale("unfollowed", "changed"),
+        Value::Null,
+    ];
+    let links = |view: &Value| -> Vec<Value> {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["source_links"].get(0).cloned().unwrap_or(Value::Null))
+            .collect()
+    };
+    assert_eq!(
+        links(&call(&engine, json!({"op":"inspect"})).unwrap()),
+        shown
+    );
+    assert_eq!(
+        links(&call(&engine, json!({"op":"render","max_bytes":16384})).unwrap()),
+        shown
+    );
+    // A comment-only link authorizes nothing: the rule is withheld and named with its state.
+    let ask = |engine: &Engine, text: &str| {
+        engine
+            .task_context(
+                &task_context::parse(
+                    json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+                )
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+    let question =
+        "May sealed ledgers leave the vault before two custodians countersign the export?";
+    let found = ask(&engine, question);
+    assert_eq!(found["candidates"], json!([]));
+    assert_eq!(
+        found["withheld"],
+        json!([{"task_id":"investigation","title":"Repair a retry policy","entry_id":"comment","kind":"decision",
+            "links":[shown[0]]}])
+    );
+    assert!(!found.to_string().contains("custodians"));
+    let review = |engine: &Engine, revision: &Value| {
+        call(engine, json!({"op":"review","expected_revision":revision,"paths":[],"finishing":true,"max_bytes":8192})).unwrap()
+    };
+    // A review counts the comment-only constraint as stale and gives no advice from it.
+    let reviewed = review(&engine, &r);
+    assert_eq!(reviewed["stale"], 1);
+    assert_eq!(
+        reviewed["advice"].as_array().unwrap().len(),
+        1,
+        "{reviewed}"
+    );
+    assert_eq!(reviewed["advice"][0]["entry_id"], "later");
+    let uses = |engine: &Engine, revision: &Value| {
+        call(
+            engine,
+            json!({"op":"decision_uses","entry_id":"comment","expected_revision":revision}),
+        )
+    };
+    assert!(matches!(uses(&engine, &r), Err(FoundryError::StaleHandle)));
+    let renew = |engine: &Engine, id: &str, revision: &Value, to: Option<&str>| {
+        let mut cmd = json!({"op":"reconfirm_link","expected_revision":revision,"entry_id":id,
+            "handle":cited[entry(id)],"author":"Records lead"});
+        if let Some(to) = to {
+            cmd["to"] = json!(to);
+        }
+        call(engine, cmd)
+    };
+    // A changed operator is code: nothing is followed.
+    for id in ["operator", "string", "unfollowed"] {
+        let refused = renew(&engine, id, &r, None).unwrap_err();
+        assert!(
+            matches!(&refused, FoundryError::InvalidArgument(m) if m.starts_with("link is changed:")),
+            "{id}: {refused:?}"
+        );
+    }
+    // A moved link is confirmed as before; its comments change later.
+    let renewed = renew(&engine, "confirmed", &r, None).unwrap();
+    assert_eq!(renewed["link"]["basis"], "identical_bytes");
+    let r = renewed["revision"].clone();
+    // Each read names the bytes it asks for at the current hash.
+    let reads = [
+        (
+            current.clone(),
+            Some(("comment", "comment_only_link", "3-7")),
+        ),
+        // Other bytes now lie at the offsets the rule was cited at.
+        (
+            context_foundry::SourceHandle {
+                workspace_id: e.wid.clone(),
+                path: path("comment"),
+                sha256: engine.source(&path("comment")).unwrap().unwrap().hash,
+                start: guarded.find(rule).unwrap() as u64,
+                end: (guarded.find(rule).unwrap() + rule.len()) as u64,
+            }
+            .to_v2(),
+            None,
+        ),
+        (
+            reindented.clone(),
+            Some(("indent", "comment_only_link", "2-5")),
+        ),
+        (
+            handle(&engine, "operator", 1, &rule.replace("!=", "<=")),
+            Some(("operator", "stale_link", "")),
+        ),
+        (
+            handle(&engine, "unfollowed", 1, &commented),
+            Some(("unfollowed", "stale_link", "")),
+        ),
+    ];
+    assert!(note.len() > guarded.find(rule).unwrap() + rule.len());
+    drop(engine);
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    for (read, governed) in reads {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("retrieve")
+                    .with_arguments(json!({"handle":read}).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let text = result.content[0].as_text().unwrap().text.clone();
+        let rows: Vec<Value> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("gov: "))
+            .map(|row| serde_json::from_str(row).unwrap())
+            .collect();
+        let Some((id, status, lines)) = governed else {
+            assert!(rows.is_empty(), "{read}: {text}");
+            continue;
+        };
+        assert_eq!(rows.len(), 1, "{read}: {text}");
+        let row = &rows[0];
+        assert_eq!(row["entry_id"], id);
+        assert_eq!(row["status"], status, "{id}");
+        assert_eq!(row["source_link"], cited[entry(id)]);
+        if status == "comment_only_link" {
+            let quote = match id {
+                "comment" => sealed.to_owned(),
+                id => format!("Keep the {id} guard as reviewed."),
+            };
+            assert_eq!(row["quote"], quote);
+            assert_eq!(row["current_handle"], read);
+            assert_eq!(row["lines"], json!({"current":lines}));
+        } else {
+            for absent in ["quote", "current_handle", "lines"] {
+                assert!(row.get(absent).is_none(), "{row}");
+            }
+        }
+    }
+    client.cancel().await.unwrap();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    // The operator cannot point a comment-only link at other bytes.
+    let before = stored(&engine);
+    let elsewhere = handle(&engine, "comment", 1, "fn first() {}");
+    let refused = renew(&engine, "comment", &r, Some(&elsewhere)).unwrap_err();
+    assert!(
+        matches!(&refused, FoundryError::InvalidArgument(m) if m.contains(&current) && m.contains("omit `to`")),
+        "{refused:?}"
+    );
+    assert_eq!(stored(&engine), before);
+    // One explicit confirmation follows the unchanged code and records its new bytes.
+    let renewed = renew(&engine, "comment", &r, None).unwrap();
+    assert_eq!(renewed["outcome"], "committed");
+    assert_eq!(
+        renewed["link"],
+        json!({"cited":cited[0],"previous":cited[0],"handle":current,
+            "basis":"identical_tokens","lines":{"current":"3-7"}})
+    );
+    let confirmed_at = renewed["revision"].clone();
+    let after = stored(&engine);
+    let mut reanchored = anchor(&commented);
+    reanchored["code"] = code.clone();
+    assert_eq!(
+        after[0]["link_state"],
+        json!([{"anchor":reanchored,"confirmed":[{"handle":current,"author":"Records lead",
+            "revision":confirmed_at,"basis":"identical_tokens"}]}])
+    );
+    let mut unchanged = after[0].clone();
+    unchanged["link_state"] = before[0]["link_state"].clone();
+    assert_eq!(unchanged, before[0]);
+    assert_eq!(
+        after.as_array().unwrap()[1..],
+        before.as_array().unwrap()[1..]
+    );
+    let view = call(&engine, json!({"op":"render","max_bytes":16384})).unwrap();
+    assert_eq!(
+        links(&view)[0],
+        json!({"handle":current,"status":"fresh","cited":cited[0],"confirmed_by":"Records lead",
+            "confirmed_revision":confirmed_at,"basis":"identical_tokens"})
+    );
+    assert!(uses(&engine, &confirmed_at).is_ok());
+    drop(engine);
+    // Comments change again: each confirmed link is stale once more and keeps who confirmed it.
+    index(2);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let again = links(&call(&engine, json!({"op":"render","max_bytes":16384})).unwrap());
+    assert_eq!(
+        again[0],
+        json!({"handle":current,"status":"stale","bytes":"comment_only",
+            "current_handle":handle(&engine, "comment", 2, &remark("reviewed in April")),
+            "lines":{"current":"3-7"},"cited":cited[0],"confirmed_by":"Records lead",
+            "confirmed_revision":confirmed_at,"basis":"identical_tokens"})
+    );
+    assert_eq!(
+        again[entry("confirmed")],
+        json!({"handle":moved,"status":"stale","bytes":"comment_only",
+            "current_handle":handle(&engine, "confirmed", 2, &commented),
+            "lines":{"current":"3-7"},"cited":cited[entry("confirmed")],"confirmed_by":"Records lead",
+            "confirmed_revision":r,"basis":"identical_bytes"})
+    );
+    assert!(matches!(
+        uses(&engine, &confirmed_at),
+        Err(FoundryError::StaleHandle)
+    ));
+    drop(engine);
+    // A stored code digest that could not have been written is refused, not read.
+    for (field, bad) in [
+        ("count", json!(0)),
+        // More tokens than the span has bytes.
+        ("count", json!(rule.len() + 1)),
+        ("sha256", json!("abc")),
+        ("head", json!("")),
+        ("head", json!("x".repeat(49))),
+    ] {
+        rewrite(&|record| {
+            record["entries"][entry("indent")]["link_state"][0]["anchor"]["code"][field] =
+                bad.clone();
+        });
+        let engine = Engine::open_existing(&e.store).unwrap();
+        let refused = call(&engine, json!({"op":"inspect"}))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("task_context record failed validation"),
+            "{field}: {refused}"
+        );
+        drop(engine);
+        rewrite(&|record| {
+            record["entries"][entry("indent")]["link_state"][0]["anchor"]["code"] = code.clone();
+        });
+    }
+    let engine = Engine::open_existing(&e.store).unwrap();
+    assert!(call(&engine, json!({"op":"inspect"})).is_ok());
+}
+
 #[test]
 fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     let e = env();
@@ -7150,7 +7735,24 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
         call(engine, json!({"op":"export"})).unwrap()["record"]["entries"].clone()
     };
     let written = stored(&engine);
-    let anchor = json!({"len":rule.len(),"sha256":context_foundry::digest(rule.as_bytes()),"head":&rule[..48]});
+    let code = code_digest(&[
+        "fn",
+        "archive_guard",
+        "(",
+        "record",
+        ":",
+        "&",
+        "Record",
+        ")",
+        "->",
+        "bool",
+        "{",
+        "record",
+        ".",
+        "approved",
+        "}",
+    ]);
+    let anchor = json!({"len":rule.len(),"sha256":context_foundry::digest(rule.as_bytes()),"head":&rule[..48],"code":code});
     assert_eq!(written[0]["link_state"], json!([{"anchor":anchor}]));
     assert_eq!(written[1]["link_state"], written[0]["link_state"]);
     assert!(written[2].get("link_state").is_none());
@@ -7866,7 +8468,27 @@ fn reconfirmation_never_guesses_and_refuses_what_it_cannot_follow() {
         )
     };
     let cited = |id: &str| handle(&format!("{id}.rs"), &source, rule);
-    let anchor = |span: &str| json!({"len":span.len(),"sha256":context_foundry::digest(span.as_bytes()),"head":&span[..48]});
+    let anchor = |span: &str| {
+        let field = span.rsplit('.').next().unwrap().trim_end_matches(" }");
+        let code = code_digest(&[
+            "fn",
+            "archive_guard",
+            "(",
+            "record",
+            ":",
+            "&",
+            "Record",
+            ")",
+            "->",
+            "bool",
+            "{",
+            "record",
+            ".",
+            field,
+            "}",
+        ]);
+        json!({"len":span.len(),"sha256":context_foundry::digest(span.as_bytes()),"head":&span[..48],"code":code})
+    };
     let ids = ["changed", "legacy", "kept", "bare"];
     let edits: Vec<Value> = ids
         .iter()

@@ -2,6 +2,7 @@
 //! redb transaction. Task entries are not indexed or used for training. Explicit
 //! promotion uses the existing memory index; no transcript capture or host rewriting.
 use crate::store::{self, META, SOURCES};
+use crate::syntax::{CodeTokens, has_code_tokens, rust_code_tokens};
 use crate::{Control, Engine, FResult, FoundryError};
 use redb::{ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition};
 use serde::{Deserialize, Serialize};
@@ -501,6 +502,22 @@ struct Anchor {
     sha256: String,
     /// The span's first bytes, cut at a character boundary.
     head: String,
+    /// The span's code tokens, when the file is Rust and they are certain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code: Option<CodeDigest>,
+}
+/// A span's code tokens: its syntax leaves without ordinary comments and
+/// whitespace. A span whose bytes changed and whose tokens did not was edited
+/// in comments or layout only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CodeDigest {
+    count: u64,
+    /// SHA-256 over each token's length, as eight little-endian bytes, and
+    /// its text: `a b` and `ab` differ.
+    sha256: String,
+    /// The first token, cut like an anchor's head.
+    head: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -508,26 +525,75 @@ struct Confirmation {
     handle: String,
     author: String,
     revision: u64,
-    /// `identical_bytes`, `operator_selected` or `fresh_bytes`.
+    /// `identical_bytes`, `identical_tokens`, `operator_selected` or `fresh_bytes`.
     basis: String,
 }
 const ANCHOR_HEAD_BYTES: usize = 48;
 const MAX_CONFIRMATIONS: usize = 8;
+/// The first bytes of `text` an anchor keeps, cut at a character boundary.
+fn anchor_head(text: &str) -> &str {
+    let mut end = text.len().min(ANCHOR_HEAD_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+/// The code tokens of the files one request or write reads, by path: a file
+/// is parsed at most once.
+#[derive(Default)]
+struct TokenCache(BTreeMap<String, Option<CodeTokens>>);
+impl TokenCache {
+    fn of(&mut self, path: &str, body: &str) -> Option<&CodeTokens> {
+        self.0
+            .entry(path.to_owned())
+            .or_insert_with(|| rust_code_tokens(path, body))
+            .as_ref()
+    }
+}
+impl CodeDigest {
+    /// The digest of the non-empty run `run` of `tokens`.
+    fn of(body: &str, tokens: &CodeTokens, run: std::ops::Range<usize>) -> Self {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for index in run.clone() {
+            let (start, end) = tokens.range(index);
+            hasher.update(((end - start) as u64).to_le_bytes());
+            hasher.update(&body.as_bytes()[start..end]);
+        }
+        let (start, end) = tokens.range(run.start);
+        Self {
+            count: run.len() as u64,
+            sha256: crate::lower_hex(&hasher.finalize()),
+            head: anchor_head(&body[start..end]).to_owned(),
+        }
+    }
+}
 impl Anchor {
     /// An empty span has no bytes to find again.
     fn of(span: &str) -> Option<Self> {
         if span.is_empty() {
             return None;
         }
-        let mut end = span.len().min(ANCHOR_HEAD_BYTES);
-        while !span.is_char_boundary(end) {
-            end -= 1;
-        }
         Some(Self {
             len: span.len() as u64,
             sha256: crate::digest(span.as_bytes()),
-            head: span[..end].to_owned(),
+            head: anchor_head(span).to_owned(),
+            code: None,
         })
+    }
+    /// [`Anchor::of`] for `span` of the file at `path`, with its code digest
+    /// when the file's tokens are certain and neither edge of the span cuts one.
+    fn cited(
+        path: &str,
+        body: &str,
+        span: std::ops::Range<usize>,
+        parsed: &mut TokenCache,
+    ) -> Option<Self> {
+        let mut anchor = Self::of(&body[span.clone()])?;
+        anchor.code = parsed
+            .of(path, body)
+            .and_then(|tokens| Some(CodeDigest::of(body, tokens, tokens.within(span)?)));
+        Some(anchor)
     }
 }
 impl StoredEntry {
@@ -852,6 +918,13 @@ impl Task {
                     || a.head.is_empty()
                     || a.head.len() > ANCHOR_HEAD_BYTES
                     || a.head.len() as u64 > a.len
+                    || a.code.as_ref().is_some_and(|c| {
+                        c.count == 0
+                            || c.count > a.len
+                            || !crate::is_lower_hex(&c.sha256, 64)
+                            || c.head.is_empty()
+                            || c.head.len() > ANCHOR_HEAD_BYTES
+                    })
             }) || state.confirmed.len() > MAX_CONFIRMATIONS
             {
                 return Err(bad());
@@ -864,7 +937,10 @@ impl Task {
                     || c.revision > self.revision
                     || !matches!(
                         c.basis.as_str(),
-                        "identical_bytes" | "operator_selected" | "fresh_bytes"
+                        "identical_bytes"
+                            | "identical_tokens"
+                            | "operator_selected"
+                            | "fresh_bytes"
                     )
                 {
                     return Err(bad());
@@ -879,8 +955,9 @@ impl Task {
         Ok(())
     }
     /// Anchor the links of earlier entries that have no anchor yet, as in a
-    /// notebook written before anchors existed. Only a link that is fresh in
-    /// this write transaction is anchored; captured originals are left alone.
+    /// notebook written before anchors existed, and give a Rust link's anchor
+    /// the code digest it lacks. Only a link that is fresh in this write
+    /// transaction is described; captured originals are left alone.
     /// `room` is what the encoded record may still grow by: an anchor that
     /// does not fit ends the pass, so a nearly full notebook keeps the ones
     /// that did and reconstructs at most one source for nothing.
@@ -893,23 +970,43 @@ impl Task {
         // Each anchor reconstructs one source of up to 2 MiB; later writes continue.
         let mut budget = 32;
         let mut changed = false;
+        let mut parsed = TokenCache::default();
         'entries: for item in &mut self.entries[..earlier] {
             let links = item.entry.source_links.len();
-            if (0..links).all(|i| item.link_anchor(i).is_some()) || item.entry.is_captured_source()
-            {
+            if item.entry.is_captured_source() {
                 continue;
             }
+            // A link is described when it has no anchor, or when its anchor
+            // lacks the code digest a Rust file can give it.
+            let wanted = |item: &StoredEntry, i: usize, handle: &str| -> FResult<bool> {
+                Ok(match item.link_anchor(i) {
+                    None => true,
+                    Some(anchor) => {
+                        anchor.code.is_none()
+                            && has_code_tokens(&store::HandleRef::parse(handle)?.path)
+                    }
+                })
+            };
             let handles: Vec<String> = item.link_handles().map(str::to_owned).collect();
             for (i, handle) in handles.iter().enumerate() {
                 if budget == 0 {
                     break 'entries;
                 }
-                if item.link_anchor(i).is_some() {
+                if !wanted(item, i, handle)? {
                     continue;
                 }
+                let known = item.link_anchor(i).cloned();
                 // The file digest is compared before any chunk is read.
                 let anchor = match store::verified_link_span(tx, &self.workspace_id, handle) {
-                    Ok((body, span)) => Anchor::of(&body[span]),
+                    Ok((body, span)) => {
+                        // A span that stays uncertain is read again by each
+                        // write, so the read counts whether or not it helps.
+                        if known.is_some() {
+                            budget -= 1;
+                        }
+                        let path = store::HandleRef::parse(handle)?.path;
+                        Anchor::cited(&path, &body, span, &mut parsed)
+                    }
                     Err(
                         FoundryError::StaleHandle
                         | FoundryError::NotFound
@@ -918,6 +1015,13 @@ impl Task {
                     ) => None,
                     Err(error) => return Err(error),
                 };
+                // A code digest is added only to the anchor of the same bytes.
+                let anchor = anchor.filter(|found| {
+                    known.as_ref().is_none_or(|known| {
+                        found.code.is_some()
+                            && (found.len, &found.sha256) == (known.len, &known.sha256)
+                    })
+                });
                 if anchor.is_none() {
                     continue;
                 }
@@ -929,7 +1033,9 @@ impl Task {
                     break 'entries;
                 }
                 room -= cost;
-                budget -= 1;
+                if known.is_none() {
+                    budget -= 1;
+                }
                 item.link_state = state;
                 changed = true;
             }
@@ -938,7 +1044,8 @@ impl Task {
     }
     /// The explicit, attributed edit that makes a link whose file changed
     /// fresh again. `Entry` keeps the citation; the confirmed handle and its
-    /// author go to `link_state`. Bytes found intact exactly once are followed;
+    /// author go to `link_state`. Bytes found intact exactly once are followed,
+    /// and so is code found unchanged exactly once apart from its comments;
     /// anything else needs the operator's own `to`. Returns the link for the
     /// reply and whether the notebook changed.
     fn reconfirm_link(
@@ -994,7 +1101,8 @@ impl Task {
                 ));
             }
             link["handle"] = json!(previous);
-            let anchor = Anchor::of(&body[span.clone()]);
+            let path = store::HandleRef::parse(&previous)?.path;
+            let anchor = Anchor::cited(&path, &body, span.clone(), &mut TokenCache::default());
             if item.link_anchor(i).is_some() || anchor.is_none() {
                 return Ok((link, false));
             }
@@ -1014,24 +1122,36 @@ impl Task {
                 // A damaged source cannot be searched; `to` may still name other bytes.
                 Err(FoundryError::CorruptSource(_)) => "unchecked",
                 Err(error) => return Err(error),
-                Ok(Some((source, body))) => match locate_anchor(&body, anchor) {
-                    Located::Moved(at) => {
-                        moved = Some(relocated(&cited, &source, &body, at, anchor).0);
-                        "moved"
+                Ok(Some((meta, body))) => {
+                    let mut source = LinkedSource {
+                        meta,
+                        body,
+                        tokens: None,
+                    };
+                    let located = source.locate(&cited.path, anchor);
+                    if let Some((bytes, range)) = located.place(anchor) {
+                        let basis = match bytes {
+                            "moved" => "identical_bytes",
+                            _ => "identical_tokens",
+                        };
+                        let found = relocated(&cited, &source.meta, &source.body, range).0;
+                        moved = Some((found, basis));
                     }
-                    Located::Repeated => "repeated",
-                    Located::Changed => "changed",
-                    Located::Unchecked => "unchecked",
-                },
+                    located.bytes()
+                }
             },
         };
         let (new, basis) = match (moved, to) {
-            (Some(found), Some(to)) if to != found => {
+            (Some((found, basis)), Some(to)) if to != found => {
+                let what = match basis {
+                    "identical_bytes" => "the linked bytes moved intact to",
+                    _ => "the linked code is unchanged apart from comments at",
+                };
                 return Err(invalid(&format!(
-                    "the linked bytes moved intact to {found}; omit `to` or pass that handle"
+                    "{what} {found}; omit `to` or pass that handle"
                 )));
             }
-            (Some(found), _) => (found, "identical_bytes"),
+            (Some(found), _) => found,
             (None, Some(to)) => (to.to_owned(), "operator_selected"),
             (None, None) => {
                 return Err(invalid(&format!(
@@ -1043,9 +1163,12 @@ impl Task {
         let (body, span) = store::verified_link_span(tx, &workspace, &new)?;
         item.link_state.resize_with(links, LinkState::default);
         let state = &mut item.link_state[i];
-        if basis == "operator_selected" {
+        // Followed bytes are the anchored ones; any other basis records the new span.
+        if basis != "identical_bytes" {
+            let path = store::HandleRef::parse(&new)?.path;
             state.anchor = Some(
-                Anchor::of(&body[span.clone()]).ok_or_else(|| invalid("`to` names no bytes"))?,
+                Anchor::cited(&path, &body, span.clone(), &mut TokenCache::default())
+                    .ok_or_else(|| invalid("`to` names no bytes"))?,
             );
         }
         // The citation itself stays in `Entry`, so the oldest confirmation can go.
@@ -1466,12 +1589,14 @@ fn anchored_links(
     workspace: &str,
     links: &[String],
 ) -> FResult<Vec<LinkState>> {
+    let mut parsed = TokenCache::default();
     let states = links
         .iter()
         .map(|handle| {
             let (body, span) = store::verified_link_span(tx, workspace, handle)?;
+            let path = store::HandleRef::parse(handle)?.path;
             Ok(LinkState {
-                anchor: Anchor::of(&body[span]),
+                anchor: Anchor::cited(&path, &body, span, &mut parsed),
                 confirmed: Vec::new(),
             })
         })
@@ -1487,17 +1612,42 @@ fn anchored_links(
 enum Located {
     /// The only place the anchored bytes occur, which may be where they were cited.
     Moved(usize),
+    /// The anchored bytes are gone and their code tokens occur exactly once,
+    /// from the first to the last byte of this range.
+    CommentOnly(std::ops::Range<usize>),
     Repeated,
     Changed,
     /// The search stopped at its work cap before it could decide.
     Unchecked,
 }
+impl Located {
+    /// The `bytes` state a stale link reports.
+    fn bytes(&self) -> &'static str {
+        match self {
+            Self::Moved(_) => "moved",
+            Self::CommentOnly(_) => "comment_only",
+            Self::Repeated => "repeated",
+            Self::Changed => "changed",
+            Self::Unchecked => "unchecked",
+        }
+    }
+    /// Where the linked code is now, for the two states that found it once.
+    fn place(&self, anchor: &Anchor) -> Option<(&'static str, std::ops::Range<usize>)> {
+        match self {
+            Self::Moved(at) => Some((self.bytes(), *at..*at + anchor.len as usize)),
+            Self::CommentOnly(range) => Some((self.bytes(), range.clone())),
+            _ => None,
+        }
+    }
+}
+/// Candidate positions one search tries before it stops undecided.
+const MAX_HEAD_HITS: usize = 4096;
+/// Bytes one search hashes before it stops undecided.
+const MAX_HASHED_BYTES: usize = 8 * 1024 * 1024;
 
 /// Find an anchor's bytes in the current body. Repeated bytes are never
 /// guessed, and only bytes with the anchored digest count as found.
 fn locate_anchor(body: &str, anchor: &Anchor) -> Located {
-    const MAX_HEAD_HITS: usize = 4096;
-    const MAX_HASHED_BYTES: usize = 8 * 1024 * 1024;
     let len = usize::try_from(anchor.len).unwrap_or(usize::MAX);
     if len == 0 || anchor.head.is_empty() || anchor.head.len() > len {
         return Located::Unchecked;
@@ -1526,6 +1676,40 @@ fn locate_anchor(body: &str, anchor: &Anchor) -> Located {
         }
     }
     found.map_or(Located::Changed, Located::Moved)
+}
+
+/// Find the one run of code tokens with the recorded digest: the bytes from
+/// its first to its last token. `None` for no such run, for more than one,
+/// and for a search that reached the limits of [`locate_anchor`]; none of
+/// those says that only comments changed.
+fn locate_code(
+    body: &str,
+    tokens: &CodeTokens,
+    code: &CodeDigest,
+) -> Option<std::ops::Range<usize>> {
+    let count = usize::try_from(code.count)
+        .ok()
+        .filter(|count| *count > 0)?;
+    let (mut found, mut hits, mut hashed) = (None, 0usize, 0usize);
+    for first in 0..(tokens.len() + 1).saturating_sub(count) {
+        let (start, end) = tokens.range(first);
+        if anchor_head(&body[start..end]) != code.head {
+            continue;
+        }
+        let last = tokens.range(first + count - 1).1;
+        hits += 1;
+        hashed += last - start;
+        if hits > MAX_HEAD_HITS || hashed > MAX_HASHED_BYTES {
+            return None;
+        }
+        if CodeDigest::of(body, tokens, first..first + count).sha256 == code.sha256 {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(start..last);
+        }
+    }
+    found
 }
 
 /// The cheap freshness of each effective link: `handle` and `status` only,
@@ -1558,9 +1742,31 @@ fn source_links(tx: &redb::ReadTransaction, item: &StoredEntry) -> FResult<Vec<V
 /// reconstructs and hashes a whole file on every call.
 #[derive(Default)]
 struct LinkSources {
-    bodies: BTreeMap<String, Option<(store::SourceMeta, String)>>,
+    bodies: BTreeMap<String, Option<LinkedSource>>,
     bytes: usize,
     located: usize,
+}
+/// One linked file as indexed now, and its code tokens once a link needs them.
+struct LinkedSource {
+    meta: store::SourceMeta,
+    body: String,
+    /// Parsed at most once, and only after a byte search found nothing.
+    tokens: Option<Option<CodeTokens>>,
+}
+impl LinkedSource {
+    /// [`locate_anchor`]; bytes that are gone are then looked for as
+    /// unchanged code. The byte search keeps its meaning and runs first.
+    fn locate(&mut self, path: &str, anchor: &Anchor) -> Located {
+        let located = locate_anchor(&self.body, anchor);
+        let (Located::Changed, Some(code)) = (&located, &anchor.code) else {
+            return located;
+        };
+        self.tokens
+            .get_or_insert_with(|| rust_code_tokens(path, &self.body))
+            .as_ref()
+            .and_then(|tokens| locate_code(&self.body, tokens, code))
+            .map_or(Located::Changed, Located::CommentOnly)
+    }
 }
 impl LinkSources {
     /// Bodies read per request. A link into a file past this stays unchecked.
@@ -1571,7 +1777,7 @@ impl LinkSources {
         &mut self,
         tx: &redb::ReadTransaction,
         path: &str,
-    ) -> FResult<Option<&(store::SourceMeta, String)>> {
+    ) -> FResult<Option<&mut LinkedSource>> {
         if !self.bodies.contains_key(path) {
             let read = if self.bytes < Self::BYTES {
                 match crate::boundary::source_in(tx, path) {
@@ -1584,9 +1790,14 @@ impl LinkSources {
                 None
             };
             self.bytes += read.as_ref().map_or(0, |(_, body)| body.len());
+            let read = read.map(|(meta, body)| LinkedSource {
+                meta,
+                body,
+                tokens: None,
+            });
             self.bodies.insert(path.to_owned(), read);
         }
-        Ok(self.bodies[path].as_ref())
+        Ok(self.bodies.get_mut(path).and_then(Option::as_mut))
     }
 }
 
@@ -1605,17 +1816,16 @@ fn line_range(body: &str, start: usize, end: usize) -> String {
     )
 }
 
-/// Where anchored bytes found at `at` are in the file as indexed now: their
-/// handle at its hash, and their lines. The cited version of the file is no
-/// longer stored, so the lines it was cited at are not known.
+/// Where linked code found at `found` is in the file as indexed now: its
+/// handle at the file's hash, and its lines. The cited version of the file is
+/// no longer stored, so the lines it was cited at are not known.
 fn relocated(
     cited: &store::HandleRef,
     source: &store::SourceMeta,
     body: &str,
-    at: usize,
-    anchor: &Anchor,
+    found: std::ops::Range<usize>,
 ) -> (String, Value) {
-    let end = at + anchor.len as usize;
+    let (at, end) = (found.start, found.end);
     let handle = store::HandleRef {
         path: cited.path.clone(),
         start: at as u64,
@@ -1648,17 +1858,16 @@ fn located_links(
                     let cited = store::HandleRef::parse(handle)?;
                     match sources.body(tx, &cited.path)? {
                         None => "unchecked",
-                        Some((source, body)) => match locate_anchor(body, anchor) {
-                            Located::Moved(at) => {
-                                let (current, lines) = relocated(&cited, source, body, at, anchor);
+                        Some(source) => {
+                            let located = source.locate(&cited.path, anchor);
+                            if let Some((_, range)) = located.place(anchor) {
+                                let (current, lines) =
+                                    relocated(&cited, &source.meta, &source.body, range);
                                 link["current_handle"] = json!(current);
                                 link["lines"] = lines;
-                                "moved"
                             }
-                            Located::Repeated => "repeated",
-                            Located::Changed => "changed",
-                            Located::Unchecked => "unchecked",
-                        },
+                            located.bytes()
+                        }
                     }
                 }
             };
@@ -2934,6 +3143,7 @@ mod tests {
             len: 7,
             sha256: crate::digest(b"aaaaXYZ"),
             head: "aaaa".into(),
+            code: None,
         };
         assert_eq!(locate_anchor("aaaaaXYZ", &cited), Located::Moved(1));
         assert_eq!(locate_anchor("ababa", &anchor("aba")), Located::Repeated);
@@ -2976,5 +3186,77 @@ mod tests {
         let rule = format!("{}X", "a".repeat(1024 * 1024));
         let body = format!("{}{rule}", "a".repeat(16));
         assert_eq!(locate_anchor(&body, &anchor(&rule)), Located::Unchecked);
+    }
+
+    #[test]
+    fn code_is_found_only_as_one_run_of_identical_tokens() {
+        let rule = "fn guard() -> bool {\n    true\n}";
+        let cite = |path: &str, body: &str, span: &str| {
+            let at = body.find(span).unwrap();
+            Anchor::cited(path, body, at..at + span.len(), &mut TokenCache::default())
+        };
+        let anchor = cite("a.rs", rule, rule).unwrap();
+        assert_eq!(anchor.len, rule.len() as u64);
+        let code = anchor.code.unwrap();
+        assert_eq!((code.count, code.head.as_str()), (9, "fn"));
+        let find = |body: &str, code: &CodeDigest| {
+            let tokens = rust_code_tokens("a.rs", body)?;
+            locate_code(body, &tokens, code).map(|found| body[found].to_owned())
+        };
+        let noted = rule.replace("{\n", "{\n    // why\n");
+        assert_eq!(find(rule, &code).as_deref(), Some(rule));
+        assert_eq!(
+            find(&format!("fn first() {{}}\n{noted} // end\n"), &code),
+            Some(noted.clone())
+        );
+        assert_eq!(
+            find("fn guard()->bool{true}", &code).as_deref(),
+            Some("fn guard()->bool{true}")
+        );
+        // No run, two runs, and a run cut short at the end of the file.
+        assert_eq!(find(&rule.replace("true", "false"), &code), None);
+        assert_eq!(find(&format!("{rule}\n{noted}\n"), &code), None);
+        assert_eq!(find("fn guard() -> bool", &code), None);
+        assert_eq!(find("", &code), None);
+        // The same texts cut at other places are other tokens.
+        let joined = cite("a.rs", "fn a() { b && c; }", "b && c").unwrap();
+        assert_eq!(find("fn a() { b & &c; }", &joined.code.unwrap()), None);
+
+        // A long first token is kept as its first bytes and still found.
+        let doc = format!("/// x{}\nfn a() {{}}", "é".repeat(40));
+        let long = cite("a.rs", &doc, &doc).unwrap().code.unwrap();
+        assert_eq!(long.head.len(), ANCHOR_HEAD_BYTES - 1);
+        assert_eq!(find(&format!("// moved\n{doc}"), &long), Some(doc.clone()));
+
+        // What is uncertain when cited has no code digest and keeps its bytes.
+        let plain = "// note\nfn a() {}\n";
+        for (path, body, span) in [
+            ("a.md", rule, rule),
+            ("a.rs", plain, "note\nfn a() {}"),
+            ("a.rs", plain, "// note"),
+            ("a.rs", plain, "n a() {}"),
+            ("a.rs", "fn broken( {\nfn a() {}\n", "fn a() {}"),
+        ] {
+            let anchor = cite(path, body, span).unwrap();
+            assert_eq!(anchor, Anchor::of(span).unwrap(), "{path}: {span}");
+        }
+
+        // The token search stops at the byte search's candidate limit.
+        let other = |n: usize| "fn f() {}\n".repeat(n);
+        let found = |n: usize| find(&format!("{}{rule}\n", other(n)), &code);
+        assert_eq!(found(MAX_HEAD_HITS - 1).as_deref(), Some(rule));
+        assert_eq!(found(MAX_HEAD_HITS), None);
+        let zero = CodeDigest {
+            count: 0,
+            ..code.clone()
+        };
+        assert_eq!(find(rule, &zero), None);
+        // And at its limit on hashed bytes: each candidate here hashes 4,000.
+        let long = "fn g() {}\n".repeat(400);
+        let wide = cite("a.rs", &long, long.trim_end()).unwrap().code.unwrap();
+        let found = |n: usize| find(&format!("{}{long}", other(n)), &wide);
+        assert_eq!(found(1000).as_deref(), Some(long.trim_end()));
+        assert!(3000 * long.trim_end().len() > MAX_HASHED_BYTES);
+        assert_eq!(found(3000), None);
     }
 }

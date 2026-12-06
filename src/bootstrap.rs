@@ -710,7 +710,7 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
 - When asked to switch desktop stores, use desktop_store describe and select
   only the requested location. Open a new chat for the new binding and verify
   its status and saved decision. Existing chats retain their original binding.
-- Before reindexing an edited file, diff_impact compares the named working paths to the admitted snapshot. Cite governing entries and distinguish syntax candidates from compiler references. A gov: stale_link on a source read needs review. A moved_link row means the rule's bytes are unchanged at a new position; its link is still not fresh. Use task_context reconfirm_link only on the operator's explicit request.
+- Before reindexing an edited file, diff_impact compares the named working paths to the admitted snapshot. Cite governing entries and distinguish syntax candidates from compiler references. A gov: stale_link on a source read needs review. A moved_link row means the rule's bytes are unchanged at a new position, and a comment_only_link row that only comments or layout changed in its code; either link is still not fresh. Use task_context reconfirm_link only on the operator's explicit request.
 - When asked to save a handoff, task_context handoff saves an attributed decision, original, open question and unverified hypothesis together. Reopen the notebook with render.
 - For “what changed since my last review?”, start with workspace task_context and
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit

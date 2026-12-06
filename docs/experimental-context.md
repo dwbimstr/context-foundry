@@ -887,13 +887,18 @@ against the indexed snapshot. A retained observation remains historical evidence
 its linked source changes. Unindexed disk edits are not silently certified fresh.
 
 Any indexed edit to a linked file makes the link `stale`. On `inspect` and `render`,
-a stale link adds `bytes`: `moved`, `repeated`, `changed`, `unchecked` or `unanchored`.
-A moved link also gives `current_handle` and `lines` with the current line range,
-for example `{"handle":"…","status":"stale","bytes":"moved","current_handle":"…","lines":{"current":"3-5"}}`.
-It is still stale, and its rule stays out of `find_decisions` candidates. A lookup
+a stale link adds `bytes`: `moved`, `comment_only`, `repeated`, `changed`, `unchecked`
+or `unanchored`. A moved link also gives `current_handle` and `lines` with the current
+line range, for example
+`{"handle":"…","status":"stale","bytes":"moved","current_handle":"…","lines":{"current":"3-5"}}`.
+So does a `comment_only` link: a link into a Rust file whose code tokens are unchanged
+and occur once, with only comments or layout edited. A changed doc comment or string
+literal is a code change, and anything uncertain reads `changed`.
+Either link is still stale, and its rule stays out of `find_decisions` candidates. A lookup
 that matches the rule names it under `withheld`. `reconfirm_link` replies with the
 link's `cited`, `previous` and new `handle`, its `basis` (`identical_bytes` for moved
-bytes, `operator_selected` with `to`) and current `lines`. A re-confirmed link then
+bytes, `identical_tokens` for a comment-only link, `operator_selected` with `to`) and
+current `lines`. A re-confirmed link then
 reports the new handle with `cited`, `confirmed_by`, `confirmed_revision` and `basis`;
 `inspect` adds the `confirmed` history. Send it through the MCP owner or the
 local-store CLI. The shared-owner and `--worktree-of` CLI permit reads only. A

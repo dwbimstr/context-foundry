@@ -10,6 +10,7 @@
 //! budget, which indexing names as a failure ([`index`]).
 
 mod calls;
+mod code_tokens;
 mod extract;
 mod forest;
 mod imports;
@@ -20,6 +21,7 @@ mod tiling;
 mod tokens;
 use calls::{PythonImportAliases, call_language, indexed_assertion_call};
 pub(crate) use calls::{assertion_call, call_name, call_target, python_import_aliases};
+pub(crate) use code_tokens::{CodeTokens, has_code_tokens, rust_code_tokens};
 use extract::tree_units;
 use forest::forest;
 use imports::import_keys;

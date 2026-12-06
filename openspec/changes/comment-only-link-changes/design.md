@@ -139,6 +139,40 @@ cited (or last confirmed) bytes.
 - [Cost per read] → at most one parse per linked file per request, inside the
   existing 8 MiB and 64-link bounds.
 
+## As built, 2026-12-06
+
+Choices made in session; none is a saved owner decision.
+
+- **Where a comment-only span ends.** `current_handle` runs from the first to the
+  last code token. A comment or blank line at either edge of the cited span is left
+  outside it, so a re-confirmed link can be a few bytes narrower than the citation.
+- **The digest's exact form** is SHA-256 over each token's length as eight
+  little-endian bytes followed by its text. Two tests compute it independently, so a
+  change of form fails them.
+- **The gap check has no known trigger.** With literals and doc comments taken
+  whole, no source that parses cleanly leaves a byte outside a token or a comment
+  that is not ASCII whitespace; the grammar rejects a no-break space as a parse
+  error. The check guards a grammar change, such as a node that hides part of its
+  text, and is tested directly on hand-made ranges.
+- **Four slashes.** `//// text` is an ordinary comment, as in the compiler.
+- **Backfill cost.** A fresh Rust link whose span stays uncertain (it starts inside a
+  comment, or its file does not parse) is read again by each later write. Each such
+  read counts against the 32-a-write budget whether or not it adds a digest, and a
+  file is parsed once per write. A link that gains a digest keeps its recorded bytes;
+  the digest is added only when the recomputed length and SHA-256 equal the stored ones.
+- **A validity bound.** A stored code digest with more tokens than the span has bytes
+  is refused, with the zero count, bad digest and empty or over-long first token.
+- **The refusal for a different `to`** reads "the linked code is unchanged apart from
+  comments at HANDLE; omit `to` or pass that handle".
+- **The lookup hint.** The `find_decisions` clarification for a withheld rule now says
+  `reconfirm_link` resolves "a moved or comment-only link".
+- **`diff_impact`** shows the new row without its own code: it lists the rows of
+  `Engine::governing_entries`. No test covers it for a comment-only link.
+- **The replay's control** follows the task: the scratch checkout starts at
+  `48885e4^`, before `reconfirm_link` existed, and moves to the change's commit, so
+  the control link to `located_links` crosses real rewrites and the link to
+  `Engine::store_location_id` crosses only the added comment.
+
 ## Migration Plan
 
 Ship on the experimental branch with the gates. Existing anchors gain the code
