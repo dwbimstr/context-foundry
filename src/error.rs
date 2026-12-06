@@ -39,6 +39,10 @@ pub enum FoundryError {
     },
     InvalidArgument(String),
     UnsupportedMode(String),
+    /// A memory or notebook write carried a credential-shaped value
+    /// (`content_guard`): up to eight `(request field, rule)` pairs, never
+    /// the value. Nothing was written. An invalid input (CLI exit 2).
+    SensitiveContent(Vec<(String, &'static str)>),
     WrongWorkspace,
     WorkspaceUnbound,
     NotFound,
@@ -165,6 +169,7 @@ impl FoundryError {
         match self {
             Self::InvalidArgument(_) => "invalid_argument",
             Self::UnsupportedMode(_) => "unsupported_mode",
+            Self::SensitiveContent(_) => "sensitive_content",
             Self::WrongWorkspace => "wrong_workspace",
             Self::WorkspaceUnbound => "workspace_unbound",
             Self::NotFound => "not_found",
@@ -217,6 +222,7 @@ impl FoundryError {
         match self {
             Self::InvalidArgument(_)
             | Self::UnsupportedMode(_)
+            | Self::SensitiveContent(_)
             | Self::InvalidRange
             | Self::EmptyLineSelection(_)
             | Self::ArtifactUnavailable(_)
@@ -236,6 +242,17 @@ impl FoundryError {
         match self {
             Self::InvalidArgument(m) => format!("invalid argument: {m}"),
             Self::UnsupportedMode(m) => format!("unsupported mode: {m}"),
+            Self::SensitiveContent(found) => {
+                let named: Vec<String> = found
+                    .iter()
+                    .map(|(field, rule)| format!("{field} ({rule})"))
+                    .collect();
+                format!(
+                    "write refused, nothing was saved: credential-shaped value in {}. \
+                     Remove it and send the write again.",
+                    named.join(", ")
+                )
+            }
             Self::WrongWorkspace => "handle belongs to a different workspace".into(),
             Self::WorkspaceUnbound => "store is not bound to a workspace".into(),
             Self::NotFound => "source not found".into(),

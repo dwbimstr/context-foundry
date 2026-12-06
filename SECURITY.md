@@ -34,6 +34,20 @@ consuming model ignores malicious prose, nor does it sanitize arbitrary prose se
 or PII. Filename and private-key-marker exclusions are narrow deny rules. Choose the
 indexed workspace and ignore rules accordingly.
 
+Writes to project memory and task notebooks pass one more narrow rule. A write whose
+text holds one of twelve prefixed credential shapes is refused whole with
+`sensitive_content`, which names the rule and the request field and never the value:
+`private-key`, `aws-access-token`, `github-pat`, `github-fine-grained-pat`,
+`github-oauth`, `github-app-token`, `github-refresh-token`, `gitlab-pat`,
+`slack-bot-token`, `anthropic-api-key`, `huggingface-access-token` and
+`npm-access-token`. Nothing is redacted or rewritten. This is a leak guard for known
+shapes. It is not a rights or consent check, and it does not find other keys,
+passwords in prose or PII. Records saved before the rule existed are not scanned and
+are still read and exported as stored. A write that holds invisible tag characters,
+bidirectional controls or a zero-width character inside a word is saved unchanged, and
+its reply carries a count in `content_flags`; later readers are not shown that flag.
+[Rule source](src/content_guard.rs).
+
 Use an owner-private location for stores and exported datasets. Filesystem permissions
 and disk encryption remain the operator's responsibility. There is no encryption-at-rest
 layer, user authentication system or multi-tenant isolation. Candidate bytes are read

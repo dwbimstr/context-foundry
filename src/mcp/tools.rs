@@ -127,6 +127,22 @@ impl Clone for FoundryMcp {
     }
 }
 
+/// Refusal for any memory or notebook write on a `--memory-read-only` owner.
+const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-read-only)";
+
+/// `memory` on a read-only owner: the three reading operations and no write.
+const READ_ONLY_MEMORY: &str = "Explicit project memory records, read-only on this owner. get (id, workspace_id) returns one record, search (query, workspace_id) finds records, and archive_status (id, workspace_id) reports the current copy with its full approval receipt. Every write is refused.";
+
+/// `task_context` on a read-only owner: the reading commands and no write.
+const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks, read-only on this owner: every reading command answers and every write is refused. Supply workspace_id and task_id at the top level, alongside command. Get the workspace ID from status.
+Notebook reader view: {"workspace_id":"WORKSPACE","task_id":"NOTEBOOK","command":{"op":"change_brief","reader_view":true}}
+Workspace catch-up: {"workspace_id":"WORKSPACE","command":{"op":"list","recent":true}}
+Other examples below show the inner command only.
+Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority.
+Single meeting/spec brief (what changed, what can proceed or needs approval, why): find the notebook with find_decisions in the operator's words (more_matches names it), then on it send {"op":"change_brief","reader_view":true}; add memory_id for a copy the operator names (find it with memory op search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support; cite originals (supports use zero-based indices). Actions are derived labels. copy gives guard status, approval revision and reviewer as facts, never permission (the full approval receipt, with provenance, is in memory archive_status). Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists (a conflict means restart without after_id); otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review). Reopen a quoted original by task_id and entry_id with peek. include_code adds handles for retrieval.
+Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. An entry whose relies_on_status is not current is unsettled: name it and quote relies_on_now (the decision that stands now) before acting on it; show each disagreements row to the operator; other entries can proceed. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
+On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision. For a question across notebooks, workspace {"op":"source_review","text":"<question>"} quotes changed and surviving support; follow next_after_id. connections finds earlier promises for an entry. Reopen a saved proposal by its task_id with proposal_impact."#;
+
 #[tool_router]
 impl FoundryMcp {
     pub(crate) fn new(state: Arc<Shared>) -> Self {
@@ -238,6 +254,21 @@ impl FoundryMcp {
         }
         if state.no_memory {
             tool_router.remove_route("memory");
+        }
+        if state.memory_read_only {
+            // Reads and writes share a tool name, so the tools stay listed;
+            // their descriptions name no write and say why one is refused.
+            for (name, description) in [
+                ("memory", READ_ONLY_MEMORY),
+                ("task_context", READ_ONLY_TASK_CONTEXT),
+            ] {
+                if let Some(route) = tool_router.map.get_mut(name) {
+                    route.attr.description = Some(description.into());
+                    if let Some(annotations) = &mut route.attr.annotations {
+                        annotations.read_only_hint = Some(true);
+                    }
+                }
+            }
         }
         Self {
             tool_router,
@@ -1481,6 +1512,9 @@ impl FoundryMcp {
         // What this owner offers, from the same launch facts `for_session`
         // reads to build the tool list (no store or model work).
         outcome["capabilities"] = self.capabilities();
+        if self.state.memory_read_only {
+            outcome["memory_access"] = serde_json::json!("read_only");
+        }
         #[cfg(feature = "semantic")]
         if let Some(slot) = &self.state.decision_semantic {
             outcome["decision_semantic"] = serde_json::json!(match slot {
@@ -1540,23 +1574,14 @@ For a proposed change use workspace propose_change with verbatim text, author an
                 "task export uses CLI".into(),
             )));
         }
-        let read = matches!(
-            request.command,
-            crate::task_context::Command::List { .. }
-                | crate::task_context::Command::ReviewBrief { .. }
-                | crate::task_context::Command::FindDecisions { .. }
-                | crate::task_context::Command::SourceReview { .. }
-                | crate::task_context::Command::ChangeBrief { .. }
-                | crate::task_context::Command::ProposalImpact {}
-                | crate::task_context::Command::DecisionUses { .. }
-                | crate::task_context::Command::Connections { .. }
-                | crate::task_context::Command::Search { .. }
-                | crate::task_context::Command::Advise { .. }
-                | crate::task_context::Command::Review { .. }
-                | crate::task_context::Command::Inspect {}
-                | crate::task_context::Command::Peek { .. }
-                | crate::task_context::Command::Render { .. }
-        );
+        // One classification (`Command::writes`) decides the engine slot
+        // here, the read-only refusal and the content guard.
+        let read = !request.command.writes();
+        if self.state.memory_read_only && !read {
+            return Ok(foundry_error_result(&FoundryError::UnsupportedMode(
+                READ_ONLY_REFUSAL.into(),
+            )));
+        }
         #[cfg(feature = "semantic")]
         let fallback = self.state.decision_semantic.clone();
         Ok(self
@@ -1623,6 +1648,11 @@ For a proposed change use workspace propose_change with verbatim text, author an
             Ok(request) => request,
             Err(e) => return Ok(foundry_error_result(&e)),
         };
+        if self.state.memory_read_only && request.writes() {
+            return Ok(foundry_error_result(&FoundryError::UnsupportedMode(
+                READ_ONLY_REFUSAL.into(),
+            )));
+        }
         // Memory lives only in the primary (writable) store (007): every
         // operation runs on engine 0, and a reference root's workspace ID is
         // `wrong_workspace` at the engine's scope check.

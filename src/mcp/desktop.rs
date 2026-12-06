@@ -176,6 +176,7 @@ impl Stores {
                 root: original.root.clone(),
                 budget: original.budget.clone(),
                 no_memory: original.no_memory,
+                memory_read_only: original.memory_read_only,
                 experimental_behavior_context: original.experimental_behavior_context,
                 experimental_task_context: true,
                 retrieval_trace_dir: None,

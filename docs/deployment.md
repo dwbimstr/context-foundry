@@ -336,6 +336,27 @@ on an eligible title-blind miss. The client checks their meaning and current
 support. A busy or unavailable worker leaves the ordinary clarification path
 available. [Contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision) · [Desktop receipt](validation.md#native-title-blind-decision-recovery-in-chatgpt--2026-11-26).
 
+### Memory options at launch
+
+`foundry mcp` takes one of two options that limit what its clients can do with
+project memory and notebooks. Neither touches stored records, and they cannot be
+combined (the launch exits with status 2).
+
+| Option | Reads | Writes | Tool list |
+|---|---|---|---|
+| `--no-memory` | `memory` and `include_memory` are unavailable | `promote` and `archive_copy` are refused | `memory` is removed |
+| `--memory-read-only` | `memory` `get`, `search` and `archive_status`, `context` with `include_memory`, and every reading `task_context` command answer as usual | every memory write and every writing `task_context` command is refused with `unsupported_mode` | unchanged; the `memory` and `task_context` descriptions name no write |
+
+Use `--memory-read-only` for a worker or a second client that should consult saved
+decisions without recording any. `status` then reports `memory_access: "read_only"`.
+The option applies to every client of that owner, including terminal commands routed
+through it with `--shared-owner`. One store has one owner, so one launch cannot give
+some clients write access and others read-only access; give a worker its own read-only
+owner on a copy of the store. The direct CLI is the operator's own surface and is not
+limited by the option, but it needs the store, so it runs while the owner is stopped.
+Source indexing, `diff_impact` and source reads are unaffected.
+[Receipt](validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06).
+
 ## Ecosystem readiness disposition — 2026-10-01
 
 The reported predecessor availability and call failures were accepted observations,

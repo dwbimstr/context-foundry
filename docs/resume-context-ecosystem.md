@@ -14,13 +14,22 @@ Rust `impl`, its methods and syntax-based caller and test candidates.
 Both ordinary code reads returned the same current restore requirement.
 [Installed repair and fresh-chat replay](validation.md#rust-impl-comparisons-on-the-everyday-project-owner--2026-12-03).
 
-**Updated 2026-12-04.** This section owns current status. Dated entries below
+**Updated 2026-12-06.** This section owns current status. Dated entries below
 record the scope and limitations of each run.
 
 For the current system layout, start with the [architecture](architecture.md#current-architecture).
 It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
+
+**Memory and notebook writes refuse credentials, December 6.** A write to
+project memory or a notebook that holds one of twelve prefixed credential
+shapes is refused whole and names the field and the rule, never the value.
+Hidden characters are saved unchanged and reported to the writer. A new
+launch option, `--memory-read-only`, gives every client of an owner the reads
+and none of the writes. It is on `experimental/guard-memory-content`, not on
+`main` and not installed on the everyday owner; no chat host has run it.
+[Receipt](validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06).
 
 **Resuming work shows which requirements still hold, December 5.** A
 notebook's ordinary view (`render`) now marks each requirement whose relied-on

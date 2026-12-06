@@ -1,5 +1,103 @@
 # Validation
 
+## Memory and notebook writes refuse credentials — 2026-12-06
+
+The OpenSpec change [`guard-durable-memory-content`](../openspec/changes/guard-durable-memory-content/proposal.md),
+at `9a6ed44` on `experimental/guard-memory-content`, cut from `main` at `6e93742`.
+It changes no stored format. The owner confirmed its four defaults on
+2026-12-05 ("Yes, build it"). Self-review only.
+
+- **Credential refusal.** A write to project memory or a notebook whose text
+  holds one of twelve prefixed credential shapes is refused whole with the new
+  code `sensitive_content` (CLI exit status 2). The error names the rule and
+  the request field, for example `command.original (github-pat)`, and never
+  the value. Nothing is saved and no revision is used. Nothing is redacted.
+- **Every write door.** The check runs on `memory` `put`, `update` and
+  `approve_archive`, on all fourteen writing `task_context` commands, on the
+  text a `capture` copies from an indexed file, and on the record a `promote`
+  writes, so a decision saved before the check cannot be promoted with a
+  credential in it. Reading commands are never checked.
+- **Hidden characters.** A write holding invisible tag characters,
+  bidirectional controls or a zero-width character inside a word is saved
+  unchanged. Its reply gains `content_flags`: the field, the class and a
+  count. A reply with nothing to flag is byte-identical to before.
+- **Read-only owner.** `foundry mcp --memory-read-only` serves every memory
+  and notebook read and refuses every write with `unsupported_mode`. The
+  `memory` and `task_context` descriptions name no write, both tools are
+  annotated read-only, and `status` reports `memory_access: "read_only"`. The
+  option cannot be combined with `--no-memory`.
+
+**Choices made in session.** These are not saved owner decisions; the delta
+specs and [design](../openspec/changes/guard-durable-memory-content/design.md#as-built-2026-12-05)
+state each one.
+- `private-key` matches the upper-case header line alone, as source indexing
+  does. Upstream also wants a 64-character body and a footer.
+- The Anthropic, Hugging Face and npm shapes must stand alone, with no
+  letter, digit or underscore on either side. Upstream ends them only at a
+  quote, whitespace or semicolon, which lets a key followed by a full stop
+  through.
+- A writing command's `task_id` is checked too, because a notebook ID is
+  stored and its alphabet admits a token.
+- A run of zero-width characters between two letters counts each character.
+- A read-only owner marks `memory` and `task_context` read-only for the host.
+
+**Self-review.**
+- Each test was written first and failed for the reason its task states,
+  except `digests_handles_and_prose_about_secrets_still_save`, which passes
+  before and after as the guard against over-matching.
+- The rule shapes were reread from Gitlawb/openclaude `7f971ac`
+  `secretScanner.ts` before they were written as matchers.
+- Thirty-six one-line mutations were tried one at a time, and each failed at
+  least one test. They cover every checked field going unchecked, each
+  boundary of the irregular rules, the flag exemptions, the eight-pair cap,
+  the value appearing in the error, `propose_change` and `mark_reviewed`
+  classed as reads, both read-only gates, the description swap, the
+  annotation and the two options combining.
+- The test's own list of writing commands is a second exhaustive `match`, so a
+  new command fails to compile until someone classes it in both places.
+
+**Local replay.** A plain JSON-RPC client over stdio drove the executable the
+gates built from `9a6ed44` (SHA-256 `99f6ad00…`) on a store made for the run,
+outside the tree. No model ran. All 15 rows passed.
+
+| Launch | Step | Result |
+| --- | --- | --- |
+| ordinary | `handoff` whose original holds a token assembled at run time | `sensitive_content`, naming `command.original (github-pat)`; the value is in no reply |
+| ordinary | `inspect` the refused notebook | `not_found` |
+| ordinary | a clean `handoff` | committed at revision 1, no `content_flags` |
+| ordinary | `capture` with 25 tag characters spelling an instruction | committed; `content_flags` is `command.text`, `tag`, 25; the reply (325 bytes) holds no captured text |
+| ordinary | `peek` the capture | the same `sha256` and the bytes sent |
+| ordinary | `memory` `put` holding the token | `sensitive_content`, naming `text (github-pat)` |
+| ordinary | a clean `memory` `put` | created at revision 1, so the refused put used none |
+| read-only | `status` | `memory_access: "read_only"` |
+| read-only | `tools/list` | `memory` and `task_context` listed, neither description names a write, both annotated read-only |
+| read-only | `find_decisions`, `memory` `search`, `render` | each answers with the saved decision |
+| read-only | `handoff`, `memory` `put` | `unsupported_mode`, naming `--memory-read-only` |
+| read-only | revisions afterwards | notebook still at revision 2; the worker's record is `not_found` |
+
+**Not done.**
+- No chat host ran this: no ChatGPT, Claude or Codex chat has met a refusal
+  or a flag. The read-only annotation's effect on a host's approval prompt is
+  not measured.
+- Not installed on the everyday project owner.
+- Records saved before the check are not scanned. One is refused only when a
+  later write copies it, as `promote` does.
+- Text a `capture` copies from an indexed file is checked for credentials but
+  gets no hidden-character flag.
+- On a read-only owner, `status` `capabilities.memory` still reads `on`, and
+  the server instructions still describe saving.
+- The twelve shapes are a leak guard for prefixed tokens. A password, a
+  database URL or an unprefixed key passes.
+
+**Local gates** on clean `9a6ed44` (00:05–00:21 local), Rust 1.97.1 and 1.90.0:
+all eight gates exit 0 (`fmt`, `clippy`, `test`, `pilot-clippy`, `pilot-test`,
+`msrv-check`, `msrv-clippy`, `msrv-pilot-check`); **1,422 passed, 0 failed, 35
+ignored** across 49 suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256
+prefixes: Clippy `021b7e82…`, test `c26b5f2a…`, pilot Clippy `bce0d173…`, pilot
+tests `d09e84e8…`, MSRV check `5ae9720e…`, MSRV Clippy `a4861ecb…`, MSRV pilot
+check `1bc20a6d…`. Not run: CI (Actions unavailable) and native macOS
+acceptance (F7).
+
 ## Host usage for Claude Code, operator turns and rule presence — 2026-12-05
 
 Groups 2 to 5 of the OpenSpec change `measure-at-the-host`, built on `34732b5`

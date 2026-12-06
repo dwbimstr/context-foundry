@@ -41,6 +41,7 @@ async fn shared_http_watches_only_primary_and_failed_bind_releases_store() {
         }],
         budget: Default::default(),
         no_memory: false,
+        memory_read_only: false,
         experimental_task_context: false,
         watch: true,
         semantic: None,

@@ -31,6 +31,7 @@ pub mod boundary;
 pub mod brief;
 pub mod cli;
 pub mod config;
+pub mod content_guard;
 pub mod control;
 pub mod decision_model;
 mod diff_impact;

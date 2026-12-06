@@ -140,6 +140,7 @@ pub(super) fn open_owner(
         slot_hooks: SlotHooks::default(),
         shutdown,
         no_memory: options.no_memory,
+        memory_read_only: options.memory_read_only,
         transport,
         experimental_task_context: options.experimental_task_context,
         #[cfg(feature = "semantic")]
