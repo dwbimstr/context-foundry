@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 mod capture;
+mod card;
 mod connections;
 mod governance;
 pub use connections::CitationChoice;
@@ -211,6 +212,18 @@ pub enum Command {
         max_request_bytes: usize,
     },
     Export {},
+    /// One current decision as a frozen card with the digest of its canonical
+    /// bytes. A read; refused where `decision_uses` is refused.
+    DecisionCard {
+        expected_revision: u64,
+        entry_id: String,
+    },
+    /// Which members of a held card changed since it was cut. A read that
+    /// returns states and handles, never the decision's words.
+    RecheckCard {
+        card: Value,
+        card_sha256: String,
+    },
     Forget {
         expected_revision: u64,
     },
@@ -252,7 +265,9 @@ impl Command {
             | Self::Peek { .. }
             | Self::Render { .. }
             | Self::ExportHost { .. }
-            | Self::Export {} => false,
+            | Self::Export {}
+            | Self::DecisionCard { .. }
+            | Self::RecheckCard { .. } => false,
         }
     }
 }
@@ -2146,6 +2161,24 @@ impl Engine {
             return self.list_tasks(&request.workspace_id, after_id.as_deref(), control);
         }
         id(&request.task_id)?;
+        if let Command::RecheckCard { card, card_sha256 } = &request.command {
+            // A card outlives its notebook: one that is gone is a state, not an error.
+            let tx = self.db.begin_read()?;
+            let task = tx
+                .open_table(TASKS)?
+                .get(request.task_id.as_str())?
+                .map(|raw| decode(raw.value(), &request.task_id, &request.workspace_id))
+                .transpose()?;
+            return card::recheck(
+                &tx,
+                &request.workspace_id,
+                &request.task_id,
+                task.as_ref(),
+                card,
+                card_sha256,
+                control,
+            );
+        }
         match &request.command {
             Command::Create { .. }
             | Command::Handoff(_)
@@ -2523,6 +2556,19 @@ impl Engine {
                     }
                     Command::Export {} => {
                         result["record"] = serde_json::to_value(&task)?;
+                    }
+                    Command::DecisionCard {
+                        expected_revision,
+                        entry_id,
+                    } => {
+                        if task.revision != *expected_revision {
+                            return Err(FoundryError::Conflict(
+                                "decision task revision changed; inspect before continuing".into(),
+                            ));
+                        }
+                        let (card, digest) = task.decision_card(&tx, entry_id, control)?;
+                        result["card"] = card;
+                        result["card_sha256"] = json!(digest);
                     }
                     _ => unreachable!(),
                 }

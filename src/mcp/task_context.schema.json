@@ -16,7 +16,7 @@
       "required": ["op"],
       "properties": {
         "op": {
-          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "reconfirm_link", "handoff", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search"]
+          "enum": ["list", "review_brief", "mark_reviewed", "find_decisions", "source_review", "propose_change", "proposal_impact", "change_brief", "clarify_proposal", "cite_source", "withdraw_citation", "connections", "review_connection", "decision_uses", "create", "capture", "apply", "reconfirm_link", "handoff", "inspect", "peek", "render", "forget", "advise", "review", "promote", "archive_copy", "search", "recheck_card"]
         },
         "decision":{"type":"string"},"question":{"type":"string"},"hypothesis":{"type":"string"},"original":{"type":"string"},"source_links":{"type":"array","items":{"type":"string"}},
         "turn_id": {"type":"string","minLength":1,"maxLength":256,"description":"With capture: your own ID for the turn, such as a host message ID. A retry with the same ID and text is saved once."},
@@ -123,6 +123,8 @@
         },
         "entry_id": {"type": "string"},
         "handle": {"type": "string"},
+        "card": {"type": "object"},
+        "card_sha256": {"type": "string"},
         "to": {"type": "string"},
         "offset": {
           "type": "integer",
@@ -197,6 +199,7 @@
           }
         },
         {"if":{"properties":{"op":{"const":"handoff"}}},"then":{"required":["title","expected_revision","decision","author","source"],"additionalProperties":false,"properties":{"op":{},"title":{},"expected_revision":{},"decision":{},"author":{},"source":{},"question":{},"hypothesis":{},"original":{},"supersedes":{},"source_links":{},"role":{},"answers":{}}}},
+        {"if":{"properties":{"op":{"const":"recheck_card"}}},"then":{"required":["card","card_sha256"],"maxProperties":3}},
         {"if":{"properties":{"op":{"const":"reconfirm_link"}}},"then":{"required":["expected_revision","entry_id","handle","author"],"additionalProperties":false,"properties":{"op":{},"expected_revision":{},"entry_id":{},"handle":{},"author":{},"to":{}}}},
         {"if": {"properties": {"op": {"const": "inspect"}}}, "then": {"required": ["op"], "maxProperties": 1}},
         {"if": {"properties": {"op": {"const": "render"}}}, "then": {"required": ["op", "max_bytes"], "maxProperties": 2}},

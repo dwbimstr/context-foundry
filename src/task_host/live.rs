@@ -66,8 +66,31 @@ impl Config {
         token: &str,
         http: &reqwest::Client,
     ) -> FResult<RunningService<rmcp::RoleClient, ()>> {
+        self.connect_as(token, http, false).await
+    }
+    /// [`Self::connect`] for a terminal read: every request carries the
+    /// terminal-route header. Hosts and the stdio bridge use `connect`.
+    pub(crate) async fn connect_terminal(
+        &self,
+        token: &str,
+        http: &reqwest::Client,
+    ) -> FResult<RunningService<rmcp::RoleClient, ()>> {
+        self.connect_as(token, http, true).await
+    }
+    async fn connect_as(
+        &self,
+        token: &str,
+        http: &reqwest::Client,
+        terminal: bool,
+    ) -> FResult<RunningService<rmcp::RoleClient, ()>> {
         let mut config = StreamableHttpClientTransportConfig::with_uri(self.url.clone())
             .auth_header(token.to_owned());
+        if terminal {
+            config.custom_headers.insert(
+                http::HeaderName::from_static(crate::shared_owner::ROUTE_HEADER),
+                http::HeaderValue::from_static(crate::shared_owner::TERMINAL_ROUTE),
+            );
+        }
         config.max_concurrent_requests = 1;
         config.control_request_timeout = Duration::from_secs(2);
         config.session_recovery_timeout = Duration::from_secs(2);

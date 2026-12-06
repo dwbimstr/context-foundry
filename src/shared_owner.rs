@@ -12,6 +12,11 @@ use std::{
 };
 
 const FILE: &str = ".foundry-owner-v1.json";
+/// A terminal read through the owner says so in this request header. The
+/// stdio bridge forwards tool calls only, so a bridged host cannot send it,
+/// and a chat model chooses tool arguments, never headers.
+pub(crate) const ROUTE_HEADER: &str = "x-foundry-route";
+pub(crate) const TERMINAL_ROUTE: &str = "terminal";
 fn invalid(s: &str) -> FoundryError {
     FoundryError::InvalidArgument(s.into())
 }
@@ -384,9 +389,11 @@ fn read_live(
         .build()
         .map_err(|e| refused(e.into()))?;
     rt.block_on(async {
-        let connected =
-            tokio::time::timeout(Duration::from_secs(8), record.endpoint.connect(&token, &http))
-                .await
+        let connected = tokio::time::timeout(
+            Duration::from_secs(8),
+            record.endpoint.connect_terminal(&token, &http),
+        )
+        .await
                 .map_err(|_| (Live::Unreachable, invalid("owner connection timed out")))?;
         let client = match connected {
             Ok(client) => client,

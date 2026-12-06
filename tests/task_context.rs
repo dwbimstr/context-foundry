@@ -8835,6 +8835,10 @@ async fn every_offered_operation_is_routed_or_listed() {
         checked += 1;
         let description = tool.description.as_deref().unwrap_or_default();
         let ops: Vec<&str> = ops.iter().filter_map(serde_json::Value::as_str).collect();
+        if tool.name == "task_context" {
+            // A model is offered the recheck of a card, never the cutting of one.
+            assert!(ops.contains(&"recheck_card") && !ops.contains(&"decision_card"));
+        }
         let unrouted: Vec<&str> = if tool.name == "task_context" {
             UNROUTED.iter().map(|(op, _)| *op).collect()
         } else {
@@ -9154,7 +9158,9 @@ fn writes(command: &task_context::Command) -> bool {
         | C::Peek { .. }
         | C::Render { .. }
         | C::ExportHost { .. }
-        | C::Export {} => false,
+        | C::Export {}
+        | C::DecisionCard { .. }
+        | C::RecheckCard { .. } => false,
     }
 }
 
@@ -9521,6 +9527,8 @@ fn hidden_characters_in_a_capture_are_flagged_and_kept() {
 async fn read_only_owner_renders_and_refuses_every_write() {
     use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
     let e = env();
+    // A card cut while no server holds the store, for the worker to recheck.
+    let held;
     let (revision, rendered, brief) = {
         let engine = Engine::open_existing(&e.store).unwrap();
         let saved = apply(
@@ -9537,6 +9545,11 @@ async fn read_only_owner_renders_and_refuses_every_write() {
                 &Control::unbounded(),
             )
             .unwrap();
+        held = call(
+            &engine,
+            json!({"op":"decision_card","expected_revision":saved["revision"],"entry_id":"keep"}),
+        )
+        .unwrap();
         (saved["revision"].as_u64().unwrap(), rendered, brief)
     };
     let mut process = tokio::process::Command::new(BIN);
@@ -9583,6 +9596,7 @@ async fn read_only_owner_renders_and_refuses_every_write() {
         json!({"op":"peek","entry_id":"keep","offset":0,"bytes":4096}),
         json!({"op":"search","expected_revision":revision,"query":"retry","limit":4,"max_bytes":4096}),
         json!({"op":"change_brief","reader_view":true}),
+        json!({"op":"recheck_card","card":held["card"],"card_sha256":held["card_sha256"]}),
     ] {
         let (failed, body) = send(Some("investigation"), read.clone()).await;
         assert!(!failed, "{read}: {body}");
@@ -9890,4 +9904,772 @@ fn handoff_keeps_an_unverified_lead_as_a_hypothesis() {
         call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
         1
     );
+}
+
+/// A card as a reader in another language writes it back: keys sorted, no
+/// whitespace. `serde_json` escapes strings as RFC 8785 does.
+fn card_bytes(value: &Value) -> String {
+    fn sorted(value: &Value) -> Value {
+        match value {
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                Value::Object(
+                    keys.into_iter()
+                        .map(|k| (k.clone(), sorted(&map[k])))
+                        .collect(),
+                )
+            }
+            Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+            other => other.clone(),
+        }
+    }
+    sorted(value).to_string()
+}
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+/// The check a worker runs on one card link with Foundry closed: the card,
+/// the file's bytes at the worker's own commit, and SHA-256.
+fn offline_link(link: &Value, file: Option<&[u8]>) -> (&'static str, Option<(usize, usize)>) {
+    let Some(file) = file else {
+        return ("missing", None);
+    };
+    let number = |v: &Value| v.as_u64().unwrap() as usize;
+    let (start, end) = (number(&link["start"]), number(&link["end"]));
+    let anchor = &link["anchor"];
+    let matches = |span: &[u8]| sha256_hex(span) == anchor["sha256"].as_str().unwrap();
+    if sha256_hex(file).starts_with(link["file_sha32"].as_str().unwrap())
+        && file.get(start..end).is_some_and(matches)
+    {
+        return ("current", Some((start, end)));
+    }
+    let (len, head) = (
+        number(&anchor["len"]),
+        anchor["head"].as_str().unwrap().as_bytes(),
+    );
+    let found: Vec<usize> = (0..(file.len() + 1).saturating_sub(len))
+        .filter(|at| file[*at..].starts_with(head) && matches(&file[*at..*at + len]))
+        .collect();
+    match found[..] {
+        [] => ("changed", None),
+        [at] => ("moved", Some((at, at + len))),
+        _ => ("repeated", None),
+    }
+}
+/// A handle for `span` of `body` at `path`, as a client cites it.
+fn span_handle(e: &Env, path: &str, body: &str, span: &str) -> String {
+    let start = body.find(span).unwrap();
+    format!(
+        "{path}#{start}-{}@{}.{}",
+        start + span.len(),
+        &context_foundry::digest(body.as_bytes())[..32],
+        &e.wid[..16]
+    )
+}
+const CARD_RULE: &str = "fn export_guard(sealed: bool) -> bool {\n    sealed\n}";
+const CARD_RULE_TOKENS: [&str; 12] = [
+    "fn",
+    "export_guard",
+    "(",
+    "sealed",
+    ":",
+    "bool",
+    ")",
+    "->",
+    "bool",
+    "{",
+    "sealed",
+    "}",
+];
+const CARD_NOTE: &str = "Two custodians countersign every export.";
+
+/// decision-recall "decision_card returns one current decision as a frozen
+/// card" and "A worker can check a card's links against its commit without
+/// Foundry".
+#[test]
+fn a_decision_card_is_checked_against_file_bytes_with_foundry_closed() {
+    let e = env();
+    let guard = format!("fn unrelated() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let notes = format!("# Custody\n\n{CARD_NOTE}\n");
+    let engine = Engine::open_existing(&e.store).unwrap();
+    engine.replace_source("guard.rs", &guard).unwrap();
+    engine.replace_source("notes.md", &notes).unwrap();
+    let code = span_handle(&e, "guard.rs", &guard, CARD_RULE);
+    let prose = span_handle(&e, "notes.md", &notes, CARD_NOTE);
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    let requirement = "Curators reconcile pigment slips before shipment.";
+    let observation = "The loading dock was repainted in March.";
+    let mut decision = add("sealed", "decision", sealed);
+    decision["entry"]["source_links"] = json!([code, prose]);
+    decision["entry"]["author"] = json!("Records lead");
+    decision["entry"]["provenance"] = json!("Custody meeting");
+    let mut spoken = add(
+        "spoken",
+        "decision",
+        "Exports wait for the night custodian.",
+    );
+    spoken["entry"]["role"] = json!("operator");
+    let saved = apply(
+        &engine,
+        create(&engine),
+        json!([
+            add("curator", "requirement", requirement),
+            add("dock", "observation", observation),
+            decision,
+            spoken
+        ]),
+    )
+    .unwrap();
+    let revision = saved["revision"].as_u64().unwrap();
+    let take = |engine: &Engine, id: &str, revision: u64| {
+        call(
+            engine,
+            json!({"op":"decision_card","expected_revision":revision,"entry_id":id}),
+        )
+    };
+    let reply = take(&engine, "sealed", revision).unwrap();
+    let card = &reply["card"];
+    let token = call(
+        &engine,
+        json!({"op":"decision_uses","entry_id":"sealed","expected_revision":revision}),
+    )
+    .unwrap()["decision_ref"]["token"]
+        .clone();
+    let stored = call(&engine, json!({"op":"export"})).unwrap()["record"]["entries"][2].clone();
+    let anchor = |span: &str| json!({"len":span.len(),"sha256":sha256_hex(span.as_bytes()),"head":&span[..span.len().min(48)]});
+    let mut code_anchor = anchor(CARD_RULE);
+    code_anchor["code"] = code_digest(&CARD_RULE_TOKENS);
+    let at = |body: &str, span: &str| body.find(span).unwrap();
+    assert_eq!(
+        *card,
+        json!({
+            "format":"foundry.decision_card.v1",
+            "scope":"exported_decision_snapshot",
+            "source_freshness":"fresh_at_export",
+            "limitations":[
+                "A copy of one decision at the named notebook revision, not the live store.",
+                "Later changes to the decision or its links show only through recheck_card.",
+                "Not proof that anyone read or applied it."
+            ],
+            "workspace_id":e.wid,
+            "task_id":"investigation",
+            "task_revision":revision,
+            "entry_id":"sealed",
+            "decision_revision":stored["decision_revision"],
+            "decision_token":token,
+            "text":sealed,
+            "author":"Records lead",
+            "source":"Custody meeting",
+            "sha256":sha256_hex(sealed.as_bytes()),
+            "links":[
+                {"handle":code,"path":"guard.rs","start":at(&guard, CARD_RULE),
+                    "end":at(&guard, CARD_RULE) + CARD_RULE.len(),
+                    "file_sha32":&sha256_hex(guard.as_bytes())[..32],"anchor":code_anchor},
+                {"handle":prose,"path":"notes.md","start":at(&notes, CARD_NOTE),
+                    "end":at(&notes, CARD_NOTE) + CARD_NOTE.len(),
+                    "file_sha32":&sha256_hex(notes.as_bytes())[..32],"anchor":anchor(CARD_NOTE)}
+            ]
+        })
+    );
+    assert!(stored["decision_revision"].is_u64());
+    // The digest is over bytes any reader can write again.
+    assert_eq!(
+        reply["card_sha256"],
+        sha256_hex(card_bytes(card).as_bytes())
+    );
+    // One decision and nothing else from the notebook.
+    let text = reply.to_string();
+    assert!(!text.contains(requirement) && !text.contains(observation));
+    // The speaker is copied when recorded; an absent one adds no key.
+    assert!(card.get("role").is_none());
+    assert_eq!(
+        take(&engine, "spoken", revision).unwrap()["card"]["role"],
+        "operator"
+    );
+    let unchanged = |engine: &Engine| {
+        assert_eq!(
+            call(engine, json!({"op":"inspect"})).unwrap()["revision"],
+            revision
+        );
+    };
+    unchanged(&engine);
+    // What decision_uses refuses has no card, and a refusal writes nothing.
+    assert!(matches!(
+        take(&engine, "sealed", revision - 1),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert!(matches!(
+        take(&engine, "absent", revision),
+        Err(FoundryError::NotFound)
+    ));
+    assert!(matches!(
+        take(&engine, "curator", revision),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    unchanged(&engine);
+    drop(engine);
+
+    // Foundry is closed: the card, file bytes and SHA-256 only.
+    let links = card["links"].as_array().unwrap();
+    let moved = format!("// audited\n// twice\n{guard}");
+    let commented = guard.replace("{\n    sealed", "{\n    // reviewed\n    sealed");
+    let start = at(&moved, CARD_RULE);
+    for (file, expected) in [
+        (
+            Some(guard.clone()),
+            (
+                "current",
+                Some((
+                    at(&guard, CARD_RULE),
+                    at(&guard, CARD_RULE) + CARD_RULE.len(),
+                )),
+            ),
+        ),
+        (
+            Some(moved.clone()),
+            ("moved", Some((start, start + CARD_RULE.len()))),
+        ),
+        (
+            Some(guard.replace("    sealed", "    !ealed")),
+            ("changed", None),
+        ),
+        // The offline check compares bytes; recheck_card is what reads comment_only.
+        (Some(commented), ("changed", None)),
+        (Some(format!("{guard}{CARD_RULE}\n")), ("repeated", None)),
+        (None, ("missing", None)),
+    ] {
+        assert_eq!(
+            offline_link(&links[0], file.as_ref().map(|f| f.as_bytes())),
+            expected,
+            "{file:?}"
+        );
+    }
+    assert_eq!(offline_link(&links[1], Some(notes.as_bytes())).0, "current");
+
+    // A link saved before anchors existed still gets one, without a write.
+    {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let raw = table
+                .get("investigation")
+                .unwrap()
+                .unwrap()
+                .value()
+                .to_owned();
+            let mut record: Value = serde_json::from_str(&raw).unwrap();
+            let entry = record["entries"][2].as_object_mut().unwrap();
+            assert!(entry.remove("link_state").is_some());
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let engine = Engine::open_existing(&e.store).unwrap();
+    assert_eq!(take(&engine, "sealed", revision).unwrap(), reply);
+    unchanged(&engine);
+
+    // A decision whose code moved has no card until its link is re-confirmed.
+    engine.replace_source("guard.rs", &moved).unwrap();
+    assert!(matches!(
+        take(&engine, "sealed", revision),
+        Err(FoundryError::StaleHandle)
+    ));
+    // Re-confirmed, it has one again: at the notebook's revision now, with the
+    // handle the link stands at and not the one first cited. The stored
+    // anchor was removed above, so the operator names the place.
+    let now = span_handle(&e, "guard.rs", &moved, CARD_RULE);
+    let renewed = call(
+        &engine,
+        json!({"op":"reconfirm_link","expected_revision":revision,"entry_id":"sealed",
+            "handle":code,"to":now,"author":"Records lead"}),
+    )
+    .unwrap();
+    let revision = renewed["revision"].as_u64().unwrap();
+    let again = take(&engine, "sealed", revision).unwrap();
+    let relinked = &again["card"]["links"][0];
+    assert_eq!(again["card"]["task_revision"], revision);
+    assert_eq!(
+        again["card"]["decision_revision"],
+        stored["decision_revision"]
+    );
+    assert_ne!(
+        again["card"]["decision_revision"],
+        again["card"]["task_revision"]
+    );
+    assert_eq!(relinked["handle"], renewed["link"]["handle"]);
+    assert_ne!(relinked["handle"], json!(code));
+    assert_eq!(relinked["start"], at(&moved, CARD_RULE));
+    assert_eq!(relinked["file_sha32"], sha256_hex(moved.as_bytes())[..32]);
+    assert_eq!(relinked["anchor"], links[0]["anchor"]);
+    // A linked file that left the index refuses the card as a changed one does.
+    engine.delete_source("notes.md").unwrap();
+    assert!(matches!(
+        take(&engine, "sealed", revision),
+        Err(FoundryError::StaleHandle)
+    ));
+    engine.replace_source("notes.md", &notes).unwrap();
+    assert_eq!(take(&engine, "sealed", revision).unwrap(), again);
+    // Nor has a superseded one.
+    let mut later = add("sealed-later", "decision", "Three custodians countersign.");
+    later["entry"]["supersedes"] = json!("sealed");
+    let next = apply(&engine, revision, json!([later])).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let refused = take(&engine, "sealed", next).unwrap_err();
+    assert!(
+        matches!(&refused, FoundryError::InvalidArgument(m) if m.contains("superseded")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        take(&engine, "sealed-later", next).unwrap()["card"]["links"],
+        json!([])
+    );
+}
+
+/// decision-recall "recheck_card names which members of a held card moved"
+/// and "recheck_card refuses an altered or foreign card".
+#[test]
+fn a_card_recheck_names_the_members_that_moved() {
+    let e = env();
+    let a_rule = "fn seal_ledger() -> u8 { 2 }";
+    let a_file = format!("{a_rule}\n");
+    let b_file = format!("fn unrelated() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let notes = format!("# Custody\n\n{CARD_NOTE}\n");
+    let engine = Engine::open_existing(&e.store).unwrap();
+    for (path, body) in [("a.rs", &a_file), ("b.rs", &b_file), ("notes.md", &notes)] {
+        engine.replace_source(path, body).unwrap();
+    }
+    let a_text = "Two custodians countersign a sealed ledger.";
+    let b_text = "An export leaves only when its ledger is sealed.";
+    let mut a = add("a", "decision", a_text);
+    a["entry"]["source_links"] = json!([span_handle(&e, "a.rs", &a_file, a_rule)]);
+    let mut b = add("b", "decision", b_text);
+    let b_code = span_handle(&e, "b.rs", &b_file, CARD_RULE);
+    let b_prose = span_handle(&e, "notes.md", &notes, CARD_NOTE);
+    b["entry"]["source_links"] = json!([b_code, b_prose]);
+    let mut r = apply(&engine, create(&engine), json!([a, b])).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let take = |id: &str, revision: u64| {
+        call(
+            &engine,
+            json!({"op":"decision_card","expected_revision":revision,"entry_id":id}),
+        )
+        .unwrap()
+    };
+    let (held_a, held_b) = (take("a", r), take("b", r));
+    let recheck = |held: &Value| {
+        call(
+            &engine,
+            json!({"op":"recheck_card","card":held["card"],"card_sha256":held["card_sha256"]}),
+        )
+    };
+    let fresh = |handle: &str| json!({"handle":handle,"status":"fresh"});
+    // A Markdown span has no code tokens.
+    assert!(held_b["card"]["links"][0]["anchor"].get("code").is_some());
+    assert!(held_b["card"]["links"][1]["anchor"].get("code").is_none());
+
+    // An unrelated edit in the same notebook changes no member.
+    r = apply(
+        &engine,
+        r,
+        json!([add("dock", "observation", "The dock was repainted.")]),
+    )
+    .unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    for held in [&held_a, &held_b] {
+        let now = recheck(held).unwrap();
+        assert_eq!(now["decision"], json!({"status":"current"}));
+        assert!(
+            now["links"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|l| l["status"] == "fresh"),
+            "{now}"
+        );
+        assert_eq!(now["revision"], r);
+        assert_eq!(now["card_task_revision"], held["card"]["task_revision"]);
+        assert_eq!(now["card_sha256"], held["card_sha256"]);
+        // States and handles only.
+        let text = now.to_string();
+        assert!(!text.contains(a_text) && !text.contains(b_text), "{text}");
+    }
+
+    // A is superseded; B's span moves in its reindexed file.
+    let mut a2 = add(
+        "a2",
+        "decision",
+        "Three custodians countersign a sealed ledger.",
+    );
+    a2["entry"]["supersedes"] = json!("a");
+    r = apply(&engine, r, json!([a2])).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let moved = format!("// audited\n// twice\n{b_file}");
+    engine.replace_source("b.rs", &moved).unwrap();
+    let now = recheck(&held_a).unwrap();
+    assert_eq!(
+        now["decision"],
+        json!({"status":"superseded","superseded_by":"a2"})
+    );
+    assert_eq!(now["links"][0]["status"], "fresh");
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"current"}));
+    assert_eq!(
+        now["links"],
+        json!([
+            {"handle":b_code,"status":"stale","bytes":"moved",
+                "current_handle":span_handle(&e, "b.rs", &moved, CARD_RULE),"lines":{"current":"4-6"}},
+            fresh(&b_prose)
+        ])
+    );
+
+    // A comment inside the linked function: the card's own code digest finds it.
+    let remark = CARD_RULE.replace("{\n    sealed", "{\n    // reviewed in March\n    sealed");
+    let commented = moved.replace(CARD_RULE, &remark);
+    engine.replace_source("b.rs", &commented).unwrap();
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"current"}));
+    assert_eq!(
+        now["links"][0],
+        json!({"handle":b_code,"status":"stale","bytes":"comment_only",
+            "current_handle":span_handle(&e, "b.rs", &commented, &remark),"lines":{"current":"4-7"}})
+    );
+    // The same edit, checked with file bytes only, is a change.
+    assert_eq!(
+        offline_link(&held_b["card"]["links"][0], Some(commented.as_bytes())),
+        ("changed", None)
+    );
+    // Rewritten code, repeated code and a file that is gone are never followed.
+    for (body, bytes) in [
+        (moved.replace("    sealed", "    !sealed"), "changed"),
+        (format!("{b_file}{CARD_RULE}\n"), "repeated"),
+    ] {
+        engine.replace_source("b.rs", &body).unwrap();
+        assert_eq!(
+            recheck(&held_b).unwrap()["links"][0],
+            json!({"handle":b_code,"status":"stale","bytes":bytes})
+        );
+    }
+    // A card whose digest is right is still only as good as its members.
+    let resealed = |change: &dyn Fn(&mut Value)| {
+        let mut card = held_b["card"].clone();
+        change(&mut card);
+        let digest = sha256_hex(card_bytes(&card).as_bytes());
+        json!({"card":card,"card_sha256":digest})
+    };
+    let gone = resealed(&|card| {
+        let link = &mut card["links"][0];
+        link["path"] = json!("gone.rs");
+        link["handle"] = json!(b_code.replace("b.rs#", "gone.rs#"));
+    });
+    assert_eq!(
+        recheck(&gone).unwrap()["links"][0],
+        json!({"handle":b_code.replace("b.rs#", "gone.rs#"),"status":"missing"})
+    );
+    let unknown = resealed(&|card| card["entry_id"] = json!("never-saved"));
+    assert_eq!(
+        recheck(&unknown).unwrap()["decision"],
+        json!({"status":"missing"})
+    );
+
+    // An altered or foreign card is refused, and the refusal quotes no rule.
+    let mut altered = held_b.clone();
+    altered["card"]["text"] = json!(b_text.replace("sealed", "seated"));
+    let refused = recheck(&altered).unwrap_err();
+    assert!(
+        matches!(&refused, FoundryError::InvalidArgument(m) if !m.contains("ledger")),
+        "{refused:?}"
+    );
+    for bad in [
+        resealed(&|card| card["format"] = json!("foundry.decision_card.v2")),
+        resealed(&|card| card["limitations"] = json!(["Live policy."])),
+        resealed(&|card| card["extra"] = json!("field")),
+        resealed(&|card| card["links"][0]["start"] = json!(0)),
+        resealed(&|card| card["task_id"] = json!("another-notebook")),
+        json!({"card":{"format":"foundry.decision_card.v1","task_revision":1.5},"card_sha256":"00"}),
+        json!({"card":{"format":null},"card_sha256":"00"}),
+    ] {
+        let refused = recheck(&bad).unwrap_err();
+        assert!(
+            matches!(refused, FoundryError::InvalidArgument(_)),
+            "{bad}: {refused:?}"
+        );
+    }
+    let foreign = resealed(&|card| card["workspace_id"] = json!("0".repeat(64)));
+    assert!(matches!(
+        recheck(&foreign),
+        Err(FoundryError::WrongWorkspace)
+    ));
+
+    // Deselected, then gone, then recreated under the same IDs.
+    r = apply(
+        &engine,
+        r,
+        json!([{"op":"select","entry_id":"b","selected":false}]),
+    )
+    .unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        recheck(&held_b).unwrap()["decision"],
+        json!({"status":"deselected"})
+    );
+    // No recheck wrote anything.
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        r
+    );
+    call(&engine, json!({"op":"forget","expected_revision":r})).unwrap();
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"missing"}));
+    assert!(now.get("revision").is_none());
+    engine.replace_source("b.rs", &b_file).unwrap();
+    let mut again = add("b", "decision", b_text);
+    again["entry"]["source_links"] = json!([b_code, b_prose]);
+    apply(&engine, create(&engine), json!([again])).unwrap();
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"recreated"}));
+    assert_eq!(now["links"], json!([fresh(&b_code), fresh(&b_prose)]));
+}
+
+/// decision-recall "A card is cut on the command line and its terminal
+/// route, never by the model-facing tool" and "recheck_card is a read on
+/// every route".
+#[tokio::test]
+async fn a_decision_card_is_taken_only_on_the_command_line() {
+    use rmcp::{
+        RoleClient, ServiceExt,
+        model::CallToolRequestParams,
+        service::RunningService,
+        transport::{
+            StreamableHttpClientTransport, TokioChildProcess,
+            streamable_http_client::StreamableHttpClientTransportConfig,
+        },
+    };
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    const TOKEN_ENV: &str = "FOUNDRY_TEST_CARD_TOKEN";
+    const TOKEN: &str = "test-bearer-not-a-secret";
+    let e = env();
+    let guard = format!("fn unrelated() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let engine = Engine::open_existing(&e.store).unwrap();
+    engine.replace_source("guard.rs", &guard).unwrap();
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    let mut decision = add("sealed", "decision", sealed);
+    decision["entry"]["source_links"] = json!([span_handle(&e, "guard.rs", &guard, CARD_RULE)]);
+    let revision = apply(&engine, create(&engine), json!([decision])).unwrap()["revision"].clone();
+    drop(engine);
+    let take = json!({"op":"decision_card","expected_revision":revision,"entry_id":"sealed"});
+    let request =
+        |command: &Value| json!({"workspace_id":e.wid,"task_id":"investigation","command":command});
+
+    // The direct command line cuts the card.
+    let direct = cli(&e, take.clone());
+    assert_eq!(direct["card"]["text"], sealed);
+    let recheck =
+        json!({"op":"recheck_card","card":direct["card"],"card_sha256":direct["card_sha256"]});
+    let rechecked = |reply: &Value| {
+        assert_eq!(reply["decision"], json!({"status":"current"}), "{reply}");
+        assert_eq!(reply["links"][0]["status"], "fresh");
+        assert_eq!(reply["revision"], revision);
+        assert!(!reply.to_string().contains(sealed));
+    };
+    let tool = async |client: &RunningService<RoleClient, ()>, command: &Value| {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("task_context")
+                    .with_arguments(request(command).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        let text = result.content[0].as_text().unwrap().text.clone();
+        (result.is_error == Some(true), text)
+    };
+    let refused_as_export = |(error, text): (bool, String)| {
+        assert!(
+            error && text.contains("unsupported_mode") && text.contains("task export uses CLI"),
+            "{text}"
+        );
+        assert!(!text.contains(sealed));
+    };
+
+    // A chat's server over standard input: no card, and a recheck that writes nothing.
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    refused_as_export(tool(&client, &take).await);
+    let (error, text) = tool(&client, &recheck).await;
+    assert!(!error, "{text}");
+    rechecked(&serde_json::from_str(&text).unwrap());
+    // The tool a model sees offers the recheck and never names the card request.
+    let tools = client.list_all_tools().await.unwrap();
+    let offered = tools.iter().find(|t| t.name == "task_context").unwrap();
+    let listing = serde_json::to_string(offered).unwrap();
+    assert!(listing.contains("\"recheck_card\"") && !listing.contains("decision_card"));
+    client.cancel().await.unwrap();
+
+    // A shared server that holds the store.
+    let mut server = tokio::process::Command::new(BIN)
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .args([
+            "--experimental-task-context",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let listen = BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the owner says where it listens");
+    let listen: Value = serde_json::from_str(&listen).unwrap();
+    let url = listen["listening"].as_str().unwrap().to_owned();
+    let foundry = async |args: &[&str], command: &Value| {
+        let mut child = tokio::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .args(args)
+            .env(TOKEN_ENV, TOKEN)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(request(command).to_string().as_bytes())
+            .await
+            .unwrap();
+        let out = child.wait_with_output().await.unwrap();
+        (
+            out.status.success(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    // Opening the store directly is refused while the server holds it.
+    let (ok, _, error) = foundry(&["task-context"], &take).await;
+    assert!(!ok && error.contains("store_busy"), "{error}");
+    // The terminal's shared route returns the card the direct command returned.
+    let (ok, out, error) = foundry(&["--shared-owner", "task-context"], &take).await;
+    assert!(ok, "{error}");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), direct);
+    let (ok, out, error) = foundry(&["--shared-owner", "task-context"], &recheck).await;
+    assert!(ok, "{error}");
+    rechecked(&serde_json::from_str(&out).unwrap());
+    // It still writes nothing, and export stays on the direct command.
+    for (command, reason) in [
+        (
+            json!({"op":"apply","expected_revision":revision,"edits":[]}),
+            "read operations only",
+        ),
+        (json!({"op":"export"}), "read operations only"),
+    ] {
+        let (ok, _, error) = foundry(&["--shared-owner", "task-context"], &command).await;
+        assert!(!ok && error.contains(reason), "{command}: {error}");
+    }
+
+    // The same server answers by the route a request arrived on. A client
+    // that does not send the terminal's header gets no card; a model chooses
+    // tool arguments, never headers.
+    let http = async |route: Option<&'static str>| {
+        let mut config =
+            StreamableHttpClientTransportConfig::with_uri(url.clone()).auth_header(TOKEN);
+        if let Some(route) = route {
+            config.custom_headers.insert(
+                http::HeaderName::from_static("x-foundry-route"),
+                http::HeaderValue::from_static(route),
+            );
+        }
+        ().serve(StreamableHttpClientTransport::with_client(
+            reqwest::Client::new(),
+            config,
+        ))
+        .await
+        .unwrap()
+    };
+    for route in [None, Some("chat")] {
+        let client = http(route).await;
+        refused_as_export(tool(&client, &take).await);
+        // An argument that names the header is only an argument.
+        let mut smuggled = request(&take);
+        smuggled["x-foundry-route"] = json!("terminal");
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("task_context")
+                    .with_arguments(smuggled.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        let text = &result.content[0].as_text().unwrap().text;
+        assert!(
+            result.is_error == Some(true) && !text.contains(sealed),
+            "{text}"
+        );
+        client.cancel().await.unwrap();
+    }
+    let client = http(Some("terminal")).await;
+    let (error, text) = tool(&client, &take).await;
+    assert!(!error, "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), direct);
+    // The header opens the card and nothing else that is command-line only.
+    refused_as_export(tool(&client, &json!({"op":"export"})).await);
+    client.cancel().await.unwrap();
+
+    // A host bridged over standard input speaks JSON-RPC to the bridge, and
+    // the bridge forwards the tool call alone: the header never travels.
+    let port = reqwest::Url::parse(&url)
+        .unwrap()
+        .port()
+        .unwrap()
+        .to_string();
+    let mut bridge = tokio::process::Command::new(BIN);
+    bridge
+        .arg("--store")
+        .arg(&e.store)
+        .args(["owner-stdio", "--port", &port, "--token-env", TOKEN_ENV])
+        .env(TOKEN_ENV, TOKEN);
+    let client = ().serve(TokioChildProcess::new(bridge).unwrap()).await.unwrap();
+    refused_as_export(tool(&client, &take).await);
+    let (error, text) = tool(&client, &recheck).await;
+    assert!(!error, "{text}");
+    rechecked(&serde_json::from_str(&text).unwrap());
+    client.cancel().await.unwrap();
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
 }

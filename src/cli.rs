@@ -934,6 +934,8 @@ fn shared_read(cli: &Cli, matches: &clap::ArgMatches, store_explicit: bool) -> A
                     | crate::task_context::Command::Inspect { .. }
                     | crate::task_context::Command::ChangeBrief { .. }
                     | crate::task_context::Command::ReviewBrief { .. }
+                    | crate::task_context::Command::DecisionCard { .. }
+                    | crate::task_context::Command::RecheckCard { .. }
             ) {
                 return Err(FoundryError::InvalidArgument(
                     "shared notebook CLI permits read operations only".into(),

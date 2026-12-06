@@ -290,6 +290,15 @@ impl FoundryMcp {
             .cloned()
     }
 
+    /// Whether this request arrived on the terminal's shared route. Only an
+    /// HTTP request carries headers; `shared_owner::read` sets this one.
+    fn terminal_route(ctx: &RequestContext<RoleServer>) -> bool {
+        ctx.extensions
+            .get::<http::request::Parts>()
+            .and_then(|parts| parts.headers.get(crate::shared_owner::ROUTE_HEADER))
+            .is_some_and(|route| route == crate::shared_owner::TERMINAL_ROUTE)
+    }
+
     #[tool(
         name = "desktop_store",
         description = "Describe this session and the store new chats will open. Only on explicit operator request, select restored or original for new chats using the expected and target location IDs from describe. Existing sessions stay pinned. Selecting restored verifies the admitted saved decision. Open a fresh chat and check status after selecting.",
@@ -1541,7 +1550,7 @@ Checkpoint in one call: handoff takes title, expected_revision (0 creates), deci
 Save: choose task_id for create, then use the revision from create or inspect. Nest each add inside command.edits and its fields inside entry. Example:
 {"workspace_id":"<workspace_id from status>","task_id":"retry-policy","command":{"op":"apply","expected_revision":1,"edits":[{"op":"add","entry":{"id":"retry-limit","kind":"decision","text":"Keep the retry limit at three.","author":"Project owner","provenance":"Planning meeting","source_links":[]}}]}}
 Capture an original once. cite_source links its capture_revision and exact quote. On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision and returns decision_ref for a confirmed relies_on requirement. For a question across notebooks, workspace {"op":"source_review","text":"<question>"} quotes changed and surviving support; follow next_after_id. After capture, connections finds earlier promises. Ask on ambiguity; review_connection records an explicit choice. Add supersedes for a correction.
-For a proposed change use workspace propose_change with verbatim text, author and source. Reopen proposal_impact by returned task_id. Show dependency and guard, ask before clarifying scope. Only accept with the offered scope_token. archive_copy requires recorded reviewer approval for the exact memory_revision. Export uses CLI."#,
+For a proposed change use workspace propose_change with verbatim text, author and source. Reopen proposal_impact by returned task_id. Show dependency and guard, ask before clarifying scope. Only accept with the offered scope_token. archive_copy requires recorded reviewer approval for the exact memory_revision. Export uses CLI. For a decision card the operator supplies, {"op":"recheck_card","card":{...},"card_sha256":"..."} on its notebook reports whether its decision still stands and where each link is now; it returns no rule text."#,
         input_schema = schema(include_str!("task_context.schema.json")),
         annotations(read_only_hint = false, open_world_hint = false)
     )]
@@ -1565,11 +1574,19 @@ For a proposed change use workspace propose_change with verbatim text, author an
                 "project memory is disabled on this owner".into(),
             )));
         }
-        if matches!(
+        // A card is cut for the operator's terminal, never for a chat: the
+        // direct command line, or its shared route, which marks each request.
+        let card_for_chat = matches!(
             request.command,
-            crate::task_context::Command::Export {}
-                | crate::task_context::Command::ExportHost { .. }
-        ) {
+            crate::task_context::Command::DecisionCard { .. }
+        ) && !Self::terminal_route(&ctx);
+        if card_for_chat
+            || matches!(
+                request.command,
+                crate::task_context::Command::Export {}
+                    | crate::task_context::Command::ExportHost { .. }
+            )
+        {
             return Ok(foundry_error_result(&FoundryError::UnsupportedMode(
                 "task export uses CLI".into(),
             )));

@@ -1068,6 +1068,53 @@ recovery and abrupt exits around commits. See [validation](validation.md),
 [003](../specs/003-agent-retrieval-context/spec.md).
 
 
+### Hand one rule to a worker as a card
+
+A worker in another checkout, or one with no Foundry at all, can carry one
+current decision as a frozen card and check its links against file bytes.
+Cut the card in a terminal:
+
+```sh
+echo '{"workspace_id":"WORKSPACE_ID","task_id":"TASK_ID","command":{"op":"decision_card","expected_revision":7,"entry_id":"DECISION_ID"}}' \
+  | foundry --store DIR --shared-owner task-context
+```
+
+Leave out `--shared-owner` when no server holds the store. The reply holds
+`card` and `card_sha256`. The card carries the decision's words, author and
+identity token, and for each link the handle, path, byte range, the first 32
+hex digits of the file's SHA-256 and an anchor for the span. It says it is a
+copy: `scope` is `exported_decision_snapshot` and `limitations` is the same
+three sentences on every card. A decision that is superseded, deselected or
+has a link that is not fresh has no card.
+
+The MCP tool a chat uses does not cut cards and does not list the operation.
+
+To check a link with the file's bytes at the worker's commit and nothing else:
+
+1. If the file's SHA-256 starts with `file_sha32` and bytes `start..end` hash
+   to `anchor.sha256`, the link is `current`.
+2. Otherwise look for runs of `anchor.len` bytes that start with `anchor.head`
+   and hash to `anchor.sha256`. One run is `moved`, several are `repeated`,
+   none is `changed`. A missing file is `missing`.
+
+`card_sha256` is the SHA-256 of the card with sorted keys and no whitespace
+(RFC 8785). In Python that is
+`json.dumps(card, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+
+Before acting on a held card, ask the live store what changed:
+
+```json
+{"workspace_id":"WORKSPACE_ID","task_id":"TASK_ID","command":{"op":"recheck_card","card":{"format":"foundry.decision_card.v1"},"card_sha256":"DIGEST"}}
+```
+
+Send the whole card. The reply names the decision as `current`, `superseded`
+(with `superseded_by`), `deselected`, `recreated` or `missing`, and each link
+as `fresh`, `missing` or `stale` with what became of its bytes. A comment
+added inside linked Rust code reads `comment_only` here and `changed` in the
+byte check above. The reply never repeats the decision's words, and an edited
+card is refused. `recheck_card` works over MCP, the command line and the
+shared route. [Card contract](../specs/008-scoped-durable-memory/spec.md#portable-decision-card--2026-12-06).
+
 ### Close a review after a shared decision changes
 
 Ask “We changed when a tour is ready to go live. What needs another look,

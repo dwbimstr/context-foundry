@@ -247,8 +247,13 @@ endpoint metadata inside the selected store. Set the same named bearer-token
 environment variable in the terminal. `foundry --store DIR --shared-owner
 context "question"` resolves the local endpoint, verifies its store-location
 ID and uses the running owner's capabilities. Status, search, retrieve,
-diff-impact and bounded notebook reads also support this route. Local-only
-model and trace options belong on the owner.
+diff-impact and bounded notebook reads also support this route. The notebook
+reads are `list`, `render`, `find_decisions`, `peek`, `inspect`,
+`change_brief`, `review_brief`, `decision_card` and `recheck_card`; anything
+else is refused with `read operations only`. A
+[decision card](experimental-context.md#hand-one-rule-to-a-worker-as-a-card)
+is cut only here and on the direct command line, never by the MCP tool.
+Local-only model and trace options belong on the owner.
 
 `foundry --store DIR doctor` reports the index and store identity. For an
 advertised owner it also reads live runtime status and the listening address.
