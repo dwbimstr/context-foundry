@@ -8411,6 +8411,30 @@ async fn session_hook_reads_through_the_shared_owner() {
             "author":"Project owner","decision":"Never archive a reviewer copy under .archive/"}});
     foundry(&["task-context"], request.to_string()).await;
 
+    let event = r#"{"hook_event_name":"SessionStart","source":"compact"}"#.to_string();
+    let context = |stdout: String| {
+        let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        value["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    // With no published owner record the hook says how to get one.
+    let unadvertised = context(
+        foundry(
+            &["--shared-owner", "session-hook", "--task-id", "resume"],
+            event.clone(),
+        )
+        .await,
+    );
+    assert!(
+        unadvertised.contains("after compact (owner_unadvertised: ")
+            && unadvertised.contains("--advertise-owner")
+            && unadvertised.contains("unverified")
+            && !unadvertised.contains("os error"),
+        "{unadvertised}"
+    );
+
     let mut server = Command::new(BIN)
         .arg("--store")
         .arg(&store)
@@ -8439,14 +8463,6 @@ async fn session_hook_reads_through_the_shared_owner() {
         .unwrap()
         .expect("the owner says where it listens");
 
-    let event = r#"{"hook_event_name":"SessionStart","source":"compact"}"#.to_string();
-    let context = |stdout: String| {
-        let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-        value["hookSpecificOutput"]["additionalContext"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
     // Opening the store directly is refused, and the hook says so without failing.
     let direct = context(foundry(&["session-hook", "--task-id", "resume"], event.clone()).await);
     assert!(

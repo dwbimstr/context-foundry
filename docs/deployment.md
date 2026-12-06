@@ -141,7 +141,9 @@ Claude Code's settings by hand; Foundry prints it and never writes host settings
 The hook reads through the shared server, so `--resume-task` is refused without
 `--experimental-task-context`, `--http-port` and `--token-env`, and for every other
 host, which keeps the instruction-based reopen. The token variable must be set in the
-environment Claude Code starts from. To pin another task, print again with its ID.
+environment Claude Code starts from, and the server must run with `--advertise-owner`:
+against a server that published no record, the hook's line reads `owner_unadvertised`
+and names that option. To pin another task, print again with its ID.
 To remove the hook, delete the block.
 
 The capability note says the hook's delivery is not yet observed until a dated receipt

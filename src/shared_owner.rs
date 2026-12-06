@@ -339,6 +339,11 @@ impl Live {
     }
 }
 
+/// Whether a server has published an owner record in `store`.
+pub(crate) fn advertised(store: &Path) -> bool {
+    fs::symlink_metadata(store.join(FILE)).is_ok()
+}
+
 pub(crate) fn read(
     store: &Path,
     worktree: bool,

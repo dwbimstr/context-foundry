@@ -874,7 +874,9 @@ failing hook to the user and not to the model. It prints one line naming the tas
 the error code and reason, and that the saved decisions are unverified until reopened
 with `task_context` `render`. This covers a busy or missing store, an unreachable
 shared server, an unknown task and a view whose protected entries exceed the limit;
-it never prints a partial view. An out-of-range `--max-bytes` or a malformed
+it never prints a partial view. Through `--shared-owner`, a refusal carries the
+server's own code, and a store whose server published no record reads
+`owner_unadvertised` and names `--advertise-owner`. An out-of-range `--max-bytes` or a malformed
 `--task-id` is an operator error and exits 2.
 [Print the hook block for Claude Code](deployment.md#session-start-hook-for-claude-code).
 

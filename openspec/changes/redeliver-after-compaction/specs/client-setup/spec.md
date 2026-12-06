@@ -61,6 +61,10 @@ Evidence: src/cli.rs `session_hook` · tests/cli.rs::session_hook_reports_an_unr
 - **WHEN** a server holds the store and the hook runs after `compact` without `--shared-owner`
 - **THEN** the exit code is 0 and `additionalContext` contains `store_busy` and the word `unverified`
 
+#### Scenario: No server has published an owner record
+- **WHEN** `--shared-owner session-hook` runs for a store whose server was started without `--advertise-owner`, or with no server running
+- **THEN** the exit code is 0 and `additionalContext` is the unverified line with code `owner_unadvertised`, naming `--advertise-owner` and no operating-system error text
+
 #### Scenario: Protected entries exceed the budget
 - **WHEN** the task's protected entries alone exceed `--max-bytes`
 - **THEN** the exit code is 0 and `additionalContext` is the unverified line with the budget refusal's code, not a partial view
