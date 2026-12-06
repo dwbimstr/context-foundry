@@ -215,6 +215,47 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// Whether the command can change a notebook, project memory or the
+    /// review mark. The content guard and a read-only owner both use this
+    /// one classification. There is no wildcard arm, so a new command does
+    /// not compile until it is classified.
+    pub fn writes(&self) -> bool {
+        match self {
+            Self::Create { .. }
+            | Self::Handoff(_)
+            | Self::Apply { .. }
+            | Self::Capture { .. }
+            | Self::ProposeChange { .. }
+            | Self::ClarifyProposal { .. }
+            | Self::CiteSource(_)
+            | Self::WithdrawCitation { .. }
+            | Self::ReviewConnection(_)
+            | Self::ReconfirmLink { .. }
+            | Self::Promote { .. }
+            | Self::ArchiveCopy { .. }
+            | Self::Forget { .. }
+            | Self::MarkReviewed { .. } => true,
+            Self::List { .. }
+            | Self::ReviewBrief { .. }
+            | Self::FindDecisions { .. }
+            | Self::ProposalImpact {}
+            | Self::ChangeBrief { .. }
+            | Self::SourceReview { .. }
+            | Self::Connections { .. }
+            | Self::DecisionUses { .. }
+            | Self::Advise { .. }
+            | Self::Review { .. }
+            | Self::Search { .. }
+            | Self::Inspect {}
+            | Self::Peek { .. }
+            | Self::Render { .. }
+            | Self::ExportHost { .. }
+            | Self::Export {} => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
@@ -1648,6 +1689,28 @@ impl Engine {
         if crate::json_len(request)? > MAX_REQUEST_BYTES {
             return Err(invalid("task request exceeds 1 MiB"));
         }
+        if !request.command.writes() {
+            return self.task_route(request, control);
+        }
+        // The content guard, before any routing: every string a writing
+        // request carries is checked under its path, so a field added to a
+        // command later is covered without touching this. A credential
+        // shape refuses the whole write; hidden characters are saved as
+        // sent and counted on the reply.
+        let mut scan = crate::content_guard::Scan::default();
+        scan.field("task_id", &request.task_id);
+        scan.value("command", &serde_json::to_value(&request.command)?);
+        let flags = scan.finish()?;
+        let mut result = self.task_route(request, control)?;
+        if !flags.is_empty()
+            && let Some(reply) = result.as_object_mut()
+        {
+            reply.insert("content_flags".into(), serde_json::to_value(flags)?);
+        }
+        Ok(result)
+    }
+
+    fn task_route(&self, request: &Request, control: &Control) -> FResult<Value> {
         if let Command::ProposeChange {
             text: original,
             source,

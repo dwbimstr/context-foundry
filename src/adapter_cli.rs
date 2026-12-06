@@ -65,6 +65,11 @@ pub enum AdapterCommand {
         /// never touched by disabling.
         #[arg(long = "no-memory")]
         no_memory: bool,
+        /// Serve project memory and notebooks read-only: reads answer and
+        /// every memory or notebook write is refused; nothing stored is
+        /// touched. Source indexing is unaffected.
+        #[arg(long = "memory-read-only", conflicts_with = "no_memory")]
+        memory_read_only: bool,
         /// 009 T002: serve semantic evidence from this profile. ONE resident
         /// worker starts before serving; a refused or failed start leaves
         /// baseline results with the reason named in every response header.
@@ -407,6 +412,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             budget,
             reference,
             no_memory,
+            memory_read_only,
             semantic_profile,
             policy_config,
             development_isolation,
@@ -433,6 +439,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 references,
                 budget,
                 no_memory,
+                memory_read_only,
                 semantic: semantic_profile
                     .or(decision_semantic_profile)
                     .map(|profile| crate::mcp::SemanticServing {

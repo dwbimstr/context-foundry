@@ -87,6 +87,11 @@ impl Engine {
             let read = self.retrieve(&handle.to_v2(), lines.as_deref(), 1024)?;
             let body = String::from_utf8(read.span)
                 .map_err(|_| FoundryError::CorruptStore("invalid indexed UTF-8".into()))?;
+            // These bytes are not in the request, so the door's guard has
+            // not seen them.
+            let mut scan = crate::content_guard::Scan::default();
+            scan.field("indexed_text", &body);
+            scan.finish()?;
             (body, vec![read.requested.to_v2()])
         };
         let mut entry = Entry {

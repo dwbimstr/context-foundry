@@ -141,6 +141,18 @@ pub enum MemoryRequest {
     Search(SearchInput),
 }
 
+impl MemoryRequest {
+    /// Whether the operation can change project memory or an approval. A
+    /// read-only owner refuses these. No wildcard arm: a new operation does
+    /// not compile until it is classified.
+    pub fn writes(&self) -> bool {
+        match self {
+            Self::Put(_) | Self::Update(_) | Self::Forget(_) | Self::ApproveArchive { .. } => true,
+            Self::Get { .. } | Self::Search(_) | Self::ArchiveStatus { .. } => false,
+        }
+    }
+}
+
 /// The combined context outcome (008): the source/graph batch plus the
 /// memory hits validated in the batch's own final read transaction.
 pub struct MemoryContext {
@@ -157,6 +169,10 @@ pub struct PutReport {
     pub id: String,
     pub revision: u64,
     pub outcome: &'static str,
+    /// Hidden characters in the fields as sent (`content_guard`); absent
+    /// when there are none, so other replies keep their bytes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub content_flags: Vec<crate::content_guard::ContentFlag>,
 }
 
 /// The three forget outcomes of the content-free report (008 § Inputs and
@@ -691,7 +707,13 @@ impl Engine {
     /// `replace_source`: the parser may have checked, but the engine never
     /// trusts its callers. An id outside `[A-Za-z0-9_-]{1,128}` could forge
     /// wire lines or collide with source search keys, so it is refused here.
-    pub(crate) fn validate_record_fields(fields: &RecordFields) -> FResult<()> {
+    ///
+    /// A field holding a credential-shaped value is refused with
+    /// `sensitive_content` (`content_guard`). The hidden-character flags of
+    /// the accepted fields are returned for the write's reply.
+    pub(crate) fn validate_record_fields(
+        fields: &RecordFields,
+    ) -> FResult<Vec<crate::content_guard::ContentFlag>> {
         Self::validate_id(&fields.id)?;
         if fields.text.len() > MAX_TEXT_BYTES || fields.text.trim().is_empty() {
             return Err(FoundryError::InvalidArgument(format!(
@@ -713,10 +735,20 @@ impl Engine {
                 "source_links holds at most {MAX_LINKS} handles"
             )));
         }
+        // Every stored field; `id` too, because its alphabet admits a token.
+        let mut scan = crate::content_guard::Scan::default();
+        scan.field("id", &fields.id);
+        scan.field("text", &fields.text);
+        scan.field("author", &fields.author);
+        scan.field("provenance", &fields.provenance);
+        for (index, handle) in fields.source_links.iter().enumerate() {
+            scan.field(&format!("source_links[{index}]"), handle);
+        }
+        let flags = scan.finish()?;
         for handle in &fields.source_links {
             store::HandleRef::parse(handle)?;
         }
-        Ok(())
+        Ok(flags)
     }
 
     fn validate_id(id: &str) -> FResult<()> {
@@ -738,7 +770,7 @@ impl Engine {
     /// unchanged (no revision consumed); different fields → `conflict`. Row,
     /// counter and pending key commit in ONE transaction.
     pub fn memory_put(&self, input: &PutInput) -> FResult<PutReport> {
-        Self::validate_record_fields(&input.fields)?;
+        let content_flags = Self::validate_record_fields(&input.fields)?;
         let bound = check_workspace(self, &input.workspace_id)?;
         let tx = self.db.begin_write()?;
         let report = {
@@ -766,6 +798,7 @@ impl Engine {
                         id: record.id,
                         revision: record.revision,
                         outcome: "unchanged",
+                        content_flags,
                     }
                 }
                 None => {
@@ -779,6 +812,7 @@ impl Engine {
                         id: record.id,
                         revision: record.revision,
                         outcome: "created",
+                        content_flags,
                     }
                 }
             }
@@ -790,7 +824,7 @@ impl Engine {
     /// `update`: exact `expected_revision` → one atomic replacement with a
     /// new revision; else `conflict`; absent id → `not_found`.
     pub fn memory_update(&self, input: &UpdateInput) -> FResult<PutReport> {
-        Self::validate_record_fields(&input.fields)?;
+        let content_flags = Self::validate_record_fields(&input.fields)?;
         let bound = check_workspace(self, &input.workspace_id)?;
         let tx = self.db.begin_write()?;
         let report = {
@@ -814,6 +848,7 @@ impl Engine {
                 id: record.id,
                 revision: record.revision,
                 outcome: "updated",
+                content_flags,
             }
         };
         tx.commit()?;

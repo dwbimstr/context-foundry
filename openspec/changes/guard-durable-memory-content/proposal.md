@@ -78,10 +78,11 @@ Written guards it touches:
   for a pre-guard capture that matches a rule (its replay is now refused, and still writes
   nothing).
 
-Owner choices this proposal makes a default for, open until the owner confirms (see
-design.md): refuse rather than allow an attributed override; one read-only option per owner
-launch rather than per-client grants on a shared owner; a read-only owner also refuses
-`propose_change` and `mark_reviewed`; flags go to the writer only, not to later readers.
+Owner choices this proposal made a default for, all four confirmed by the owner on
+2026-12-05 (see design.md): refuse rather than allow an attributed override; one read-only
+option per owner launch rather than per-client grants on a shared owner; a read-only owner
+also refuses `propose_change` and `mark_reviewed`; flags go to the writer only, not to later
+readers.
 
 ## Baseline and what stays unchanged
 

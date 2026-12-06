@@ -166,6 +166,19 @@ Evidence: src/task_context.rs `Task::question_root` and `Task::edit` · tests/ta
 - **WHEN** a caller adds a question that supersedes an abandoned question
 - **THEN** the request fails with `invalid_argument`
 
+### Requirement: A retried write is content-checked before it is answered
+The content check SHALL run before the notebook compares a request with what is saved. A retry holding a credential-shaped value SHALL fail with `sensitive_content`, never `outcome: existing`. An `existing` reply SHALL carry `content_flags` when its request holds hidden characters.
+
+Evidence: src/task_context.rs `Engine::task_context` · tests/task_context.rs::a_retried_turn_is_checked_before_it_is_answered
+
+#### Scenario: A retried turn with hidden characters is flagged again
+- **WHEN** a caller captures a turn whose text holds invisible tag characters and sends the identical request again
+- **THEN** the second reply has `outcome: existing`, the first `entry_id` and the same `content_flags` as the first reply
+
+#### Scenario: A turn holding a credential is refused on every send
+- **WHEN** a caller sends a `capture` with a `turn_id` whose text holds a credential-shaped value, twice
+- **THEN** both requests fail with `sensitive_content` naming `command.text`, and the notebook revision is unchanged
+
 ### Requirement: An identical handoff retry returns the saved result
 A `handoff` with the same title whose decision, question and original are all already saved, identical, SHALL write nothing and return `outcome: existing`, the same entry IDs, the current revision and the decision's `historical` flag, whatever its `expected_revision`. If only some are saved it SHALL fail with `conflict`.
 

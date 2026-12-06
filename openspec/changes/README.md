@@ -17,7 +17,7 @@ In-session self-review at `4128b78`; nothing was built or run. Sizes are the pro
 | 3 | [status-states-capabilities](status-states-capabilities/proposal.md) | `status` says what the owner offers and why memory is off; `doctor` says which layer failed, with a fix; a test catches unrouted operations | Small, about 150-250 lines | Route or keep schema-only seven operations; may `doctor` read a named host file | `status_capabilities_agree_with_the_tool_list` |
 | 4 | [what-survives-a-correction](what-survives-a-correction/proposal.md) | After a correction, one paged `change_brief` gives each feature an action, its reasons and the supports that still stand, plus the archive guard's facts for a named copy; the render and save parts moved to [render-dependency-status](render-dependency-status/proposal.md), scheduled after this change's receipt | Medium | Seven gates, listed in its [tasks](what-survives-a-correction/tasks.md#owner-gates) | `editorial_brief_reports_three_features_and_keeps_billing_out` (passes today), then `change_brief_refers_to_an_earlier_claim_instead_of_requoting_it` |
 | 5 | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Captures keep turn, speaker role and what they answer; questions close as answered, declined or abandoned; a lost reply can be retried safely | Small-medium, about 200-350 lines | None for the slice; accept the one-way store format | `exchange_turns_keep_identical_replies_apart_and_retries_single` |
-| 6 | [guard-durable-memory-content](guard-durable-memory-content/proposal.md) | A pasted credential is refused at save, hidden characters are flagged, and an owner can serve memory read-only | Medium, one new module of about 200 lines plus hooks | Four defaults to confirm (no override, one read-only flag per owner, refuse `propose_change`, flags to the writer only) | `credential_shaped_values_are_refused_and_use_no_revision` |
+| 6 | [guard-durable-memory-content](guard-durable-memory-content/proposal.md) | A pasted credential is refused at save, hidden characters are flagged, and an owner can serve memory read-only | Medium, one new module of about 200 lines plus hooks | None. The owner confirmed the four defaults on 2026-12-05. Merged to `main` on 2026-12-06 ([receipt](../../docs/validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06)); not installed on the everyday owner | `credential_shaped_values_are_refused_and_use_no_revision` |
 | 7 | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | After a Claude Code compaction or resume, the pinned task's view comes back before the next turn; folded rows say what their summary dropped | Medium, about 300-450 lines | Three: which task, whether Foundry prints hook settings, `hypothesis` in handoff | Extend the fold lifecycle test with `original_bytes` and `summary_author` |
 | 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A (built) or B; languages after Rust | `comment_only_links_follow_unchanged_code` |
 | 9 | [portable-decision-card](portable-decision-card/proposal.md) | One rule and its code bytes as a small self-checking file a worker can verify against Git; `recheck_card` says what moved | Small, about 200-300 lines | Command line only, or also MCP and shared route | Unit test `a_fixed_card_has_a_pinned_digest` |
@@ -86,11 +86,16 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
    adds `possible_conflicts` to the handoff reply without saying what an `existing` retry
    returns (it could name its own saved decision as a lead). guard-durable-memory-content
    adds `content_flags` and a refusal. Whichever lands second must amend the others' text
-   and the spec 008 handoff paragraph.
+   and the spec 008 handoff paragraph. The guard and capture-exchange-identity now agree
+   (conflict 5); `hypothesis` and `possible_conflicts` are still open here.
 5. **Retry versus refusal on old captures.** capture-exchange-identity keeps "an exact
    retry returns `existing`". guard-durable-memory-content refuses a replay of a pre-guard
    capture that holds a credential. The guard's check runs first, so the guard's scenario
-   wins; the capture-exchange text should say so.
+   wins. Settled on the batch branch on 2026-12-06: the
+   [capture-exchange-identity task-notebook delta](capture-exchange-identity/specs/task-notebook/spec.md)
+   now says a retried write is content-checked before it is answered, with a test for a
+   retried turn. A retry of a write saved before the check existed is refused by the same
+   order of steps; it has no test of its own.
 6. **A new link word other changes do not know.** comment-only-link-changes modifies
    "Repeated, changed and unanchored bytes are named and never guessed" and adds
    `comment_only`. [portable-decision-card decision-recall delta](portable-decision-card/specs/decision-recall/spec.md)
