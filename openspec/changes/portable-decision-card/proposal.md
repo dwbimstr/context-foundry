@@ -55,8 +55,9 @@ changes that live only on that branch:
   (capture-exchange-identity), the card carries it. The question it answered is
   another entry and stays out of the card.
 
-**Owner choice 1, open.** May the card be taken while the everyday server holds the
-store?
+**Owner choice 1, answered: A, on its condition.** The owner accepted the recommended
+option on 2026-12-06 ("accept all recommended choices and build next"). The question
+was: may the card be taken while the everyday server holds the store?
 
 - **A (recommended by the milestone document).** Keep `decision_card` refused for the
   MCP tool that chat models call, and allow it on the terminal's `--shared-owner`
@@ -112,8 +113,8 @@ None.
   in the main checkout says "Treat the least-privilege decision export as a separate
   opt-in capability." The card is opt-in per request (the operator names one entry on
   the command line) and least privilege (one decision, no other entry).
-- **Owner choice still open.** Keeping the card command-line only means it cannot be
-  taken while the project owner holds the store (`store_busy`). Serving it over MCP or
+- **Owner choice 1 is answered (A, above).** Without it, a command-line-only card
+  cannot be taken while the project owner holds the store (`store_busy`). Serving it over MCP or
   the shared route would change the "task export uses CLI" guard; this proposal does
   not do that and asks the owner.
 

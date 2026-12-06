@@ -58,8 +58,8 @@ Paid model runs: none. Verification is focused tests plus one real-consumer repl
 
 Re-planned on 2026-12-06 with the [milestone](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code). The everyday server runs without `--advertise-owner`, so the hook cannot read through it until the single install. The store copy and the everyday-owner check moved to [install-rule-continuity-batch](../install-rule-continuity-batch/tasks.md) (4.3 and 4.7).
 
-- [ ] 5.1 Run `scripts/gates.sh . OUTDIR` on the change's head. Verify that every `GATE` line passes. Record the commit, toolchains, test totals and log SHA-256 values in a new dated section of `docs/validation.md`.
-- [ ] 5.2 Local stand-in for the host, no model: on a store made for the run, with a live advertised server, run the exact command `connect` prints through `sh -c` with `SessionStart` events of the documented shape. Verify two rounds (a saved decision arrives after `compact`; after a lossy fold the row names the dropped tokens), silence on `startup` and `clear`, the `resume` label, and the `not_found` and `owner_unadvertised` lines. Record the table in the receipt.
+- [x] 5.1 Run `scripts/gates.sh . OUTDIR` on the change's head. Verify that every `GATE` line passes. Record the commit, toolchains, test totals and log SHA-256 values in a new dated section of `docs/validation.md`.
+- [x] 5.2 Local stand-in for the host, no model: on a store made for the run, with a live advertised server, run the exact command `connect` prints through `sh -c` with `SessionStart` events of the documented shape. Verify two rounds (a saved decision arrives after `compact`; after a lossy fold the row names the dropped tokens), silence on `startup` and `clear`, the `resume` label, and the `not_found` and `owner_unadvertised` lines. Record the table in the receipt.
 - [ ] 5.3 Real Claude Code check on a throwaway store, with the owner's existing sign-in, no API key and no spend. The everyday store is not touched.
   - Prepare a scratch project folder under `runs/` with its own store, its own advertised server and the printed hook block in that folder's own Claude Code settings.
   - The owner opens a Claude Code chat in that folder, sends one prompt, runs `/compact` and sends one neutral prompt.
@@ -67,7 +67,7 @@ Re-planned on 2026-12-06 with the [milestone](../README.md#milestone-2026-12-06-
   - Fold the decision with a lossy summary and compact again. Pass means the second round names the dropped tokens.
   - Record the Claude Code version, both rounds and any miss as the receipt's result.
 - [ ] 5.4 Only after 5.3 or the everyday-owner check (install-rule-continuity-batch 4.7) passes, change the claude-code capability note from `not yet observed` to name the observed version. Update the test in 4.1 to match.
-- [ ] 5.5 Add one status line to `docs/resume-context-ecosystem.md` linking the receipt, then run `node scripts/check-links.mjs`.
+- [x] 5.5 Add one status line to `docs/resume-context-ecosystem.md` linking the receipt, then run `node scripts/check-links.mjs`.
 
 ## Workflow follow-up
 

@@ -115,9 +115,9 @@ tests and one replay on a local replay store.
 This is the next change to build on `experimental/store-format-batch`
 ([milestone plan](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code)).
 
-- **Owner choice 2, open.** The milestone document recommends option A, which is what
-  this change builds. Option A needs no owner decision to build, because it keeps
-  every guard; the owner's word is needed only to choose B. Building starts under A.
+- **Owner choice 2, answered: A.** The owner accepted the recommended option on
+  2026-12-06 ("accept all recommended choices and build next"). A comment-only link
+  stays stale until one explicit re-confirmation; option B is not built.
 - **The upstream code was checked again on 2026-12-06.** The milestone document notes
   that the research library's copy of `feder-cr/git-ai` holds only its README. The
   code this proposal cites is in a separate local checkout at the pinned commit

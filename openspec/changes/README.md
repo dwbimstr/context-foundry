@@ -105,7 +105,18 @@ point, because it uses a throwaway store.
 | 4 | Is record-decision-outcomes in the single install? | Leave it out | Leaving it out reverses part of the saved 2026-12-04 decision. Recommended here: admit only its stored shape now ([tasks](record-decision-outcomes/tasks.md) group 0), so the later operation needs no second one-way step |
 | 5 | The six uncommitted research files | Offers two paths without choosing: land three by pull request, or copy all outside Git | Recommended here: land the three reference files by pull request after the owner has read them for anything private, since `main` already cites one |
 
-Choices 1, 4 and 5 are open. Choice 2 needs no answer unless the owner wants B.
+Owner, 2026-12-06: "accept all recommended choices and build next". Recorded as:
+
+- **Choice 1: yes.** A card may be taken through the terminal's shared route and stays
+  refused for chat tools, on the condition in the note above: the header check in
+  [portable-decision-card tasks](portable-decision-card/tasks.md) 2.5 has to pass first.
+- **Choice 2: A.** A comment-only link stays stale until one explicit re-confirmation.
+- **Choice 4: not yet settled.** The two recommendations in its row differ, so the
+  answer does not say which one it accepts. Nothing built before step 3 of the build
+  order depends on it; record-decision-outcomes group 0 is not started until the owner
+  says which.
+- **Choice 5: not acted on.** The files are another writer's and uncommitted. Landing
+  any of them still waits for the owner to read them and say so.
 
 ### Where the milestone document was a day behind
 

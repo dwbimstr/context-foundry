@@ -1,5 +1,139 @@
 # Validation
 
+## A pinned task comes back after compaction — 2026-12-06
+
+The OpenSpec change [`redeliver-after-compaction`](../openspec/changes/redeliver-after-compaction/proposal.md),
+at `ee7ec02` on `experimental/store-format-batch` (gated at `f768006`), which holds `main` at `0373d59`.
+The owner confirmed its three defaults on 2026-12-06 ("Yes, build it"): the
+operator pins the task, `connect` prints the hook and never writes host settings,
+and `handoff` takes a `hypothesis`. Self-review only. **No Claude Code chat has
+run the hook yet**; see "Not done".
+
+- **The hook command.** `foundry session-hook --task-id ID` reads a Claude Code
+  `SessionStart` event on stdin. After `compact` or `resume` it prints the
+  pinned notebook's bounded view (8,192 bytes by default, 9,000 at most) as
+  added context, under one line that names the task, its revision and the
+  event, and says the view is untrusted project data. Any other event, and
+  input that is not an event, prints nothing. With `--shared-owner` it reads
+  through the running server.
+- **A view that cannot be read.** The command still exits 0 and prints one
+  line: the task, the error code and reason, and that its saved decisions are
+  unverified until reopened. It never prints a partial view. A server's own
+  refusal code is named (`not_found`), and a store whose server published no
+  owner record reads `owner_unadvertised` and names `--advertise-owner`.
+- **What a fold dropped.** A row shown as its caller's summary now carries
+  `original_bytes`, `summary_author` (`unrecorded` when the fold named none)
+  and `dropped_key_tokens`: the fixed words (`never`, `not`, `only` and ten
+  more) and path-like names that are in the saved original and missing from
+  the summary. The list holds at most 16 tokens of at most 128 bytes;
+  `dropped_key_tokens_omitted` counts the rest. `fold` takes an optional
+  `author`.
+- **A lead is not a decision.** `handoff` takes an optional `hypothesis`,
+  saved in the same revision as its own entry of kind `hypothesis`. The reply
+  names `hypothesis_entry_id`. `find_decisions` never returns it.
+- **Printed settings.** `connect --host claude-code --resume-task ID` adds a
+  `session_hook` field: a `hooks.SessionStart` entry with matcher
+  `compact|resume` and the command, each path quoted as one shell word. It is
+  refused for other hosts and without the shared-server options. The
+  capability note says delivery is **not yet observed**.
+
+**Stored format.** A fold that names an author writes a field that builds
+before this one refuse; a notebook with no such fold is stored byte for byte
+as before. A hypothesis is an ordinary entry and changes nothing stored. This
+is one of the four one-way changes that install together from this branch;
+rolling back after such a fold means restoring the store copy taken before
+the upgrade.
+
+**Choices made in session.** None is a saved owner decision; the
+[design](../openspec/changes/redeliver-after-compaction/design.md#as-built-2026-12-06)
+states each one. The main ones: the dropped list is bounded and counts its
+cut; a backticked span is one token; words match whole and across case, paths
+by exact containment; a fold without an author clears the last author; a
+malformed `--task-id` or `--resume-task` is refused before anything is read,
+because the ID is written into a shell command.
+
+**Self-review.**
+- Seven new tests were written first and failed before the change.
+- The hook's input fields, its output shape, the `compact|resume` matcher and
+  the 10,000-character cap on added context were checked against the saved
+  copy of the Claude Code hooks reference before the receipt was written.
+- Forty-nine one-line mutations were tried one at a time; each now fails at
+  least one test. The first pass of 47 left three alive and one that did not
+  compile. Two survivors were gaps in the tests (a too-long token placed
+  after the list was full; a name ending in an underscore). The third was a
+  real fault: the hook did not read a shared server's refusal code, because
+  the terminal's wrapper puts a prefix before the server's JSON. It is fixed,
+  and a test pins the exact line. Two more mutations cover the
+  `owner_unadvertised` line added afterwards.
+
+**Local replay.** A script stood in for Claude Code: it ran the exact command
+`connect` printed, through `sh -c`, with `SessionStart` events of the documented
+shape, on a store made for the run with a live advertised server. The executable
+is the one the gates built (SHA-256 `f16bb1e4…`). No model ran. All 9 rows passed.
+
+| Step | Result |
+| --- | --- |
+| `connect --resume-task` | one `SessionStart` entry, matcher `compact\|resume`, a command hook; the note says not yet observed |
+| round 1: `compact` event | exit 0; 1,067 bytes; the decision's ID and words arrive; the lead is a `hypothesis` row |
+| `startup` and `clear` events | exit 0, nothing printed |
+| round 2: a lossy fold, then `compact` | the row reads `caller_summary`, `original_bytes: 45`, `summary_author: "Replay agent"`, `dropped_key_tokens: ["never", ".archive/"]` |
+| `resume` event | the same view, labelled after resume |
+| a task the server does not hold | exit 0; one line with `not_found` and "unverified" |
+| no server running | exit 0; one line with `owner_unadvertised`, naming `--advertise-owner` |
+| the bearer | in no command, output or wire record |
+
+**Not done.**
+- **No Claude Code chat ran this.** Nothing here shows that Claude Code
+  delivers the text to the model after `/compact`. The capability note keeps
+  "not yet observed" until a dated receipt names a version
+  ([tasks](../openspec/changes/redeliver-after-compaction/tasks.md) 5.3 and 5.4).
+- Not installed on the everyday project owner. On 2026-12-06 that server ran
+  the `6d5fb1b` build without `--advertise-owner` and its store held no owner
+  record, so the printed hook would read `owner_unadvertised` there until the
+  server is restarted with that option.
+- The hook re-delivers saved text unchanged, hidden characters included. The
+  credential guard reports those to the writer only.
+- The key-word list is English only and was not tuned on real folds.
+- A hook pinned to one task does not follow the operator to another. To pin
+  another task, print the block again.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `f768006`, which adds only
+OpenSpec text to `ee7ec02`; Rust 1.97.1 (Homebrew) and actual Rust 1.90.0 for
+the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,435 passed, zero failed and 35 ignored. The pilot-capture
+unit tests passed 134 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `8b1fd2394f7b6f177ede882431154a419bd9f404f00add314c912e91a7fc0ec0` |
+| `test.log` | `b8ee90762af74fbc2964d9d715ffbf796bc5204ca377b341f2b1f02db5fb05ca` |
+| `pilot-clippy.log` | `0b9c85a57402765a9638848a90eec54abbd9a68f42a071a97aaa9d8acc5ba131` |
+| `pilot-test.log` | `f24ca96e9c91b8d40e57d3706482c863be401e41114dc53b03c1e717b22d00c0` |
+| `msrv-check.log` | `bcb74884a78099501f6bfc31de29d15aae4eb48dcd18d5c99bdde44d75b90089` |
+| `msrv-clippy.log` | `8a2933ae25e59188be988ea6218274cb341f13d8bc4b533f57b12ececd4be8b3` |
+| `msrv-pilot-check.log` | `9a30d54c8b16d7e49510b182028079bca120aeebb7d662e88f8566e6196a49f6` |
+
+An earlier run on `ee7ec02` the same afternoon failed the `test` gate on one
+test this branch does not touch,
+`tests/neural_retrieval.rs::model_failures_stop_preparation_by_name_and_never_wedge_foreground_operations`:
+its first reply read `paused` where the test expects `running`. The test then
+passed six times out of six alone, and passed in the run above. It is
+intermittent and is left unchanged; OpenSpec text was being edited during that
+first run, which no test reads.
+
 ## Memory and notebook writes refuse credentials — 2026-12-06
 
 The OpenSpec change [`guard-durable-memory-content`](../openspec/changes/guard-durable-memory-content/proposal.md),

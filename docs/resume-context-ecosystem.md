@@ -22,6 +22,14 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**A pinned task comes back after compaction, December 6.** On the batch branch,
+`foundry session-hook` re-delivers one pinned notebook after a Claude Code
+compaction or resume, a folded row names what its summary dropped, and a
+handoff can save an unverified lead that is never returned as a decision. All
+eight local gates pass and a scripted stand-in ran the printed hook. No Claude
+Code chat has run it and the everyday owner does not have it.
+[Receipt](validation.md#a-pinned-task-comes-back-after-compaction--2026-12-06).
+
 **Memory and notebook writes refuse credentials, December 6.** A write to
 project memory or a notebook that holds one of twelve prefixed credential
 shapes is refused whole and names the field and the rule, never the value.
