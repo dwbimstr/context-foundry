@@ -38,7 +38,8 @@ unit tests next to the existing anchor tests in `src/task_context.rs`.
 - [x] 5.2 Real-consumer replay on a new replay store under `runs/` (never the everyday store): index a scratch checkout of this repository, save a decision linked to `Engine::store_location_id`, commit a comment-only edit inside that function on a scratch branch, reindex, then through a stdio `foundry mcp` server record the `inspect` state, the `retrieve` `gov:` row, `find_decisions` `withheld`, and `reconfirm_link` without `to`. As the control, a link to the dispatcher span that the real `reconfirm_link` merge rewrote must still read `changed`. Verify every row matches the spec.
 - [x] 5.3 Run `scripts/gates.sh . OUTDIR` once on the clean tree and record a receipt in docs/validation.md: commit, toolchains, each `GATE` line, test totals, log SHA-256s, the replay table, and "Not done" (no model ran, no ChatGPT chat read the new fields, Rust only, option B not built). Link it from docs/resume-context-ecosystem.md without restating results. Verify `node scripts/check-links.mjs` passes.
 
-- [ ] 5.4 The comment-only path is also exercised in the batch's chain ([install-rule-continuity-batch tasks](../install-rule-continuity-batch/tasks.md) 2.1 and 2.3). Verify those steps.
+- [x] 5.4 The comment-only path is also exercised in the batch's chain ([install-rule-continuity-batch tasks](../install-rule-continuity-batch/tasks.md) 2.1 and 2.3). Verify those steps.
+  Done 2026-12-06: the chain's `//` edit reads `comment_only` and re-confirms on identical tokens; its `///` and operator edits read `changed` with no quote ([receipt](../../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)).
 
 ## Workflow follow-up
 

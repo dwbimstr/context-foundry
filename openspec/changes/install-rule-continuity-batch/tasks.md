@@ -5,7 +5,7 @@ Groups 1 to 3 need no one but the session. Group 4 needs the owner present.
 
 ## 0. Before starting
 
-- [ ] 0.1 The owner has answered the milestone's open choices in the [queue](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code), and every change the answers put in the batch is built on `experimental/store-format-batch` with its own receipt. Verify by reading each change's tasks file: no unchecked build task remains.
+- [ ] 0.1 (Open on 2026-12-06: choice 4 is not settled, so record-decision-outcomes is neither in nor out. Every other change in the batch is built with its receipt.) The owner has answered the milestone's open choices in the [queue](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code), and every change the answers put in the batch is built on `experimental/store-format-batch` with its own receipt. Verify by reading each change's tasks file: no unchecked build task remains.
 - [ ] 0.2 The six uncommitted research files in the main checkout are either landed by their own pull request or copied outside Git, as the owner chooses. This session does not touch them. Verify with `git status --short` in the main checkout.
 
 ## 1. A shared read names a missing owner record
@@ -20,14 +20,19 @@ Groups 1 to 3 need no one but the session. Group 4 needs the owner present.
 
 One script under `runs/`, on a store made for the run, driving the gate-built executable. No model.
 
-- [ ] 2.1 Positive chain. Capture two options and an operator's "Keep that one" with `role` and `answers`; link the decision to a Rust function in a scratch checkout; add a `//` comment inside it and reindex; `retrieve` shows a `comment_only_link` row with the rule's quote; `reconfirm_link` without `to` makes it fresh; fold an observation so its summary loses `never` and a path; pipe a `compact` event to the printed hook command. Verify each step against its change's spec, and that the hook's text is at most 8,192 bytes and names the dropped tokens.
-- [ ] 2.2 Card. Export one `decision_card` for that decision, stop every Foundry process, and check `card_sha256` and the span's bytes with a standalone script of about twenty lines. Then `recheck_card` reads `current` after an unrelated edit and `superseded` after the rule is replaced. Verify all four results.
-- [ ] 2.3 Negative controls in the same run. A retried handoff holding a credential-shaped value (assembled at run time) is refused with `sensitive_content`, not answered `existing`. A `///` edit and a changed operator inside the linked function each read `changed` with no quote. An ambiguous approval is asked about, not saved. A question about billing returns no decision. Verify each.
-- [ ] 2.4 Measure once what the batch adds to bounded replies ([queue](../README.md) conflict 8): the byte size of `render` at 8,192 and of a `gov:` row, before and after, on the chain's notebook. Record the four figures in the receipt.
+- [x] 2.1 Positive chain. Capture two options and an operator's "Keep that one" with `role` and `answers`; link the decision to a Rust function in a scratch checkout; add a `//` comment inside it and reindex; `retrieve` shows a `comment_only_link` row with the rule's quote; `reconfirm_link` without `to` makes it fresh; fold an observation so its summary loses `never` and a path; pipe a `compact` event to the printed hook command. Verify each step against its change's spec, and that the hook's text is at most 8,192 bytes and names the dropped tokens.
+  Done 2026-12-06 ([receipt](../../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)). The store was made by the build the everyday server runs (`6d5fb1b`) and then opened by the gate build, which is the order of the install. The hook's text was 3,934 bytes.
+- [x] 2.2 Card. Export one `decision_card` for that decision, stop every Foundry process, and check `card_sha256` and the span's bytes with a standalone script of about twenty lines. Then `recheck_card` reads `current` after an unrelated edit and `superseded` after the rule is replaced. Verify all four results.
+  Done 2026-12-06. `lsof` listed no holder of the store when the 23-line `check_card.py` ran.
+- [x] 2.3 Negative controls in the same run. A retried handoff holding a credential-shaped value (assembled at run time) is refused with `sensitive_content`, not answered `existing`. A `///` edit and a changed operator inside the linked function each read `changed` with no quote. An ambiguous approval is asked about, not saved. A question about billing returns no decision. Verify each.
+  Done 2026-12-06, with one limit: asking about an ambiguous approval is a chat model's behavior and no chat ran. The chain shows that an operator's "ok" naming no question is kept as a turn, closes no question and creates no decision.
+- [x] 2.4 Measure once what the batch adds to bounded replies ([queue](../README.md) conflict 8): the byte size of `render` at 8,192 and of a `gov:` row, before and after, on the chain's notebook. Record the four figures in the receipt.
+  Done 2026-12-06: `render` 909 bytes under both builds and a `gov:` row 276 bytes under both, on the same two-rule notebook; the receipt also gives the sizes at the end of the chain.
 
 ## 3. Gates and the merge to main
 
-- [ ] 3.1 Run `scripts/gates.sh . OUTDIR` on the clean batch head. Verify eight `GATE` lines exit 0; keep totals and log digests.
+- [x] 3.1 Run `scripts/gates.sh . OUTDIR` on the clean batch head. Verify eight `GATE` lines exit 0; keep totals and log digests.
+  Done 2026-12-06 at `7a3032d`: eight `GATE` lines exit 0; 1,449 passed, 0 failed, 35 ignored.
 - [ ] 3.2 Open one pull request from `experimental/store-format-batch` to `main`. Merge it only on the owner's word, with a merge commit. Never push `main` directly.
 
 ## 4. One install on the everyday owner (owner present)

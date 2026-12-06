@@ -1,5 +1,278 @@
 # Validation
 
+## The rule-continuity batch runs as one chain — 2026-12-06
+
+The OpenSpec change [`install-rule-continuity-batch`](../openspec/changes/install-rule-continuity-batch/proposal.md),
+groups 1 to 3, at `7a3032d` on `experimental/store-format-batch`. Nothing is
+installed: the everyday store, its server and its launcher are untouched, and
+the install (group 4) needs the owner present. Self-review only; no model ran.
+
+- **A shared read names a missing owner record.** With `--shared-owner` or
+  `--worktree-of`, a store that holds no published owner record now fails
+  with code `owner_unadvertised` and names `--advertise-owner`. Before, every
+  such read, the session hook and the `owner-stdio` bridge printed the
+  operating system's "No such file or directory". The store is not opened.
+- **Other refusals are unchanged.** A record that is a directory or larger
+  than 8,192 bytes still reads `invalid owner metadata`. A store directory
+  that does not exist reads `store_not_found`. `doctor` is unchanged.
+- **Why it matters on this Mac.** The everyday server was started by a
+  launcher that predates `--advertise-owner`, so terminal reads through it
+  fail this way today. Adding that option to the launcher is part of the
+  install and has not been done.
+
+**The chain.** `runs/survives-correction-2026-12-04/batch-chain/chain.py`
+(outside Git) drove two executables on one store made for the run, in the
+order the install will follow. The build the everyday server runs today
+(`6d5fb1b`, run here against the throwaway store only) made the store and
+saved two linked rules and two handoffs. The executable the gates built
+(SHA-256 `f5f7ed63…`) then opened that store and ran the rest: a stdio
+`foundry mcp` server, the command line, a shared HTTP server for the hook,
+and a 23-line standalone script for the card. The workspace is four small
+Rust files written by the script.
+
+All 27 rows passed. No model ran.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| the running build makes the store | two linked rules and two handoffs saved; it has no content guard | `revision 2; handoffs committed, committed` | pass |
+| the batch build opens that store | the same notebook at the same revision, both links fresh | `revision 2; links ['fresh', 'fresh']` | pass |
+| bytes: render at 8,192, same notebook | reported | `909 before, 909 after` | pass |
+| bytes: one gov row, same link | reported | `276 before, 276 after` | pass |
+| control: the clean handoff sent again | existing, nothing written | `existing` | pass |
+| control: the handoff holding a credential shape sent again | sensitive_content, not existing; the value is not echoed | `{"code":"sensitive_content","message":"write refused, nothing was saved: credential-shaped value in command.or` | pass |
+| capture two offers and "Keep that one." | the reply is an operator turn that answers offer B | `{"role": "operator", "turn_id": "m-3", "answers": "capture-a610ae0b…"}` | pass |
+| the decision linked to `export_guard` | operator, answers offer B, link fresh | `{"role": "operator", "link": "fresh"}` | pass |
+| control: an "ok" that names no question | saved as a turn; the question stays open and no decision is made | `{"kind": "observation", "question": "open"}` | pass |
+| find_decisions for the export rule | the rule is the first candidate | `export-rule` | pass |
+| control: a question about billing | no decision | `0 candidates` | pass |
+| a `//` line inside `export_guard` | stale, comment_only, with the current handle | `{"status": "stale", "bytes": "comment_only", "lines": {"current": "2-8"}}` | pass |
+| control: a `///` line inside `seal_check` | stale, changed, no current handle | `{"status": "stale", "bytes": "changed", "current_handle": null}` | pass |
+| control: `&&` replaced by a logical or inside `sign_check` | stale, changed, no current handle | `{"status": "stale", "bytes": "changed", "current_handle": null}` | pass |
+| retrieve `export_guard` | one gov row: comment_only_link with the rule quoted | `{"status": "comment_only_link", "entry_id": "export-rule", "lines": {"current": "2-8"}}` | pass |
+| control: retrieve `seal_check` | a stale_link row with no quote | `{"status": "stale_link", "quote": null}` | pass |
+| control: retrieve `sign_check` | a stale_link row with no quote | `{"status": "stale_link", "quote": null}` | pass |
+| find_decisions while the link is stale | the rule is not a candidate; it is withheld as comment_only, unquoted | `{"rule_is_candidate": false, "withheld": [["export-rule", "comment_only"]]}` | pass |
+| reconfirm_link without `to` | committed on identical tokens; the link is fresh at the current handle | `{"outcome": "committed", "basis": "identical_tokens"}` | pass |
+| the printed hook on a compact event | at most 8,192 bytes; the rule with its fresh link; the folded row names what it dropped | `3934 bytes; dropped ['never', '.drafts/']` | pass |
+| `decision_card` on the command line | one decision, operator, one link at the current handle | `1296 bytes; link 59-210` | pass |
+| standalone check, no Foundry process | nothing holds the store; card_sha256 ok; the span is current | `holders: none; card_sha256 ok; current 59 210` | pass |
+| `recheck_card` after an unrelated edit | decision current, link fresh | `{"decision": {"status": "current"}, "link": "fresh"}` | pass |
+| `recheck_card` after the rule is replaced | superseded, naming the rule that replaced it | `{"status": "superseded", "superseded_by": "export-rule-2"}` | pass |
+| bytes: the chain's notebook at the end | render at 8,192 within the cap; rows reported | `render 3431; fresh gov row 301; comment_only gov row 438` | pass |
+| control: the courier question at the end | still open | `open` | pass |
+| the bearer | in no command, output or wire record (the credential shape is replaced before a record is written) | `absent` | pass |
+
+- **The credential control is the install's own case.** The running build
+  has no content guard, so it saved a handoff whose original held a
+  credential-shaped value (synthetic, assembled at run time, never issued).
+  The same request sent again to the batch build is refused with
+  `sensitive_content` instead of being answered `existing`. The value stays
+  in that throwaway store; the wire log holds a placeholder.
+- **The ambiguous approval is half shown.** Asking the operator what "ok"
+  refers to is a chat model's behavior and no chat ran. The chain shows the
+  store's half: an operator turn that names no question is kept as a turn,
+  closes no question and creates no decision.
+- **`find_decisions` returns captured offers too.** While the rule's link was
+  stale, the two captured offers were still candidates. The row checks that
+  the rule itself is not a candidate and is withheld without its words.
+
+**Bytes added to bounded replies** (the measurement
+[the queue](../openspec/changes/README.md) asks for once). Reply sizes are the
+JSON written without spaces; a `gov:` row is its line.
+
+| Reply | Running build | Batch build |
+| --- | --- | --- |
+| `render` at 8,192 of the same two-rule notebook | 909 bytes | 909 bytes |
+| one `gov:` row for the same fresh link | 276 bytes | 276 bytes |
+
+A notebook that uses none of the batch's fields costs nothing more. At the
+end of the chain, with captured turns, roles, a folded entry, a question and
+a superseded rule, `render` at 8,192 is 3,431 bytes and the hook's text is
+3,934 bytes of its 8,192. A `gov:` row is 301 bytes for a fresh link and 438
+bytes for a `comment_only_link`, which adds the current handle and lines.
+
+**Self-review.**
+- `tests/mcp.rs::a_shared_read_names_a_missing_owner_record` was written
+  first and failed with code `internal` and the operating system's text. It
+  covers `status`, a `render` request and the `owner-stdio` bridge, with no
+  server and with a server that publishes no record, then the damaged-record
+  and missing-store cases. `session_hook_reads_through_the_shared_owner`
+  passes unchanged. No mutation run was made for this change.
+- The chain was first run against the previous gate build to find script
+  errors. One expectation was wrong and was corrected before the run above:
+  it had required no candidates at all while the link was stale.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `7a3032d`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,449 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `79608ab3e2a709f0b4956476174c1faab0f5a70b0c9b2284a0e309fc628f2bf5` |
+| `test.log` | `df58335043cd11f34e40ff7652b2fc97f6a06e552b2c3af5374699161c881be9` |
+| `pilot-clippy.log` | `ef42f910e187cf40c2aa9f6e5c810a3e6841658ab5d8d53517289dace23e891e` |
+| `pilot-test.log` | `9b22586dfa59abd9664fa03357005d80345ece95fdbe383631c42f3e95be6820` |
+| `msrv-check.log` | `e90de970597a9f3311f014198f6b0d83717632e72208a7adb68fd68bfb7aa7b4` |
+| `msrv-clippy.log` | `a1472c0fb3d6216bac53d5596a8fb07ddb8f3241323cb222cc7ab5abc447d675` |
+| `msrv-pilot-check.log` | `37e363028720cc0064427cbc0c05c44bdf7d0e35aa3a2c2679fa637235190d86` |
+
+**Not done.**
+- Nothing is installed. No copy of the everyday store was taken, the server
+  was not stopped and the launcher was not edited (group 4).
+- The pull request to `main` is not merged; merging waits for the owner.
+- No Claude Code chat has shown the hook after a real compaction (task 4.7),
+  so the capability note still says "not yet observed".
+- record-decision-outcomes is not in the batch. Whether its stored shape
+  should be admitted now is the owner's open choice, so task 0.1 is not
+  complete.
+- The six uncommitted research files in the main checkout are untouched
+  (task 0.2).
+- `--worktree-of` shares the code path of `--shared-owner` and was not
+  exercised separately.
+- No model ran.
+
+## One rule as a card a worker can check — 2026-12-06
+
+The OpenSpec change [`portable-decision-card`](../openspec/changes/portable-decision-card/proposal.md),
+at `32f64bc` on `experimental/store-format-batch`. The owner chose option A on
+2026-12-06 ("accept all recommended choices and build next"): the terminal's
+shared route may cut a card, on the condition that a header check held. It
+held (below). It changes no stored format. Self-review only; no model ran.
+
+- **`decision_card`.** `foundry task-context` returns one current decision as
+  a frozen card with `card_sha256`: its words, author, speaker when recorded,
+  identity token, and for each link the handle, path, byte range, the first 32
+  hex digits of the file's SHA-256 and an anchor for the span. Nothing else
+  from the notebook is in it. The card says it is a copy: `scope` is
+  `exported_decision_snapshot`, and `limitations` is the same three sentences
+  on every card.
+- **Refusals.** As `decision_uses`: a stale revision, a superseded or
+  deselected decision, an entry that is not a decision, and any link that is
+  not fresh. A refusal writes nothing.
+- **A digest any reader can recompute.** `card_sha256` is the SHA-256 of the
+  card by RFC 8785: sorted keys, no whitespace, its string escaping. A card
+  holds only objects, arrays, strings and integers below 2^53.
+- **Checked with Foundry closed.** With the card, the file's bytes and
+  SHA-256, a link reads `current`, `moved` (with the new range), `repeated`,
+  `changed` or `missing`. The test and the replay do this with no Foundry
+  process running.
+- **`recheck_card`.** For a held card it names the decision as `current`,
+  `superseded` (with its successor), `deselected`, `recreated` or `missing`,
+  and each link as `fresh`, `missing`, or stale with `moved`, `comment_only`,
+  `repeated`, `changed` or `unchecked`. It needs no revision, writes nothing
+  and never returns the decision's words. An edited card is refused, and so
+  is one for another notebook or workspace.
+- **Routes.** `recheck_card` works on the command line, the MCP tool and the
+  shared route. `decision_card` works on the command line and through
+  `--shared-owner` or `--worktree-of`. The MCP tool a chat uses refuses it
+  with `task export uses CLI` and does not list it.
+
+**The header check (task 2.5).** The shared route marks each request with
+`x-foundry-route: terminal`, and the server cuts a card only for a request
+that carries it. One test,
+`tests/task_context.rs::a_decision_card_is_taken_only_on_the_command_line`,
+shows on a real streamable HTTP server that a client sending the header gets
+the card, that a client sending no header, another value, or the header's
+name as a tool argument is refused, and that an MCP client of
+`foundry owner-stdio` is refused. The header opens `decision_card` only;
+`export` stays refused. An operator can still configure a host to send the
+header: that is the operator's own authority, and it is not prevented.
+
+**Choices made in session.** None is a saved owner decision; the
+[design](../openspec/changes/portable-decision-card/design.md#as-built-2026-12-06)
+states each one. The main ones: the card computes each anchor and code digest
+from indexed bytes instead of copying a stored one, so older links get both;
+`recheck_card` compares the identity token before anything else, so a
+decision saved again under the same IDs reads `recreated`; a notebook that is
+gone reads `missing` instead of failing; a card is not signed, so its digest
+proves only that it is self-consistent.
+
+**Self-review.**
+- The focused tests were written first: `a_decision_card_is_checked_against_file_bytes_with_foundry_closed`,
+  `a_card_recheck_names_the_members_that_moved` and
+  `a_decision_card_is_taken_only_on_the_command_line` in `tests/task_context.rs`,
+  and two unit tests of the canonical bytes, one with a digest computed by
+  hand with `shasum`.
+- Fifty-seven one-line mutations were tried one at a time. The first pass
+  caught 49. Five of the eight survivors were missing tests, now added and
+  each catching its mutation: a re-confirmed link is carded at the handle it
+  stands at now; the card's `task_revision` is the notebook's and not the
+  decision's; array separators in the canonical bytes; the MCP schema offers
+  `recheck_card` and never `decision_card`; a `--memory-read-only` owner
+  answers `recheck_card`.
+- Two survivors removed a freshness check that ran before the links were
+  read. The loop that reads each linked file refuses the same cases with the
+  same code, so the earlier check was redundant and is removed. Two mutations
+  of the remaining check took their place and are caught, the second after a
+  test for a linked file that left the index was added.
+- One survives and is understood: digesting `serde_json`'s compact output
+  instead of the canonical bytes. For every card `decision_card` can build the
+  two are the same bytes, because a card's keys are ASCII and it holds no
+  float. The canonical writer matters for the cards `recheck_card` is sent.
+  Final count: 57 tried, 56 caught.
+
+**Replay.** `runs/survives-correction-2026-12-04/card-replay/replay.py`
+(outside Git) ran the executable the gates built (SHA-256 `f5f7ed63…`) on a new
+store made for the run, not the earlier `runs/rule-links-2026-12-04/replay`
+store the task named, so that run's evidence stays as it was. A scratch copy
+of this repository at `2144151` was indexed and one decision linked to
+`Engine::store_location_id`; the copy was then replaced with `49bbc0a`, where
+that function is byte-identical and starts five lines lower, and reindexed. The offline rows read
+`git show` of the file at each commit and use `shasum -a 256` and a byte
+search with no Foundry process running.
+
+All 13 rows passed. No model ran.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| `decision_card` through the stdio MCP tool | refused: unsupported_mode, task export uses CLI | `{"code":"unsupported_mode","message":"unsupported mode: task export uses CLI","retryable":` | pass |
+| `decision_card` on the command line | one decision, its token, one link with a code digest | `1341 bytes; link 17678-17803; 30 code tokens` | pass |
+| recompute `card_sha256` in Python | equal | `f6d21efc472051a4… over 1287 bytes` | pass |
+| direct command while a shared server holds the store | refused: store_busy | `{"code":"store_busy","message":"store is locked by another o` | pass |
+| `decision_card` through `--shared-owner` | the same card and digest | `f6d21efc472051a4…` | pass |
+| offline, the file at the old commit | current | `current (17678, 17803)` | pass |
+| offline, the file at the new commit | moved to 17977-18102 | `moved (17977, 18102)` | pass |
+| `decision_card` after the reindex | refused: stale_handle | `{"code":"stale_handle","message":"source hash changed since ` | pass |
+| `recheck_card` over MCP after the reindex | decision current; link stale, moved, with the current handle | `{"decision": "current", "bytes": "moved", "lines": {"current": "393-395"}}` | pass |
+| `recheck_card` with one word of the card changed | refused, with no rule text | `{"code":"invalid_argument","message":"invalid argument: card_sha256 is not the d` | pass |
+| `recheck_card` after a comment line inside the function | decision current; link stale, comment_only, with the current handle | `{"decision": "current", "bytes": "comment_only", "lines": {"current": "393-396"}}` | pass |
+| offline, the same commented file | changed (bytes only) | `changed` | pass |
+| the notebook after every read | still revision 2 | `2` | pass |
+
+**Gates.** Run once, at `7a3032d`: this change's commit plus the small
+owner-record change that follows it on the branch. All eight exit 0; the
+lines, totals and log digests are in
+[the batch section](#the-rule-continuity-batch-runs-as-one-chain--2026-12-06).
+On this change alone, before that commit, `cargo test --locked` reported
+1,448 passed, zero failed and 35 ignored.
+
+**Not done.**
+- No model ran, and no ChatGPT or Claude chat has called `recheck_card`.
+- No consumer uses a card: Drive's bundle, its offline check and its
+  promotion gate are proposed in its own repository, not built.
+- The owner holds no card yet, and none was cut from the everyday store.
+- Not installed on the everyday project owner.
+- A card is not signed and has no expiry; Foundry does not enforce its use.
+- The offline check compares bytes, so a comment added inside linked code
+  reads `changed` there and `comment_only` only through `recheck_card`.
+- `--worktree-of` shares the code path of `--shared-owner` and was not
+  exercised separately.
+
 ## A comment edit keeps a rule on its code — 2026-12-06
 
 The OpenSpec change [`comment-only-link-changes`](../openspec/changes/comment-only-link-changes/proposal.md),

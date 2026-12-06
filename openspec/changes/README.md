@@ -52,8 +52,9 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
   (conflict 7).
   The branch is `experimental/store-format-batch`. capture-exchange-identity is built
   on it ([receipt](../../docs/validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05)),
-  and so are redeliver-after-compaction and comment-only-link-changes (both 2026-12-06).
-  portable-decision-card is next;
+  and so are redeliver-after-compaction, comment-only-link-changes and
+  portable-decision-card (all 2026-12-06). The batch ran as one chain on a throwaway
+  store the same day ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)).
   record-decision-outcomes waits on milestone choice 4. Nothing is installed.
 
 ## Milestone, 2026-12-06: a rule stays connected to its code
@@ -73,9 +74,9 @@ worker. All of it reaches the everyday store in one backup and one install.
 | Keep who agreed and what was answered ("Keep that one") | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Built on the batch branch, 17 of 17 tasks. `main` is merged in at `e0fa1a8`; a retried write is content-checked before it is answered | Ships with the batch |
 | A comment or formatting edit keeps the rule's quote on its code | [comment-only-link-changes](comment-only-link-changes/proposal.md) | Built 2026-12-06 at `a07c173`; gates and replay pass ([receipt](../../docs/validation.md#a-comment-edit-keeps-a-rule-on-its-code--2026-12-06)). Not installed | Installs with the batch |
 | The pinned task returns after compaction; a fold names what it dropped; a lead is not a decision | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | Built at `ee7ec02`, self-reviewed with 49 mutations | A real Claude Code chat (tasks 5.3) |
-| One rule as a self-checking card, rechecked before use | [portable-decision-card](portable-decision-card/proposal.md) | Planned, not built. Revised: `recheck_card` knows `comment_only`, the card names the speaker | Build after comment-only; choice 1 |
+| One rule as a self-checking card, rechecked before use | [portable-decision-card](portable-decision-card/proposal.md) | Built 2026-12-06 at `32f64bc`; gates and replay pass ([receipt](../../docs/validation.md#one-rule-as-a-card-a-worker-can-check--2026-12-06)). Choice 1 built as A after its header check held. Not installed | Installs with the batch; no consumer uses a card yet |
 | Whether a rule's code was checked, and the result | [record-decision-outcomes](record-decision-outcomes/proposal.md) | Planned, not built. Revised: a first slice that only admits the stored shape | Choice 4 |
-| Terminal reads fail with a clear reason; the everyday server advertises itself; one backup and one install; the pieces proven together first | [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md) | New on 2026-12-06. Planned, not built | Build last; owner present for the install |
+| Terminal reads fail with a clear reason; the everyday server advertises itself; one backup and one install; the pieces proven together first | [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md) | Groups 1 to 3 built 2026-12-06 at `7a3032d`: the clear error, a 27-row chain on a throwaway store and the gates ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)). Nothing installed | The owner's word to merge; then the install with the owner present (group 4) |
 | The six uncommitted research files in the main checkout | No change: they alter no behavior. Task 0.2 of the install change waits on them | Untouched. `main` cites one of them as untracked | Choice 5 |
 
 Outside this milestone and still open: [render-dependency-status](render-dependency-status/tasks.md)
@@ -87,9 +88,11 @@ Developer ID signing and the 0.2.0 release.
 
 1. comment-only-link-changes, on `experimental/store-format-batch`. Built 2026-12-06.
 2. portable-decision-card, on the same branch, because its recheck reports `comment_only`.
+   Built 2026-12-06.
 3. record-decision-outcomes group 0, only if the owner picks that answer to choice 4.
 4. install-rule-continuity-batch groups 1 to 3: the clear error, the chain on a
-   disposable store, the gates and one pull request to `main`.
+   disposable store, the gates and one pull request to `main`. Built 2026-12-06; the
+   pull request waits for the owner's word to merge.
 5. install-rule-continuity-batch group 4, with the owner present, then its receipt.
    The milestone stops at that receipt.
 
