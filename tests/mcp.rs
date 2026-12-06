@@ -8506,3 +8506,159 @@ async fn session_hook_reads_through_the_shared_owner() {
         libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
     }
 }
+
+/// client-setup "A shared read names a store with no published owner record".
+#[tokio::test]
+async fn a_shared_read_names_a_missing_owner_record() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    // One command: its exit status, standard output and the error it printed.
+    let foundry = |store: &Path, args: &[&str], stdin: String| {
+        let store = store.to_path_buf();
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        async move {
+            let mut child = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(&args)
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(stdin.as_bytes())
+                .await
+                .unwrap();
+            let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output())
+                .await
+                .unwrap()
+                .unwrap();
+            let said = String::from_utf8(out.stderr).unwrap();
+            let error = said
+                .lines()
+                .rev()
+                .find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .unwrap_or_default();
+            (
+                out.status.code(),
+                String::from_utf8(out.stdout).unwrap(),
+                said,
+                error,
+            )
+        }
+    };
+    let (_, status, _, _) = foundry(&store, &["status"], String::new()).await;
+    let status: serde_json::Value = serde_json::from_str(&status).unwrap();
+    let render = serde_json::json!({"workspace_id":status["workspace_id"],"task_id":"resume",
+        "command":{"op":"render","max_bytes":8192}})
+    .to_string();
+    let reads: [(&[&str], &str); 3] = [
+        (&["--shared-owner", "status"], ""),
+        (&["--shared-owner", "task-context"], &render),
+        (
+            &["owner-stdio", "--port", "9", "--token-env", TOKEN_ENV],
+            "",
+        ),
+    ];
+    let unadvertised = |label: &'static str| {
+        let store = store.clone();
+        async move {
+            for (args, stdin) in reads {
+                let (code, out, said, error) = foundry(&store, args, stdin.to_string()).await;
+                assert_eq!(
+                    error["code"], "owner_unadvertised",
+                    "{label} {args:?}: {said}"
+                );
+                assert_eq!(code, Some(1), "{label} {args:?}");
+                assert_eq!(out, "", "{label} {args:?}");
+                assert!(
+                    said.contains("--advertise-owner")
+                        && !said.contains("os error")
+                        && !said.contains("store_busy"),
+                    "{label} {args:?}: {said}"
+                );
+            }
+        }
+    };
+    // No process holds the store.
+    unadvertised("no server").await;
+
+    // A server that publishes no record holds it.
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--experimental-task-context",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the server says where it listens");
+    let (code, _, said, error) = foundry(&store, &["status"], String::new()).await;
+    assert_eq!(
+        (code, &error["code"]),
+        (Some(3), &serde_json::json!("store_busy")),
+        "{said}"
+    );
+    unadvertised("unadvertised server").await;
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+    server.wait().await.unwrap();
+
+    // A record that is not a regular file of at most 8,192 bytes keeps its
+    // own refusal, and so does a store directory that does not exist.
+    let record = store.join(".foundry-owner-v1.json");
+    std::fs::create_dir(&record).unwrap();
+    let damaged = |label: &'static str| {
+        let store = store.clone();
+        async move {
+            let (code, _, said, error) =
+                foundry(&store, &["--shared-owner", "status"], String::new()).await;
+            assert_eq!(error["code"], "invalid_argument", "{label}: {said}");
+            assert_eq!(code, Some(2), "{label}");
+            assert!(
+                said.contains("invalid owner metadata") && !said.contains("owner_unadvertised"),
+                "{label}: {said}"
+            );
+        }
+    };
+    damaged("a directory").await;
+    std::fs::remove_dir(&record).unwrap();
+    std::fs::write(&record, vec![b' '; 8193]).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&record, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    damaged("8,193 bytes").await;
+    std::fs::remove_file(&record).unwrap();
+    let nowhere = tmp.path().join("no-store");
+    let (_, _, said, error) = foundry(&nowhere, &["--shared-owner", "status"], String::new()).await;
+    assert_eq!(error["code"], "store_not_found", "{said}");
+    assert!(!said.contains("os error"), "{said}");
+}

@@ -10,10 +10,11 @@ Groups 1 to 3 need no one but the session. Group 4 needs the owner present.
 
 ## 1. A shared read names a missing owner record
 
-- [ ] 1.1 Add `a_shared_read_names_a_missing_owner_record` to `tests/mcp.rs`: with no server, and again with a server started without `--advertise-owner`, `--shared-owner status` and `--shared-owner task-context` (a `render` request) fail with code `owner_unadvertised`, name `--advertise-owner`, and contain neither `os error` nor `store_busy`. Verify it fails today with code `internal`.
-- [ ] 1.2 Return `owner_unadvertised` from `shared_owner::Record::load` when the record is absent, keeping every other refusal. Remove the special case and `shared_owner::advertised` from `src/cli.rs` `session_hook`. Verify 1.1 passes and `session_hook_reads_through_the_shared_owner` passes unchanged.
-- [ ] 1.3 Extend 1.1: a record that is a directory, and one over 8,192 bytes, keep today's refusal. Verify both.
-- [ ] 1.4 Say in `docs/deployment.md`, under terminal access, what `owner_unadvertised` means and that the launcher must pass `--advertise-owner`. Verify `node scripts/check-links.mjs`.
+- [x] 1.1 Add `a_shared_read_names_a_missing_owner_record` to `tests/mcp.rs`: with no server, and again with a server started without `--advertise-owner`, `--shared-owner status` and `--shared-owner task-context` (a `render` request) fail with code `owner_unadvertised`, name `--advertise-owner`, and contain neither `os error` nor `store_busy`. Verify it fails today with code `internal`.
+- [x] 1.2 Return `owner_unadvertised` from `shared_owner::Record::load` when the record is absent, keeping every other refusal. Remove the special case and `shared_owner::advertised` from `src/cli.rs` `session_hook`. Verify 1.1 passes and `session_hook_reads_through_the_shared_owner` passes unchanged.
+- [x] 1.3 Extend 1.1: a record that is a directory, and one over 8,192 bytes, keep today's refusal. Verify both.
+- [x] 1.4 Say in `docs/deployment.md`, under terminal access, what `owner_unadvertised` means and that the launcher must pass `--advertise-owner`. Verify `node scripts/check-links.mjs`.
+  Done 2026-12-06. The test failed first with code `internal` and "No such file or directory (os error 2)"; it passes with `FoundryError::OwnerUnadvertised` returned from `Record::load`, and `session_hook_reads_through_the_shared_owner` passes unchanged. The test also covers the `owner-stdio` bridge and a missing store directory, which reads `store_not_found`.
 
 ## 2. The batch works as one chain
 

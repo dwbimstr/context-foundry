@@ -5,7 +5,7 @@
 ### Requirement: A shared read names a store with no published owner record
 With `--shared-owner` or `--worktree-of`, when the store holds no owner record, each read and the standard-input bridge SHALL fail with code `owner_unadvertised` and a message naming `--advertise-owner`. The message MUST NOT carry operating-system error text. `doctor` is unchanged.
 
-Evidence (proposed): src/shared_owner.rs `Record::load` · tests/mcp.rs::a_shared_read_names_a_missing_owner_record
+Evidence: src/shared_owner.rs `Record::load` · src/error.rs `FoundryError::OwnerUnadvertised` · tests/mcp.rs::a_shared_read_names_a_missing_owner_record
 
 #### Scenario: An unadvertised server holds the store
 - **WHEN** a server started without `--advertise-owner` holds the store and an operator runs `foundry --store DIR --shared-owner status`
@@ -22,3 +22,7 @@ Evidence (proposed): src/shared_owner.rs `Record::load` · tests/mcp.rs::a_share
 #### Scenario: A damaged record keeps its own refusal
 - **WHEN** the owner record exists but is not a regular file of at most 8,192 bytes
 - **THEN** the read fails as it does today and does not report `owner_unadvertised`
+
+#### Scenario: The store directory does not exist
+- **WHEN** an operator runs `foundry --store MISSING --shared-owner status`
+- **THEN** the command fails with code `store_not_found` and its message carries no operating-system error text

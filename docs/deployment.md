@@ -255,6 +255,16 @@ else is refused with `read operations only`. A
 is cut only here and on the direct command line, never by the MCP tool.
 Local-only model and trace options belong on the owner.
 
+A shared read needs the record the owner published. When the store holds none,
+because no server is running or the server was started without
+`--advertise-owner`, every shared read and the `owner-stdio` bridge fail with
+code `owner_unadvertised` and name that option; the store is not opened. The fix
+is in whatever starts the server: its launch command must pass
+`--advertise-owner`, which `connect --print-config` has printed in every shared
+launch command since 2026-12-03. A record that exists but is not a private
+regular file of at most 8,192 bytes for this store keeps its own refusal, and a
+store directory that does not exist reads `store_not_found`.
+
 `foundry --store DIR doctor` reports the index and store identity. For an
 advertised owner it also reads live runtime status and the listening address.
 For a busy unadvertised store it reports the file-holding PIDs when available.

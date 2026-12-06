@@ -971,9 +971,6 @@ const HOOK_EVENT_BYTES: usize = 64 * 1024;
 /// 10,000 characters to a file and keeps only a preview; bytes are never
 /// fewer than characters, so 9,000 bytes always arrives whole.
 const HOOK_BYTES: std::ops::RangeInclusive<usize> = 1024..=9000;
-/// What the hook says when `--shared-owner` finds no published record.
-const HOOK_UNADVERTISED: &str = "no server has published an owner record for this store; \
-     start one with --transport streamable-http --advertise-owner";
 
 /// `session-hook`: after a compaction or resume, print one task's current
 /// `render` so it reaches the model before its next turn. Only the event's
@@ -1034,14 +1031,10 @@ fn session_hook(
             .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
             .filter(|inner| inner["code"].is_string());
         let said = inner.as_ref().unwrap_or(&outer);
-        let (code, said) = if shared && !crate::shared_owner::advertised(store) {
-            ("owner_unadvertised", HOOK_UNADVERTISED)
-        } else {
-            (
-                said["code"].as_str().unwrap_or("internal"),
-                said["message"].as_str().unwrap_or_default(),
-            )
-        };
+        let (code, said) = (
+            said["code"].as_str().unwrap_or("internal"),
+            said["message"].as_str().unwrap_or_default(),
+        );
         let mut reason: String = said
             .chars()
             .map(|c| if c.is_control() { ' ' } else { c })

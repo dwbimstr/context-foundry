@@ -43,6 +43,12 @@ it must not open the store to find out.
 the hook's special case in `src/cli.rs` is removed. A record that exists but is
 malformed, oversized or a link keeps its present refusal.
 
+As built, 2026-12-06: the code is a `FoundryError::OwnerUnadvertised` variant, exit
+status 1, not retryable. The hook's special case also covered a store directory that
+does not exist, which is not an unadvertised owner. `Record::load` now answers that
+with the existing `store_not_found`, so the hook's line and every shared read name it
+without operating-system text. Chosen in session; the spec delta has the scenario.
+
 **3. The acceptance chain is one script on a disposable store,** under `runs/`, like
 the two earlier replays. It drives the built executable over standard input and the
 command line. It is not a test harness and is not added to the gates.
