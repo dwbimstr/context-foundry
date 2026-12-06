@@ -199,6 +199,10 @@ pub(crate) struct Shared {
     /// `--no-memory`: the `memory` tool is absent from the catalog and
     /// `include_memory:true` is refused. Disabling never touches records.
     no_memory: bool,
+    /// `--memory-read-only`: memory and notebook reads answer; every memory
+    /// or notebook write is refused `unsupported_mode`. Never set together
+    /// with `no_memory`.
+    memory_read_only: bool,
     experimental_task_context: bool,
     /// The transport this owner serves, fixed at launch: `stdio` or
     /// `streamable_http`. Reported in `status` `capabilities`.
@@ -467,6 +471,7 @@ impl Shared {
             slot_hooks: SlotHooks::default(),
             shutdown: CancellationToken::new(),
             no_memory: false,
+            memory_read_only: false,
             experimental_task_context: false,
             transport: "stdio",
             #[cfg(feature = "semantic")]
@@ -1155,6 +1160,8 @@ pub struct ServerOptions {
     pub budget: BudgetConfig,
     /// Omit the `memory` tool and refuse `include_memory` (008); records stay.
     pub no_memory: bool,
+    /// Serve memory and notebooks read-only: every write is refused.
+    pub memory_read_only: bool,
     /// Enable the experimental, explicitly scoped task-context tool.
     pub experimental_task_context: bool,
     /// Maintain the primary source snapshot from bounded filesystem hints.
@@ -2663,6 +2670,7 @@ mod tests {
                     root,
                     references: Vec::new(),
                     no_memory: false,
+                    memory_read_only: false,
                     experimental_task_context: false,
                     watch: false,
                     semantic: Some(semantic),

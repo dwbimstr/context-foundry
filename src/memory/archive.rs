@@ -113,6 +113,11 @@ impl Engine {
                 "archive approval requires a bounded reviewer name and source of explicit consent",
             ));
         }
+        let mut scan = crate::content_guard::Scan::default();
+        scan.field("id", id);
+        scan.field("author", reviewer);
+        scan.field("provenance", provenance);
+        scan.finish()?;
         let tx = self.db.begin_write()?;
         let report = {
             let record = live_copy(&tx.open_table(MEMORY)?, id, workspace_id)?;

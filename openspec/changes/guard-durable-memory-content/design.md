@@ -162,15 +162,38 @@ binary swap of the owner; rollback is the previous binary on the same store. The
 records the binary digest and confirms workspace, store id, schema and revisions are unchanged
 across the swap, as in the 2026-12-04 rule-link rollout.
 
-## Open Questions
+## Owner choices (confirmed 2026-12-05)
 
-These change defaults, not the design; the proposal names them for the owner.
+The owner confirmed all four defaults on 2026-12-05 ("Yes, build it", answering "Build
+guard-durable-memory-content with its four proposed defaults?"). Each can be loosened later
+without a store format change.
 
-- Refuse outright, or also allow an explicit attributed override for an original the operator
-  insists on keeping verbatim?
-- Is one read-only option per owner launch enough, or must one shared owner give different
-  clients different grants?
-- May a read-only owner still accept `propose_change`, given that a worker observation may
-  propose a correction? The default here refuses it.
-- Should `get`, `render` and briefs show hidden-character flags to later readers, and to the
-  agent or only to the operator?
+- A credential-shaped value is refused outright. There is no attributed override.
+- Read-only is one option per owner launch, not per-client grants on a shared owner.
+- A read-only owner also refuses `propose_change` and `mark_reviewed`.
+- Hidden-character flags go to the writer only. `get`, `render` and briefs do not show them.
+
+## As built (2026-12-05)
+
+Choices made while building, each covered by a test and stated in the delta specs:
+
+- `private-key` matches the upper-case header line alone (a label of at most 100 characters,
+  optionally `BLOCK`), as source indexing does on its marker. Upstream also requires a body of
+  64 characters and a footer, and ignores case.
+- `anthropic-api-key`, `huggingface-access-token` and `npm-access-token` must stand alone: no
+  letter, digit or underscore on either side. Upstream ends them only at a quote, whitespace
+  or semicolon, which would let a token followed by a full stop in prose through.
+- A writing command's `task_id` is checked as well as its command, because a notebook ID is
+  stored and its alphabet admits a token. This is also the field that proves the check runs
+  for `forget`, which carries no other string.
+- A run of zero-width characters between two letters counts every character in the run.
+- On a read-only owner `memory` and `task_context` are annotated read-only, so a host need
+  not ask for approval before a call that cannot write.
+- `MemoryRequest::writes` classifies memory operations with no wildcard arm, as
+  `Command::writes` does for notebook commands.
+- The check runs in `Engine::task_context` before routing, in a new `Engine::task_route`
+  split, not inside `task_mutate`; `mark_reviewed` and `propose_change` never reach
+  `task_mutate` directly.
+
+Not built: a hidden-character flag for text a `capture` copies from an indexed file (only
+its credential check). The request-side flag covers supplied text.
