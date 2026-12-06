@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: decision_card returns one current decision as a frozen card
-`decision_card`, sent through `foundry task-context` with the notebook's current `expected_revision` and a decision's `entry_id`, SHALL return `card` and `card_sha256`. The card holds the ids, notebook revision, identity token and revision, text, author, source, entry digest and links of that decision only, never another entry, view, checkpoint or original.
+`decision_card`, sent through `foundry task-context` with the current `expected_revision` and a decision's `entry_id`, SHALL return `card` and `card_sha256`. The card holds that decision's ids, revisions, identity token, text, author, `role` when recorded, source, digest and links, and nothing else from the notebook.
 
 Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed
 
@@ -11,8 +11,12 @@ Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_decisi
 - **WHEN** a notebook holds a requirement, an observation and a decision, and a caller sends `decision_card` for the decision
 - **THEN** the card's `text` is the decision's words, its `decision_token` equals the `decision_ref` token `decision_uses` returns, and no other entry's text appears in the reply
 
+#### Scenario: A captured decision names its speaker
+- **WHEN** a decision was captured with `role: "operator"` and a caller takes its card
+- **THEN** the card carries `role: "operator"`, and a card for a decision saved without a role has no `role` key
+
 ### Requirement: Each card link carries what is needed to find its bytes
-Each card link SHALL give the effective `handle` (as last re-confirmed, otherwise as cited), its `path`, `start` and `end` byte offsets, `file_sha32` (the first 32 hex digits of the indexed file's SHA-256) and an `anchor` with the span's `len`, the SHA-256 of the span's bytes and up to its first 48 bytes cut at a character boundary.
+Each card link SHALL give the effective `handle` (as last re-confirmed, otherwise as cited), its `path`, `start` and `end` byte offsets, `file_sha32` (the first 32 hex digits of the indexed file's SHA-256) and an `anchor`: the span's `len`, the SHA-256 of its bytes, up to its first 48 bytes cut at a character boundary and, when recorded, its code-token digest.
 
 Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_decision_card_is_checked_against_file_bytes_with_foundry_closed
 
@@ -77,8 +81,12 @@ Evidence (proposed): tests/task_context.rs::a_decision_card_is_checked_against_f
 - **WHEN** the checker is given the card and a file in which one byte inside the span changed
 - **THEN** the checker reports the link `changed`
 
+#### Scenario: Only a comment was added, checked offline
+- **WHEN** the checker is given the card and a file in which a `//` comment was added inside the span
+- **THEN** the checker reports the link `changed`, because the offline check compares bytes only; `recheck_card` is the read that reports `comment_only`
+
 ### Requirement: recheck_card names which members of a held card moved
-`recheck_card`, sent to the card's notebook with the card and `card_sha256`, SHALL report the decision as `current`, `superseded` (naming its successor), `deselected`, `recreated` (token differs) or `missing`, and each link by handle as `fresh`, `missing`, or stale with `moved` (and current handle), `repeated`, `changed` or `unchecked`.
+`recheck_card`, sent to the card's notebook with the card and `card_sha256`, SHALL report the decision as `current`, `superseded` (naming its successor), `deselected`, `recreated` (token differs) or `missing`, and each link by handle as `fresh`, `missing`, or stale with `moved` or `comment_only` (each with the current handle), `repeated`, `changed` or `unchecked`.
 
 Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_card_recheck_names_the_members_that_moved
 
@@ -89,6 +97,10 @@ Evidence (proposed): src/task_context/card.rs · tests/task_context.rs::a_card_r
 #### Scenario: One decision superseded and one link moved
 - **WHEN** decision A is superseded by A2 and B's linked span moved within its reindexed file, and the caller rechecks both cards
 - **THEN** A reads `superseded` naming A2, B reads `current`, and B's link reads `moved` with its current handle
+
+#### Scenario: A comment was added inside a card's linked code
+- **WHEN** a card's Rust link carries a code-token digest, a `//` comment is added inside the linked function, the file is reindexed and the caller rechecks the card
+- **THEN** the decision reads `current` and the link reads `comment_only` with its current handle
 
 ### Requirement: recheck_card refuses an altered or foreign card
 `recheck_card` SHALL fail with invalid argument when `card_sha256` is not the digest of the card's canonical bytes, the card is not a well-formed `foundry.decision_card.v1`, or its notebook is not the request's, and with wrong workspace for another workspace. It needs no `expected_revision` and returns no decision text.

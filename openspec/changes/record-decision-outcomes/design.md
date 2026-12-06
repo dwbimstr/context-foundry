@@ -44,6 +44,14 @@ Alternative: compare only the span's bytes, so a moved-intact span stays measure
 
 **8. Read cost.** `find_decisions` returns at most two candidates and a read at most 16 `gov:` rows. Each derivation is one indexed-file hash comparison, plus at most one anchor search per file reusing the read's `LinkSources` cache. The added row bytes count against the existing `gov:` bounds.
 
+**9. The stored shape can land before the operation (slice 10a).** Decoding,
+validation and the `inspect` and `export` listing depend only on Decision 1's record.
+They can ship in the store-format batch with no `record_outcome` operation, no schema
+branch and no change to any reply for a notebook without records. The test for that
+slice writes a stored record by hand, as the damaged-record tests already do. Once
+10a is installed, the seven fields of Decision 1 are a stored format: adding a field
+later needs the same care as any one-way step.
+
 ## Risks / Trade-offs
 
 - [One-way store format: an older binary rejects a notebook holding an outcome] → Copy the store while no process holds it before installing on the everyday owner, as the 2026-12-04 rollout did; rollback restores both store and binary.

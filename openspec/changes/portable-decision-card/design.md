@@ -125,3 +125,39 @@ read list.
 
 Additive. No stored format changes, so an older binary reads the same store. Rollback
 is reverting the commit.
+
+## Milestone alignment (2026-12-06)
+
+**The card anchor carries the code digest.** When the stored anchor has the
+code-token digest that comment-only-link-changes records, the card link's `anchor`
+includes it (`code`: token count, digest, first token). A link without one omits the
+key, so cards for non-Rust spans are unchanged. `recheck_card` then runs the same two
+searches a notebook read runs, bytes first and tokens second, with the card's anchor
+and the existing work limits. The canonical byte form is unaffected: the digest adds
+only strings and integers.
+
+**`role` is copied, `answers` is not.** `role` is a field of the decision's own entry.
+`answers` names another entry, and following it would put a second entry's words in a
+card that promises one.
+
+**Choice A, if the owner takes it.** The requirement "Only the command line produces a
+card" would read:
+
+> The MCP `task_context` tool SHALL refuse `decision_card` with `unsupported_mode` and
+> `task export uses CLI` unless the request arrives on the terminal route. `foundry
+> task-context` SHALL answer it directly, and through `--shared-owner` or
+> `--worktree-of` after the checks every shared read makes.
+
+and the shared route's reading list in the client-setup delta would gain
+`decision_card`. The terminal route is marked by a request header that
+`shared_owner::read` adds and the server checks before the export guard. A chat model
+chooses tool arguments, never transport headers, so it cannot reach the card; an
+operator who configures a host to send the header has used the operator's own
+authority. Two things must be shown before A is built (task 2.5): that a tool handler
+on the streamable HTTP transport can read a header of its own request, and that the
+standard-input bridge does not forward the header for a bridged host. If either fails,
+A is not built.
+
+**Order.** Built after comment-only-link-changes and before
+install-rule-continuity-batch, whose chain exports and rechecks one card.
+

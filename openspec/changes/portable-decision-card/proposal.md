@@ -37,6 +37,50 @@ and lets the factory ask at use time which parts of what it holds have moved.
   `reconfirm_link`, `find_decisions`, the store format and Drive. No Drive change is
   proposed here.
 
+## Milestone alignment, 2026-12-06
+
+The [milestone plan](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code)
+places this change after comment-only-link-changes on `experimental/store-format-batch`.
+It still adds no stored field. It moves there because two of its answers depend on
+changes that live only on that branch:
+
+- **`recheck_card` knows `comment_only`.** A card link's anchor carries the span's
+  code-token digest when the notebook has one, and `recheck_card` reports a link whose
+  code changed only in ordinary comments or whitespace as `comment_only` with its
+  current handle. This settles conflict 6 of the queue for this change.
+- **The offline check stays bytes only.** A worker with SHA-256 and a byte search
+  cannot tokenize Rust, so offline a comment-only edit reads `changed`. Only
+  `recheck_card`, inside Foundry, can say `comment_only`. The card's check text says so.
+- **The card names the speaker.** When the decision was captured with a `role`
+  (capture-exchange-identity), the card carries it. The question it answered is
+  another entry and stays out of the card.
+
+**Owner choice 1, open.** May the card be taken while the everyday server holds the
+store?
+
+- **A (recommended by the milestone document).** Keep `decision_card` refused for the
+  MCP tool that chat models call, and allow it on the terminal's `--shared-owner`
+  route. This is not enforceable by the bearer alone, because the terminal and the
+  chat hosts present the same one. The design below marks the terminal route with a
+  request header, which a model cannot set. If the server cannot see that header, A is
+  not built and the answer stays B until another marker is chosen.
+- **B (what the spec delta says today).** The card is taken only by a direct command,
+  so the operator stops the server or works on a copy.
+
+The spec delta is written for B, today's guard. Design.md holds the replacement
+requirement for A, and tasks 2.5 and 2.6 build it only on the owner's choice.
+
+**Evidence named by the milestone document and not reopened in this session:**
+`strands-agents/stash` at `d2de98fba4`, `scope.rs` `NamespaceScope::Exact` (a grant
+narrowed to one item) and `R0k1e/perdura-agent` at `23a60fd71c`,
+`context_receipt_projection.py` (delivered apart from waiting). They motivate the
+one-decision scope and the text-free recheck already proposed here; no behavior was
+taken from them.
+
+**Outside this repository.** Drive placing a card in its context bundle and calling
+`recheck_card` at its promotion gate is work in `warp-drive-clone`. Nothing here
+changes Drive.
+
 ## Capabilities
 
 ### New Capabilities

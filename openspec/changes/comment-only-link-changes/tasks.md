@@ -19,6 +19,8 @@ unit tests next to the existing anchor tests in `src/task_context.rs`.
 - [ ] 2.2 Cache each linked file's token list in `LinkSources` and add the token search after a `Changed` byte result in `located_links`, with the existing 4,096-candidate and 8 MiB limits. Verify 2.1 passes, a re-indented body reads `comment_only`, and an edited string literal, an edited `///` line, an unparseable file and two matching copies each still read `changed`.
 - [ ] 2.3 Assert in the focused test that `find_decisions` withholds the rule and names `bytes: "comment_only"`, that `review` counts it under `stale`, that `decision_uses` fails with `stale_handle`, and that a previously re-confirmed link reads `comment_only` with its earlier `confirmed_by`. Verify these pass with no change to the existing `status != "fresh"` filters, and that the existing tests `a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed` and `a_link_to_a_missing_damaged_or_repeated_source_waits_for_the_operators_choice` pass unchanged.
 
+- [ ] 2.4 Extend the focused test: change `!=` to `<=` inside the linked function, with no other edit, and reindex. Verify the link reads `changed`, its `gov:` row is `stale_link` with no quote, and `reconfirm_link` without `to` is refused.
+
 ## 3. Show the rule on the read of its code
 
 - [ ] 3.1 In the focused test, `retrieve` the function after the comment edit on an MCP server with `--experimental-task-context` and assert one `gov:` row with `status: "comment_only_link"`, the quote and `current_handle`. Verify it fails today: the row is `stale_link` without a quote.
@@ -35,6 +37,8 @@ unit tests next to the existing anchor tests in `src/task_context.rs`.
 - [ ] 5.1 Update the [source review contract](../../../specs/003-agent-retrieval-context/contracts/shared-source-review.md#a-code-link-after-an-indexed-edit) section "A code link after an indexed edit" with the `comment_only` state, the `comment_only_link` row and basis `identical_tokens`, keeping "A moved link is still stale and authorizes nothing" and extending it to comment-only links. Verify `node scripts/check-links.mjs` passes.
 - [ ] 5.2 Real-consumer replay on a new replay store under `runs/` (never the everyday store): index a scratch checkout of this repository, save a decision linked to `Engine::store_location_id`, commit a comment-only edit inside that function on a scratch branch, reindex, then through a stdio `foundry mcp` server record the `inspect` state, the `retrieve` `gov:` row, `find_decisions` `withheld`, and `reconfirm_link` without `to`. As the control, a link to the dispatcher span that the real `reconfirm_link` merge rewrote must still read `changed`. Verify every row matches the spec.
 - [ ] 5.3 Run `scripts/gates.sh . OUTDIR` once on the clean tree and record a receipt in docs/validation.md: commit, toolchains, each `GATE` line, test totals, log SHA-256s, the replay table, and "Not done" (no model ran, no ChatGPT chat read the new fields, Rust only, option B not built). Link it from docs/resume-context-ecosystem.md without restating results. Verify `node scripts/check-links.mjs` passes.
+
+- [ ] 5.4 The comment-only path is also exercised in the batch's chain ([install-rule-continuity-batch tasks](../install-rule-continuity-batch/tasks.md) 2.1 and 2.3). Verify those steps.
 
 ## Workflow follow-up
 

@@ -25,13 +25,17 @@ Evidence: proposed, outcome state in src/task_context.rs · tests/task_context.r
 - **THEN** the `gov:` row's `check_outcome` has `result: "not_run"` and `state: "inconclusive"`
 
 ### Requirement: An outcome needs review once its checked code changes
-When the checked handle is no longer fresh, `check_outcome.state` SHALL be `needs_review` and SHALL add `bytes` (`moved`, `changed`, `repeated`, `unchecked`, `unanchored` or `missing`) found as for a stale link. The state is derived at each read; only a new record against fresh bytes makes it measured again.
+When the checked handle is no longer fresh, `check_outcome.state` SHALL be `needs_review` with `bytes` found as for a stale link: `moved`, `comment_only`, `changed`, `repeated`, `unchecked`, `unanchored` or `missing`. The state is derived at each read; only a new record against fresh bytes makes it measured again.
 
-Evidence: proposed, outcome state in src/task_context.rs reusing `locate_anchor` · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence (proposed): src/task_context.rs `locate_anchor` · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code
 
 #### Scenario: Editing the checked function
 - **WHEN** a `failed` outcome was recorded, the checked function's body is then edited and reindexed, and a caller asks `find_decisions`
 - **THEN** the candidate's `check_outcome` has `state: "needs_review"`, `result: "failed"` and `bytes: "changed"`
+
+#### Scenario: Only a comment changed in the checked function
+- **WHEN** a `passed` outcome was recorded against a Rust function, a `//` comment is then added inside it and the file is reindexed
+- **THEN** `check_outcome` has `state: "needs_review"`, `result: "passed"` and `bytes: "comment_only"`
 
 #### Scenario: A new record against the edited code
 - **WHEN** a caller records `passed` against a fresh handle for the edited function

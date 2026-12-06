@@ -2,6 +2,17 @@
 
 Before 1.1: the owner selects this slice and confirms the choices listed in proposal.md (one-way store format, annotate only, any attributed caller). Re-run `find_decisions` for this change if any decision was saved since 2026-12-04.
 
+## 0. Admit the stored shape (slice 10a, only if the owner picks it)
+
+Built on `experimental/store-format-batch`. No operation writes an outcome in this slice.
+
+- [ ] 0.1 Add `stored_outcome_records_are_read_validated_and_listed` to `tests/task_context.rs`: a notebook whose stored entry holds two well-formed outcome records, written by hand as the damaged-record tests do, opens, and `inspect` and CLI `export` list both under `outcomes`, oldest first. Verify it fails today because the stored record is refused as an unknown field.
+- [ ] 0.2 Add `outcomes: Vec<OutcomeRecord>` to `StoredEntry` (omitted when empty) with the seven fields of design.md Decision 1, its validation, and the listing. Verify 0.1 passes; a notebook without records exports byte-identically to the build before this task; and each malformed record of the spec's "A malformed stored outcome record is refused" fails the read.
+- [ ] 0.3 Verify that no route can write a record: `record_outcome` is still an unknown operation on the command line and over MCP, and the `task_context` schema is unchanged.
+- [ ] 0.4 Note in the batch's receipt that the outcome record's fields are now a stored format.
+
+Groups 1 to 3 are the rest of the change. After slice 10a they need no store-format step.
+
 ## 1. Record an outcome beside a rule
 
 - [ ] 1.1 Add `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` to `tests/task_context.rs`, starting with one step: on a real store, `foundry task-context` `record_outcome` with a fresh handle, `result: "failed"` and a digest replies `outcome: "committed"`. Verify it fails today with an unknown-operation error (`cargo test --test task_context recorded_outcomes`).

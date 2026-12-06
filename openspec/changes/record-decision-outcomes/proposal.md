@@ -14,6 +14,33 @@ Foundry can deliver a saved rule beside the code it governs, but it cannot say w
 - `inspect` and CLI `export` list every outcome record an entry holds, oldest first, at most eight per entry.
 - **BREAKING (store format, one-way):** notebook records use strict decoding, so a binary from before this change rejects a notebook that holds an outcome record, as the 2026-12-04 rollout already noted for link state.
 
+## Milestone alignment, 2026-12-06
+
+**Owner choice 4, open: is this change in the single store upgrade?** The saved owner
+decision of 2026-12-04 batches it with the other three one-way changes
+([queue](../README.md#owner-decisions-2026-12-04)). The milestone document of
+2026-12-06 recommends leaving it out to keep the batch small. Leaving it out reverses
+part of a saved decision, so it is the owner's call. Three answers are planned:
+
+- **Admit the stored shape now, build the operation later (recommended in session).**
+  The batch binary learns to read, validate and list outcome records (tasks group 0,
+  "slice 10a") and gets no operation that writes one. A later build that adds
+  `record_outcome` then writes notebooks the batch binary still opens, so the everyday
+  store needs no second one-way step. The cost is that the record's fields are fixed
+  now; changing them later is a one-way step after all.
+- **Defer the whole change (the milestone document's recommendation).** Nothing here
+  is built in the batch. The later install is a second one-way step with its own
+  backup.
+- **Build it all in the batch (the 2026-12-04 decision as saved).** The batch grows by
+  about 250 to 350 lines and one replay, and the owner first confirms the three
+  choices under "Owner decision or guard".
+
+**`comment_only` is a known byte state.** When comment-only-link-changes is in the same
+build, an outcome whose checked code changed only in ordinary comments or whitespace
+reads `needs_review` with `bytes: "comment_only"`. It stays `needs_review`: a check
+result is evidence about exact bytes, and nothing re-runs the check. This settles
+conflict 6 of the queue for this change.
+
 ## Capabilities
 
 ### New Capabilities
