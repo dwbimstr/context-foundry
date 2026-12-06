@@ -36,9 +36,9 @@
 
 ## 5. Gates, replay and receipt
 
-- [ ] 5.1 Run `scripts/gates.sh . OUTDIR` once on the clean tree and verify every `GATE` line reports exit 0
-- [ ] 5.2 Replay on a replay store under `runs/<date>/replay` (not the everyday project store) with a local MCP client over stdio: on `foundry mcp --experimental-task-context`, a `handoff` whose original holds a run-time-assembled token is refused and `inspect` shows no notebook, and a capture with a tag-character instruction returns `content_flags` and `peek` returns the same `sha256`; on a second launch with `--memory-read-only`, `find_decisions` and `memory search` answer and `handoff` and `memory put` are refused; no model runs
-- [ ] 5.3 Record a dated receipt in `docs/validation.md` with the commit, toolchain, each `GATE` line, test totals, log SHA-256 values and the replay table, and state what was not done (no ChatGPT chat, no everyday-owner rollout); run `node scripts/check-links.mjs`
+- [x] 5.1 Run `scripts/gates.sh . OUTDIR` once on the clean tree and verify every `GATE` line reports exit 0 Done 2026-12-06 on `9a6ed44`: all eight exit 0.
+- [x] 5.2 Replay on a replay store under `runs/<date>/replay` (not the everyday project store) with a local MCP client over stdio: on `foundry mcp --experimental-task-context`, a `handoff` whose original holds a run-time-assembled token is refused and `inspect` shows no notebook, and a capture with a tag-character instruction returns `content_flags` and `peek` returns the same `sha256`; on a second launch with `--memory-read-only`, `find_decisions` and `memory search` answer and `handoff` and `memory put` are refused; no model runs Done 2026-12-06: 15 of 15 rows passed with the gate-built executable.
+- [x] 5.3 Record a dated receipt in `docs/validation.md` with the commit, toolchain, each `GATE` line, test totals, log SHA-256 values and the replay table, and state what was not done (no ChatGPT chat, no everyday-owner rollout); run `node scripts/check-links.mjs` Done 2026-12-06.
 
 ## Workflow follow-up
 

@@ -355,6 +355,7 @@ some clients write access and others read-only access; give a worker its own rea
 owner on a copy of the store. The direct CLI is the operator's own surface and is not
 limited by the option, but it needs the store, so it runs while the owner is stopped.
 Source indexing, `diff_impact` and source reads are unaffected.
+[Receipt](validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06).
 
 ## Ecosystem readiness disposition — 2026-10-01
 
