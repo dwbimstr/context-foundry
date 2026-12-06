@@ -96,7 +96,9 @@ ignored** across 49 suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256
 prefixes: Clippy `021b7e82…`, test `c26b5f2a…`, pilot Clippy `bce0d173…`, pilot
 tests `d09e84e8…`, MSRV check `5ae9720e…`, MSRV Clippy `a4861ecb…`, MSRV pilot
 check `1bc20a6d…`. Not run: CI (Actions unavailable) and native macOS
-acceptance (F7).
+acceptance (F7). Merged to `main` as `1f47996` on 2026-12-06
+([dwbimstr/context-foundry#81](https://github.com/dwbimstr/context-foundry/pull/81)), on the
+owner's approval ("Yes, merge it").
 
 ## Host usage for Claude Code, operator turns and rule presence — 2026-12-05
 
