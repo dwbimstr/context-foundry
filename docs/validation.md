@@ -134,7 +134,8 @@ passed.
 **Not done.**
 - Nothing is installed. No copy of the everyday store was taken, the server
   was not stopped and the launcher was not edited (group 4).
-- The pull request to `main` is not merged; merging waits for the owner.
+- The pull request to `main`, [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84), is not
+  merged; merging waits for the owner.
 - No Claude Code chat has shown the hook after a real compaction (task 4.7),
   so the capability note still says "not yet observed".
 - record-decision-outcomes is not in the batch. Whether its stored shape

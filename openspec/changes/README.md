@@ -91,8 +91,9 @@ Developer ID signing and the 0.2.0 release.
    Built 2026-12-06.
 3. record-decision-outcomes group 0, only if the owner picks that answer to choice 4.
 4. install-rule-continuity-batch groups 1 to 3: the clear error, the chain on a
-   disposable store, the gates and one pull request to `main`. Built 2026-12-06; the
-   pull request waits for the owner's word to merge.
+   disposable store, the gates and one pull request to `main`. Built 2026-12-06;
+   [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84) waits for the
+   owner's word to merge.
 5. install-rule-continuity-batch group 4, with the owner present, then its receipt.
    The milestone stops at that receipt.
 

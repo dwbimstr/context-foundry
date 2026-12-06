@@ -34,6 +34,7 @@ One script under `runs/`, on a store made for the run, driving the gate-built ex
 - [x] 3.1 Run `scripts/gates.sh . OUTDIR` on the clean batch head. Verify eight `GATE` lines exit 0; keep totals and log digests.
   Done 2026-12-06 at `7a3032d`: eight `GATE` lines exit 0; 1,449 passed, 0 failed, 35 ignored.
 - [ ] 3.2 Open one pull request from `experimental/store-format-batch` to `main`. Merge it only on the owner's word, with a merge commit. Never push `main` directly.
+  Opened 2026-12-06 as [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84). Not merged: that waits for the owner.
 
 ## 4. One install on the everyday owner (owner present)
 
