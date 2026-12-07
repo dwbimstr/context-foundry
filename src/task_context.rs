@@ -496,8 +496,31 @@ struct StoredEntry {
     /// Empty (written before link state existed) or one per source link, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     link_state: Vec<LinkState>,
+    /// Attributed check results reported beside a rule, oldest first. No
+    /// operation writes one yet; the shape is read, validated and listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    outcomes: Vec<OutcomeRecord>,
     view: View,
 }
+/// A caller's report of one check against the code a rule governs. Foundry
+/// neither runs the check nor verifies the digest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OutcomeRecord {
+    /// The checked span as cited; it need not be one of the rule's links.
+    handle: String,
+    anchor: Anchor,
+    check: String,
+    /// `passed`, `failed` or `not_run`.
+    result: String,
+    /// SHA-256 of the check's output; required unless the check did not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_sha256: Option<String>,
+    author: String,
+    /// The notebook revision the record was written at.
+    revision: u64,
+}
+const MAX_OUTCOMES: usize = 8;
 /// What is known about one source link beyond its citation. `Entry` keeps the
 /// handle as cited; an explicit re-confirmation is recorded here instead.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -542,6 +565,23 @@ struct Confirmation {
     revision: u64,
     /// `identical_bytes`, `identical_tokens`, `operator_selected` or `fresh_bytes`.
     basis: String,
+}
+impl Anchor {
+    /// Whether a stored anchor could describe a real, non-empty span.
+    fn well_formed(&self) -> bool {
+        self.len != 0
+            && crate::is_lower_hex(&self.sha256, 64)
+            && !self.head.is_empty()
+            && self.head.len() <= ANCHOR_HEAD_BYTES
+            && self.head.len() as u64 <= self.len
+            && self.code.as_ref().is_none_or(|c| {
+                c.count != 0
+                    && c.count <= self.len
+                    && crate::is_lower_hex(&c.sha256, 64)
+                    && !c.head.is_empty()
+                    && c.head.len() <= ANCHOR_HEAD_BYTES
+            })
+    }
 }
 const ANCHOR_HEAD_BYTES: usize = 48;
 const MAX_CONFIRMATIONS: usize = 8;
@@ -927,20 +967,8 @@ impl Task {
         }
         let mut confirmed = false;
         for state in &item.link_state {
-            if state.anchor.as_ref().is_some_and(|a| {
-                a.len == 0
-                    || !crate::is_lower_hex(&a.sha256, 64)
-                    || a.head.is_empty()
-                    || a.head.len() > ANCHOR_HEAD_BYTES
-                    || a.head.len() as u64 > a.len
-                    || a.code.as_ref().is_some_and(|c| {
-                        c.count == 0
-                            || c.count > a.len
-                            || !crate::is_lower_hex(&c.sha256, 64)
-                            || c.head.is_empty()
-                            || c.head.len() > ANCHOR_HEAD_BYTES
-                    })
-            }) || state.confirmed.len() > MAX_CONFIRMATIONS
+            if state.anchor.as_ref().is_some_and(|a| !a.well_formed())
+                || state.confirmed.len() > MAX_CONFIRMATIONS
             {
                 return Err(bad());
             }
@@ -966,6 +994,46 @@ impl Task {
         // A capture's identity digests its links as cited.
         if confirmed && item.entry.is_captured_source() {
             return Err(bad());
+        }
+        Ok(())
+    }
+    /// Stored outcome records are refused unless each could have been written
+    /// beside this entry: a rule, at most eight, oldest first, each with an
+    /// attributed result at a revision the notebook has reached.
+    fn outcomes_valid(&self, item: &StoredEntry) -> FResult<()> {
+        let bad = || invalid("invalid outcome record");
+        if item.outcomes.is_empty() {
+            return Ok(());
+        }
+        if !matches!(
+            item.entry.kind,
+            Kind::Decision | Kind::Constraint | Kind::Requirement
+        ) || item.outcomes.len() > MAX_OUTCOMES
+        {
+            return Err(bad());
+        }
+        let mut earlier = 0;
+        for o in &item.outcomes {
+            let measured = match o.result.as_str() {
+                "passed" | "failed" => true,
+                "not_run" => false,
+                _ => return Err(bad()),
+            };
+            if text(&o.author, 256).is_err()
+                || text(&o.check, 128).is_err()
+                || (measured && o.output_sha256.is_none())
+                || o.output_sha256
+                    .as_ref()
+                    .is_some_and(|d| !crate::is_lower_hex(d, 64))
+                || !o.anchor.well_formed()
+                || store::HandleRef::parse(&o.handle)
+                    .map_or(true, |h| h.ws16 != self.workspace_id[..16])
+                || o.revision <= earlier
+                || o.revision > self.revision
+            {
+                return Err(bad());
+            }
+            earlier = o.revision;
         }
         Ok(())
     }
@@ -1232,6 +1300,7 @@ impl Task {
                 }
             }
             self.link_state_valid(item)?;
+            self.outcomes_valid(item)?;
             if seen.contains_key(e.id.as_str())
                 || item.sha256 != crate::digest(e.text.as_bytes())
                 || item.assertions_sha256 != assertions_digest(&e.assertions)?
@@ -1356,6 +1425,7 @@ impl Task {
                     sha256: crate::digest(entry.text.as_bytes()),
                     assertions_sha256: assertions_digest(&entry.assertions)?,
                     link_state: Vec::new(),
+                    outcomes: Vec::new(),
                     view: View {
                         pinned: entry.kind.protected(),
                         ..View::default()
@@ -2474,7 +2544,13 @@ impl Engine {
                         result["title"] = json!(task.title);
                         result["checkpoints"] = json!(task.checkpoints.keys().collect::<Vec<_>>());
                         let mut sources = LinkSources::default();
-                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(task.with_question_state(e, e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view})))) }).collect::<FResult<_>>()?);
+                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> {
+                            let mut listed = json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view});
+                            if !e.outcomes.is_empty() {
+                                listed["outcomes"] = json!(e.outcomes);
+                            }
+                            Ok(task.with_question_state(e, e.with_assertions(listed)))
+                        }).collect::<FResult<_>>()?);
                     }
                     Command::Peek {
                         entry_id,

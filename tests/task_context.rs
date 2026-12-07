@@ -10673,3 +10673,265 @@ async fn a_decision_card_is_taken_only_on_the_command_line() {
         libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
     }
 }
+/// Slice 10a of record-decision-outcomes: the stored shape of an outcome
+/// record is read, validated and listed. No operation writes one yet, so the
+/// records here are written into the store by hand.
+#[test]
+fn stored_outcome_records_are_read_validated_and_listed() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let source = format!("fn unrelated() {{}}\n{CARD_RULE}\n");
+    engine.replace_source("guard.rs", &source).unwrap();
+    let cited = span_handle(&e, "guard.rs", &source, CARD_RULE);
+    let mut rule = add("export-rule", "decision", "Refuse an unsealed export.");
+    rule["entry"]["source_links"] = json!([cited]);
+    let saved = apply(
+        &engine,
+        create(&engine),
+        json!([
+            rule,
+            add("noted", "observation", "The guard was read on Tuesday."),
+            add("limit", "constraint", "Keep one export guard."),
+            add("need", "requirement", "Every export is sealed first."),
+        ]),
+    )
+    .unwrap();
+    // Each record takes one revision, so nine records need nine revisions.
+    let mut at = saved["revision"].as_u64().unwrap();
+    for n in 0..8 {
+        let note = add(&format!("note-{n}"), "observation", "Read again.");
+        at = apply(&engine, at, json!([note])).unwrap()["revision"]
+            .as_u64()
+            .unwrap();
+    }
+    let capture = call(
+        &engine,
+        json!({"op":"capture","expected_revision":at,"source":"guard.rs"}),
+    )
+    .unwrap();
+    let revision = capture["revision"].as_u64().unwrap();
+    let plain_inspect = call(&engine, json!({"op":"inspect"})).unwrap();
+    drop(engine);
+    let plain_export = cli(&e, json!({"op":"export"}));
+    assert!(!plain_export.to_string().contains("outcomes"));
+    assert!(!plain_inspect.to_string().contains("outcomes"));
+    // The store is rewritten with `edit` applied to the exported record.
+    let rewrite = |edit: &dyn Fn(&mut Value)| {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let mut record = plain_export["record"].clone();
+            edit(&mut record);
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    };
+    let anchor = json!({"len":CARD_RULE.len(),"sha256":context_foundry::digest(CARD_RULE.as_bytes()),
+        "head":&CARD_RULE[..48],"code":code_digest(&CARD_RULE_TOKENS)});
+    let digest = context_foundry::digest(b"archive reader regression output");
+    let failed = json!({"handle":cited,"anchor":anchor,"check":"archive reader CLI regression",
+        "result":"failed","output_sha256":digest,"author":"sandbox worker","revision":revision - 1});
+    let not_run = json!({"handle":cited,"anchor":anchor,"check":"archive reader CLI regression",
+        "result":"not_run","author":"sandbox worker","revision":revision});
+    let records = json!([failed, not_run]);
+    let position = |id: &str| {
+        plain_export["record"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|entry| entry["entry"]["id"] == id)
+            .unwrap()
+    };
+    let rule_at = position("export-rule");
+    rewrite(&|record| record["entries"][rule_at]["outcomes"] = records.clone());
+
+    // Both records are listed, oldest first, and nothing else changed.
+    let listed = cli(&e, json!({"op":"export"}));
+    let mut expected = plain_export.clone();
+    expected["record"]["entries"][rule_at]["outcomes"] = records.clone();
+    assert_eq!(listed, expected);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let inspected = call(&engine, json!({"op":"inspect"})).unwrap();
+    let mut expected = plain_inspect.clone();
+    expected["entries"][rule_at]["outcomes"] = records.clone();
+    assert_eq!(inspected, expected);
+    // No read that a chat or a worker makes shows them yet.
+    let found = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"find_decisions","text":"Refuse an unsealed export."}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap();
+    assert_eq!(found["candidates"][0]["entry_id"], "export-rule", "{found}");
+    let rendered = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    for reply in [found.to_string(), rendered.to_string()] {
+        assert!(!reply.contains("outcome") && !reply.contains(&digest));
+    }
+    // A constraint and a requirement are rules too.
+    drop(engine);
+    for id in ["limit", "need"] {
+        let at = position(id);
+        rewrite(&|record| record["entries"][at]["outcomes"] = json!([not_run]));
+        let listed = cli(&e, json!({"op":"export"}));
+        assert_eq!(
+            listed["record"]["entries"][at]["outcomes"],
+            json!([not_run])
+        );
+    }
+    // Eight records is the most an entry holds.
+    let run = |n: u64| {
+        let mut record = not_run.clone();
+        record["revision"] = json!(n);
+        record
+    };
+    assert!(revision >= 9);
+    let eight: Vec<Value> = (revision - 7..=revision).map(run).collect();
+    let refused = |edit: &dyn Fn(&mut Value)| {
+        rewrite(edit);
+        let engine = Engine::open_existing(&e.store).unwrap();
+        for read in [
+            json!({"op":"inspect"}),
+            json!({"op":"export"}),
+            json!({"op":"render","max_bytes":8192}),
+        ] {
+            assert!(
+                matches!(call(&engine, read), Err(FoundryError::CorruptStore(m)) if m == "task_context record failed validation"),
+            );
+        }
+    };
+    let with = |field: &str, value: Value| {
+        let mut record = failed.clone();
+        if value.is_null() {
+            record.as_object_mut().unwrap().remove(field);
+        } else {
+            record[field] = value;
+        }
+        record
+    };
+    let foreign = cited.replace(&e.wid[..16], &"0".repeat(16));
+    let mut bad_anchor = anchor.clone();
+    bad_anchor["sha256"] = json!("not a digest");
+    let mut empty_anchor = anchor.clone();
+    empty_anchor["len"] = json!(0);
+    let malformed: Vec<(&str, Value)> = vec![
+        ("an unknown result", with("result", json!("applied"))),
+        (
+            "failed without a digest",
+            with("output_sha256", Value::Null),
+        ),
+        ("passed without a digest", {
+            let mut record = with("output_sha256", Value::Null);
+            record["result"] = json!("passed");
+            record
+        }),
+        (
+            "an upper-case digest",
+            with("output_sha256", json!(digest.to_uppercase())),
+        ),
+        (
+            "a short digest",
+            with("output_sha256", json!(&digest[..63])),
+        ),
+        ("a bad digest on not_run", {
+            let mut record = not_run.clone();
+            record["output_sha256"] = json!("abc");
+            record
+        }),
+        ("a foreign workspace", with("handle", json!(foreign))),
+        (
+            "a handle that is not one",
+            with("handle", json!("guard.rs")),
+        ),
+        (
+            "an oversized handle",
+            with(
+                "handle",
+                json!(cited.replace("guard.rs", &"g".repeat(4200))),
+            ),
+        ),
+        ("a bad anchor digest", with("anchor", bad_anchor)),
+        ("an empty anchor", with("anchor", empty_anchor)),
+        ("revision zero", with("revision", json!(0))),
+        (
+            "a revision after the notebook's",
+            with("revision", json!(revision + 1)),
+        ),
+        ("a blank author", with("author", json!("   "))),
+        (
+            "an oversized author",
+            with("author", json!("a".repeat(257))),
+        ),
+        ("a blank check", with("check", json!(" "))),
+        ("an oversized check", with("check", json!("c".repeat(129)))),
+    ];
+    for (what, record) in &malformed {
+        rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!([record]));
+        let engine = Engine::open_existing(&e.store).unwrap();
+        assert!(
+            matches!(call(&engine, json!({"op":"inspect"})), Err(FoundryError::CorruptStore(m)) if m == "task_context record failed validation"),
+            "{what}"
+        );
+    }
+    // The longest author and check are still read.
+    let mut widest = with("author", json!("a".repeat(256)));
+    widest["check"] = json!("c".repeat(128));
+    rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!([widest]));
+    cli(&e, json!({"op":"inspect"}));
+    // Records are stored oldest first: a later one never has an earlier revision.
+    refused(&|stored| {
+        stored["entries"][rule_at]["outcomes"] = json!([run(revision), run(revision - 1)])
+    });
+    refused(&|stored| {
+        stored["entries"][rule_at]["outcomes"] = json!([run(revision), run(revision)])
+    });
+    // Nine records, a record on an entry that is not a rule, and one on a captured original.
+    refused(&|stored| {
+        stored["entries"][rule_at]["outcomes"] = Value::Array(
+            [run(revision - 8)]
+                .into_iter()
+                .chain(eight.iter().cloned())
+                .collect(),
+        )
+    });
+    rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!(eight));
+    cli(&e, json!({"op":"inspect"}));
+    let noted = position("noted");
+    refused(&|stored| stored["entries"][noted]["outcomes"] = json!([not_run]));
+    let captured = plain_export["record"]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|entry| entry["capture_revision"].is_u64())
+        .unwrap();
+    refused(&|stored| stored["entries"][captured]["outcomes"] = json!([not_run]));
+    // A field the record does not have, and a missing one.
+    for record in [
+        with("verified", json!(true)),
+        with("check", Value::Null),
+        with("anchor", Value::Null),
+    ] {
+        rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!([record]));
+        let engine = Engine::open_existing(&e.store).unwrap();
+        assert!(matches!(
+            call(&engine, json!({"op":"inspect"})),
+            Err(FoundryError::CorruptStore(m)) if m == "task_context record cannot be decoded"
+        ));
+    }
+    // An empty list is not a stored form: a notebook without records has no field.
+    rewrite(&|_| {});
+    assert_eq!(cli(&e, json!({"op":"export"})), plain_export);
+    // Nothing writes a record: the operation does not exist on any route.
+    let unknown = task_context::parse(json!({"workspace_id":e.wid,"task_id":"investigation",
+        "command":{"op":"record_outcome","expected_revision":revision,"entry_id":"export-rule",
+            "handle":cited,"check":"archive reader CLI regression","result":"not_run","author":"sandbox worker"}}));
+    assert!(matches!(unknown, Err(FoundryError::InvalidArgument(_))));
+    let schema = include_str!("../src/mcp/task_context.schema.json");
+    assert!(!schema.contains("record_outcome") && !schema.contains("outcomes"));
+}

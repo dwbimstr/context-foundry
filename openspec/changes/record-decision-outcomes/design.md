@@ -52,6 +52,14 @@ slice writes a stored record by hand, as the damaged-record tests already do. On
 10a is installed, the seven fields of Decision 1 are a stored format: adding a field
 later needs the same care as any one-way step.
 
+**As built, 2026-12-07 (slice 10a).** `OutcomeRecord` sits on `StoredEntry` in
+`src/task_context.rs`; `Task::outcomes_valid` runs with the other notebook checks, so a
+malformed record fails every read with `corrupt_store`. A record's `revision` must be
+greater than the one before it and at most the notebook's, because each recorded
+outcome will consume one revision. `inspect` adds `outcomes` only to an entry that has
+records, and `export` shows the stored field. `render`, `find_decisions` and every
+other reply are unchanged.
+
 ## Risks / Trade-offs
 
 - [One-way store format: an older binary rejects a notebook holding an outcome] → Copy the store while no process holds it before installing on the everyday owner, as the 2026-12-04 rollout did; rollback restores both store and binary.

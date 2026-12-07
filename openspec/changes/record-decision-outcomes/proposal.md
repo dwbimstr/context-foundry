@@ -16,7 +16,10 @@ Foundry can deliver a saved rule beside the code it governs, but it cannot say w
 
 ## Milestone alignment, 2026-12-06
 
-**Owner choice 4, open: is this change in the single store upgrade?** The saved owner
+**Owner choice 4, settled 2026-12-07: admit the stored shape now.** The owner's
+words: "yes, add the decision-outcomes stored shape to this batch before the install,
+as you recommended". Tasks group 0 is built on the batch branch; groups 1 to 3 are a
+later build. The question as it stood: is this change in the single store upgrade? The saved owner
 decision of 2026-12-04 batches it with the other three one-way changes
 ([queue](../README.md#owner-decisions-2026-12-04)). The milestone document of
 2026-12-06 recommends leaving it out to keep the batch small. Leaving it out reverses

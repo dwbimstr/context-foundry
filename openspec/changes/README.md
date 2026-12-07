@@ -24,7 +24,7 @@ below is the current plan for everything that is left.
 | 7 | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | After a Claude Code compaction or resume, the pinned task's view comes back before the next turn; folded rows say what their summary dropped | Medium, about 300-450 lines | None. The owner confirmed the three defaults on 2026-12-06. Built on the batch branch at `ee7ec02`; no Claude Code chat has run the hook yet | Extend the fold lifecycle test with `original_bytes` and `summary_author` |
 | 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A is what the change builds and needs no decision; B needs the owner. Built 2026-12-06 | `comment_only_links_follow_unchanged_code` |
 | 9 | [portable-decision-card](portable-decision-card/proposal.md) | One rule and its code bytes as a small self-checking file a worker can verify against Git; `recheck_card` says what moved | Small, about 200-300 lines | Milestone choice 1: command line only, or also the terminal's shared route. Built after row 8, on the batch branch | Unit test `a_fixed_card_has_a_pinned_digest` |
-| 10 | [record-decision-outcomes](record-decision-outcomes/proposal.md) | A rule shows whether someone checked its code and the result: passed, failed, inconclusive or needs review | Small, about 250-350 lines | Milestone choice 4: admit the stored shape now, defer, or build all. Then: annotate only, who may record | `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` |
+| 10 | [record-decision-outcomes](record-decision-outcomes/proposal.md) | A rule shows whether someone checked its code and the result: passed, failed, inconclusive or needs review | Small, about 250-350 lines | Stored shape admitted 2026-12-07 (owner, choice 4); the operation and the reads are not built. Then: annotate only, who may record | `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` |
 
 An eleventh change, [render-dependency-status](render-dependency-status/proposal.md), was split from row 4 on 2026-12-04. It is not ranked; it starts after row 4's receipt (its gate R1).
 
@@ -55,7 +55,8 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
   and so are redeliver-after-compaction, comment-only-link-changes and
   portable-decision-card (all 2026-12-06). The batch ran as one chain on a throwaway
   store the same day ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)).
-  record-decision-outcomes waits on milestone choice 4. Nothing is installed.
+  record-decision-outcomes has its stored shape on the branch since 2026-12-07
+  (milestone choice 4); its operation is not built.
 
 ## Milestone, 2026-12-06: a rule stays connected to its code
 
@@ -75,7 +76,7 @@ worker. All of it reaches the everyday store in one backup and one install.
 | A comment or formatting edit keeps the rule's quote on its code | [comment-only-link-changes](comment-only-link-changes/proposal.md) | Built 2026-12-06 at `a07c173`; gates and replay pass ([receipt](../../docs/validation.md#a-comment-edit-keeps-a-rule-on-its-code--2026-12-06)). Not installed | Installs with the batch |
 | The pinned task returns after compaction; a fold names what it dropped; a lead is not a decision | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | Built at `ee7ec02`, self-reviewed with 49 mutations | A real Claude Code chat (tasks 5.3) |
 | One rule as a self-checking card, rechecked before use | [portable-decision-card](portable-decision-card/proposal.md) | Built 2026-12-06 at `32f64bc`; gates and replay pass ([receipt](../../docs/validation.md#one-rule-as-a-card-a-worker-can-check--2026-12-06)). Choice 1 built as A after its header check held. Not installed | Installs with the batch; no consumer uses a card yet |
-| Whether a rule's code was checked, and the result | [record-decision-outcomes](record-decision-outcomes/proposal.md) | Planned, not built. Revised: a first slice that only admits the stored shape | Choice 4 |
+| Whether a rule's code was checked, and the result | [record-decision-outcomes](record-decision-outcomes/proposal.md) | Stored shape built 2026-12-07 ([tasks](record-decision-outcomes/tasks.md) group 0): outcome records are read, validated and listed, and nothing writes one. Groups 1 to 3 planned, not built | The owner's choices on annotate-only and who may record, before group 1 |
 | Terminal reads fail with a clear reason; the everyday server advertises itself; one backup and one install; the pieces proven together first | [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md) | Groups 1 to 3 built 2026-12-06 at `7a3032d`: the clear error, a 27-row chain on a throwaway store and the gates ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)). Nothing installed | The owner's word to merge; then the install with the owner present (group 4) |
 | The six uncommitted research files in the main checkout | No change: they alter no behavior. Task 0.2 of the install change waits on them | Untouched. `main` cites one of them as untracked | Choice 5 |
 
@@ -90,6 +91,7 @@ Developer ID signing and the 0.2.0 release.
 2. portable-decision-card, on the same branch, because its recheck reports `comment_only`.
    Built 2026-12-06.
 3. record-decision-outcomes group 0, only if the owner picks that answer to choice 4.
+   Picked and built 2026-12-07.
 4. install-rule-continuity-batch groups 1 to 3: the clear error, the chain on a
    disposable store, the gates and one pull request to `main`. Built 2026-12-06;
    [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84) waits for the
@@ -116,10 +118,12 @@ Owner, 2026-12-06: "accept all recommended choices and build next". Recorded as:
   refused for chat tools, on the condition in the note above: the header check in
   [portable-decision-card tasks](portable-decision-card/tasks.md) 2.5 has to pass first.
 - **Choice 2: A.** A comment-only link stays stale until one explicit re-confirmation.
-- **Choice 4: not yet settled.** The two recommendations in its row differ, so the
-  answer does not say which one it accepts. Nothing built before step 3 of the build
-  order depends on it; record-decision-outcomes group 0 is not started until the owner
-  says which.
+- **Choice 4: admit the stored shape now.** On 2026-12-06 the answer did not say
+  which of the row's two recommendations it accepted. Owner, 2026-12-07: "yes, add the
+  decision-outcomes stored shape to this batch before the install, as you recommended".
+  [record-decision-outcomes tasks](record-decision-outcomes/tasks.md) group 0 is built
+  on the batch branch; the operation that writes a record is a later build and needs no
+  second one-way step.
 - **Choice 5: not acted on.** The files are another writer's and uncommitted. Landing
   any of them still waits for the owner to read them and say so.
 

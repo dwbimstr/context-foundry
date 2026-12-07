@@ -5,7 +5,7 @@ Groups 1 to 3 need no one but the session. Group 4 needs the owner present.
 
 ## 0. Before starting
 
-- [ ] 0.1 (Open on 2026-12-06: choice 4 is not settled, so record-decision-outcomes is neither in nor out. Every other change in the batch is built with its receipt.) The owner has answered the milestone's open choices in the [queue](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code), and every change the answers put in the batch is built on `experimental/store-format-batch` with its own receipt. Verify by reading each change's tasks file: no unchecked build task remains.
+- [x] 0.1 (Settled 2026-12-07: the owner put record-decision-outcomes' stored shape in the batch, and its tasks group 0 is built. Its groups 1 to 3 are outside the batch.) The owner has answered the milestone's open choices in the [queue](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code), and every change the answers put in the batch is built on `experimental/store-format-batch` with its own receipt. Verify by reading each change's tasks file: no unchecked build task remains.
 - [ ] 0.2 The six uncommitted research files in the main checkout are either landed by their own pull request or copied outside Git, as the owner chooses. This session does not touch them. Verify with `git status --short` in the main checkout.
 
 ## 1. A shared read names a missing owner record

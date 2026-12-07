@@ -97,7 +97,7 @@ Evidence: proposed, stored entry record in src/task_context.rs · tests/task_con
 ### Requirement: A malformed stored outcome record is refused
 A notebook whose stored outcome records are malformed MUST be refused instead of read as fact: more than eight on an entry, any on an entry that is not a rule or is a captured original, an unknown result, a passed or failed record without a valid digest, a foreign workspace in the handle, a bad anchor or an impossible revision.
 
-Evidence: proposed, notebook validation in src/task_context.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (to be written)
+Evidence: `Task::outcomes_valid` in src/task_context.rs · tests/task_context.rs::stored_outcome_records_are_read_validated_and_listed (slice 10a, 2026-12-07)
 
 #### Scenario: A stored record with an unknown result
 - **WHEN** a caller inspects a notebook whose stored outcome record holds `result: "applied"`
