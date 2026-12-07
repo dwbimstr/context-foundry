@@ -268,6 +268,30 @@ fn withheld_list(tx: &redb::ReadTransaction, list: Vec<Withheld>) -> FResult<Vec
         .collect()
 }
 
+/// Attach a returned rule's latest outcome record. Only the candidates a
+/// lookup returns are read, so no scan searches a source for this, and an
+/// outcome never decides which rules are returned.
+fn mark_check_outcome(
+    tx: &redb::ReadTransaction,
+    workspace: &str,
+    lead: &mut Value,
+    sources: &mut LinkSources,
+) -> FResult<()> {
+    let table = tx.open_table(TASKS)?;
+    let id = lead["task_id"].as_str().expect("constructed citation");
+    let row = table.get(id)?.ok_or(FoundryError::NotFound)?;
+    let task = decode(row.value(), id, workspace)?;
+    if let Some(item) = task
+        .entries
+        .iter()
+        .find(|e| lead["entry_id"] == e.entry.id.as_str())
+        && let Some(outcome) = check_outcome(tx, item, sources)?
+    {
+        lead["check_outcome"] = outcome;
+    }
+    Ok(())
+}
+
 const MORE_MATCHES_LIMIT: usize = 4;
 
 type Lead = (usize, bool, Value);
@@ -331,7 +355,9 @@ impl Suggestions {
         }
         if let Some(mut discovery) = self.discovery.take() {
             discovery.follow(tx, workspace, words, &mut self, control)?;
+            let mut sources = LinkSources::default();
             for (_, _, lead) in &mut self.best {
+                mark_check_outcome(tx, workspace, lead, &mut sources)?;
                 source_review::mark_cited_originals(tx, workspace, lead, false, control)?;
                 if let Some(reason) = lead.get_mut("via_requirement") {
                     source_review::mark_cited_originals(tx, workspace, reason, false, control)?;

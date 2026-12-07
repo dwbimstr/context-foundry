@@ -1751,6 +1751,13 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
                 && instructions.contains("reconfirm_link only on the operator's explicit request"),
             enabled
         );
+        // An outcome is recorded from a check's output and read as a caller's report.
+        assert_eq!(
+            instructions.contains("record_outcome saves its result beside the rule with the SHA-256 of the check's output")
+                && instructions.contains("Never record one from your own account of an edit")
+                && instructions.contains("a caller's report, not Foundry's verification"),
+            enabled
+        );
         // The notebook handoff mirrors the tool description: page once, name the copy.
         assert_eq!(
             instructions.contains("after_id=next_after_id")
@@ -1896,6 +1903,40 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             assert_eq!(renew["then"]["additionalProperties"], false);
             assert!(renew["then"]["properties"].get("to").is_some());
             assert!(description.contains("reconfirm_link"));
+            let record = rules
+                .iter()
+                .find(|rule| rule["if"]["properties"]["op"]["const"] == "record_outcome")
+                .expect("catalog describes the outcome record");
+            assert_eq!(
+                record["then"]["required"],
+                json!([
+                    "expected_revision",
+                    "entry_id",
+                    "handle",
+                    "check",
+                    "result",
+                    "author"
+                ])
+            );
+            assert_eq!(record["then"]["additionalProperties"], false);
+            assert_eq!(
+                record["then"]["properties"],
+                json!({"op": {}, "expected_revision": {}, "entry_id": {}, "handle": {},
+                       "check": {}, "result": {}, "author": {}, "output_sha256": {}})
+            );
+            assert_eq!(
+                command["properties"]["result"]["enum"],
+                json!(["passed", "failed", "not_run"])
+            );
+            assert_eq!(
+                command["properties"]["output_sha256"]["pattern"],
+                "^[0-9a-f]{64}$"
+            );
+            assert!(
+                description.contains("record_outcome")
+                    && description
+                        .contains("check_outcome is a caller report; Foundry runs no check")
+            );
             assert_eq!(command["properties"]["feature_title"]["type"], "string");
             assert_eq!(command["properties"]["core_only"]["type"], "boolean");
             for (op, fields) in [
@@ -9139,6 +9180,7 @@ fn writes(command: &task_context::Command) -> bool {
         | C::WithdrawCitation { .. }
         | C::ReviewConnection(_)
         | C::ReconfirmLink { .. }
+        | C::RecordOutcome { .. }
         | C::Promote { .. }
         | C::ArchiveCopy { .. }
         | C::Forget { .. }
@@ -9164,7 +9206,7 @@ fn writes(command: &task_context::Command) -> bool {
     }
 }
 
-const WRITING_OPS: [&str; 14] = [
+const WRITING_OPS: [&str; 15] = [
     "apply",
     "archive_copy",
     "capture",
@@ -9177,6 +9219,7 @@ const WRITING_OPS: [&str; 14] = [
     "promote",
     "propose_change",
     "reconfirm_link",
+    "record_outcome",
     "review_connection",
     "withdraw_citation",
 ];
@@ -9245,6 +9288,13 @@ fn write_doors(token: &str, revision: u64) -> Vec<(Option<String>, Value, &'stat
             json!({"op":"reconfirm_link","expected_revision":revision,"entry_id":"keep",
                 "handle":"cf2:none","author":token}),
             "command.author",
+        ),
+        (
+            notebook(),
+            json!({"op":"record_outcome","expected_revision":revision,"entry_id":"keep",
+                "handle":"cf2:none","check":format!("run with {token}"),"result":"not_run",
+                "author":"Dana"}),
+            "command.check",
         ),
         (
             notebook(),
@@ -10673,9 +10723,9 @@ async fn a_decision_card_is_taken_only_on_the_command_line() {
         libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
     }
 }
-/// Slice 10a of record-decision-outcomes: the stored shape of an outcome
-/// record is read, validated and listed. No operation writes one yet, so the
-/// records here are written into the store by hand.
+/// The stored shape of an outcome record is read, validated and listed. The
+/// records here are written into the store by hand, so each malformed one
+/// is a record no operation would write.
 #[test]
 fn stored_outcome_records_are_read_validated_and_listed() {
     let e = env();
@@ -10760,7 +10810,7 @@ fn stored_outcome_records_are_read_validated_and_listed() {
     let mut expected = plain_inspect.clone();
     expected["entries"][rule_at]["outcomes"] = records.clone();
     assert_eq!(inspected, expected);
-    // No read that a chat or a worker makes shows them yet.
+    // A lookup reports the latest record as a caller's report; a render shows none.
     let found = engine
         .task_context(
             &task_context::parse(json!({"workspace_id":e.wid,
@@ -10771,9 +10821,14 @@ fn stored_outcome_records_are_read_validated_and_listed() {
         .unwrap();
     assert_eq!(found["candidates"][0]["entry_id"], "export-rule", "{found}");
     let rendered = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
-    for reply in [found.to_string(), rendered.to_string()] {
-        assert!(!reply.contains("outcome") && !reply.contains(&digest));
+    let latest = records.as_array().unwrap().last().unwrap();
+    let shown = &found["candidates"][0]["check_outcome"];
+    assert_eq!(shown["basis"], "caller_report", "{found}");
+    for field in ["handle", "check", "result", "author", "revision"] {
+        assert_eq!(shown[field], latest[field], "{field}: {found}");
     }
+    let rendered = rendered.to_string();
+    assert!(!rendered.contains("outcome") && !rendered.contains(&digest));
     // A constraint and a requirement are rules too.
     drop(engine);
     for id in ["limit", "need"] {
@@ -10927,11 +10982,701 @@ fn stored_outcome_records_are_read_validated_and_listed() {
     // An empty list is not a stored form: a notebook without records has no field.
     rewrite(&|_| {});
     assert_eq!(cli(&e, json!({"op":"export"})), plain_export);
-    // Nothing writes a record: the operation does not exist on any route.
-    let unknown = task_context::parse(json!({"workspace_id":e.wid,"task_id":"investigation",
-        "command":{"op":"record_outcome","expected_revision":revision,"entry_id":"export-rule",
-            "handle":cited,"check":"archive reader CLI regression","result":"not_run","author":"sandbox worker"}}));
-    assert!(matches!(unknown, Err(FoundryError::InvalidArgument(_))));
-    let schema = include_str!("../src/mcp/task_context.schema.json");
-    assert!(!schema.contains("record_outcome") && !schema.contains("outcomes"));
+}
+const READER: &str =
+    "fn read_archive(sealed: bool) -> u32 {\n    if export_guard(sealed) { 1 } else { 0 }\n}";
+const CHECK: &str = "archive reader CLI regression";
+/// Write `files` under the workspace root and index them with the built binary.
+fn index_files(e: &Env, files: &[(&str, &str)]) {
+    for (path, body) in files {
+        std::fs::write(e.root.join(path), body).unwrap();
+    }
+    assert!(
+        Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .arg("index")
+            .arg(&e.root)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+/// A handle for `span` where it occurs in `path` as indexed now.
+fn indexed_handle(e: &Env, path: &str, span: &str) -> String {
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let body = std::fs::read_to_string(e.root.join(path)).unwrap();
+    let start = body.find(span).unwrap();
+    context_foundry::SourceHandle {
+        workspace_id: e.wid.clone(),
+        path: path.to_owned(),
+        sha256: engine.source(path).unwrap().unwrap().hash,
+        start: start as u64,
+        end: (start + span.len()) as u64,
+    }
+    .to_v2()
+}
+fn outcome(revision: u64, handle: &str, result: &str, digest: Option<&str>) -> Value {
+    let mut cmd = json!({"op":"record_outcome","expected_revision":revision,"entry_id":"export-rule",
+        "handle":handle,"check":CHECK,"result":result,"author":"sandbox worker"});
+    if let Some(digest) = digest {
+        cmd["output_sha256"] = json!(digest);
+    }
+    cmd
+}
+/// `cli` for a notebook other than `investigation`.
+fn cli_in(e: &Env, task: &str, command: Value) -> Value {
+    let request = json!({"workspace_id":e.wid,"task_id":task,"command":command});
+    let mut child = Command::new(BIN)
+        .args(["--store", e.store.to_str().unwrap(), "task-context"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+/// A workspace `find_decisions` in `text`, on a store nothing else holds.
+fn find(e: &Env, text: &str) -> Value {
+    let engine = Engine::open_existing(&e.store).unwrap();
+    engine
+        .task_context(
+            &task_context::parse(
+                json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+            )
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap()
+}
+/// One `retrieve` through a stdio `foundry mcp --experimental-task-context`
+/// server: the reply's text, or the error's.
+async fn governed_retrieve(e: &Env, handle: &str, tokens: usize) -> Result<String, String> {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    let result = client
+        .call_tool(
+            CallToolRequestParams::new("retrieve").with_arguments(
+                json!({"handle":handle,"tokens":tokens})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        )
+        .await
+        .unwrap();
+    client.cancel().await.unwrap();
+    let text = result.content[0].as_text().unwrap().text.clone();
+    if result.is_error == Some(true) {
+        Err(text)
+    } else {
+        Ok(text)
+    }
+}
+fn gov_rows(text: &str) -> Vec<Value> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("gov: {"))
+        .map(|row| serde_json::from_str(&format!("{{{row}")).unwrap())
+        .collect()
+}
+#[tokio::test]
+async fn recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code() {
+    let e = env();
+    let guard = format!("fn first() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let reader = format!("{READER}\n");
+    index_files(&e, &[("guard.rs", &guard), ("reader.rs", &reader)]);
+    let cited = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let tail = indexed_handle(&e, "guard.rs", "fn tail() {}");
+    let checked = indexed_handle(&e, "reader.rs", READER);
+    let rule_text = "Refuse an unsealed export.";
+    let plain_text = "Keep the tail helper private to the ledger.";
+    let mut rule = add("export-rule", "decision", rule_text);
+    rule["entry"]["source_links"] = json!([cited]);
+    // A second notebook holds a rule that never gets an outcome.
+    let mut plain = add("tail-rule", "decision", plain_text);
+    plain["entry"]["source_links"] = json!([tail]);
+    let p = cli_in(
+        &e,
+        "ledger",
+        json!({"op":"create","title":"Ledger helpers"}),
+    )["revision"]
+        .as_u64()
+        .unwrap();
+    cli_in(
+        &e,
+        "ledger",
+        json!({"op":"apply","expected_revision":p,"edits":[plain]}),
+    );
+    let r = cli(&e, json!({"op":"create","title":"Repair a retry policy"}))["revision"]
+        .as_u64()
+        .unwrap();
+    let r = cli(
+        &e,
+        json!({"op":"apply","expected_revision":r,"edits":[rule]}),
+    )["revision"]
+        .as_u64()
+        .unwrap();
+
+    let before_find = find(&e, rule_text);
+    let before_plain = find(&e, plain_text);
+    let before_row = governed_retrieve(&e, &cited, 16_000).await.unwrap();
+    let before_tail = governed_retrieve(&e, &tail, 16_000).await.unwrap();
+    let before_export = cli(&e, json!({"op":"export"}));
+    assert_eq!(before_find["candidates"][0]["entry_id"], "export-rule");
+    assert_eq!(before_plain["candidates"][0]["entry_id"], "tail-rule");
+    assert_eq!(gov_rows(&before_row).len(), 1);
+    assert!(!before_find.to_string().contains("check_outcome"));
+    assert!(!before_row.contains("check_outcome"));
+
+    // A failed check of the archive reader, which calls the guarded function.
+    let digest = context_foundry::digest(b"1 failed: archive reader returned an unsealed row");
+    let done = cli(&e, outcome(r, &checked, "failed", Some(&digest)));
+    assert_eq!(done["outcome"], "committed");
+    assert_eq!(done["revision"], r + 1);
+    assert_eq!(done["entry_id"], "export-rule");
+    let record = done["record"].clone();
+    assert_eq!(
+        record,
+        json!({"handle":checked,"check":CHECK,"result":"failed","output_sha256":digest,
+            "author":"sandbox worker","revision":r + 1,
+            "anchor":{"len":READER.len(),"sha256":context_foundry::digest(READER.as_bytes()),
+                "head":&READER[..48],"code":record["anchor"]["code"]}})
+    );
+    assert!(record["anchor"]["code"]["count"].as_u64().unwrap() > 10);
+    // The entry is what it was, with one record beside it.
+    let after_export = cli(&e, json!({"op":"export"}));
+    let mut expected = before_export["record"]["entries"][0].clone();
+    expected["outcomes"] = json!([record]);
+    assert_eq!(after_export["record"]["entries"][0], expected);
+
+    // The lookup returns the same candidate, annotated.
+    let reported =
+        |state: &str, result: &str, handle: &str, digest: Option<&str>, revision: u64| {
+            let mut shown = json!({"state":state,"result":result,"check":CHECK,"handle":handle,
+            "author":"sandbox worker","revision":revision,"basis":"caller_report"});
+            if let Some(digest) = digest {
+                shown["output_sha256"] = json!(digest);
+            }
+            shown
+        };
+    let failed = reported("failed", "failed", &checked, Some(&digest), r + 1);
+    let mut found = find(&e, rule_text);
+    assert_eq!(found["candidates"][0]["check_outcome"], failed);
+    found["candidates"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("check_outcome");
+    found["candidates"][0]["task_revision"] = json!(r);
+    assert_eq!(found, before_find);
+    // So does a read of the guarded code.
+    let text = governed_retrieve(&e, &cited, 16_000).await.unwrap();
+    let mut rows = gov_rows(&text);
+    assert_eq!(rows.len(), 1, "{text}");
+    assert_eq!(rows[0]["status"], "current");
+    assert_eq!(rows[0]["check_outcome"], failed);
+    rows[0].as_object_mut().unwrap().remove("check_outcome");
+    rows[0]["revision"] = json!(r);
+    assert_eq!(rows, gov_rows(&before_row));
+    // A rule with no record reads exactly as before.
+    assert_eq!(find(&e, plain_text), before_plain);
+    assert_eq!(
+        governed_retrieve(&e, &tail, 16_000).await.unwrap(),
+        before_tail
+    );
+
+    // The row is sent whole or not at all.
+    let line = text.lines().find(|l| l.starts_with("gov: {")).unwrap();
+    let cost = context_foundry::response::count_tokens(&format!("{line}\n"));
+    for tokens in [cost / 2, cost, cost * 2, cost * 2 + 40] {
+        match governed_retrieve(&e, &cited, tokens).await {
+            Err(error) => assert!(error.contains("budget_too_small"), "{tokens}: {error}"),
+            Ok(text) => {
+                for row in gov_rows(&text) {
+                    assert_eq!(row["check_outcome"], failed, "{tokens}: {text}");
+                }
+                assert!(
+                    !gov_rows(&text).is_empty() || text.contains("gov: partial"),
+                    "{tokens}: {text}"
+                );
+            }
+        }
+    }
+    // Half the row's cost leaves it out and says so; less cannot hold the code either.
+    let cut = governed_retrieve(&e, &cited, cost / 2).await.unwrap();
+    assert!(gov_rows(&cut).is_empty(), "{cut}");
+    assert!(
+        cut.ends_with("gov: partial {\"reasons\":[\"token_limit\"],\"shown\":0,\"found\":1}\n"),
+        "{cut}"
+    );
+    let tight = governed_retrieve(&e, &cited, 30).await.unwrap_err();
+    assert!(tight.contains("budget_too_small"), "{tight}");
+
+    // An exact retry is answered without a new revision; a stale revision conflicts.
+    let again = cli(&e, outcome(r + 1, &checked, "failed", Some(&digest)));
+    assert_eq!(
+        again,
+        json!({"task_id":"investigation","revision":r + 1,"outcome":"existing",
+            "entry_id":"export-rule","record":record})
+    );
+    {
+        let engine = Engine::open_existing(&e.store).unwrap();
+        assert!(matches!(
+            call(&engine, outcome(r, &checked, "passed", Some(&digest))),
+            Err(FoundryError::Conflict(m)) if m == "task revision changed; inspect and retry"
+        ));
+        assert_eq!(
+            call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+            r + 1
+        );
+    }
+
+    // The checked function is edited: the result is no longer about this code.
+    let shown = |e: &Env| find(e, rule_text)["candidates"][0]["check_outcome"].clone();
+    let needs = |mut shown: Value, bytes: &str| {
+        shown["state"] = json!("needs_review");
+        shown["bytes"] = json!(bytes);
+        shown
+    };
+    let edited = reader.replace("{ 1 }", "{ 2 }");
+    index_files(&e, &[("reader.rs", &edited)]);
+    assert_eq!(shown(&e), needs(failed.clone(), "changed"));
+    let text = governed_retrieve(&e, &cited, 16_000).await.unwrap();
+    assert_eq!(gov_rows(&text)[0]["status"], "current");
+    assert_eq!(
+        gov_rows(&text)[0]["check_outcome"],
+        needs(failed.clone(), "changed")
+    );
+
+    // A new record against the edited code is measured again; the old one is kept.
+    let edited_span = READER.replace("{ 1 }", "{ 2 }");
+    let checked2 = indexed_handle(&e, "reader.rs", &edited_span);
+    let digest2 = context_foundry::digest(b"12 passed");
+    let done = cli(&e, outcome(r + 1, &checked2, "passed", Some(&digest2)));
+    assert_eq!(done["revision"], r + 2);
+    let passed = reported("passed", "passed", &checked2, Some(&digest2), r + 2);
+    assert_eq!(shown(&e), passed);
+    let text = governed_retrieve(&e, &cited, 16_000).await.unwrap();
+    assert_eq!(gov_rows(&text)[0]["check_outcome"], passed);
+    let listed = cli(&e, json!({"op":"inspect"}))["entries"][0]["outcomes"].clone();
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    assert_eq!(listed[0], record);
+    assert_eq!(listed[1]["result"], "passed");
+
+    // Only a comment changed in the checked function: still not this code.
+    let commented_span = edited_span.replace("{\n    if", "{\n    // audited in March\n    if");
+    index_files(&e, &[("reader.rs", &format!("{commented_span}\n"))]);
+    assert_eq!(shown(&e), needs(passed.clone(), "comment_only"));
+
+    // A check that could not run is inconclusive, never failed.
+    let checked3 = indexed_handle(&e, "reader.rs", &commented_span);
+    let done = cli(&e, outcome(r + 2, &checked3, "not_run", None));
+    assert_eq!(done["revision"], r + 3);
+    assert!(done["record"].get("output_sha256").is_none());
+    let unmeasured = reported("inconclusive", "not_run", &checked3, None, r + 3);
+    assert_eq!(shown(&e), unmeasured);
+    let text = governed_retrieve(&e, &cited, 16_000).await.unwrap();
+    assert_eq!(gov_rows(&text)[0]["check_outcome"], unmeasured);
+
+    // The checked bytes moved intact, then the file left the index.
+    let moved = format!("fn before() {{}}\n{commented_span}\n");
+    index_files(&e, &[("reader.rs", &moved)]);
+    assert_eq!(shown(&e), needs(unmeasured.clone(), "moved"));
+    std::fs::remove_file(e.root.join("reader.rs")).unwrap();
+    index_files(&e, &[]);
+    assert_eq!(shown(&e), needs(unmeasured.clone(), "missing"));
+    index_files(&e, &[("reader.rs", &moved)]);
+    let checked4 = indexed_handle(&e, "reader.rs", &commented_span);
+    let done = cli(&e, outcome(r + 3, &checked4, "passed", Some(&digest2)));
+    assert_eq!(done["revision"], r + 4);
+    let passed = reported("passed", "passed", &checked4, Some(&digest2), r + 4);
+    assert_eq!(shown(&e), passed);
+
+    // The rule's own code moves: its row follows it and is still not fresh,
+    // and the lookup withholds the rule whatever its outcome says.
+    let note = "// A note longer than the first function and the rule together, so that no cited range reaches where the code is now.\n";
+    let moved_guard = format!("{note}{guard}");
+    index_files(&e, &[("guard.rs", &moved_guard)]);
+    let now = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let text = governed_retrieve(&e, &now, 16_000).await.unwrap();
+    let rows = gov_rows(&text);
+    assert_eq!(rows.len(), 1, "{text}");
+    assert_eq!(rows[0]["status"], "moved_link");
+    assert_eq!(rows[0]["source_link"], cited);
+    assert_eq!(rows[0]["check_outcome"], passed);
+    let found = find(&e, rule_text);
+    assert!(
+        found["candidates"].as_array().unwrap().is_empty(),
+        "{found}"
+    );
+    assert_eq!(found["withheld"][0]["entry_id"], "export-rule");
+    assert_eq!(found["withheld"][0]["links"][0]["bytes"], "moved");
+    assert!(!found.to_string().contains("check_outcome"), "{found}");
+    assert!(!found["withheld"].to_string().contains(rule_text));
+    // Recording against the moved rule's code re-confirms nothing.
+    let done = cli(&e, outcome(r + 4, &now, "passed", Some(&digest)));
+    assert_eq!(done["revision"], r + 5);
+    let text = governed_retrieve(&e, &now, 16_000).await.unwrap();
+    assert_eq!(gov_rows(&text)[0]["status"], "moved_link");
+    assert_eq!(
+        gov_rows(&text)[0]["check_outcome"],
+        reported("passed", "passed", &now, Some(&digest), r + 5)
+    );
+    assert_eq!(
+        find(&e, rule_text)["withheld"][0]["entry_id"],
+        "export-rule"
+    );
+    let stored = cli(&e, json!({"op":"export"}))["record"]["entries"][0].clone();
+    assert_eq!(
+        stored["link_state"],
+        before_export["record"]["entries"][0]["link_state"]
+    );
+    assert_eq!(
+        stored["entry"],
+        before_export["record"]["entries"][0]["entry"]
+    );
+
+    // A ninth record drops the oldest.
+    let mut at = r + 5;
+    for n in 0..4 {
+        let result = ["failed", "passed"][n % 2];
+        at = cli(&e, outcome(at, &now, result, Some(&digest2)))["revision"]
+            .as_u64()
+            .unwrap();
+    }
+    assert_eq!(at, r + 9);
+    let inspected = cli(&e, json!({"op":"inspect"}));
+    let listed = inspected["entries"][0]["outcomes"].as_array().unwrap();
+    assert_eq!(listed.len(), 8);
+    assert_eq!(listed[0]["revision"], r + 2);
+    assert_eq!(listed[7]["revision"], r + 9);
+    let stored = cli(&e, json!({"op":"export"}))["record"]["entries"][0].clone();
+    let mut expected = before_export["record"]["entries"][0].clone();
+    expected["outcomes"] = json!(listed);
+    assert_eq!(stored, expected);
+}
+/// A retry is recognised only by the whole report, and a lookup shows an
+/// outcome only on the rule that holds it.
+#[test]
+fn only_an_identical_report_is_answered_as_existing() {
+    let e = env();
+    let guard = format!("fn first() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    index_files(
+        &e,
+        &[("guard.rs", &guard), ("reader.rs", &format!("{READER}\n"))],
+    );
+    let cited = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let checked = indexed_handle(&e, "reader.rs", READER);
+    let mut rule = add("export-rule", "decision", "Refuse an unsealed export.");
+    rule["entry"]["source_links"] = json!([cited]);
+    let quiet_text = "Seal the ledger before the monthly close.";
+    let quiet = add("seal-rule", "decision", quiet_text);
+    let r = cli(&e, json!({"op":"create","title":"Repair a retry policy"}))["revision"]
+        .as_u64()
+        .unwrap();
+    let mut at = cli(
+        &e,
+        json!({"op":"apply","expected_revision":r,"edits":[rule, quiet]}),
+    )["revision"]
+        .as_u64()
+        .unwrap();
+    let first = context_foundry::digest(b"1 failed");
+    let second = context_foundry::digest(b"2 failed");
+    let mut report = json!({"op":"record_outcome","entry_id":"export-rule","handle":checked,
+        "check":CHECK,"result":"failed","output_sha256":first,"author":"sandbox worker"});
+    // Each report differs from the one before it in a single field.
+    for (field, value) in [
+        ("author", json!("sandbox worker")),
+        ("author", json!("second worker")),
+        ("output_sha256", json!(second)),
+        ("check", json!("archive reader unit suite")),
+        ("handle", json!(cited)),
+        ("result", json!("passed")),
+    ] {
+        report[field] = value;
+        report["expected_revision"] = json!(at);
+        let done = cli(&e, report.clone());
+        assert_eq!(done["outcome"], "committed", "{field}: {done}");
+        assert_eq!(done["revision"], at + 1, "{field}");
+        assert_eq!(done["record"][field], report[field], "{field}");
+        at += 1;
+    }
+    report["expected_revision"] = json!(at);
+    let again = cli(&e, report.clone());
+    assert_eq!(again["outcome"], "existing", "{again}");
+    assert_eq!(again["revision"], at);
+    let listed = cli(&e, json!({"op":"inspect"}))["entries"][0]["outcomes"].clone();
+    assert_eq!(listed.as_array().unwrap().len(), 6);
+
+    // The rule beside it holds no record and shows none.
+    let found = find(&e, quiet_text);
+    assert_eq!(found["candidates"][0]["entry_id"], "seal-rule", "{found}");
+    assert!(!found.to_string().contains("check_outcome"), "{found}");
+    let found = find(&e, "Refuse an unsealed export.");
+    assert_eq!(found["candidates"][0]["entry_id"], "export-rule", "{found}");
+    assert_eq!(found["candidates"][0]["check_outcome"]["state"], "passed");
+    assert_eq!(found["candidates"][0]["check_outcome"]["revision"], at);
+}
+#[test]
+fn outcome_records_refuse_what_they_cannot_attribute() {
+    let e = env();
+    let guard = format!("fn first() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    index_files(
+        &e,
+        &[("guard.rs", &guard), ("reader.rs", &format!("{READER}\n"))],
+    );
+    let cited = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let checked = indexed_handle(&e, "reader.rs", READER);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let mut rule = add("export-rule", "decision", "Refuse an unsealed export.");
+    rule["entry"]["source_links"] = json!([cited]);
+    let mut replaced = add("newer", "decision", "Refuse every export.");
+    replaced["entry"]["supersedes"] = json!("older");
+    let saved = apply(
+        &engine,
+        create(&engine),
+        json!([
+            rule,
+            add("limit", "constraint", "Keep one export guard."),
+            add("need", "requirement", "Every export is sealed first."),
+            add("noted", "observation", "The guard was read on Tuesday."),
+            add("lead", "hypothesis", "The reader may skip the guard."),
+            add("asked", "question", "Who seals an export?"),
+            add("older", "decision", "Refuse some exports."),
+            replaced,
+            add("hidden", "decision", "Seal exports twice."),
+            {"op":"select","entry_id":"hidden","selected":false},
+        ]),
+    )
+    .unwrap();
+    let capture = call(
+        &engine,
+        json!({"op":"capture","expected_revision":saved["revision"],"source":"guard.rs"}),
+    )
+    .unwrap();
+    let revision = capture["revision"].as_u64().unwrap();
+    let captured = capture["entry_id"].as_str().unwrap().to_owned();
+    let digest = context_foundry::digest(b"12 passed");
+    let on = |entry: &str| {
+        let mut cmd = outcome(revision, &checked, "passed", Some(&digest));
+        cmd["entry_id"] = json!(entry);
+        cmd
+    };
+    let with = |field: &str, value: Value| {
+        let mut cmd = on("export-rule");
+        if value.is_null() {
+            cmd.as_object_mut().unwrap().remove(field);
+        } else {
+            cmd[field] = value;
+        }
+        cmd
+    };
+    let unchanged = || {
+        assert_eq!(
+            call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+            revision
+        );
+    };
+    let invalid = |cmd: Value, says: &str| {
+        match call(&engine, cmd.clone()) {
+            Err(FoundryError::InvalidArgument(m)) => assert!(m.contains(says), "{cmd}: {m}"),
+            other => panic!("{cmd}: {other:?}"),
+        }
+        unchanged();
+    };
+    // Only a current rule takes an outcome.
+    let rule_only = "an outcome needs a current decision, constraint or requirement";
+    for entry in [
+        "noted",
+        "lead",
+        "asked",
+        "older",
+        "hidden",
+        captured.as_str(),
+    ] {
+        invalid(on(entry), rule_only);
+    }
+    assert!(matches!(
+        call(&engine, on("absent")),
+        Err(FoundryError::NotFound)
+    ));
+    unchanged();
+    // A measured result needs its output digest; three results exist.
+    invalid(
+        with("output_sha256", Value::Null),
+        "a passed or failed result needs output_sha256",
+    );
+    let mut failed = with("output_sha256", Value::Null);
+    failed["result"] = json!("failed");
+    invalid(failed, "a passed or failed result needs output_sha256");
+    invalid(
+        with("result", json!("applied")),
+        "result must be passed, failed or not_run",
+    );
+    invalid(
+        with("output_sha256", json!(digest.to_uppercase())),
+        "64 lowercase hexadecimal",
+    );
+    invalid(
+        with("output_sha256", json!(&digest[..63])),
+        "64 lowercase hexadecimal",
+    );
+    let mut unmeasured = with("output_sha256", json!("abc"));
+    unmeasured["result"] = json!("not_run");
+    invalid(unmeasured, "64 lowercase hexadecimal");
+    // Text bounds are checked before the handle is examined.
+    for (field, value) in [
+        ("author", "   ".to_owned()),
+        ("author", "a".repeat(257)),
+        ("check", " ".to_owned()),
+        ("check", "c".repeat(129)),
+    ] {
+        let mut cmd = with(field, json!(value));
+        cmd["handle"] = json!("not a handle");
+        invalid(cmd, "blank or oversized text field");
+    }
+    // The checked handle passes the checks of a new source link.
+    let foreign = checked.replace(&e.wid[..16], &"0".repeat(16));
+    assert!(matches!(
+        call(&engine, with("handle", json!(foreign))),
+        Err(FoundryError::WrongWorkspace)
+    ));
+    let absent = checked.replace("reader.rs", "absent.rs");
+    assert!(matches!(
+        call(&engine, with("handle", json!(absent))),
+        Err(FoundryError::NotFound)
+    ));
+    let stale = checked.replace(
+        &checked[checked.find('@').unwrap() + 1..][..32],
+        &"0".repeat(32),
+    );
+    assert!(matches!(
+        call(&engine, with("handle", json!(stale))),
+        Err(FoundryError::StaleHandle)
+    ));
+    let past_end = checked.replace(&format!("#0-{}", READER.len()), "#0-4096");
+    assert_ne!(past_end, checked);
+    assert!(matches!(
+        call(&engine, with("handle", json!(past_end))),
+        Err(FoundryError::InvalidRange)
+    ));
+    let empty = checked.replace(&format!("#0-{}", READER.len()), "#4-4");
+    assert!(call(&engine, with("handle", json!(empty))).is_err());
+    unchanged();
+    // An unknown or missing field is refused before anything is read.
+    let request = |cmd: Value| {
+        task_context::parse(json!({"workspace_id":e.wid,"task_id":"investigation","command":cmd}))
+    };
+    for cmd in [
+        with("verified", json!(true)),
+        with("check", Value::Null),
+        with("result", Value::Null),
+        with("author", Value::Null),
+        with("handle", Value::Null),
+        with("entry_id", Value::Null),
+        with("expected_revision", Value::Null),
+    ] {
+        assert!(
+            matches!(request(cmd.clone()), Err(FoundryError::InvalidArgument(m)) if m.contains("record_outcome requires")),
+            "{cmd}"
+        );
+    }
+    // A stale revision conflicts, and a saved proposal takes no outcome.
+    let mut early = on("export-rule");
+    early["expected_revision"] = json!(revision - 1);
+    assert!(matches!(
+        call(&engine, early),
+        Err(FoundryError::Conflict(_))
+    ));
+    let proposal = engine
+        .task_context(
+            &task_context::parse(
+                json!({"workspace_id":e.wid,"command":{"op":"propose_change",
+                "text":"Could exports skip the seal on Fridays?","source":"chat","author":"Jo"}}),
+            )
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap();
+    let in_proposal = task_context::parse(json!({"workspace_id":e.wid,
+        "task_id":proposal["task_id"],"command":{"op":"inspect"}}))
+    .unwrap();
+    let held = engine
+        .task_context(&in_proposal, &Control::unbounded())
+        .unwrap();
+    let first = held["entries"][0]["id"].as_str().unwrap();
+    let mut cmd = outcome(
+        held["revision"].as_u64().unwrap(),
+        &checked,
+        "not_run",
+        None,
+    );
+    cmd["entry_id"] = json!(first);
+    let refused = engine.task_context(
+        &task_context::parse(
+            json!({"workspace_id":e.wid,"task_id":proposal["task_id"],"command":cmd}),
+        )
+        .unwrap(),
+        &Control::unbounded(),
+    );
+    assert!(
+        matches!(&refused, Err(FoundryError::InvalidArgument(m)) if m == "use clarify_proposal to record a proposal response"),
+        "{refused:?}"
+    );
+    // Each kind of rule takes one, and `not_run` needs no digest.
+    let revision = call(&engine, json!({"op":"inspect"})).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let mut at = revision;
+    for entry in ["export-rule", "limit", "need", "newer"] {
+        let mut cmd = outcome(at, &checked, "not_run", None);
+        cmd["entry_id"] = json!(entry);
+        let done = call(&engine, cmd).unwrap();
+        assert_eq!(done["outcome"], "committed", "{entry}");
+        at = done["revision"].as_u64().unwrap();
+    }
+    // A read-only reader cannot record one.
+    drop(engine);
+    let mut shared = Command::new(BIN)
+        .args([
+            "--store",
+            e.store.to_str().unwrap(),
+            "--shared-owner",
+            "task-context",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = json!({"workspace_id":e.wid,"task_id":"investigation",
+        "command":outcome(at, &checked, "passed", Some(&digest))});
+    shared
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .unwrap();
+    let output = shared.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("read operations only"));
 }

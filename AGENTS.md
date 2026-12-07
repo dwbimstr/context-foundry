@@ -51,6 +51,11 @@ boundaries and existing authorization; do not ask again for already selected wor
   A `moved_link` row means the rule's bytes are unchanged at a new position, and a
   `comment_only_link` row that only comments or layout changed in its code; either
   link is still not fresh. Use `reconfirm_link` only on the operator's explicit request.
+- After a named check ran against a rule's linked code, or could not run, `task_context`
+  `record_outcome` saves its result beside the rule with the SHA-256 of the check's
+  output. Never record one from your own account of an edit. A `check_outcome` on
+  `find_decisions` or a `gov:` row is a caller's report, not Foundry's verification;
+  `needs_review` means the checked code changed since.
 - When asked to save a handoff, `task_context` with `op: handoff` records
   an attributed decision and optional original, open question, unverified
   `hypothesis` and source handles in one revision. Use `render` for a bounded readback.
