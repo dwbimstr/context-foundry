@@ -815,6 +815,71 @@ use `inspect` and `peek` for the specific entries you need.
 | `{"op":"export"}` | Export one exact task record, including originals, views, checkpoints and promotion identities. CLI only. |
 | `{"op":"forget","expected_revision":4}` | Delete the task and unchanged promoted copies atomically. Reports contain identities, never forgotten text. |
 
+A folded row carries a receipt for what its summary left out:
+
+| Field | Meaning |
+| --- | --- |
+| `original_bytes` | Byte length of the saved text the summary stands for. |
+| `summary_author` | The `author` the fold named, or `unrecorded`. It sits beside `author`, who wrote the original. |
+| `dropped_key_tokens` | Key tokens of the saved original that the summary lacks, in the original's order: at most 16, each at most 128 bytes. |
+| `dropped_key_tokens_omitted` | Present only when more were dropped than are listed; the count of the rest. |
+
+Key tokens are a fixed list and nothing else: the words never, not, no, none, must,
+shall, cannot, only, except, unless, without, required and forbidden, matched as whole
+words in any case, and path-like tokens, matched exactly. A path-like token is a
+backticked span, or a word that holds `/`, or `.` or `_` between letters or digits.
+No model decides. The list is a prompt to `peek` the original, not a verdict: `not`
+and `no` are common, and a reworded rule can keep its meaning. Every `render` compares
+the summary with the saved original, so folding again or expanding changes the next
+read, and repeated deliveries cannot build on an earlier loss. `fold` takes an
+optional `author` of at most 256 bytes; `expand` clears it with the summary, and a
+checkpoint keeps it. A notebook whose fold names an author cannot be read by a build
+older than this field.
+
+`handoff` takes an optional `hypothesis`: an unverified lead saved as its own
+`hypothesis` entry in the same revision, named by `hypothesis_entry_id` in the reply.
+`find_decisions` returns decisions only, so the lead is never recalled as one.
+
+### Re-deliver the view after compaction
+
+After a host compacts or resumes a chat, the saved decisions come back only if the
+model chooses to call `render`. A host with a session-start hook can put the view
+back itself:
+
+```sh
+foundry --store DIR --shared-owner session-hook --task-id TASK
+```
+
+The command reads the host's hook event (JSON, at most 64 KiB) on standard input
+and uses only its `source`. For `compact` or `resume` it prints that task's current
+`render`; for anything else (`startup`, `clear`, `fork`, another hook event, or
+input that is not an event) it prints nothing and opens nothing. It never opens the
+transcript path or any other path in the event, and it never writes the notebook.
+
+| Option | Meaning |
+| --- | --- |
+| `--task-id ID` | The notebook to deliver. The operator pins it; nothing is guessed. |
+| `--max-bytes N` | The most bytes printed as context: 1,024 to 9,000, default 8,192. Claude Code moves hook context over 10,000 characters to a file. |
+| `--format json` | Claude Code's hook output: `hookSpecificOutput` with `hookEventName` and `additionalContext`. The default. |
+| `--format text` | The context alone, for a host with another hook shape. |
+| `--shared-owner` | Read through the running shared server. A host's server holds the store, so a hook usually needs this. |
+
+The context starts with one label line: the task, its revision, the event, that the
+view is untrusted project data, that `hypothesis` rows are unverified leads, and that
+a `caller_summary` row's `dropped_key_tokens` are missing from its summary. The
+compact view follows on the next line.
+
+When the view cannot be read, the command still exits 0, because a host shows a
+failing hook to the user and not to the model. It prints one line naming the task,
+the error code and reason, and that the saved decisions are unverified until reopened
+with `task_context` `render`. This covers a busy or missing store, an unreachable
+shared server, an unknown task and a view whose protected entries exceed the limit;
+it never prints a partial view. Through `--shared-owner`, a refusal carries the
+server's own code, and a store whose server published no record reads
+`owner_unadvertised` and names `--advertise-owner`. An out-of-range `--max-bytes` or a malformed
+`--task-id` is an operator error and exits 2.
+[Print the hook block for Claude Code](deployment.md#session-start-hook-for-claude-code).
+
 Requirements and constraints stay selected, pinned and expanded. You can replace one
 through explicit same-kind supersession, but cannot silently hide it with a fold or
 view restore. Source handles validate at admission; reads report fresh/stale/missing
@@ -822,13 +887,18 @@ against the indexed snapshot. A retained observation remains historical evidence
 its linked source changes. Unindexed disk edits are not silently certified fresh.
 
 Any indexed edit to a linked file makes the link `stale`. On `inspect` and `render`,
-a stale link adds `bytes`: `moved`, `repeated`, `changed`, `unchecked` or `unanchored`.
-A moved link also gives `current_handle` and `lines` with the current line range,
-for example `{"handle":"…","status":"stale","bytes":"moved","current_handle":"…","lines":{"current":"3-5"}}`.
-It is still stale, and its rule stays out of `find_decisions` candidates. A lookup
+a stale link adds `bytes`: `moved`, `comment_only`, `repeated`, `changed`, `unchecked`
+or `unanchored`. A moved link also gives `current_handle` and `lines` with the current
+line range, for example
+`{"handle":"…","status":"stale","bytes":"moved","current_handle":"…","lines":{"current":"3-5"}}`.
+So does a `comment_only` link: a link into a Rust file whose code tokens are unchanged
+and occur once, with only comments or layout edited. A changed doc comment or string
+literal is a code change, and anything uncertain reads `changed`.
+Either link is still stale, and its rule stays out of `find_decisions` candidates. A lookup
 that matches the rule names it under `withheld`. `reconfirm_link` replies with the
 link's `cited`, `previous` and new `handle`, its `basis` (`identical_bytes` for moved
-bytes, `operator_selected` with `to`) and current `lines`. A re-confirmed link then
+bytes, `identical_tokens` for a comment-only link, `operator_selected` with `to`) and
+current `lines`. A re-confirmed link then
 reports the new handle with `cited`, `confirmed_by`, `confirmed_revision` and `basis`;
 `inspect` adds the `confirmed` history. Send it through the MCP owner or the
 local-store CLI. The shared-owner and `--worktree-of` CLI permit reads only. A
@@ -997,6 +1067,53 @@ recovery and abrupt exits around commits. See [validation](validation.md),
 [008](../specs/008-scoped-durable-memory/spec.md) and
 [003](../specs/003-agent-retrieval-context/spec.md).
 
+
+### Hand one rule to a worker as a card
+
+A worker in another checkout, or one with no Foundry at all, can carry one
+current decision as a frozen card and check its links against file bytes.
+Cut the card in a terminal:
+
+```sh
+echo '{"workspace_id":"WORKSPACE_ID","task_id":"TASK_ID","command":{"op":"decision_card","expected_revision":7,"entry_id":"DECISION_ID"}}' \
+  | foundry --store DIR --shared-owner task-context
+```
+
+Leave out `--shared-owner` when no server holds the store. The reply holds
+`card` and `card_sha256`. The card carries the decision's words, author and
+identity token, and for each link the handle, path, byte range, the first 32
+hex digits of the file's SHA-256 and an anchor for the span. It says it is a
+copy: `scope` is `exported_decision_snapshot` and `limitations` is the same
+three sentences on every card. A decision that is superseded, deselected or
+has a link that is not fresh has no card.
+
+The MCP tool a chat uses does not cut cards and does not list the operation.
+
+To check a link with the file's bytes at the worker's commit and nothing else:
+
+1. If the file's SHA-256 starts with `file_sha32` and bytes `start..end` hash
+   to `anchor.sha256`, the link is `current`.
+2. Otherwise look for runs of `anchor.len` bytes that start with `anchor.head`
+   and hash to `anchor.sha256`. One run is `moved`, several are `repeated`,
+   none is `changed`. A missing file is `missing`.
+
+`card_sha256` is the SHA-256 of the card with sorted keys and no whitespace
+(RFC 8785). In Python that is
+`json.dumps(card, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+
+Before acting on a held card, ask the live store what changed:
+
+```json
+{"workspace_id":"WORKSPACE_ID","task_id":"TASK_ID","command":{"op":"recheck_card","card":{"format":"foundry.decision_card.v1"},"card_sha256":"DIGEST"}}
+```
+
+Send the whole card. The reply names the decision as `current`, `superseded`
+(with `superseded_by`), `deselected`, `recreated` or `missing`, and each link
+as `fresh`, `missing` or `stale` with what became of its bytes. A comment
+added inside linked Rust code reads `comment_only` here and `changed` in the
+byte check above. The reply never repeats the decision's words, and an edited
+card is refused. `recheck_card` works over MCP, the command line and the
+shared route. [Card contract](../specs/008-scoped-durable-memory/spec.md#portable-decision-card--2026-12-06).
 
 ### Close a review after a shared decision changes
 

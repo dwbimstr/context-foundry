@@ -290,6 +290,15 @@ impl FoundryMcp {
             .cloned()
     }
 
+    /// Whether this request arrived on the terminal's shared route. Only an
+    /// HTTP request carries headers; `shared_owner::read` sets this one.
+    fn terminal_route(ctx: &RequestContext<RoleServer>) -> bool {
+        ctx.extensions
+            .get::<http::request::Parts>()
+            .and_then(|parts| parts.headers.get(crate::shared_owner::ROUTE_HEADER))
+            .is_some_and(|route| route == crate::shared_owner::TERMINAL_ROUTE)
+    }
+
     #[tool(
         name = "desktop_store",
         description = "Describe this session and the store new chats will open. Only on explicit operator request, select restored or original for new chats using the expected and target location IDs from describe. Existing sessions stay pinned. Selecting restored verifies the admitted saved decision. Open a fresh chat and check status after selecting.",
@@ -1537,11 +1546,11 @@ Other examples below show the inner command only.
 Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority; reconfirm_link (expected_revision, entry_id, handle, author; to unless moved) only on operator request.
 Single meeting/spec handoff (what changed, what can proceed or needs approval, why): find the notebook with find_decisions in the operator's words (more_matches names it), then on it send {"op":"change_brief","reader_view":true}; add memory_id for a copy the operator names (find it with memory op search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support; cite originals (supports use zero-based indices). Actions are derived labels. copy gives guard status, approval revision and reviewer as facts, never permission (the full approval receipt, with provenance, is in the read-only memory archive_status); archive_copy is a separate write the guard checks. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists (a conflict means restart without after_id); otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review). Reopen a quoted original by task_id and entry_id with peek. include_code adds handles for retrieval; include_sha256 then if_sha256 refreshes a saved handoff.
 Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. Only mark_reviewed on explicit request using the final review_token. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. An entry whose relies_on_status is not current is unsettled: name it and quote relies_on_now (the decision that stands now) before acting on it; put each disagreements row to the operator; other entries can proceed. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
-Checkpoint in one call: handoff takes title, expected_revision (0 creates), decision, author, source; optional question, original and source_links. Reopen with render.
+Checkpoint in one call: handoff takes title, expected_revision (0 creates), decision, author, source; optional question, hypothesis (an unverified lead), original and source_links. Reopen with render.
 Save: choose task_id for create, then use the revision from create or inspect. Nest each add inside command.edits and its fields inside entry. Example:
 {"workspace_id":"<workspace_id from status>","task_id":"retry-policy","command":{"op":"apply","expected_revision":1,"edits":[{"op":"add","entry":{"id":"retry-limit","kind":"decision","text":"Keep the retry limit at three.","author":"Project owner","provenance":"Planning meeting","source_links":[]}}]}}
 Capture an original once. cite_source links its capture_revision and exact quote. On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision and returns decision_ref for a confirmed relies_on requirement. For a question across notebooks, workspace {"op":"source_review","text":"<question>"} quotes changed and surviving support; follow next_after_id. After capture, connections finds earlier promises. Ask on ambiguity; review_connection records an explicit choice. Add supersedes for a correction.
-For a proposed change use workspace propose_change with verbatim text, author and source. Reopen proposal_impact by returned task_id. Show dependency and guard, ask before clarifying scope. Only accept with the offered scope_token. archive_copy requires recorded reviewer approval for the exact memory_revision. Export uses CLI."#,
+For a proposed change use workspace propose_change with verbatim text, author and source. Reopen proposal_impact by returned task_id. Show dependency and guard, ask before clarifying scope. Only accept with the offered scope_token. archive_copy requires recorded reviewer approval for the exact memory_revision. Export uses CLI. For a decision card the operator supplies, {"op":"recheck_card","card":{...},"card_sha256":"..."} on its notebook reports whether its decision still stands and where each link is now; it returns no rule text."#,
         input_schema = schema(include_str!("task_context.schema.json")),
         annotations(read_only_hint = false, open_world_hint = false)
     )]
@@ -1565,11 +1574,19 @@ For a proposed change use workspace propose_change with verbatim text, author an
                 "project memory is disabled on this owner".into(),
             )));
         }
-        if matches!(
+        // A card is cut for the operator's terminal, never for a chat: the
+        // direct command line, or its shared route, which marks each request.
+        let card_for_chat = matches!(
             request.command,
-            crate::task_context::Command::Export {}
-                | crate::task_context::Command::ExportHost { .. }
-        ) {
+            crate::task_context::Command::DecisionCard { .. }
+        ) && !Self::terminal_route(&ctx);
+        if card_for_chat
+            || matches!(
+                request.command,
+                crate::task_context::Command::Export {}
+                    | crate::task_context::Command::ExportHost { .. }
+            )
+        {
             return Ok(foundry_error_result(&FoundryError::UnsupportedMode(
                 "task export uses CLI".into(),
             )));

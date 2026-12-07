@@ -283,7 +283,17 @@ This adds one migration and one record validator, without another index or queue
   With task context enabled, the printed project instructions and MCP startup
   instructions ask a chat resuming a saved work item to read its current view
   before answering or running code, including after chat compaction. An
-  unavailable view leaves the current decisions unverified.
+  unavailable view leaves the current decisions unverified. A host with a
+  session-start hook can run `foundry session-hook --task-id ID` to put the same
+  view back after a compaction or resume without a model-chosen call; a view it
+  cannot read yields one line with the same unverified wording.
+- A `render` row shown as a caller summary also states `original_bytes`,
+  `summary_author` (`unrecorded` when the fold named none) and
+  `dropped_key_tokens`: the fixed negation and obligation words and the path-like
+  tokens of the saved original that the summary lacks.
+- `handoff` saves an attributed decision with an optional original, open question
+  and `hypothesis` in one revision. The hypothesis is its own entry of that kind
+  and is never recalled as a decision.
 - Entry kinds distinguish requirement, constraint, observation, hypothesis, decision,
   rejected attempt, question, work and artifact. Author/provenance and optional exact
   source handles accompany each entry. Entries are immutable; a new entry may
@@ -343,6 +353,27 @@ original bytes, provenance, author when known and the exact indexed citation.
 Assign the entry ID in Foundry. An exact retry returns the existing receipt,
 including whether the entry has since been superseded. Other writes require
 the current task revision. All existing workspace and size limits apply.
+
+A capture may state its place in an exchange: `turn_id` (the client's own
+identity for the turn, such as a host message ID), `role` (`operator`,
+`assistant` or `tool`) and `answers` (an earlier entry of the same notebook
+that the turn replies to). Each joins the capture's identity only when
+supplied. A capture without them keeps the ID it always had, and the same words
+answering two entries are kept twice. One turn ID holds one text: other words
+under it are refused unless the capture names the earlier one in `supersedes`.
+A role is the caller's statement and certifies nothing. An omitted role stays
+absent and is never filled in. Readbacks report a saved role beside the author.
+
+Any entry may name the earlier entry it answers. A decision that names a
+question answers it. A non-decision entry that names a question with `closes`
+set to `declined` or `abandoned` closes it without an answer. Readbacks give
+each question a `question_state` (`open`, `answered`, `declined` or
+`abandoned`) and the closing entry, and a finishing review leaves closed
+questions out. A question is closed once; a correction supersedes the closing
+entry. A question that supersedes an open question keeps the first wording's
+ID as `question_id`, and a closed question cannot be reworded. Deselecting a
+question hides it and does not answer it. Capture remains an explicit caller
+write: no hook or transcript reader saves a turn.
 
 Keep separately attributed accounts visible until an explicit correction names
 the earlier capture. Show the correction in the current view and make the
@@ -553,6 +584,78 @@ must be deleted separately after forgetting a task. Ordinary MCP application rem
 unknown. The following continuation implements live synchronization. Applying a view
 through ordinary MCP and broader host-region selection are named limitations (owner,
 2026-11-19; see below).
+
+### Portable decision card — 2026-12-06
+
+One current decision can be handed to a reader that has no Foundry, as a frozen
+card, and a held card can be rechecked against the live store. Neither read
+writes the notebook. The requirements are the OpenSpec change
+[`portable-decision-card`](../../openspec/changes/portable-decision-card/specs/decision-recall/spec.md).
+
+**`decision_card`** takes the notebook's current `expected_revision` and a
+decision's `entry_id`, and returns `card` and `card_sha256`.
+
+| Card field | Value |
+| --- | --- |
+| `format`, `scope`, `source_freshness` | `foundry.decision_card.v1`, `exported_decision_snapshot`, `fresh_at_export` |
+| `limitations` | Three fixed sentences: a copy at the named revision and not the live store; later changes show only through `recheck_card`; not proof that anyone read or applied it |
+| `workspace_id`, `task_id`, `task_revision`, `entry_id` | Where the decision was read and at which notebook revision |
+| `decision_revision` | The decision's own number; omitted for a decision saved before decisions were numbered |
+| `decision_token` | The `decision_ref` token `decision_uses` returns |
+| `text`, `author`, `source`, `sha256` | The decision's words, its author, its recorded provenance and its entry digest |
+| `role` | The decision's own speaker when one was recorded; otherwise the key is absent. `answers` is never copied |
+| `links` | One object per link: the effective `handle` (as last re-confirmed, otherwise as cited), `path`, `start`, `end`, `file_sha32` and `anchor` |
+
+An `anchor` holds the span's `len`, the SHA-256 of its bytes and its first 48
+bytes cut at a character boundary. For a Rust span whose tokens are certain it
+also holds `code`, the [code digest](../003-agent-retrieval-context/contracts/shared-source-review.md#a-code-link-after-an-indexed-edit).
+Anchors are read from the indexed bytes when the card is cut, so a link saved
+before anchors existed still carries one. Nothing else from the notebook is in
+the card: no other entry, assertion, dependent or original.
+
+**Canonical bytes.** `card_sha256` is the SHA-256 of the card written by
+RFC 8785: object keys sorted, no whitespace, strings escaped as `\"`, `\\`,
+`\b`, `\f`, `\n`, `\r`, `\t` and lowercase `\u00xx` for other controls, all
+else as UTF-8. A card holds only objects, arrays, strings and integers from 0
+to 2^53-1. An absent field is omitted, never `null`.
+
+**Refusals.** As `decision_uses`: `conflict` for a stale `expected_revision`,
+`invalid_argument` for a superseded decision or an entry that is not a selected
+decision, `not_found` for an unknown entry, and `stale_handle` when any link is
+not fresh. A card is never cut for a rule whose linked source needs review.
+
+**Checking a link without Foundry.** With the file's bytes at the reader's own
+commit: `current` when the file's SHA-256 starts with `file_sha32` and bytes
+`start..end` have the anchor's digest; otherwise `moved` when exactly one run
+of `len` bytes that starts with the anchor's head has that digest, `repeated`
+when several do, `changed` when none does, and `missing` when the file is
+absent. This check compares bytes only, so a comment added inside the span
+reads `changed`.
+
+**`recheck_card`** takes the `card` and its `card_sha256` on the card's
+notebook, with no `expected_revision`. It reports the decision as `current`,
+`superseded` (with `superseded_by`), `deselected`, `recreated` (the same IDs
+now name a decision with another token) or `missing`, and each link by handle
+as `fresh`, `missing`, or `stale` with `bytes`: `moved` or `comment_only` (each
+with `current_handle` and `lines`), `repeated`, `changed` or `unchecked`. It
+searches for the card's own anchors within the limits every notebook read
+keeps. The reply carries states and handles and never the decision's words. It
+refuses, with `invalid_argument`, a card whose digest does not match, one that
+is not a well-formed `foundry.decision_card.v1` and one for another notebook,
+and with `wrong_workspace` one for another workspace.
+
+**Routes.** `recheck_card` is a read on the command line, the MCP tool and the
+terminal's shared route. `decision_card` is answered by `foundry task-context`
+directly and through `--shared-owner` or `--worktree-of`. The MCP tool refuses
+it with `unsupported_mode` and `task export uses CLI`, and its schema does not
+offer it: the shared route marks each of its requests with the header
+`x-foundry-route: terminal`, and the server cuts a card only for a request that
+carries it. A chat model chooses tool arguments, never headers, and the
+standard-input bridge forwards tool calls only. An operator who configures a
+host to send that header has used the operator's own authority.
+
+A card proves what the store held when it was cut. It is not signed, and
+Foundry does not enforce its use by any consumer.
 
 ### Live host continuation — 2026-10-10
 

@@ -181,9 +181,21 @@ fn citation(
     quote: &str,
     links: Vec<Value>,
 ) -> Value {
-    json!({"task_id":task.task_id,"task_revision":task.revision,"entry_id":item.entry.id,
+    with_role(
+        &item.entry,
+        json!({"task_id":task.task_id,"task_revision":task.revision,"entry_id":item.entry.id,
         "sha256":item.sha256,"author":item.entry.author,"source":item.entry.provenance,
-        "offset":offset,"end":offset+quote.len(),"quote":quote,"source_links":links})
+        "offset":offset,"end":offset+quote.len(),"quote":quote,"source_links":links}),
+    )
+}
+
+/// A quoted passage names its speaker's role beside its author when one was
+/// saved. An entry saved without a role gets no key: nothing is filled in.
+fn with_role(entry: &Entry, mut quoted: Value) -> Value {
+    if let Some(role) = entry.role {
+        quoted["role"] = json!(role);
+    }
+    quoted
 }
 
 /// Deliver a decision after matching its wording. The full short rule may
@@ -498,7 +510,7 @@ impl Suggestions {
             // The wording did identify a rule. Nothing more is asked of the
             // operator, so the feature-name question below stays out as well.
             [] if !withheld.is_empty() => Some(
-                "A matching saved rule was withheld because its code link needs review. `reconfirm_link` resolves a moved link.".into(),
+                "A matching saved rule was withheld because its code link needs review. `reconfirm_link` resolves a moved or comment-only link.".into(),
             ),
             [] if self.discovery.as_ref().is_some_and(|d| d.weak_wording) => Some(
                 "Which feature or rule do you mean? The passages share too little of your question to identify a decision.".into(),

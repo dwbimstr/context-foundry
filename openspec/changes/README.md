@@ -6,7 +6,10 @@ command line, which also works for cloud agent factories. Ranking weighs value s
 a real chain, spend (all ten need none), size, risk to existing guards and owner
 decisions. When values are close, the change the others depend on comes first.
 
-In-session self-review at `4128b78`; nothing was built or run. Sizes are the proposals' estimates.
+In-session self-review at `4128b78`; nothing was built or run then. Sizes are the proposals' estimates.
+Since then rows 1 to 4 and 6 have merged to `main`, and rows 5 and 7 are built on the
+batch branch. The [milestone section](#milestone-2026-12-06-a-rule-stays-connected-to-its-code)
+below is the current plan for everything that is left.
 
 ## Ranked table
 
@@ -16,14 +19,16 @@ In-session self-review at `4128b78`; nothing was built or run. Sizes are the pro
 | 2 | [measure-at-the-host](measure-at-the-host/proposal.md) | Whole-chat tokens and operator turns for the two real desktop chats; a Claude Code usage import; whether a saved rule reached the agent after compaction | Medium, about 450 lines; step 1 is no code | None (one judgment call on unreadable sub-agent files) | Task 1.1: run the existing Codex import on the 11-read desktop chat record |
 | 3 | [status-states-capabilities](status-states-capabilities/proposal.md) | `status` says what the owner offers and why memory is off; `doctor` says which layer failed, with a fix; a test catches unrouted operations | Small, about 150-250 lines | Route or keep schema-only seven operations; may `doctor` read a named host file | `status_capabilities_agree_with_the_tool_list` |
 | 4 | [what-survives-a-correction](what-survives-a-correction/proposal.md) | After a correction, one paged `change_brief` gives each feature an action, its reasons and the supports that still stand, plus the archive guard's facts for a named copy; the render and save parts moved to [render-dependency-status](render-dependency-status/proposal.md), scheduled after this change's receipt | Medium | Seven gates, listed in its [tasks](what-survives-a-correction/tasks.md#owner-gates) | `editorial_brief_reports_three_features_and_keeps_billing_out` (passes today), then `change_brief_refers_to_an_earlier_claim_instead_of_requoting_it` |
-| 5 | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Captures keep turn, speaker role and what they answer; questions close as answered, declined or abandoned; a lost reply can be retried safely | Small-medium, about 200-350 lines | None for the slice; accept the one-way store format | `exchange_turns_keep_identical_replies_apart_and_retries_single` |
+| 5 | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Captures keep turn, speaker role and what they answer; questions close as answered, declined or abandoned; a lost reply can be retried safely | Small-medium, about 200-350 lines | None. Built on `experimental/store-format-batch` ([receipt](../../docs/validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05)); reaches `main` and the everyday owner with the batch | `exchange_turns_keep_identical_replies_apart_and_retries_single` |
 | 6 | [guard-durable-memory-content](guard-durable-memory-content/proposal.md) | A pasted credential is refused at save, hidden characters are flagged, and an owner can serve memory read-only | Medium, one new module of about 200 lines plus hooks | None. The owner confirmed the four defaults on 2026-12-05. Merged to `main` on 2026-12-06 ([receipt](../../docs/validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06)); not installed on the everyday owner | `credential_shaped_values_are_refused_and_use_no_revision` |
-| 7 | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | After a Claude Code compaction or resume, the pinned task's view comes back before the next turn; folded rows say what their summary dropped | Medium, about 300-450 lines | Three: which task, whether Foundry prints hook settings, `hypothesis` in handoff | Extend the fold lifecycle test with `original_bytes` and `summary_author` |
-| 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A (built) or B; languages after Rust | `comment_only_links_follow_unchanged_code` |
-| 9 | [portable-decision-card](portable-decision-card/proposal.md) | One rule and its code bytes as a small self-checking file a worker can verify against Git; `recheck_card` says what moved | Small, about 200-300 lines | Command line only, or also MCP and shared route | Unit test `a_fixed_card_has_a_pinned_digest` |
-| 10 | [record-decision-outcomes](record-decision-outcomes/proposal.md) | A rule shows whether someone checked its code and the result: passed, failed, inconclusive or needs review | Small, about 250-350 lines | Yes, before building: select the slice, one-way format, annotate only, who may record | `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` |
+| 7 | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | After a Claude Code compaction or resume, the pinned task's view comes back before the next turn; folded rows say what their summary dropped | Medium, about 300-450 lines | None. The owner confirmed the three defaults on 2026-12-06. Built on the batch branch at `ee7ec02`; no Claude Code chat has run the hook yet | Extend the fold lifecycle test with `original_bytes` and `summary_author` |
+| 8 | [comment-only-link-changes](comment-only-link-changes/proposal.md) | A comment or whitespace edit inside linked Rust code reads `comment_only` with the new handle, and one `reconfirm_link` renews it | Medium, mostly `src/task_context.rs` | Option A is what the change builds and needs no decision; B needs the owner. Built 2026-12-06 | `comment_only_links_follow_unchanged_code` |
+| 9 | [portable-decision-card](portable-decision-card/proposal.md) | One rule and its code bytes as a small self-checking file a worker can verify against Git; `recheck_card` says what moved | Small, about 200-300 lines | Milestone choice 1: command line only, or also the terminal's shared route. Built after row 8, on the batch branch | Unit test `a_fixed_card_has_a_pinned_digest` |
+| 10 | [record-decision-outcomes](record-decision-outcomes/proposal.md) | A rule shows whether someone checked its code and the result: passed, failed, inconclusive or needs review | Small, about 250-350 lines | Stored shape admitted 2026-12-07 (owner, choice 4); the operation and the reads are not built. Then: annotate only, who may record | `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code` |
 
 An eleventh change, [render-dependency-status](render-dependency-status/proposal.md), was split from row 4 on 2026-12-04. It is not ranked; it starts after row 4's receipt (its gate R1).
+
+A twelfth change, [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md), was added on 2026-12-06. It is not ranked: it comes last, because it installs what the batch's changes build.
 
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
@@ -45,6 +50,95 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
   record-decision-outcomes, redeliver-after-compaction and comment-only-link-changes
   land on one branch and reach the everyday owner in one backup and one install
   (conflict 7).
+  The branch is `experimental/store-format-batch`. capture-exchange-identity is built
+  on it ([receipt](../../docs/validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05)),
+  and so are redeliver-after-compaction, comment-only-link-changes and
+  portable-decision-card (all 2026-12-06). The batch ran as one chain on a throwaway
+  store the same day ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)).
+  record-decision-outcomes has its stored shape on the branch since 2026-12-07
+  (milestone choice 4); its operation is not built.
+
+## Milestone, 2026-12-06: a rule stays connected to its code
+
+The owner sent a milestone document on 2026-12-06 (`NEXT-MILESTONE.md`, kept with the
+research library outside Git) and asked that every evolution in it be planned here
+before anything more is built. Its goal: in a large local repository, a person or an
+agent recovers the exact decision and who agreed to it, keeps seeing the rule on the
+code it governs after a comment or formatting edit, gets the pinned task back after a
+compaction, and can hand one self-checking rule to a command-line check or a factory
+worker. All of it reaches the everyday store in one backup and one install.
+
+### Every evolution and the change that owns it
+
+| Evolution in the milestone document | Owning change | State on 2026-12-06 | Left to do |
+|---|---|---|---|
+| Keep who agreed and what was answered ("Keep that one") | [capture-exchange-identity](capture-exchange-identity/proposal.md) | Built on the batch branch, 17 of 17 tasks. `main` is merged in at `e0fa1a8`; a retried write is content-checked before it is answered | Ships with the batch |
+| A comment or formatting edit keeps the rule's quote on its code | [comment-only-link-changes](comment-only-link-changes/proposal.md) | Built 2026-12-06 at `a07c173`; gates and replay pass ([receipt](../../docs/validation.md#a-comment-edit-keeps-a-rule-on-its-code--2026-12-06)). Not installed | Installs with the batch |
+| The pinned task returns after compaction; a fold names what it dropped; a lead is not a decision | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | Built at `ee7ec02`, self-reviewed with 49 mutations | A real Claude Code chat (tasks 5.3) |
+| One rule as a self-checking card, rechecked before use | [portable-decision-card](portable-decision-card/proposal.md) | Built 2026-12-06 at `32f64bc`; gates and replay pass ([receipt](../../docs/validation.md#one-rule-as-a-card-a-worker-can-check--2026-12-06)). Choice 1 built as A after its header check held. Not installed | Installs with the batch; no consumer uses a card yet |
+| Whether a rule's code was checked, and the result | [record-decision-outcomes](record-decision-outcomes/proposal.md) | Stored shape built 2026-12-07 ([tasks](record-decision-outcomes/tasks.md) group 0): outcome records are read, validated and listed, and nothing writes one. Groups 1 to 3 planned, not built | The owner's choices on annotate-only and who may record, before group 1 |
+| Terminal reads fail with a clear reason; the everyday server advertises itself; one backup and one install; the pieces proven together first | [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md) | Groups 1 to 3 built 2026-12-06 at `7a3032d`: the clear error, a 27-row chain on a throwaway store and the gates ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)). Nothing installed | The owner's word to merge; then the install with the owner present (group 4) |
+| The six uncommitted research files in the main checkout | No change: they alter no behavior. Task 0.2 of the install change waits on them | Untouched. `main` cites one of them as untracked | Choice 5 |
+
+Outside this milestone and still open: [render-dependency-status](render-dependency-status/tasks.md)
+group 3 (`possible_conflicts`, gate R2), [status-states-capabilities](status-states-capabilities/tasks.md)
+task 2.3, Drive's use of a card (another repository), the paid pilot (003 T006),
+Developer ID signing and the 0.2.0 release.
+
+### Build order
+
+1. comment-only-link-changes, on `experimental/store-format-batch`. Built 2026-12-06.
+2. portable-decision-card, on the same branch, because its recheck reports `comment_only`.
+   Built 2026-12-06.
+3. record-decision-outcomes group 0, only if the owner picks that answer to choice 4.
+   Picked and built 2026-12-07.
+4. install-rule-continuity-batch groups 1 to 3: the clear error, the chain on a
+   disposable store, the gates and one pull request to `main`. Built 2026-12-06;
+   [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84) waits for the
+   owner's word to merge.
+5. install-rule-continuity-batch group 4, with the owner present, then its receipt.
+   The milestone stops at that receipt.
+
+The Claude Code check for redeliver-after-compaction (its task 5.3) can run at any
+point, because it uses a throwaway store.
+
+### Choices that are the owner's
+
+| # | Choice | Milestone document recommends | Note from this session |
+|---|---|---|---|
+| 1 | May a card be taken through the terminal's shared route while the server holds the store, still refused for chat tools? | Yes | The terminal and the chat hosts present the same bearer, so the server needs another way to tell them apart. The plan uses a request header and first proves the server can see it ([design](portable-decision-card/design.md#milestone-alignment-2026-12-06)); if it cannot, the card stays command-line only |
+| 2 | Does a comment-only link stay stale until one explicit re-confirmation (A), or count as fresh (B)? | A | A is what the change builds and keeps every guard. Only B needs a decision |
+| 3 | redeliver-after-compaction's three defaults | Confirm | Answered by the owner on 2026-12-06 ("Yes, build it"); built |
+| 4 | Is record-decision-outcomes in the single install? | Leave it out | Leaving it out reverses part of the saved 2026-12-04 decision. Recommended here: admit only its stored shape now ([tasks](record-decision-outcomes/tasks.md) group 0), so the later operation needs no second one-way step |
+| 5 | The six uncommitted research files | Offers two paths without choosing: land three by pull request, or copy all outside Git | Recommended here: land the three reference files by pull request after the owner has read them for anything private, since `main` already cites one |
+
+Owner, 2026-12-06: "accept all recommended choices and build next". Recorded as:
+
+- **Choice 1: yes.** A card may be taken through the terminal's shared route and stays
+  refused for chat tools, on the condition in the note above: the header check in
+  [portable-decision-card tasks](portable-decision-card/tasks.md) 2.5 has to pass first.
+- **Choice 2: A.** A comment-only link stays stale until one explicit re-confirmation.
+- **Choice 4: admit the stored shape now.** On 2026-12-06 the answer did not say
+  which of the row's two recommendations it accepted. Owner, 2026-12-07: "yes, add the
+  decision-outcomes stored shape to this batch before the install, as you recommended".
+  [record-decision-outcomes tasks](record-decision-outcomes/tasks.md) group 0 is built
+  on the batch branch; the operation that writes a record is a later build and needs no
+  second one-way step.
+- **Choice 5: not acted on.** The files are another writer's and uncommitted. Landing
+  any of them still waits for the owner to read them and say so.
+
+### Where the milestone document was a day behind
+
+It was written from `origin/main` and the pushed batch branch. Three things it lists as
+to do were already done in the working tree:
+
+- The batch branch already holds `main` (a merge at `e0fa1a8`, not a rebase; this
+  repository never force-pushes).
+- redeliver-after-compaction was built after the owner confirmed its defaults.
+- Its finding that the everyday server runs without `--advertise-owner` is correct, and
+  it changed the plan: every terminal read through that server fails with the operating
+  system's "No such file or directory". The hook now names the cause, and
+  install-rule-continuity-batch makes every shared read do the same.
 
 ## Conflicts and dependencies found
 
@@ -83,21 +177,32 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
    adds `possible_conflicts` to the handoff reply without saying what an `existing` retry
    returns (it could name its own saved decision as a lead). guard-durable-memory-content
    adds `content_flags` and a refusal. Whichever lands second must amend the others' text
-   and the spec 008 handoff paragraph.
+   and the spec 008 handoff paragraph. The guard and capture-exchange-identity now agree
+   (conflict 5). `hypothesis` is settled as built on 2026-12-06: the handoff field list
+   names it beside `role` and `answers`, and an identical retry returns the same
+   `hypothesis_entry_id`. `possible_conflicts` is still open here.
 5. **Retry versus refusal on old captures.** capture-exchange-identity keeps "an exact
    retry returns `existing`". guard-durable-memory-content refuses a replay of a pre-guard
    capture that holds a credential. The guard's check runs first, so the guard's scenario
-   wins; the capture-exchange text should say so.
+   wins. Settled on the batch branch on 2026-12-06: the
+   [capture-exchange-identity task-notebook delta](capture-exchange-identity/specs/task-notebook/spec.md)
+   now says a retried write is content-checked before it is answered, with a test for a
+   retried turn. A retry of a write saved before the check existed is refused by the same
+   order of steps; it has no test of its own.
 6. **A new link word other changes do not know.** comment-only-link-changes modifies
    "Repeated, changed and unanchored bytes are named and never guessed" and adds
    `comment_only`. [portable-decision-card decision-recall delta](portable-decision-card/specs/decision-recall/spec.md)
    lists the link states a worker and `recheck_card` can reach, and
    [record-decision-outcomes rule-code-links delta](record-decision-outcomes/specs/rule-code-links/spec.md)
-   lists the `bytes` details an outcome can show. Neither includes `comment_only`.
+   lists the `bytes` details an outcome can show. Neither included `comment_only`.
+   Settled in text on 2026-12-06: both deltas now name it, `recheck_card` reports it
+   with the current handle, and an outcome over such code stays `needs_review`.
 7. **Four one-way store steps.** capture-exchange-identity (entry fields),
    record-decision-outcomes (outcome list), redeliver-after-compaction (fold author) and
    comment-only-link-changes (code digest on the anchor) each make notebooks unreadable by
    an older binary. Batch them behind one store copy and one install on the everyday owner.
+   [install-rule-continuity-batch](install-rule-continuity-batch/tasks.md) now owns that
+   copy and install (group 4) and the single byte measurement conflict 8 asks for (2.4).
 8. **Several changes grow the same bounded replies.** `render` grows in
    name-what-was-left-out (marker), render-dependency-status (status and disagreements),
    redeliver-after-compaction (three fields per folded row), capture-exchange-identity
@@ -111,7 +216,10 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
    (refuses `--host-config`) all edit `shared_read` in `src/cli.rs` under different
    client-setup requirements. They are compatible; expect a merge edit.
 10. **Dependencies.** redeliver-after-compaction's "not yet observed" note needs a replay;
-    measure-at-the-host's `--rules` presence verdict is the cheap way to show it.
+    measure-at-the-host's `--rules` presence verdict is the cheap way to show it, and
+    both planned replays use it
+    ([redeliver-after-compaction tasks](redeliver-after-compaction/tasks.md) 5.3,
+    [install-rule-continuity-batch tasks](install-rule-continuity-batch/tasks.md) 4.7).
     record-decision-outcomes and measure-at-the-host both separate "delivered" from
     "checked" (notebook record versus economics manifest) and use the same digest rule;
     they overlap in purpose, not in code. No two changes modify the same baseline

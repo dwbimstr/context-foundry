@@ -1,5 +1,637 @@
 # Validation
 
+## Stored outcome records join the batch — 2026-12-07
+
+The first slice of the OpenSpec change
+[`record-decision-outcomes`](../openspec/changes/record-decision-outcomes/proposal.md)
+(tasks group 0), at `425a290` on `experimental/store-format-batch`. The owner
+put it in the batch on 2026-12-07: "yes, add the decision-outcomes stored
+shape to this batch before the install, as you recommended". Self-review
+only; no model ran.
+
+- **What a notebook may now hold.** A decision, constraint or requirement may
+  store up to eight outcome records beside it. Each has the checked handle,
+  an anchor of the checked bytes, a check label, a result (`passed`, `failed`
+  or `not_run`), the SHA-256 of the check's output, an author and the
+  notebook revision. These seven fields are now a stored format: changing
+  them later is a one-way step.
+- **Nothing writes one.** `record_outcome` is still an unknown operation on
+  the command line and over MCP, and the `task_context` schema is unchanged.
+  The test writes its records into the store by hand.
+- **Where a record shows.** `inspect` lists `outcomes` on an entry that has
+  records, and command-line `export` shows the stored field. `render` and
+  `find_decisions` do not mention them.
+- **A malformed record fails the read.** The notebook reads `corrupt_store`
+  ("task_context record failed validation") for: a ninth record; a record on
+  an observation or a captured original; an unknown result; `passed` or
+  `failed` without a digest; a digest that is not 64 lowercase hexadecimal
+  characters; a handle of another workspace or one that does not parse; a
+  bad anchor; a blank or oversized author or check; a revision of zero,
+  after the notebook's, or not greater than the record before it. An unknown
+  or missing field reads "task_context record cannot be decoded".
+- **Existing stores read the same.** On a copy of the chain's store, `export`,
+  `inspect` and `render` at 8,192 bytes of its three notebooks were
+  byte-identical between the `7a3032d` gate build and this one (nine reads,
+  481 to 5,962 bytes).
+
+**Checks.**
+
+- `stored_outcome_records_are_read_validated_and_listed` in
+  `tests/task_context.rs` failed first with "task_context record cannot be
+  decoded" and passes now.
+- 32 one-line mutations of the new code: 30 caught. One survivor was a
+  redundant handle-length check, since removed, because handle parsing
+  already bounds the length. The other is equivalent: an anchor with a
+  non-empty head no longer than its span cannot have length zero.
+- The [27-row batch chain](#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)
+  was run again with this gate build (SHA-256 `c77571a6…`) on a fresh
+  throwaway store made by the build the everyday server runs. All 27 rows
+  pass, with the same values apart from digests.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `425a290`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,450 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `9df4816aac0d5938b4e60ddef22c93892b70ca99a13a2656f5ea934ee28e55a8` |
+| `test.log` | `fd4cb6c64e4af9b2c8d2fed0115c51069b5ccc2a18d4e9b0b595ba8a073c51e3` |
+| `pilot-clippy.log` | `0a9f542e748624fbde9f4329b8a75d40998f0b8ff779629bc8198b0782d1491f` |
+| `pilot-test.log` | `244540c310e43fcb8a3cc5f88729e84f2e15892bb51261d26d3583bc1394053a` |
+| `msrv-check.log` | `b0ff05aac965a7067981d38d5972766bfae4a5c94cd22ae4d9131e267e4a1aab` |
+| `msrv-clippy.log` | `3cb1492d2da2b55afb8b01f68fc0f7cca85bda3bcb329183a98728159043966d` |
+| `msrv-pilot-check.log` | `8c0e14a8d7205a1ff5d7ecd1465b4f4afd9954236b5704ee8aee8908457d16cf` |
+
+**Not done.**
+- No operation records an outcome, and no read shows one beside a rule
+  (groups 1 to 3 of the change). The owner's choices on annotate-only and on
+  who may record are still to confirm before that build.
+- Native macOS acceptance was not run for this change.
+- No model ran.
+
+## The rule-continuity batch runs as one chain — 2026-12-06
+
+The OpenSpec change [`install-rule-continuity-batch`](../openspec/changes/install-rule-continuity-batch/proposal.md),
+groups 1 to 3, at `7a3032d` on `experimental/store-format-batch`. Nothing is
+installed: the everyday store, its server and its launcher are untouched, and
+the install (group 4) needs the owner present. Self-review only; no model ran.
+
+- **A shared read names a missing owner record.** With `--shared-owner` or
+  `--worktree-of`, a store that holds no published owner record now fails
+  with code `owner_unadvertised` and names `--advertise-owner`. Before, every
+  such read, the session hook and the `owner-stdio` bridge printed the
+  operating system's "No such file or directory". The store is not opened.
+- **Other refusals are unchanged.** A record that is a directory or larger
+  than 8,192 bytes still reads `invalid owner metadata`. A store directory
+  that does not exist reads `store_not_found`. `doctor` is unchanged.
+- **Why it matters on this Mac.** The everyday server was started by a
+  launcher that predates `--advertise-owner`, so terminal reads through it
+  fail this way today. Adding that option to the launcher is part of the
+  install and has not been done.
+
+**The chain.** `runs/survives-correction-2026-12-04/batch-chain/chain.py`
+(outside Git) drove two executables on one store made for the run, in the
+order the install will follow. The build the everyday server runs today
+(`6d5fb1b`, run here against the throwaway store only) made the store and
+saved two linked rules and two handoffs. The executable the gates built
+(SHA-256 `f5f7ed63…`) then opened that store and ran the rest: a stdio
+`foundry mcp` server, the command line, a shared HTTP server for the hook,
+and a 23-line standalone script for the card. The workspace is four small
+Rust files written by the script.
+
+All 27 rows passed. No model ran.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| the running build makes the store | two linked rules and two handoffs saved; it has no content guard | `revision 2; handoffs committed, committed` | pass |
+| the batch build opens that store | the same notebook at the same revision, both links fresh | `revision 2; links ['fresh', 'fresh']` | pass |
+| bytes: render at 8,192, same notebook | reported | `909 before, 909 after` | pass |
+| bytes: one gov row, same link | reported | `276 before, 276 after` | pass |
+| control: the clean handoff sent again | existing, nothing written | `existing` | pass |
+| control: the handoff holding a credential shape sent again | sensitive_content, not existing; the value is not echoed | `{"code":"sensitive_content","message":"write refused, nothing was saved: credential-shaped value in command.or` | pass |
+| capture two offers and "Keep that one." | the reply is an operator turn that answers offer B | `{"role": "operator", "turn_id": "m-3", "answers": "capture-a610ae0b…"}` | pass |
+| the decision linked to `export_guard` | operator, answers offer B, link fresh | `{"role": "operator", "link": "fresh"}` | pass |
+| control: an "ok" that names no question | saved as a turn; the question stays open and no decision is made | `{"kind": "observation", "question": "open"}` | pass |
+| find_decisions for the export rule | the rule is the first candidate | `export-rule` | pass |
+| control: a question about billing | no decision | `0 candidates` | pass |
+| a `//` line inside `export_guard` | stale, comment_only, with the current handle | `{"status": "stale", "bytes": "comment_only", "lines": {"current": "2-8"}}` | pass |
+| control: a `///` line inside `seal_check` | stale, changed, no current handle | `{"status": "stale", "bytes": "changed", "current_handle": null}` | pass |
+| control: `&&` replaced by a logical or inside `sign_check` | stale, changed, no current handle | `{"status": "stale", "bytes": "changed", "current_handle": null}` | pass |
+| retrieve `export_guard` | one gov row: comment_only_link with the rule quoted | `{"status": "comment_only_link", "entry_id": "export-rule", "lines": {"current": "2-8"}}` | pass |
+| control: retrieve `seal_check` | a stale_link row with no quote | `{"status": "stale_link", "quote": null}` | pass |
+| control: retrieve `sign_check` | a stale_link row with no quote | `{"status": "stale_link", "quote": null}` | pass |
+| find_decisions while the link is stale | the rule is not a candidate; it is withheld as comment_only, unquoted | `{"rule_is_candidate": false, "withheld": [["export-rule", "comment_only"]]}` | pass |
+| reconfirm_link without `to` | committed on identical tokens; the link is fresh at the current handle | `{"outcome": "committed", "basis": "identical_tokens"}` | pass |
+| the printed hook on a compact event | at most 8,192 bytes; the rule with its fresh link; the folded row names what it dropped | `3934 bytes; dropped ['never', '.drafts/']` | pass |
+| `decision_card` on the command line | one decision, operator, one link at the current handle | `1296 bytes; link 59-210` | pass |
+| standalone check, no Foundry process | nothing holds the store; card_sha256 ok; the span is current | `holders: none; card_sha256 ok; current 59 210` | pass |
+| `recheck_card` after an unrelated edit | decision current, link fresh | `{"decision": {"status": "current"}, "link": "fresh"}` | pass |
+| `recheck_card` after the rule is replaced | superseded, naming the rule that replaced it | `{"status": "superseded", "superseded_by": "export-rule-2"}` | pass |
+| bytes: the chain's notebook at the end | render at 8,192 within the cap; rows reported | `render 3431; fresh gov row 301; comment_only gov row 438` | pass |
+| control: the courier question at the end | still open | `open` | pass |
+| the bearer | in no command, output or wire record (the credential shape is replaced before a record is written) | `absent` | pass |
+
+- **The credential control is the install's own case.** The running build
+  has no content guard, so it saved a handoff whose original held a
+  credential-shaped value (synthetic, assembled at run time, never issued).
+  The same request sent again to the batch build is refused with
+  `sensitive_content` instead of being answered `existing`. The value stays
+  in that throwaway store; the wire log holds a placeholder.
+- **The ambiguous approval is half shown.** Asking the operator what "ok"
+  refers to is a chat model's behavior and no chat ran. The chain shows the
+  store's half: an operator turn that names no question is kept as a turn,
+  closes no question and creates no decision.
+- **`find_decisions` returns captured offers too.** While the rule's link was
+  stale, the two captured offers were still candidates. The row checks that
+  the rule itself is not a candidate and is withheld without its words.
+
+**Bytes added to bounded replies** (the measurement
+[the queue](../openspec/changes/README.md) asks for once). Reply sizes are the
+JSON written without spaces; a `gov:` row is its line.
+
+| Reply | Running build | Batch build |
+| --- | --- | --- |
+| `render` at 8,192 of the same two-rule notebook | 909 bytes | 909 bytes |
+| one `gov:` row for the same fresh link | 276 bytes | 276 bytes |
+
+A notebook that uses none of the batch's fields costs nothing more. At the
+end of the chain, with captured turns, roles, a folded entry, a question and
+a superseded rule, `render` at 8,192 is 3,431 bytes and the hook's text is
+3,934 bytes of its 8,192. A `gov:` row is 301 bytes for a fresh link and 438
+bytes for a `comment_only_link`, which adds the current handle and lines.
+
+**Self-review.**
+- `tests/mcp.rs::a_shared_read_names_a_missing_owner_record` was written
+  first and failed with code `internal` and the operating system's text. It
+  covers `status`, a `render` request and the `owner-stdio` bridge, with no
+  server and with a server that publishes no record, then the damaged-record
+  and missing-store cases. `session_hook_reads_through_the_shared_owner`
+  passes unchanged. No mutation run was made for this change.
+- The chain was first run against the previous gate build to find script
+  errors. One expectation was wrong and was corrected before the run above:
+  it had required no candidates at all while the link was stale.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `7a3032d`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,449 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `79608ab3e2a709f0b4956476174c1faab0f5a70b0c9b2284a0e309fc628f2bf5` |
+| `test.log` | `df58335043cd11f34e40ff7652b2fc97f6a06e552b2c3af5374699161c881be9` |
+| `pilot-clippy.log` | `ef42f910e187cf40c2aa9f6e5c810a3e6841658ab5d8d53517289dace23e891e` |
+| `pilot-test.log` | `9b22586dfa59abd9664fa03357005d80345ece95fdbe383631c42f3e95be6820` |
+| `msrv-check.log` | `e90de970597a9f3311f014198f6b0d83717632e72208a7adb68fd68bfb7aa7b4` |
+| `msrv-clippy.log` | `a1472c0fb3d6216bac53d5596a8fb07ddb8f3241323cb222cc7ab5abc447d675` |
+| `msrv-pilot-check.log` | `37e363028720cc0064427cbc0c05c44bdf7d0e35aa3a2c2679fa637235190d86` |
+
+**Not done.**
+- Nothing is installed. No copy of the everyday store was taken, the server
+  was not stopped and the launcher was not edited (group 4).
+- The pull request to `main`, [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84), is not
+  merged; merging waits for the owner.
+- No Claude Code chat has shown the hook after a real compaction (task 4.7),
+  so the capability note still says "not yet observed".
+- record-decision-outcomes was not in the batch on this date. The owner
+  admitted its stored shape on 2026-12-07
+  ([receipt](#stored-outcome-records-join-the-batch--2026-12-07)).
+- The six uncommitted research files in the main checkout are untouched
+  (task 0.2).
+- `--worktree-of` shares the code path of `--shared-owner` and was not
+  exercised separately.
+- No model ran.
+
+## One rule as a card a worker can check — 2026-12-06
+
+The OpenSpec change [`portable-decision-card`](../openspec/changes/portable-decision-card/proposal.md),
+at `32f64bc` on `experimental/store-format-batch`. The owner chose option A on
+2026-12-06 ("accept all recommended choices and build next"): the terminal's
+shared route may cut a card, on the condition that a header check held. It
+held (below). It changes no stored format. Self-review only; no model ran.
+
+- **`decision_card`.** `foundry task-context` returns one current decision as
+  a frozen card with `card_sha256`: its words, author, speaker when recorded,
+  identity token, and for each link the handle, path, byte range, the first 32
+  hex digits of the file's SHA-256 and an anchor for the span. Nothing else
+  from the notebook is in it. The card says it is a copy: `scope` is
+  `exported_decision_snapshot`, and `limitations` is the same three sentences
+  on every card.
+- **Refusals.** As `decision_uses`: a stale revision, a superseded or
+  deselected decision, an entry that is not a decision, and any link that is
+  not fresh. A refusal writes nothing.
+- **A digest any reader can recompute.** `card_sha256` is the SHA-256 of the
+  card by RFC 8785: sorted keys, no whitespace, its string escaping. A card
+  holds only objects, arrays, strings and integers below 2^53.
+- **Checked with Foundry closed.** With the card, the file's bytes and
+  SHA-256, a link reads `current`, `moved` (with the new range), `repeated`,
+  `changed` or `missing`. The test and the replay do this with no Foundry
+  process running.
+- **`recheck_card`.** For a held card it names the decision as `current`,
+  `superseded` (with its successor), `deselected`, `recreated` or `missing`,
+  and each link as `fresh`, `missing`, or stale with `moved`, `comment_only`,
+  `repeated`, `changed` or `unchecked`. It needs no revision, writes nothing
+  and never returns the decision's words. An edited card is refused, and so
+  is one for another notebook or workspace.
+- **Routes.** `recheck_card` works on the command line, the MCP tool and the
+  shared route. `decision_card` works on the command line and through
+  `--shared-owner` or `--worktree-of`. The MCP tool a chat uses refuses it
+  with `task export uses CLI` and does not list it.
+
+**The header check (task 2.5).** The shared route marks each request with
+`x-foundry-route: terminal`, and the server cuts a card only for a request
+that carries it. One test,
+`tests/task_context.rs::a_decision_card_is_taken_only_on_the_command_line`,
+shows on a real streamable HTTP server that a client sending the header gets
+the card, that a client sending no header, another value, or the header's
+name as a tool argument is refused, and that an MCP client of
+`foundry owner-stdio` is refused. The header opens `decision_card` only;
+`export` stays refused. An operator can still configure a host to send the
+header: that is the operator's own authority, and it is not prevented.
+
+**Choices made in session.** None is a saved owner decision; the
+[design](../openspec/changes/portable-decision-card/design.md#as-built-2026-12-06)
+states each one. The main ones: the card computes each anchor and code digest
+from indexed bytes instead of copying a stored one, so older links get both;
+`recheck_card` compares the identity token before anything else, so a
+decision saved again under the same IDs reads `recreated`; a notebook that is
+gone reads `missing` instead of failing; a card is not signed, so its digest
+proves only that it is self-consistent.
+
+**Self-review.**
+- The focused tests were written first: `a_decision_card_is_checked_against_file_bytes_with_foundry_closed`,
+  `a_card_recheck_names_the_members_that_moved` and
+  `a_decision_card_is_taken_only_on_the_command_line` in `tests/task_context.rs`,
+  and two unit tests of the canonical bytes, one with a digest computed by
+  hand with `shasum`.
+- Fifty-seven one-line mutations were tried one at a time. The first pass
+  caught 49. Five of the eight survivors were missing tests, now added and
+  each catching its mutation: a re-confirmed link is carded at the handle it
+  stands at now; the card's `task_revision` is the notebook's and not the
+  decision's; array separators in the canonical bytes; the MCP schema offers
+  `recheck_card` and never `decision_card`; a `--memory-read-only` owner
+  answers `recheck_card`.
+- Two survivors removed a freshness check that ran before the links were
+  read. The loop that reads each linked file refuses the same cases with the
+  same code, so the earlier check was redundant and is removed. Two mutations
+  of the remaining check took their place and are caught, the second after a
+  test for a linked file that left the index was added.
+- One survives and is understood: digesting `serde_json`'s compact output
+  instead of the canonical bytes. For every card `decision_card` can build the
+  two are the same bytes, because a card's keys are ASCII and it holds no
+  float. The canonical writer matters for the cards `recheck_card` is sent.
+  Final count: 57 tried, 56 caught.
+
+**Replay.** `runs/survives-correction-2026-12-04/card-replay/replay.py`
+(outside Git) ran the executable the gates built (SHA-256 `f5f7ed63…`) on a new
+store made for the run, not the earlier `runs/rule-links-2026-12-04/replay`
+store the task named, so that run's evidence stays as it was. A scratch copy
+of this repository at `2144151` was indexed and one decision linked to
+`Engine::store_location_id`; the copy was then replaced with `49bbc0a`, where
+that function is byte-identical and starts five lines lower, and reindexed. The offline rows read
+`git show` of the file at each commit and use `shasum -a 256` and a byte
+search with no Foundry process running.
+
+All 13 rows passed. No model ran.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| `decision_card` through the stdio MCP tool | refused: unsupported_mode, task export uses CLI | `{"code":"unsupported_mode","message":"unsupported mode: task export uses CLI","retryable":` | pass |
+| `decision_card` on the command line | one decision, its token, one link with a code digest | `1341 bytes; link 17678-17803; 30 code tokens` | pass |
+| recompute `card_sha256` in Python | equal | `f6d21efc472051a4… over 1287 bytes` | pass |
+| direct command while a shared server holds the store | refused: store_busy | `{"code":"store_busy","message":"store is locked by another o` | pass |
+| `decision_card` through `--shared-owner` | the same card and digest | `f6d21efc472051a4…` | pass |
+| offline, the file at the old commit | current | `current (17678, 17803)` | pass |
+| offline, the file at the new commit | moved to 17977-18102 | `moved (17977, 18102)` | pass |
+| `decision_card` after the reindex | refused: stale_handle | `{"code":"stale_handle","message":"source hash changed since ` | pass |
+| `recheck_card` over MCP after the reindex | decision current; link stale, moved, with the current handle | `{"decision": "current", "bytes": "moved", "lines": {"current": "393-395"}}` | pass |
+| `recheck_card` with one word of the card changed | refused, with no rule text | `{"code":"invalid_argument","message":"invalid argument: card_sha256 is not the d` | pass |
+| `recheck_card` after a comment line inside the function | decision current; link stale, comment_only, with the current handle | `{"decision": "current", "bytes": "comment_only", "lines": {"current": "393-396"}}` | pass |
+| offline, the same commented file | changed (bytes only) | `changed` | pass |
+| the notebook after every read | still revision 2 | `2` | pass |
+
+**Gates.** Run once, at `7a3032d`: this change's commit plus the small
+owner-record change that follows it on the branch. All eight exit 0; the
+lines, totals and log digests are in
+[the batch section](#the-rule-continuity-batch-runs-as-one-chain--2026-12-06).
+On this change alone, before that commit, `cargo test --locked` reported
+1,448 passed, zero failed and 35 ignored.
+
+**Not done.**
+- No model ran, and no ChatGPT or Claude chat has called `recheck_card`.
+- No consumer uses a card: Drive's bundle, its offline check and its
+  promotion gate are proposed in its own repository, not built.
+- The owner holds no card yet, and none was cut from the everyday store.
+- Not installed on the everyday project owner.
+- A card is not signed and has no expiry; Foundry does not enforce its use.
+- The offline check compares bytes, so a comment added inside linked code
+  reads `changed` there and `comment_only` only through `recheck_card`.
+- `--worktree-of` shares the code path of `--shared-owner` and was not
+  exercised separately.
+
+## A comment edit keeps a rule on its code — 2026-12-06
+
+The OpenSpec change [`comment-only-link-changes`](../openspec/changes/comment-only-link-changes/proposal.md),
+at `a07c173` on `experimental/store-format-batch`. The owner chose option A on
+2026-12-06 ("accept all recommended choices and build next"): a link whose
+comments changed stays stale until one explicit re-confirmation. Rust only.
+Self-review only; no model ran.
+
+- **A recorded code digest.** When a decision is linked to a span of a Rust
+  file, the notebook now also records the count, SHA-256 and first of the
+  span's code tokens: the leaves of its syntax tree without ordinary comments
+  and whitespace. A doc comment and a string, raw string, byte string or char
+  literal each count as one token of their whole text.
+- **Nothing uncertain is recorded.** No digest is kept for a file that is not
+  Rust or does not parse cleanly, for a span whose edge falls inside a token
+  or a comment, or for a span with no code token. Every byte outside a token
+  or a comment must be ASCII whitespace.
+- **The new state.** A stale link whose exact bytes are gone and whose code
+  tokens occur exactly once in the current file reads `bytes: "comment_only"`
+  with `current_handle` and `lines`, on `inspect`, `render`, `source_review`
+  claims and the `withheld` list of `find_decisions`. No run, two runs, a file
+  that no longer parses, a link without a digest and a search that reaches
+  the existing work limit all read `changed`.
+- **It authorizes nothing.** The link is still stale: its rule stays out of
+  decision candidates and `decision_uses` still fails with `stale_handle`. An
+  earlier confirmation does not make it fresh.
+- **The rule follows its code.** With `--experimental-task-context`, a read
+  that overlaps the code's current position carries a `gov:` row with status
+  `comment_only_link`, the rule's quote, the cited link, `current_handle` and
+  `lines`. A read of whatever now lies at the cited offsets carries no row
+  for that rule.
+- **One explicit confirmation.** `reconfirm_link` without `to` records the
+  current handle with the new basis `identical_tokens` and replaces the
+  recorded span with that of the current bytes. A `to` naming other bytes is
+  refused and names the handle that was found.
+- **Earlier links.** A later write gives a fresh Rust link the digest it
+  lacks, within the existing 32-a-write budget and room check. A stale link
+  never gains one.
+
+**Stored format.** A Rust link's anchor gains an optional `code` field, and a
+confirmation can carry basis `identical_tokens`. Builds before this one
+refuse a notebook that holds either. This is one of the one-way changes that
+install together from this branch; rolling back means restoring the store
+copy taken before the upgrade.
+
+**Choices made in session.** None is a saved owner decision; the
+[design](../openspec/changes/comment-only-link-changes/design.md#as-built-2026-12-06)
+states each one. The main ones: `current_handle` runs from the first to the
+last code token, so it can be narrower than the citation; a no-break space
+between tokens is uncertain, because the grammar reads it as whitespace and
+the compiler does not; an uncertain fresh link is read again by later writes
+and each read counts against the write's budget.
+
+**Self-review.**
+- The focused test `tests/task_context.rs::comment_only_links_follow_unchanged_code`
+  was written first and failed on its first assertion (no `code` field).
+  Eight unit tests cover the token walk and the token search.
+- Forty-seven one-line mutations were tried one at a time; 43 fail at least
+  one test. The first pass left one real gap: nothing exercised the rule
+  that a byte outside every token and comment must be whitespace. That rule
+  is now a function of its own with a direct test, which catches its two
+  mutations.
+- Four survive and are understood. Treating a char literal as an ordinary
+  leaf changes nothing, because it has no children. Skipping the whitespace
+  rule after a clean parse changes nothing today: no source was found that
+  parses cleanly and leaves such a byte, so the rule guards a grammar change.
+  Recording a plain anchor at a fresh or operator-selected re-confirmation
+  is repaired inside the same write, where the pass for earlier links adds
+  the digest; a test would need more than 32 such links to see it.
+
+**Replay.** `runs/survives-correction-2026-12-04/comment-replay/replay.py`
+(outside Git) ran the executable the gates built (SHA-256 `4c774857…`) on a
+store made for the run. A scratch copy of this repository at `48885e4^`,
+before `reconfirm_link` existed, was indexed; a stdio `foundry mcp` server
+saved two decisions, one linked to `Engine::store_location_id` and one, as
+the control, linked to `located_links`. The copy was then replaced with
+`a07c173` plus one comment line inside `store_location_id` (an edit to the
+scratch copy, not a commit), and reindexed.
+
+All 12 rows passed, twice. No model ran.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| save two rules linked to Rust functions | each anchor has a code digest | `identity: 30 tokens from `pub`; detail: 350 tokens` | pass |
+| find_decisions before any edit | the rule is a candidate | `identity` | pass |
+| the edit | one comment line added inside the function; its code unchanged | `125 -> 192 bytes` | pass |
+| inspect: the commented function | stale, comment_only, current_handle of the function now | `{"status": "stale", "bytes": "comment_only", "lines": {"current": "393-396"}}` | pass |
+| inspect: the rewritten function (control) | stale, changed, no current_handle | `{"status": "stale", "bytes": "changed", "current_handle": null}` | pass |
+| retrieve the function | one gov row: comment_only_link with the rule and this handle | `{"status": "comment_only_link", "entry_id": "identity", "lines": {"current": "393-396"}}` | pass |
+| retrieve the control at its cited offsets | a stale_link row without the rule | `{"status": "stale_link", "quote": null, "current_handle": null}` | pass |
+| find_decisions after the edit | no candidate; withheld names the link as comment_only | `{"candidates": 0, "withheld": [["identity", "comment_only"]]}` | pass |
+| reconfirm_link on the control, no `to` | refused: link is changed | `{"code":"invalid_argument","message":"invalid argument: link` | pass |
+| reconfirm_link on the commented function, no `to` | committed, basis identical_tokens, the current handle | `{"outcome": "committed", "basis": "identical_tokens", "lines": {"current": "393-396"}}` | pass |
+| render after the confirmation | the link is fresh at the current handle; the control is still stale | `{"identity": "fresh", "detail": "stale"}` | pass |
+| find_decisions after the confirmation | the rule is a candidate again | `identity` | pass |
+
+**Gates.** `scripts/gates.sh` on the clean tree at `a07c173`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,443 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `978cc27040b08a3855d0cadff4d2b7d772e18d8642b19c431b87688a476d8d6b` |
+| `test.log` | `5a8a48e91ee0de66c65cbdc470c47ba7d990b6c062a7a53e8ae7735adf35a1fe` |
+| `pilot-clippy.log` | `10d765074eadbf8e2b53dba29b5d8b32db057daec4f53143424adf792fddebe3` |
+| `pilot-test.log` | `ac04f0f9cc319ed4566b592ca6a1191a85ee60e243f8134d2cfc39b1878933df` |
+| `msrv-check.log` | `f0bcb3b8c9cd32010ee9ef25e35a3cd81526992f41e50bc01def9a0935f71f09` |
+| `msrv-clippy.log` | `97c38ad27d0d9087f57caf1a0861b90eaa2c20f5511a071123adc97deddf5f82` |
+| `msrv-pilot-check.log` | `7e4a0d662834f71839030e7aeb83567c17f396a855b8a32f1126569874e0863f` |
+
+**Not done.**
+- No model ran, and no ChatGPT or Claude chat has read the new state or row.
+- Rust only. Go and Java need their own certainty rules and the owner's word.
+- Option B, a uniquely located link counting as fresh, is not built.
+- Not installed on the everyday project owner.
+- `diff_impact` shows the new row through shared code; no test pins it for a
+  comment-only link.
+- A rule whose meaning lives in an ordinary comment inside the span, such as
+  a `SAFETY:` note, reads `comment_only` when that comment is rewritten. The
+  operator still has to re-confirm and should read the span.
+- Upgrading the pinned Rust grammar can change token boundaries; recorded
+  digests would then read `changed` until re-cited. `Cargo.toml` says which
+  tests to run.
+
+## A pinned task comes back after compaction — 2026-12-06
+
+The OpenSpec change [`redeliver-after-compaction`](../openspec/changes/redeliver-after-compaction/proposal.md),
+at `ee7ec02` on `experimental/store-format-batch` (gated at `f768006`), which holds `main` at `0373d59`.
+The owner confirmed its three defaults on 2026-12-06 ("Yes, build it"): the
+operator pins the task, `connect` prints the hook and never writes host settings,
+and `handoff` takes a `hypothesis`. Self-review only. **No Claude Code chat has
+run the hook yet**; see "Not done".
+
+- **The hook command.** `foundry session-hook --task-id ID` reads a Claude Code
+  `SessionStart` event on stdin. After `compact` or `resume` it prints the
+  pinned notebook's bounded view (8,192 bytes by default, 9,000 at most) as
+  added context, under one line that names the task, its revision and the
+  event, and says the view is untrusted project data. Any other event, and
+  input that is not an event, prints nothing. With `--shared-owner` it reads
+  through the running server.
+- **A view that cannot be read.** The command still exits 0 and prints one
+  line: the task, the error code and reason, and that its saved decisions are
+  unverified until reopened. It never prints a partial view. A server's own
+  refusal code is named (`not_found`), and a store whose server published no
+  owner record reads `owner_unadvertised` and names `--advertise-owner`.
+- **What a fold dropped.** A row shown as its caller's summary now carries
+  `original_bytes`, `summary_author` (`unrecorded` when the fold named none)
+  and `dropped_key_tokens`: the fixed words (`never`, `not`, `only` and ten
+  more) and path-like names that are in the saved original and missing from
+  the summary. The list holds at most 16 tokens of at most 128 bytes;
+  `dropped_key_tokens_omitted` counts the rest. `fold` takes an optional
+  `author`.
+- **A lead is not a decision.** `handoff` takes an optional `hypothesis`,
+  saved in the same revision as its own entry of kind `hypothesis`. The reply
+  names `hypothesis_entry_id`. `find_decisions` never returns it.
+- **Printed settings.** `connect --host claude-code --resume-task ID` adds a
+  `session_hook` field: a `hooks.SessionStart` entry with matcher
+  `compact|resume` and the command, each path quoted as one shell word. It is
+  refused for other hosts and without the shared-server options. The
+  capability note says delivery is **not yet observed**.
+
+**Stored format.** A fold that names an author writes a field that builds
+before this one refuse; a notebook with no such fold is stored byte for byte
+as before. A hypothesis is an ordinary entry and changes nothing stored. This
+is one of the four one-way changes that install together from this branch;
+rolling back after such a fold means restoring the store copy taken before
+the upgrade.
+
+**Choices made in session.** None is a saved owner decision; the
+[design](../openspec/changes/redeliver-after-compaction/design.md#as-built-2026-12-06)
+states each one. The main ones: the dropped list is bounded and counts its
+cut; a backticked span is one token; words match whole and across case, paths
+by exact containment; a fold without an author clears the last author; a
+malformed `--task-id` or `--resume-task` is refused before anything is read,
+because the ID is written into a shell command.
+
+**Self-review.**
+- Seven new tests were written first and failed before the change.
+- The hook's input fields, its output shape, the `compact|resume` matcher and
+  the 10,000-character cap on added context were checked against the saved
+  copy of the Claude Code hooks reference before the receipt was written.
+- Forty-nine one-line mutations were tried one at a time; each now fails at
+  least one test. The first pass of 47 left three alive and one that did not
+  compile. Two survivors were gaps in the tests (a too-long token placed
+  after the list was full; a name ending in an underscore). The third was a
+  real fault: the hook did not read a shared server's refusal code, because
+  the terminal's wrapper puts a prefix before the server's JSON. It is fixed,
+  and a test pins the exact line. Two more mutations cover the
+  `owner_unadvertised` line added afterwards.
+
+**Local replay.** A script stood in for Claude Code: it ran the exact command
+`connect` printed, through `sh -c`, with `SessionStart` events of the documented
+shape, on a store made for the run with a live advertised server. The executable
+is the one the gates built (SHA-256 `f16bb1e4…`). No model ran. All 9 rows passed.
+
+| Step | Result |
+| --- | --- |
+| `connect --resume-task` | one `SessionStart` entry, matcher `compact\|resume`, a command hook; the note says not yet observed |
+| round 1: `compact` event | exit 0; 1,067 bytes; the decision's ID and words arrive; the lead is a `hypothesis` row |
+| `startup` and `clear` events | exit 0, nothing printed |
+| round 2: a lossy fold, then `compact` | the row reads `caller_summary`, `original_bytes: 45`, `summary_author: "Replay agent"`, `dropped_key_tokens: ["never", ".archive/"]` |
+| `resume` event | the same view, labelled after resume |
+| a task the server does not hold | exit 0; one line with `not_found` and "unverified" |
+| no server running | exit 0; one line with `owner_unadvertised`, naming `--advertise-owner` |
+| the bearer | in no command, output or wire record |
+
+**Not done.**
+- **No Claude Code chat ran this.** Nothing here shows that Claude Code
+  delivers the text to the model after `/compact`. The capability note keeps
+  "not yet observed" until a dated receipt names a version
+  ([tasks](../openspec/changes/redeliver-after-compaction/tasks.md) 5.3 and 5.4).
+- Not installed on the everyday project owner. On 2026-12-06 that server ran
+  the `6d5fb1b` build without `--advertise-owner` and its store held no owner
+  record, so the printed hook would read `owner_unadvertised` there until the
+  server is restarted with that option.
+- The hook re-delivers saved text unchanged, hidden characters included. The
+  credential guard reports those to the writer only.
+- The key-word list is English only and was not tuned on real folds.
+- A hook pinned to one task does not follow the operator to another. To pin
+  another task, print the block again.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `f768006`, which adds only
+OpenSpec text to `ee7ec02`; Rust 1.97.1 (Homebrew) and actual Rust 1.90.0 for
+the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,435 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `8b1fd2394f7b6f177ede882431154a419bd9f404f00add314c912e91a7fc0ec0` |
+| `test.log` | `b8ee90762af74fbc2964d9d715ffbf796bc5204ca377b341f2b1f02db5fb05ca` |
+| `pilot-clippy.log` | `0b9c85a57402765a9638848a90eec54abbd9a68f42a071a97aaa9d8acc5ba131` |
+| `pilot-test.log` | `f24ca96e9c91b8d40e57d3706482c863be401e41114dc53b03c1e717b22d00c0` |
+| `msrv-check.log` | `bcb74884a78099501f6bfc31de29d15aae4eb48dcd18d5c99bdde44d75b90089` |
+| `msrv-clippy.log` | `8a2933ae25e59188be988ea6218274cb341f13d8bc4b533f57b12ececd4be8b3` |
+| `msrv-pilot-check.log` | `9a30d54c8b16d7e49510b182028079bca120aeebb7d662e88f8566e6196a49f6` |
+
+An earlier run on `ee7ec02` the same afternoon failed the `test` gate on one
+test this branch does not touch,
+`tests/neural_retrieval.rs::model_failures_stop_preparation_by_name_and_never_wedge_foreground_operations`:
+its first reply read `paused` where the test expects `running`. The test then
+passed six times out of six alone, and passed in the run above. It is
+intermittent and is left unchanged; OpenSpec text was being edited during that
+first run, which no test reads.
+
 ## Memory and notebook writes refuse credentials — 2026-12-06
 
 The OpenSpec change [`guard-durable-memory-content`](../openspec/changes/guard-durable-memory-content/proposal.md),
@@ -99,6 +731,122 @@ check `1bc20a6d…`. Not run: CI (Actions unavailable) and native macOS
 acceptance (F7). Merged to `main` as `1f47996` on 2026-12-06
 ([dwbimstr/context-foundry#81](https://github.com/dwbimstr/context-foundry/pull/81)), on the
 owner's approval ("Yes, merge it").
+
+## Captured turns keep their identity, speaker and answer — 2026-12-05
+
+The OpenSpec change [`capture-exchange-identity`](../openspec/changes/capture-exchange-identity/proposal.md),
+at `b3157d6` on `experimental/store-format-batch`. The branch was cut from
+`f542d53`, the tree merged to `main` as `6e93742`. It is the first of the four
+one-way store changes the owner batched on 2026-12-04. Self-review only.
+
+- **Turn identity.** A capture may carry `turn_id`, the client's own ID for
+  the turn. Two turns with the same words stay two entries. A retry with the
+  same ID and text is saved once, whatever revision it carries. The same ID
+  with other text is a `conflict` unless it supersedes the holder.
+- **Speaker role.** `role` is `operator`, `assistant` or `tool` on `apply`,
+  `capture` and `handoff`. Readbacks show it only when it was saved, and none
+  is assumed.
+- **What a turn answers.** `answers` names an earlier entry. A decision that
+  names a question answers it. A non-decision may close one with `closes`:
+  `declined` or `abandoned`.
+- **Question state.** `render` and `inspect` give every question row
+  `question_state` (`open`, `answered`, `declined` or `abandoned`) and
+  `closed_by`. The state is derived on read. A reworded open question keeps
+  the identity of its first wording as `question_id`. A finishing `review`
+  lists only questions nobody closed.
+- **Safe retries.** An identical `handoff`, or an identical `clarify_proposal`
+  answer, sent again after a lost acknowledgement returns `outcome: existing`.
+  Both were refused before.
+
+**Choices made in session.** These are not saved owner decisions; the
+[delta spec](../openspec/changes/capture-exchange-identity/specs/task-notebook/spec.md)
+states each one.
+- `question_id` appears only on a reworded question.
+- `closed_by` carries the closing entry's ID, author and saved role.
+- One turn ID holds one text across sources: the same text under another
+  source is a second capture, other text is refused.
+- `turn_id` is accepted only on a captured original.
+- Every question row now carries `question_state`, so existing renders grow
+  by that field.
+
+**Self-review.**
+- Each test was written first and failed for the reason its task states.
+- Eighteen one-line mutations of the new code were run against the suite.
+  Seventeen failed a test. One survived: closing a question by naming its
+  current wording was untested. A test was added, and that mutation now fails.
+- Clippy flagged the larger entry inside the `apply` edit. It is now boxed,
+  which changes no stored or served byte.
+- Two existing assertions were replaced, both as the tasks prescribe: the
+  repeated first handoff and the stale identical proposal answer, which used
+  to be refused.
+- A capture or handoff without the new fields keeps its old entry ID. The
+  tests pin both IDs to the earlier serialization.
+
+**Local gates** on clean `b3157d6` (14:19–14:37 local), Rust 1.97.1 and
+1.90.0: all eight gates exit 0; **1,412 passed, 0 failed, 35 ignored** across
+49 suites; `pilot-test` 133 passed, 1 ignored. Log SHA-256 prefixes: Clippy
+`9eed867c…`, test `e42fcf12…`, pilot Clippy `05c6e1c1…`, pilot tests
+`4f04049a…`, MSRV check `86f6c59a…`, MSRV Clippy `50eff85e…`, MSRV pilot
+check `74dc9b39…`. The served `task_context` tool is 17,011 bytes, under the
+20,000-byte cap. Not run: CI (Actions unavailable) and native macOS
+acceptance (F7).
+
+**Real-client replay (5.2).** A new store on a two-file scratch workspace
+under `runs/`, served over stdio by the binary the gates built (SHA-256
+`82d802fc6d12…`). The client was the Codex CLI 0.170.0, signed in with the
+ChatGPT plan, in two fresh non-persistent chats. Each ran with
+`--ignore-user-config`, and Codex reported the project's own configuration
+disabled as untrusted, so the disposable server was the only MCP server in
+either chat. The scratch folder sits under the checkout, so Codex may have
+read the project guidance. A wrapper recorded every MCP message.
+
+| Chat | Calls | Result |
+| --- | --- | --- |
+| Writer | `handoff`, the same `handoff` again, three `capture`, the last `capture` again | Six calls, each accepted on the first attempt. Both repeats returned `outcome: existing` with the first entry IDs and revision. Replies were 175 to 267 bytes. |
+| Reader | one `render` at 8,192 bytes | 1,993 bytes. The chat said "Keep that one." answered Offer B, named each speaker with its role and turn ID, quoted the three capture IDs correctly and called the question open. |
+
+- The operator's turn `m-3` carries `answers` naming the `m-2` capture, which
+  the writer took from that capture's reply.
+- `inspect` through the command line agrees: revision 4, five entries, roles
+  and turn IDs as sent, and the question `open`.
+- The writer chat reported 98,206 input tokens (79,616 cached) and 859
+  output; the reader 72,225 (54,144 cached) and 423. These are the host's own
+  figures for whole chats.
+- The writer's closing table misquoted the `m-1` entry ID. The tool reply and
+  the reader chat have the right one.
+
+**Fails and limits of the replay.**
+- The task names a ChatGPT desktop project chat, or OpenCode. The desktop
+  app reaches only the everyday owner, which does not run this build. OpenCode
+  1.18.34 with local Gemma 4 12B Q4_0 was tried first and saved nothing. Its
+  first prompt omitted the handoff's required `source`, which was the
+  operator prompt's fault. With that corrected, the model still nested the
+  request under an invented field and left out `author`. Every refusal read
+  `invalid task request fields` and named no field.
+- The first Codex run was refused by Codex itself: its non-interactive mode
+  needs the tool pre-approved for writes. The run above pre-approved
+  `task_context` for the disposable server only.
+- The Codex chats called OpenAI through the owner's ChatGPT plan. No Foundry
+  code made a provider call. The prompt named the fields and values to send;
+  this shows a real client can send and read them, not that a client chooses
+  to on its own.
+- Owner decision, 2026-12-05: "Accept and tick". The Codex CLI chat pair
+  stands as the real-client replay for task 5.2, in place of the desktop
+  chat or OpenCode the task names.
+
+**One-way store format.** On a copy of the replay store, a build from before
+this change (SHA-256 `355ef049d969…`) answered both `inspect` and the
+workspace `list` with `corrupt_store`. One notebook written with the new
+fields therefore stops an older build from listing any notebook in that
+workspace. The everyday owner is unchanged.
+
+**Not done.**
+- No install on the everyday owner. The owner's batch decision puts this
+  change, record-decision-outcomes, redeliver-after-compaction and
+  comment-only-link-changes behind one backup and one install.
+- No desktop chat has used the new fields.
+- A refusal for a mis-shaped request still names no field. That is existing
+  behaviour and outside this change.
 
 ## Host usage for Claude Code, operator turns and rule presence — 2026-12-05
 

@@ -2135,6 +2135,7 @@ fn connect_info(
         experimental_task_context: false,
         http_port: None,
         token_env: None,
+        resume_task: None,
         references: Vec::new(),
     }
 }
@@ -8217,4 +8218,447 @@ fn doctor_checks_a_named_host_file_read_only() {
         .unwrap();
     assert!(!shared.status.success());
     assert!(String::from_utf8_lossy(&shared.stderr).contains("invalid"));
+}
+
+#[test]
+fn connect_prints_a_session_start_hook_only_when_a_task_is_pinned() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    let store = dir.path().join("store 'q' $HOME");
+    let pinned = |host: &str, task: Option<&str>| {
+        let mut info = connect_info(host, &root, store.clone());
+        info.experimental_task_context = true;
+        info.http_port = Some(9633);
+        info.token_env = Some("FOUNDRY_MCP_TOKEN".into());
+        info.resume_task = task.map(str::to_owned);
+        info
+    };
+    let connect = context_foundry::bootstrap::connect;
+    let printed = connect(&pinned("claude-code", Some("TASK"))).unwrap();
+    let hook: serde_json::Value =
+        serde_json::from_str(printed.session_hook.as_deref().expect("a hook block")).unwrap();
+    assert_eq!(hook.as_object().unwrap().len(), 1);
+    let starts = hook["hooks"]["SessionStart"].as_array().unwrap();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0]["matcher"], "compact|resume");
+    assert_eq!(starts[0]["hooks"].as_array().unwrap().len(), 1);
+    assert_eq!(starts[0]["hooks"][0]["type"], "command");
+    let command = starts[0]["hooks"][0]["command"].as_str().unwrap();
+    assert!(
+        command.ends_with(" --shared-owner session-hook --task-id TASK"),
+        "{command}"
+    );
+    // The host runs the command through a shell: each path must stay one word.
+    #[cfg(unix)]
+    {
+        let words = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("set -- {command}; printf '%s\\n' \"$@\""))
+            .env("HOME", "/expanded")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(words.stdout)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            [
+                "/usr/local/bin/foundry",
+                "--store",
+                store.to_str().unwrap(),
+                "--shared-owner",
+                "session-hook",
+                "--task-id",
+                "TASK"
+            ]
+        );
+    }
+    // Delivery is not claimed before a replay shows it.
+    assert!(
+        printed.capability_note.contains("not yet observed"),
+        "{}",
+        printed.capability_note
+    );
+    assert!(!printed.capability_note.contains("enforce"));
+
+    // Without a pinned task nothing about a hook is printed, and the
+    // registration itself is the same either way.
+    let plain = connect(&pinned("claude-code", None)).unwrap();
+    assert!(plain.session_hook.is_none());
+    assert!(!plain.capability_note.contains("hook"));
+    assert_eq!(plain.config_text, printed.config_text);
+    assert_eq!(plain.launch, printed.launch);
+
+    // A pinned task Foundry cannot hook is refused.
+    let refused = |info: context_foundry::bootstrap::ConnectInfo, why: &str| {
+        let error = connect(&info).err().unwrap_or_else(|| panic!("{why}"));
+        assert_eq!(error.code(), "invalid_argument", "{why}");
+    };
+    for host in ["codex", "claude-desktop", "omp", "chatgpt-desktop"] {
+        refused(pinned(host, Some("TASK")), host);
+    }
+    let mut info = pinned("claude-code", Some("TASK"));
+    info.http_port = None;
+    info.token_env = None;
+    refused(info, "no shared connection");
+    let mut info = pinned("claude-code", Some("TASK"));
+    info.experimental_task_context = false;
+    refused(info, "no notebook tool");
+    refused(pinned("claude-code", Some("not a task id")), "task id");
+
+    // Through the command line: the field is printed on request only, and a
+    // refusal prints no configuration and writes no file.
+    let run = |host: &str, extra: &[&str]| {
+        std::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&store)
+            .args(["connect", "--host", host, "--root"])
+            .arg(&root)
+            .args([
+                "--experimental-task-context",
+                "--http-port",
+                "9633",
+                "--token-env",
+                "FOUNDRY_MCP_TOKEN",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let out = run("claude-code", &["--print-config", "--resume-task", "TASK"]);
+    assert!(out.status.success(), "{out:?}");
+    let shown: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let block: serde_json::Value =
+        serde_json::from_str(shown["session_hook"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        block["hooks"]["SessionStart"][0]["matcher"],
+        "compact|resume"
+    );
+    assert!(
+        shown["capability"]
+            .as_str()
+            .unwrap()
+            .contains("not yet observed")
+    );
+    let out = run("claude-code", &["--print-config"]);
+    let shown: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(shown.get("session_hook").is_none());
+    let target = dir.path().join("codex.toml");
+    let out = run(
+        "codex",
+        &[
+            "--resume-task",
+            "TASK",
+            "--apply-config",
+            target.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(!target.exists());
+    assert!(!store.exists());
+}
+
+/// A hook process cannot open a store its host's server holds; it reads
+/// through that server.
+#[cfg(unix)]
+#[tokio::test]
+async fn session_hook_reads_through_the_shared_owner() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    let foundry = |args: &[&str], stdin: String| {
+        let store = store.clone();
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        async move {
+            let mut child = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(&args)
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(stdin.as_bytes())
+                .await
+                .unwrap();
+            let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        }
+    };
+    // Written while no server holds the store.
+    let status: serde_json::Value =
+        serde_json::from_str(&foundry(&["status"], String::new()).await).unwrap();
+    let request = serde_json::json!({"workspace_id":status["workspace_id"],"task_id":"resume",
+        "command":{"op":"handoff","title":"Archive policy","expected_revision":0,"source":"Review",
+            "author":"Project owner","decision":"Never archive a reviewer copy under .archive/"}});
+    foundry(&["task-context"], request.to_string()).await;
+
+    let event = r#"{"hook_event_name":"SessionStart","source":"compact"}"#.to_string();
+    let context = |stdout: String| {
+        let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        value["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    // With no published owner record the hook says how to get one.
+    let unadvertised = context(
+        foundry(
+            &["--shared-owner", "session-hook", "--task-id", "resume"],
+            event.clone(),
+        )
+        .await,
+    );
+    assert!(
+        unadvertised.contains("after compact (owner_unadvertised: ")
+            && unadvertised.contains("--advertise-owner")
+            && unadvertised.contains("unverified")
+            && !unadvertised.contains("os error"),
+        "{unadvertised}"
+    );
+
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--experimental-task-context",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the owner says where it listens");
+
+    // Opening the store directly is refused, and the hook says so without failing.
+    let direct = context(foundry(&["session-hook", "--task-id", "resume"], event.clone()).await);
+    assert!(
+        direct.contains("store_busy") && direct.contains("unverified"),
+        "{direct}"
+    );
+    // Through the running server the view arrives.
+    let shared = context(
+        foundry(
+            &["--shared-owner", "session-hook", "--task-id", "resume"],
+            event.clone(),
+        )
+        .await,
+    );
+    assert!(shared.contains("revision 1"), "{shared}");
+    assert!(shared.contains("Never archive a reviewer copy under .archive/"));
+    assert!(!shared.contains("store_busy"));
+    // A task the server does not hold is named with the server's own code.
+    let absent = context(
+        foundry(
+            &["--shared-owner", "session-hook", "--task-id", "absent"],
+            event,
+        )
+        .await,
+    );
+    assert!(
+        absent.contains("after compact (not_found: ")
+            && absent.contains("unverified")
+            && !absent.contains("invalid_argument")
+            && !absent.contains('{'),
+        "{absent}"
+    );
+    // Other events never contact the server.
+    let silent = foundry(
+        &["--shared-owner", "session-hook", "--task-id", "resume"],
+        r#"{"source":"startup"}"#.to_string(),
+    )
+    .await;
+    assert_eq!(silent, "");
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+}
+
+/// client-setup "A shared read names a store with no published owner record".
+#[tokio::test]
+async fn a_shared_read_names_a_missing_owner_record() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    // One command: its exit status, standard output and the error it printed.
+    let foundry = |store: &Path, args: &[&str], stdin: String| {
+        let store = store.to_path_buf();
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        async move {
+            let mut child = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(&args)
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(stdin.as_bytes())
+                .await
+                .unwrap();
+            let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output())
+                .await
+                .unwrap()
+                .unwrap();
+            let said = String::from_utf8(out.stderr).unwrap();
+            let error = said
+                .lines()
+                .rev()
+                .find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .unwrap_or_default();
+            (
+                out.status.code(),
+                String::from_utf8(out.stdout).unwrap(),
+                said,
+                error,
+            )
+        }
+    };
+    let (_, status, _, _) = foundry(&store, &["status"], String::new()).await;
+    let status: serde_json::Value = serde_json::from_str(&status).unwrap();
+    let render = serde_json::json!({"workspace_id":status["workspace_id"],"task_id":"resume",
+        "command":{"op":"render","max_bytes":8192}})
+    .to_string();
+    let reads: [(&[&str], &str); 3] = [
+        (&["--shared-owner", "status"], ""),
+        (&["--shared-owner", "task-context"], &render),
+        (
+            &["owner-stdio", "--port", "9", "--token-env", TOKEN_ENV],
+            "",
+        ),
+    ];
+    let unadvertised = |label: &'static str| {
+        let store = store.clone();
+        async move {
+            for (args, stdin) in reads {
+                let (code, out, said, error) = foundry(&store, args, stdin.to_string()).await;
+                assert_eq!(
+                    error["code"], "owner_unadvertised",
+                    "{label} {args:?}: {said}"
+                );
+                assert_eq!(code, Some(1), "{label} {args:?}");
+                assert_eq!(out, "", "{label} {args:?}");
+                assert!(
+                    said.contains("--advertise-owner")
+                        && !said.contains("os error")
+                        && !said.contains("store_busy"),
+                    "{label} {args:?}: {said}"
+                );
+            }
+        }
+    };
+    // No process holds the store.
+    unadvertised("no server").await;
+
+    // A server that publishes no record holds it.
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--experimental-task-context",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the server says where it listens");
+    let (code, _, said, error) = foundry(&store, &["status"], String::new()).await;
+    assert_eq!(
+        (code, &error["code"]),
+        (Some(3), &serde_json::json!("store_busy")),
+        "{said}"
+    );
+    unadvertised("unadvertised server").await;
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+    server.wait().await.unwrap();
+
+    // A record that is not a regular file of at most 8,192 bytes keeps its
+    // own refusal, and so does a store directory that does not exist.
+    let record = store.join(".foundry-owner-v1.json");
+    std::fs::create_dir(&record).unwrap();
+    let damaged = |label: &'static str| {
+        let store = store.clone();
+        async move {
+            let (code, _, said, error) =
+                foundry(&store, &["--shared-owner", "status"], String::new()).await;
+            assert_eq!(error["code"], "invalid_argument", "{label}: {said}");
+            assert_eq!(code, Some(2), "{label}");
+            assert!(
+                said.contains("invalid owner metadata") && !said.contains("owner_unadvertised"),
+                "{label}: {said}"
+            );
+        }
+    };
+    damaged("a directory").await;
+    std::fs::remove_dir(&record).unwrap();
+    std::fs::write(&record, vec![b' '; 8193]).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&record, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    damaged("8,193 bytes").await;
+    std::fs::remove_file(&record).unwrap();
+    let nowhere = tmp.path().join("no-store");
+    let (_, _, said, error) = foundry(&nowhere, &["--shared-owner", "status"], String::new()).await;
+    assert_eq!(error["code"], "store_not_found", "{said}");
+    assert!(!said.contains("os error"), "{said}");
 }

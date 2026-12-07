@@ -154,7 +154,7 @@ pub enum AdapterCommand {
             value_name = "FILE",
             conflicts_with_all = [
                 "host", "root", "print_config", "apply_config", "http_port",
-                "token_env", "budget", "reference", "experimental_task_context",
+                "token_env", "budget", "reference", "experimental_task_context", "resume_task",
                 "semantic_profile", "knowledge_profile", "development_isolation",
             ]
         )]
@@ -175,6 +175,11 @@ pub enum AdapterCommand {
         /// Include the opt-in task_context tool on the launched owner.
         #[arg(long)]
         experimental_task_context: bool,
+        /// Also print a Claude Code session-start hook that re-delivers this
+        /// notebook's view after a compaction or resume. Never written to
+        /// host settings.
+        #[arg(long = "resume-task", value_name = "TASK_ID")]
+        resume_task: Option<String>,
         /// Forward this semantic serving profile; printing does not load it.
         #[arg(long, value_name = "FILE")]
         semantic_profile: Option<PathBuf>,
@@ -544,6 +549,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             budget,
             reference,
             experimental_task_context,
+            resume_task,
             semantic_profile,
             decision_semantic_profile,
             knowledge_profile,
@@ -600,6 +606,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 development_isolation,
                 http_port,
                 token_env,
+                resume_task,
                 references: reference,
             })?;
             if let Some(file) = apply_config {
@@ -609,17 +616,18 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                     printed.json_native,
                 )?;
             }
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&serde_json::json!({
-                    "host": printed.host,
-                    "config": printed.config_text,
-                    "launch": printed.launch,
-                    "instructions": printed.instructions,
-                    "capability": printed.capability_note,
-                    "json_native": printed.json_native,
-                }))?
-            );
+            let mut shown = serde_json::json!({
+                "host": printed.host,
+                "config": printed.config_text,
+                "launch": printed.launch,
+                "instructions": printed.instructions,
+                "capability": printed.capability_note,
+                "json_native": printed.json_native,
+            });
+            if let Some(hook) = printed.session_hook {
+                shown["session_hook"] = serde_json::json!(hook);
+            }
+            println!("{}", serde_json::to_string_pretty(&shown)?);
         }
         AdapterCommand::Gateway { config } => {
             #[cfg(unix)]

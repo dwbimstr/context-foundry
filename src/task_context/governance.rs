@@ -1,6 +1,7 @@
 //! Reverse lookup of explicit links in the primary workspace's selected entries.
 //! A link whose file changed is followed to its anchored bytes when they occur
-//! exactly once; it stays not fresh, and nothing here re-confirms it.
+//! exactly once, or to its code when that occurs exactly once with only its
+//! comments changed; it stays not fresh, and nothing here re-confirms it.
 use super::*;
 use crate::store::{HandleRef, SourceHandle};
 
@@ -77,18 +78,24 @@ impl Engine {
                         }
                         // Anchored bytes are looked for only in the file the span was read from.
                         if let Some(anchor) = stored.link_anchor(i)
-                            && let Some((source, body)) = sources.body(&tx, &cited.path)?
-                            && source.hash == span.sha256
+                            && let Some(source) = sources.body(&tx, &cited.path)?
+                            && source.meta.hash == span.sha256
                         {
                             if located.is_none() {
                                 control.check()?;
-                                located = Some(locate_anchor(body, anchor));
+                                located = Some(source.locate(&cited.path, anchor));
                             }
-                            // Moved bytes govern where they are now, not what took their place.
-                            if let Some(Located::Moved(at)) = located {
-                                if overlaps(at as u64, at as u64 + anchor.len) {
-                                    let moved = relocated(&cited, source, body, at, anchor);
-                                    found = Some(("moved_link", Some(moved)));
+                            // Followed code governs where it is now, not what took its place.
+                            if let Some((bytes, range)) =
+                                located.as_ref().and_then(|found| found.place(anchor))
+                            {
+                                if overlaps(range.start as u64, range.end as u64) {
+                                    let status = match bytes {
+                                        "moved" => "moved_link",
+                                        _ => "comment_only_link",
+                                    };
+                                    let now = relocated(&cited, &source.meta, &source.body, range);
+                                    found = Some((status, Some(now)));
                                     break;
                                 }
                                 continue;

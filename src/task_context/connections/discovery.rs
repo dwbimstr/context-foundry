@@ -269,7 +269,7 @@ pub(super) fn in_named_feature(
     let withheld = withheld_list(tx, options.withheld)?;
     result["clarification"] = json!(match (candidates.len(), withheld.is_empty()) {
         (0, false) =>
-            "A saved decision in that feature was withheld because its code link needs review. `reconfirm_link` resolves a moved link.",
+            "A saved decision in that feature was withheld because its code link needs review. `reconfirm_link` resolves a moved or comment-only link.",
         (0, true) =>
             "I couldn't offer a current decision from that feature. Do you remember another feature or a phrase from the decision?",
         (1, _) => "Is this the saved decision you meant?",

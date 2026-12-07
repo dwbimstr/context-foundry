@@ -110,6 +110,30 @@ Both are separate slices.
 **Cost.** Built and checked with no paid model run and no model at all: fixture
 tests and one replay on a local replay store.
 
+## Milestone alignment, 2026-12-06
+
+This is the next change to build on `experimental/store-format-batch`
+([milestone plan](../README.md#milestone-2026-12-06-a-rule-stays-connected-to-its-code)).
+
+- **Owner choice 2, answered: A.** The owner accepted the recommended option on
+  2026-12-06 ("accept all recommended choices and build next"). A comment-only link
+  stays stale until one explicit re-confirmation; option B is not built.
+- **The upstream code was checked again on 2026-12-06.** The milestone document notes
+  that the research library's copy of `feder-cr/git-ai` holds only its README. The
+  code this proposal cites is in a separate local checkout at the pinned commit
+  `a17ad0f7f489ddcfd08c0ecde7e4bd975cb2c2b6`, where
+  `internal/graft/review/classify/classify.go` defines `commentOnlyClass` and
+  `classify_spec_test.go` is beside it. The citation stands.
+- **Other changes now know the word.** [portable-decision-card](../portable-decision-card/proposal.md)
+  reports `comment_only` from `recheck_card`, and
+  [record-decision-outcomes](../record-decision-outcomes/proposal.md) lists it among
+  an outcome's byte states. Conflict 6 of the queue is settled in their text.
+- **Named by the milestone document, not reopened here:** `xiaoqi-7/tether-fallout`
+  at `5997c7348c` (`invalidations.py`) and `colbymchenry/codegraph` at `f580bd4452`
+  (`bounded-source.test.ts`). No behavior is taken from them.
+- **One more control.** The milestone's stopping point asks that a changed operator
+  inside the span still reads `changed`. Task 2.4 adds it.
+
 ## Capabilities
 
 ### New Capabilities

@@ -12,6 +12,11 @@ use std::{
 };
 
 const FILE: &str = ".foundry-owner-v1.json";
+/// A terminal read through the owner says so in this request header. The
+/// stdio bridge forwards tool calls only, so a bridged host cannot send it,
+/// and a chat model chooses tool arguments, never headers.
+pub(crate) const ROUTE_HEADER: &str = "x-foundry-route";
+pub(crate) const TERMINAL_ROUTE: &str = "terminal";
 fn invalid(s: &str) -> FoundryError {
     FoundryError::InvalidArgument(s.into())
 }
@@ -31,8 +36,17 @@ pub(crate) struct Advertisement {
     instance: uuid::Uuid,
 }
 impl Record {
+    /// The record a server published in `store`. A store without one is
+    /// `owner_unadvertised`, the usual reason a shared read cannot start; a
+    /// record that exists but is not a valid private one keeps its refusal.
     fn load(store: &Path) -> FResult<Self> {
-        let store = store.canonicalize()?;
+        let absent = |error: std::io::Error, absent: FoundryError| match error.kind() {
+            std::io::ErrorKind::NotFound => absent,
+            _ => error.into(),
+        };
+        let store = store
+            .canonicalize()
+            .map_err(|e| absent(e, FoundryError::StoreNotFound))?;
         let path = store.join(FILE);
         let mut opts = fs::OpenOptions::new();
         opts.read(true);
@@ -41,7 +55,9 @@ impl Record {
             use std::os::unix::fs::OpenOptionsExt;
             opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
-        let file = opts.open(&path)?;
+        let file = opts
+            .open(&path)
+            .map_err(|e| absent(e, FoundryError::OwnerUnadvertised))?;
         let meta = file.metadata()?;
         if !meta.is_file() || meta.len() > 8192 {
             return Err(invalid("invalid owner metadata"));
@@ -379,9 +395,11 @@ fn read_live(
         .build()
         .map_err(|e| refused(e.into()))?;
     rt.block_on(async {
-        let connected =
-            tokio::time::timeout(Duration::from_secs(8), record.endpoint.connect(&token, &http))
-                .await
+        let connected = tokio::time::timeout(
+            Duration::from_secs(8),
+            record.endpoint.connect_terminal(&token, &http),
+        )
+        .await
                 .map_err(|_| (Live::Unreachable, invalid("owner connection timed out")))?;
         let client = match connected {
             Ok(client) => client,

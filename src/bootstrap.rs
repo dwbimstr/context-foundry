@@ -611,6 +611,9 @@ pub struct ConnectInfo {
     pub experimental_task_context: bool,
     pub http_port: Option<u16>,
     pub token_env: Option<String>,
+    /// `--resume-task ID`: also print a Claude Code session-start hook that
+    /// re-delivers this notebook's view after a compaction or resume.
+    pub resume_task: Option<String>,
     /// `--reference ROOT=STORE` admissions (007) exactly as given; the
     /// printed launch argv carries them verbatim, and the launched owner
     /// validates admission before serving.
@@ -630,6 +633,60 @@ pub struct PrintedConfig {
     pub launch: Vec<String>,
     pub instructions: String,
     pub capability_note: String,
+    /// A `hooks` block for the host's settings, printed only for a pinned
+    /// task. Foundry prints it and never writes host settings.
+    pub session_hook: Option<String>,
+}
+
+/// One shell word: quoted unless every byte is plainly safe.
+fn shell_word(word: &str) -> String {
+    if !word.is_empty()
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-./:=+,@".contains(&b))
+    {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+/// The Claude Code `SessionStart` hook for a pinned task. The matcher limits
+/// it to the two events after which earlier context may be gone; the command
+/// reads through the shared owner, because the host's server holds the store.
+fn session_hook(info: &ConnectInfo, store: &Path) -> AResult<Option<String>> {
+    let Some(task) = info.resume_task.as_deref() else {
+        return Ok(None);
+    };
+    let refuse =
+        |why: &str| Err(FoundryError::InvalidArgument(format!("--resume-task {why}")).into());
+    if info.host != "claude-code" {
+        return refuse(
+            "prints a session-start hook for claude-code only; other hosts reopen the task from their instructions",
+        );
+    }
+    if !info.experimental_task_context || info.http_port.is_none() || info.token_env.is_none() {
+        return refuse(
+            "needs --experimental-task-context, --http-port and --token-env: the hook reads the notebook through the shared owner",
+        );
+    }
+    if task.is_empty()
+        || task.len() > 128
+        || !task
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return refuse("must match [A-Za-z0-9_-]{1,128}");
+    }
+    let command = format!(
+        "{} --store {} --shared-owner session-hook --task-id {task}",
+        shell_word(&info.binary.display().to_string()),
+        shell_word(&store.display().to_string())
+    );
+    let block = serde_json::json!({"hooks":{"SessionStart":[
+        {"matcher":"compact|resume","hooks":[{"type":"command","command":command}]}]}});
+    Ok(Some(
+        serde_json::to_string_pretty(&block).map_err(|e| FoundryError::Internal(e.into()))? + "\n",
+    ))
 }
 
 /// The stable project instruction block defining the native-discovery
@@ -653,8 +710,8 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
 - When asked to switch desktop stores, use desktop_store describe and select
   only the requested location. Open a new chat for the new binding and verify
   its status and saved decision. Existing chats retain their original binding.
-- Before reindexing an edited file, diff_impact compares the named working paths to the admitted snapshot. Cite governing entries and distinguish syntax candidates from compiler references. A gov: stale_link on a source read needs review. A moved_link row means the rule's bytes are unchanged at a new position; its link is still not fresh. Use task_context reconfirm_link only on the operator's explicit request.
-- When asked to save a handoff, task_context handoff saves an attributed decision, original and open question together. Reopen the notebook with render.
+- Before reindexing an edited file, diff_impact compares the named working paths to the admitted snapshot. Cite governing entries and distinguish syntax candidates from compiler references. A gov: stale_link on a source read needs review. A moved_link row means the rule's bytes are unchanged at a new position, and a comment_only_link row that only comments or layout changed in its code; either link is still not fresh. Use task_context reconfirm_link only on the operator's explicit request.
+- When asked to save a handoff, task_context handoff saves an attributed decision, original, open question and unverified hypothesis together. Reopen the notebook with render.
 - For “what changed since my last review?”, start with workspace task_context and
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
   request, using the final review_token with mark_reviewed.
@@ -787,6 +844,10 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
 /// expands `${VAR}` placeholders at discovery time; Codex reads
 /// `bearer_token_env_var` from the environment. OMP's config is built as a
 /// JSON value and serialized, so every path and name is escaped correctly.
+/// Added to the capability note when a session-start hook is printed. It
+/// claims delivery only once a dated receipt in docs/validation.md shows it.
+const SESSION_HOOK_NOTE: &str = " A SessionStart hook for the pinned task is printed in session_hook; merge it into Claude Code settings by hand. Its delivery after a compaction is not yet observed on any Claude Code version; the instruction-based reopen still applies.";
+
 pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     if !matches!(
         info.host.as_str(),
@@ -811,6 +872,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     let store = std::path::absolute(&info.store)
         .map_err(|e| FoundryError::InvalidArgument(format!("store: {e}")))?;
     let binary = info.binary.display().to_string();
+    let session_hook = session_hook(info, &store)?;
     let args = launch_args(info, &store, &root)?;
     let instructions =
         task_aware_instructions(native_discovery_block(), info.experimental_task_context);
@@ -846,7 +908,22 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
             let config_text = serde_json::to_string_pretty(&config)
                 .map_err(|e| FoundryError::Internal(e.into()))?
                 + "\n";
-            Ok(PrintedConfig{host:info.host.clone(),owned_block:config_text.clone(),config_text,json_native:true,launch,instructions,capability_note:"JSON stdio registration. With shared HTTP, the stdio bridge verifies the local owner's store and inherits its named token from the host environment.".into()})
+            let mut capability_note = String::from(
+                "JSON stdio registration. With shared HTTP, the stdio bridge verifies the local owner's store and inherits its named token from the host environment.",
+            );
+            if session_hook.is_some() {
+                capability_note.push_str(SESSION_HOOK_NOTE);
+            }
+            Ok(PrintedConfig {
+                host: info.host.clone(),
+                owned_block: config_text.clone(),
+                config_text,
+                json_native: true,
+                launch,
+                instructions,
+                capability_note,
+                session_hook,
+            })
         }
         "omp" => {
             let server = match (info.http_port, info.token_env.as_deref()) {
@@ -874,6 +951,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 json_native: true,
                 launch,
                 instructions,
+                session_hook,
                 capability_note: format!(
                     "OMP v18.4.9 native type=http/stdio MCP with recursive ${{VAR}} header expansion; per-server `timeout`: {timeout_note}. Instruction-based preference only; no tool-selection hook is claimed. Effective context ceiling {} tokens. Optional enforced first-call routing: operator team-kit hook `team-kit-foundry` (TEAM_KIT_FOUNDRY_ROUTE=1).",
                     info.budget.max_context_tokens
@@ -910,6 +988,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 json_native: false,
                 launch,
                 instructions,
+                session_hook,
                 capability_note: format!(
                     "ChatGPT desktop and Codex share the mcp_servers TOML configuration ({timeout_note}). MCP annotations and default_tools_approval_mode = \"writes\" request approval for write-capable tools. Index also requests per-call approval. The project must be trusted. In ChatGPT desktop, restart the MCP server in Settings and verify a cited result in the chat. Effective context ceiling {} tokens.",
                     info.budget.max_context_tokens

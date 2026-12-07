@@ -105,8 +105,11 @@ pub(in crate::task_context) fn relies_on_status(
     {
         let text = &now.entry.text;
         let quote = prefix(text, STANDING_QUOTE_BYTES);
-        let mut standing = json!({"task_id":owner.task_id,"task_revision":owner.revision,
-            "feature":owner.title,"entry_id":now.entry.id,"author":now.entry.author,"quote":quote});
+        let mut standing = with_role(
+            &now.entry,
+            json!({"task_id":owner.task_id,"task_revision":owner.revision,
+            "feature":owner.title,"entry_id":now.entry.id,"author":now.entry.author,"quote":quote}),
+        );
         if quote.len() < text.len() {
             standing["original_bytes"] = json!(text.len());
             standing["quote_complete"] = json!(false);

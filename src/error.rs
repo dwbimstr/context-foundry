@@ -64,6 +64,9 @@ pub enum FoundryError {
     StoreNotFound,
     UnrecognizedStore(String),
     StoreBusy,
+    /// A shared read found no owner record in the store: no server is
+    /// running, or it was started without `--advertise-owner`.
+    OwnerUnadvertised,
     UnsupportedSchema {
         found: String,
     },
@@ -180,6 +183,7 @@ impl FoundryError {
             Self::StoreNotFound => "store_not_found",
             Self::UnrecognizedStore(_) => "unrecognized_store",
             Self::StoreBusy => "store_busy",
+            Self::OwnerUnadvertised => "owner_unadvertised",
             Self::UnsupportedSchema { .. } => "unsupported_schema",
             Self::UpgradeRequired { .. } => "upgrade_required",
             Self::CorruptStore(_) => "corrupt_store",
@@ -268,6 +272,9 @@ impl FoundryError {
             Self::StoreNotFound => "store does not exist; index explicitly to initialize".into(),
             Self::UnrecognizedStore(m) => format!("directory is not a recognized store: {m}"),
             Self::StoreBusy => "store is locked by another owner".into(),
+            Self::OwnerUnadvertised => "no server has published an owner record for this store; \
+                 start one with --transport streamable-http --advertise-owner"
+                .into(),
             Self::UnsupportedSchema { found } => {
                 format!("unsupported store schema {found}; no automatic upgrade")
             }

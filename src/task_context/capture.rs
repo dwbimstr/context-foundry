@@ -15,14 +15,22 @@ pub(super) fn excerpt(original: &str) -> Option<&str> {
 }
 
 impl Entry {
+    /// Turn identity, role and the answered entry join the identity only when
+    /// one is present, so every capture saved before they existed keeps its ID.
     pub(super) fn capture_id(&self) -> String {
-        let identity = serde_json::to_vec(&(
+        let base = (
             &self.provenance,
             &self.author,
             &self.text,
             &self.supersedes,
             &self.source_links,
-        ))
+        );
+        let exchange = (&self.turn_id, &self.role, &self.answers, &self.closes);
+        let identity = if exchange == (&None, &None, &None, &None) {
+            serde_json::to_vec(&base)
+        } else {
+            serde_json::to_vec(&(base.0, base.1, base.2, base.3, base.4, exchange))
+        }
         .expect("string tuple is serializable");
         format!("capture-{}", crate::digest(&identity))
     }
@@ -50,6 +58,10 @@ impl Engine {
             lines,
             author,
             supersedes,
+            turn_id,
+            role,
+            answers,
+            closes,
             ..
         } = &request.command
         else {
@@ -93,6 +105,10 @@ impl Engine {
             assertions: Vec::new(),
             relies_on: None,
             action_key: None,
+            turn_id: turn_id.clone(),
+            role: *role,
+            answers: answers.clone(),
+            closes: *closes,
         };
         entry.id = entry.capture_id();
         entry_valid(&entry)?;

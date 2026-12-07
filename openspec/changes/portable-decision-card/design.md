@@ -125,3 +125,96 @@ read list.
 
 Additive. No stored format changes, so an older binary reads the same store. Rollback
 is reverting the commit.
+
+## Milestone alignment (2026-12-06)
+
+**The card anchor carries the code digest.** When the stored anchor has the
+code-token digest that comment-only-link-changes records, the card link's `anchor`
+includes it (`code`: token count, digest, first token). A link without one omits the
+key, so cards for non-Rust spans are unchanged. `recheck_card` then runs the same two
+searches a notebook read runs, bytes first and tokens second, with the card's anchor
+and the existing work limits. The canonical byte form is unaffected: the digest adds
+only strings and integers.
+
+**`role` is copied, `answers` is not.** `role` is a field of the decision's own entry.
+`answers` names another entry, and following it would put a second entry's words in a
+card that promises one.
+
+**Choice A, if the owner takes it.** The requirement "Only the command line produces a
+card" would read:
+
+> The MCP `task_context` tool SHALL refuse `decision_card` with `unsupported_mode` and
+> `task export uses CLI` unless the request arrives on the terminal route. `foundry
+> task-context` SHALL answer it directly, and through `--shared-owner` or
+> `--worktree-of` after the checks every shared read makes.
+
+and the shared route's reading list in the client-setup delta would gain
+`decision_card`. The terminal route is marked by a request header that
+`shared_owner::read` adds and the server checks before the export guard. A chat model
+chooses tool arguments, never transport headers, so it cannot reach the card; an
+operator who configures a host to send the header has used the operator's own
+authority. Two things must be shown before A is built (task 2.5): that a tool handler
+on the streamable HTTP transport can read a header of its own request, and that the
+standard-input bridge does not forward the header for a bridged host. If either fails,
+A is not built.
+
+**Order.** Built after comment-only-link-changes and before
+install-rule-continuity-batch, whose chain exports and rechecks one card.
+
+
+## As built, 2026-12-06
+
+Choice A was built after both conditions of task 2.5 held in one test,
+`a_decision_card_is_taken_only_on_the_command_line`: an HTTP client that sends
+`x-foundry-route: terminal` gets the card and one that sends no header, or
+another value, is refused by the same server; and an MCP client of
+`foundry owner-stdio` is refused.
+
+Choices made in session, none a saved owner decision:
+
+- **The card computes the code digest; it does not copy a stored one.** Each
+  anchor, with its code digest when the span's tokens are certain, is read from
+  indexed bytes when the card is cut (`Anchor::cited`). A link stored before
+  code digests existed therefore still gets `code` in its card, and its recheck
+  can read `comment_only`. The spec said "when recorded"; it now says "for a
+  Rust span whose code tokens are certain".
+- **The token is compared first.** `recheck_card` reads `missing`, then
+  `recreated`, then `superseded`, `deselected`, `current`. The design listed
+  `recreated` last. Superseding or deselecting a decision does not change its
+  token, so a differing token always means the IDs now name something else,
+  and calling that `superseded` or `deselected` would describe a decision the
+  card never held.
+- **`superseded_by` is the direct successor**, the entry whose `supersedes`
+  names the card's decision, not the head of the chain.
+- **A notebook that is gone is a state.** `recheck_card` answers `missing`
+  with no `revision` instead of `not_found`, and still reports the links.
+- **The reply.** `entry_id`, `card_sha256`, `card_task_revision`, `decision`
+  and `links`, with the usual notebook header. `decision_card` adds `card` and
+  `card_sha256` to that header.
+- **An empty span** gets an anchor of length 0 with the digest of no bytes and
+  an empty head. `recheck_card` reads such a link `unchecked` when stale.
+- **Key order.** `canonical_bytes` sorts keys by UTF-16 code unit as RFC 8785
+  says, although a card's own keys are ASCII, because `recheck_card` digests
+  whatever card it is sent.
+- **Well-formed.** A card with an unknown field, changed labels or
+  limitations, more than eight links, or a link whose handle disagrees with
+  its own `path`, `start`, `end`, `file_sha32`, anchor length or the
+  workspace is refused. The digest proves a card is self-consistent, not that
+  Foundry cut it: a card is not signed.
+- **The header.** `x-foundry-route: terminal`, set by
+  `Config::connect_terminal`, which only `shared_owner::read` calls. The stdio
+  bridge and the live task host keep `connect`. The header opens
+  `decision_card` only; `export` and `export_host` stay refused over MCP on
+  every route.
+- **The chat tool's listing.** The MCP schema offers `recheck_card` and never
+  `decision_card`; the description gains one sentence for a card the operator
+  supplies.
+- **One freshness check.** A link is fresh when the indexed file is the one its
+  handle names; that is all `source_links` reports. The card reads each linked
+  file to compute its anchor, so it makes that comparison there and does not
+  also call `source_links`. A first version did both; removing the separate
+  call changed no test, and a missing or changed file still refuses the card
+  with `stale_handle`.
+- **Bodies read for a card** are not charged to `LinkSources`: a card has at
+  most eight links and a damaged source must fail the card, where link detail
+  on a read only goes `unchecked`.

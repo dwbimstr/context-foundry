@@ -123,6 +123,34 @@ bearer/API key, transplant subscription credentials or silently change existing
 provider/model settings. Refer to the gateway's exact
 [protocol and accounting contract](../specs/003-agent-retrieval-context/contracts/adapter-economics.md).
 
+### Session-start hook for Claude Code
+
+Claude Code can run a command when a session starts after a compaction or a resume.
+With a pinned task, `connect` prints a hook block that puts that notebook's saved
+view back before the next turn:
+
+```sh
+foundry connect --host claude-code --root ROOT --print-config \
+  --experimental-task-context --http-port PORT --token-env NAME --resume-task TASK
+```
+
+The output gains a `session_hook` field: a `hooks.SessionStart` entry with matcher
+`compact|resume` whose command is
+`foundry --store DIR --shared-owner session-hook --task-id TASK`. Merge it into
+Claude Code's settings by hand; Foundry prints it and never writes host settings.
+The hook reads through the shared server, so `--resume-task` is refused without
+`--experimental-task-context`, `--http-port` and `--token-env`, and for every other
+host, which keeps the instruction-based reopen. The token variable must be set in the
+environment Claude Code starts from, and the server must run with `--advertise-owner`:
+against a server that published no record, the hook's line reads `owner_unadvertised`
+and names that option. To pin another task, print again with its ID.
+To remove the hook, delete the block.
+
+The capability note says the hook's delivery is not yet observed until a dated receipt
+shows it on a named Claude Code version. The command, its limit and its failure line
+are described under
+[re-deliver the view after compaction](experimental-context.md#re-deliver-the-view-after-compaction).
+
 ### Identify the running desktop owner
 
 In the project chat, ask the Foundry `status` tool for its `workspace_id` and
@@ -219,8 +247,23 @@ endpoint metadata inside the selected store. Set the same named bearer-token
 environment variable in the terminal. `foundry --store DIR --shared-owner
 context "question"` resolves the local endpoint, verifies its store-location
 ID and uses the running owner's capabilities. Status, search, retrieve,
-diff-impact and bounded notebook reads also support this route. Local-only
-model and trace options belong on the owner.
+diff-impact and bounded notebook reads also support this route. The notebook
+reads are `list`, `render`, `find_decisions`, `peek`, `inspect`,
+`change_brief`, `review_brief`, `decision_card` and `recheck_card`; anything
+else is refused with `read operations only`. A
+[decision card](experimental-context.md#hand-one-rule-to-a-worker-as-a-card)
+is cut only here and on the direct command line, never by the MCP tool.
+Local-only model and trace options belong on the owner.
+
+A shared read needs the record the owner published. When the store holds none,
+because no server is running or the server was started without
+`--advertise-owner`, every shared read and the `owner-stdio` bridge fail with
+code `owner_unadvertised` and name that option; the store is not opened. The fix
+is in whatever starts the server: its launch command must pass
+`--advertise-owner`, which `connect --print-config` has printed in every shared
+launch command since 2026-12-03. A record that exists but is not a private
+regular file of at most 8,192 bytes for this store keeps its own refusal, and a
+store directory that does not exist reads `store_not_found`.
 
 `foundry --store DIR doctor` reports the index and store identity. For an
 advertised owner it also reads live runtime status and the listening address.

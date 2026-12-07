@@ -98,7 +98,10 @@ answer, use `clarify_proposal` on that same task with `expected_revision`,
 `author`, the operator's verbatim answer in `text` and `disposition`. An
 acceptance includes the chosen candidate's `scope_token`; dismissal omits it.
 The response acknowledges the write. Reopening returns the current impact.
-On a revision conflict or interrupted acknowledgement, reopen before retrying.
+On a revision conflict, reopen before retrying. After an interrupted
+acknowledgement the same answer may be sent again unchanged: when it equals the
+proposal's latest saved answer the reply is `outcome: existing` and nothing is
+recorded. Any other answer at an old revision is a conflict.
 Prior answers travel with the ordinary task export. Explicit task forget
 removes the proposal and its answers together.
 
@@ -156,7 +159,11 @@ The notebook command `handoff` takes a title, author, source, decision and
 expected revision. Zero creates a notebook. A current revision updates it.
 An optional question, original and source handles join the same transaction.
 A stale handle or invalid entry rolls back the whole change. Open the task
-once with `render` to recover its attributed contents.
+once with `render` to recover its attributed contents. An optional `role`
+applies to every entry the handoff saves and `answers` to its decision. An
+identical handoff whose decision, question and original are all already saved
+writes nothing and returns `outcome: existing` with the same entry IDs,
+whatever its expected revision; any difference is a conflict.
 
 The same delivery covers authenticated shared-owner CLI reads, explicit
 worktree association and moving an existing checkout, a diagnostic read,

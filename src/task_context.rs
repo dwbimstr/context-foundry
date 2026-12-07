@@ -2,12 +2,14 @@
 //! redb transaction. Task entries are not indexed or used for training. Explicit
 //! promotion uses the existing memory index; no transcript capture or host rewriting.
 use crate::store::{self, META, SOURCES};
+use crate::syntax::{CodeTokens, has_code_tokens, rust_code_tokens};
 use crate::{Control, Engine, FResult, FoundryError};
 use redb::{ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 mod capture;
+mod card;
 mod connections;
 mod governance;
 pub use connections::CitationChoice;
@@ -151,6 +153,14 @@ pub enum Command {
         author: Option<String>,
         #[serde(default)]
         supersedes: Option<String>,
+        #[serde(default)]
+        turn_id: Option<String>,
+        #[serde(default)]
+        role: Option<Role>,
+        #[serde(default)]
+        answers: Option<String>,
+        #[serde(default)]
+        closes: Option<Closure>,
     },
     Advise {
         action_key: String,
@@ -202,6 +212,18 @@ pub enum Command {
         max_request_bytes: usize,
     },
     Export {},
+    /// One current decision as a frozen card with the digest of its canonical
+    /// bytes. A read; refused where `decision_uses` is refused.
+    DecisionCard {
+        expected_revision: u64,
+        entry_id: String,
+    },
+    /// Which members of a held card changed since it was cut. A read that
+    /// returns states and handles, never the decision's words.
+    RecheckCard {
+        card: Value,
+        card_sha256: String,
+    },
     Forget {
         expected_revision: u64,
     },
@@ -243,7 +265,9 @@ impl Command {
             | Self::Peek { .. }
             | Self::Render { .. }
             | Self::ExportHost { .. }
-            | Self::Export {} => false,
+            | Self::Export {}
+            | Self::DecisionCard { .. }
+            | Self::RecheckCard { .. } => false,
         }
     }
 }
@@ -251,14 +275,36 @@ impl Command {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
-    Add { entry: Entry },
-    Select { entry_id: String, selected: bool },
-    Pin { entry_id: String, pinned: bool },
-    Fold { entry_id: String, summary: String },
-    Expand { entry_id: String },
-    Dismiss { entry_id: String },
-    Checkpoint { name: String },
-    Restore { name: String },
+    Add {
+        entry: Box<Entry>,
+    },
+    Select {
+        entry_id: String,
+        selected: bool,
+    },
+    Pin {
+        entry_id: String,
+        pinned: bool,
+    },
+    Fold {
+        entry_id: String,
+        summary: String,
+        /// Who wrote the summary; a fold without one is shown as `unrecorded`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        author: Option<String>,
+    },
+    Expand {
+        entry_id: String,
+    },
+    Dismiss {
+        entry_id: String,
+    },
+    Checkpoint {
+        name: String,
+    },
+    Restore {
+        name: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -285,6 +331,25 @@ impl Kind {
 pub enum Disposition {
     Accept,
     Dismiss,
+}
+
+/// Who spoke an entry's words, as the caller states it. Nothing verifies it,
+/// and an entry saved without one is never given one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Operator,
+    Assistant,
+    Tool,
+}
+
+/// How a non-decision entry closes the question it names: the person asked
+/// chose not to answer, or the question was dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Closure {
+    Declined,
+    Abandoned,
 }
 
 /// An exact, single-valued caller fact or constraint. Keys include any scope or
@@ -317,6 +382,16 @@ pub struct Handoff {
     pub supersedes: Option<String>,
     #[serde(default)]
     pub source_links: Vec<String>,
+    /// Applies to every entry the handoff saves.
+    #[serde(default)]
+    pub role: Option<Role>,
+    /// Applies to the decision only.
+    #[serde(default)]
+    pub answers: Option<String>,
+    /// An unverified lead, saved as its own `hypothesis` entry and never
+    /// recalled as a decision.
+    #[serde(default)]
+    pub hypothesis: Option<String>,
 }
 
 impl Handoff {
@@ -336,6 +411,14 @@ impl Handoff {
             action_key: None,
             assertions: Vec::new(),
             relies_on: None,
+            turn_id: None,
+            role: self.role,
+            answers: if kind == Kind::Decision {
+                self.answers.clone()
+            } else {
+                None
+            },
+            closes: None,
         };
         entry.id = if kind == Kind::Observation {
             entry.capture_id()
@@ -366,6 +449,17 @@ pub struct Entry {
     pub assertions: Vec<Assertion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relies_on: Option<Box<DecisionRef>>,
+    /// The client's own identity for a captured turn, such as a host message ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+    /// An earlier entry of the same notebook that this one replies to. A
+    /// decision that names a question answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closes: Option<Closure>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -373,6 +467,10 @@ struct View {
     selected: bool,
     pinned: bool,
     summary: Option<String>,
+    /// Who wrote `summary`. Absent fields are not serialized, so a view
+    /// without one keeps the bytes it had before authors were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    summary_author: Option<String>,
 }
 impl Default for View {
     fn default() -> Self {
@@ -380,6 +478,7 @@ impl Default for View {
             selected: true,
             pinned: false,
             summary: None,
+            summary_author: None,
         }
     }
 }
@@ -397,8 +496,31 @@ struct StoredEntry {
     /// Empty (written before link state existed) or one per source link, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     link_state: Vec<LinkState>,
+    /// Attributed check results reported beside a rule, oldest first. No
+    /// operation writes one yet; the shape is read, validated and listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    outcomes: Vec<OutcomeRecord>,
     view: View,
 }
+/// A caller's report of one check against the code a rule governs. Foundry
+/// neither runs the check nor verifies the digest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OutcomeRecord {
+    /// The checked span as cited; it need not be one of the rule's links.
+    handle: String,
+    anchor: Anchor,
+    check: String,
+    /// `passed`, `failed` or `not_run`.
+    result: String,
+    /// SHA-256 of the check's output; required unless the check did not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_sha256: Option<String>,
+    author: String,
+    /// The notebook revision the record was written at.
+    revision: u64,
+}
+const MAX_OUTCOMES: usize = 8;
 /// What is known about one source link beyond its citation. `Entry` keeps the
 /// handle as cited; an explicit re-confirmation is recorded here instead.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -418,6 +540,22 @@ struct Anchor {
     sha256: String,
     /// The span's first bytes, cut at a character boundary.
     head: String,
+    /// The span's code tokens, when the file is Rust and they are certain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code: Option<CodeDigest>,
+}
+/// A span's code tokens: its syntax leaves without ordinary comments and
+/// whitespace. A span whose bytes changed and whose tokens did not was edited
+/// in comments or layout only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CodeDigest {
+    count: u64,
+    /// SHA-256 over each token's length, as eight little-endian bytes, and
+    /// its text: `a b` and `ab` differ.
+    sha256: String,
+    /// The first token, cut like an anchor's head.
+    head: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -425,26 +563,92 @@ struct Confirmation {
     handle: String,
     author: String,
     revision: u64,
-    /// `identical_bytes`, `operator_selected` or `fresh_bytes`.
+    /// `identical_bytes`, `identical_tokens`, `operator_selected` or `fresh_bytes`.
     basis: String,
+}
+impl Anchor {
+    /// Whether a stored anchor could describe a real, non-empty span.
+    fn well_formed(&self) -> bool {
+        self.len != 0
+            && crate::is_lower_hex(&self.sha256, 64)
+            && !self.head.is_empty()
+            && self.head.len() <= ANCHOR_HEAD_BYTES
+            && self.head.len() as u64 <= self.len
+            && self.code.as_ref().is_none_or(|c| {
+                c.count != 0
+                    && c.count <= self.len
+                    && crate::is_lower_hex(&c.sha256, 64)
+                    && !c.head.is_empty()
+                    && c.head.len() <= ANCHOR_HEAD_BYTES
+            })
+    }
 }
 const ANCHOR_HEAD_BYTES: usize = 48;
 const MAX_CONFIRMATIONS: usize = 8;
+/// The first bytes of `text` an anchor keeps, cut at a character boundary.
+fn anchor_head(text: &str) -> &str {
+    let mut end = text.len().min(ANCHOR_HEAD_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+/// The code tokens of the files one request or write reads, by path: a file
+/// is parsed at most once.
+#[derive(Default)]
+struct TokenCache(BTreeMap<String, Option<CodeTokens>>);
+impl TokenCache {
+    fn of(&mut self, path: &str, body: &str) -> Option<&CodeTokens> {
+        self.0
+            .entry(path.to_owned())
+            .or_insert_with(|| rust_code_tokens(path, body))
+            .as_ref()
+    }
+}
+impl CodeDigest {
+    /// The digest of the non-empty run `run` of `tokens`.
+    fn of(body: &str, tokens: &CodeTokens, run: std::ops::Range<usize>) -> Self {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for index in run.clone() {
+            let (start, end) = tokens.range(index);
+            hasher.update(((end - start) as u64).to_le_bytes());
+            hasher.update(&body.as_bytes()[start..end]);
+        }
+        let (start, end) = tokens.range(run.start);
+        Self {
+            count: run.len() as u64,
+            sha256: crate::lower_hex(&hasher.finalize()),
+            head: anchor_head(&body[start..end]).to_owned(),
+        }
+    }
+}
 impl Anchor {
     /// An empty span has no bytes to find again.
     fn of(span: &str) -> Option<Self> {
         if span.is_empty() {
             return None;
         }
-        let mut end = span.len().min(ANCHOR_HEAD_BYTES);
-        while !span.is_char_boundary(end) {
-            end -= 1;
-        }
         Some(Self {
             len: span.len() as u64,
             sha256: crate::digest(span.as_bytes()),
-            head: span[..end].to_owned(),
+            head: anchor_head(span).to_owned(),
+            code: None,
         })
+    }
+    /// [`Anchor::of`] for `span` of the file at `path`, with its code digest
+    /// when the file's tokens are certain and neither edge of the span cuts one.
+    fn cited(
+        path: &str,
+        body: &str,
+        span: std::ops::Range<usize>,
+        parsed: &mut TokenCache,
+    ) -> Option<Self> {
+        let mut anchor = Self::of(&body[span.clone()])?;
+        anchor.code = parsed
+            .of(path, body)
+            .and_then(|tokens| Some(CodeDigest::of(body, tokens, tokens.within(span)?)));
+        Some(anchor)
     }
 }
 impl StoredEntry {
@@ -471,6 +675,19 @@ impl StoredEntry {
         }
         if let Some(reference) = &self.entry.relies_on {
             value["declared_relies_on"] = json!(reference);
+        }
+        // Exchange fields are reported only when saved; an absent one adds no key.
+        if let Some(turn) = &self.entry.turn_id {
+            value["turn_id"] = json!(turn);
+        }
+        if let Some(role) = self.entry.role {
+            value["role"] = json!(role);
+        }
+        if let Some(answered) = &self.entry.answers {
+            value["answers"] = json!(answered);
+        }
+        if let Some(closes) = self.entry.closes {
+            value["closes"] = json!(closes);
         }
         if let Some(digest) = &self.assertions_sha256 {
             value["assertions"] = json!(self.entry.assertions);
@@ -605,6 +822,27 @@ fn entry_valid(entry: &Entry) -> FResult<()> {
     if let Some(parent) = &entry.supersedes {
         id(parent)?;
     }
+    if let Some(turn) = &entry.turn_id {
+        if turn.is_empty() || turn.len() > 256 || turn.chars().any(char::is_control) {
+            return Err(invalid(
+                "turn_id is 1 to 256 bytes without control characters",
+            ));
+        }
+        if !entry.is_captured_source() {
+            return Err(invalid("turn_id belongs only to a captured original"));
+        }
+    }
+    if let Some(answered) = &entry.answers {
+        id(answered)?;
+        if *answered == entry.id {
+            return Err(invalid("answers names another, earlier entry"));
+        }
+    }
+    if entry.closes.is_some() && (entry.kind == Kind::Decision || entry.answers.is_none()) {
+        return Err(invalid(
+            "closes belongs to a non-decision entry whose answers names a question; a decision answers a question by naming it",
+        ));
+    }
     Ok(())
 }
 /// What `link_state` adds to its entry's encoded row; an empty one is not written.
@@ -619,6 +857,59 @@ impl Task {
         self.entries
             .iter()
             .any(|e| e.entry.supersedes.as_deref() == Some(id))
+    }
+    /// The first wording of the question `id` names, or `None` when `id` is
+    /// not a question. A reworded question keeps this one identity.
+    fn question_root(&self, id: &str) -> Option<&str> {
+        let mut at = self.entries.iter().find(|e| e.entry.id == id)?;
+        if at.entry.kind != Kind::Question {
+            return None;
+        }
+        // Supersession names an earlier entry of the same kind, so this ends.
+        while let Some(parent) = &at.entry.supersedes {
+            at = self.entries.iter().find(|e| e.entry.id == *parent)?;
+        }
+        Some(&at.entry.id)
+    }
+    /// The current entry that closes the question with first wording `root`:
+    /// a decision that names any wording of it, or a non-decision with
+    /// `closes`. Derived from current entries on every read, so a restored
+    /// view can neither close nor reopen a question.
+    fn question_closer(&self, root: &str) -> Option<&StoredEntry> {
+        self.entries.iter().find(|e| {
+            (e.entry.kind == Kind::Decision || e.entry.closes.is_some())
+                && !self.superseded(&e.entry.id)
+                && e.entry
+                    .answers
+                    .as_deref()
+                    .and_then(|named| self.question_root(named))
+                    == Some(root)
+        })
+    }
+    /// `question_state`, `question_id` when the question was reworded, and the
+    /// closing entry, for a question row.
+    fn with_question_state(&self, item: &StoredEntry, mut value: Value) -> Value {
+        let Some(root) = self.question_root(&item.entry.id) else {
+            return value;
+        };
+        if root != item.entry.id {
+            value["question_id"] = json!(root);
+        }
+        let closer = self.question_closer(root);
+        value["question_state"] = json!(match closer.map(|c| c.entry.closes) {
+            None => "open",
+            Some(None) => "answered",
+            Some(Some(Closure::Declined)) => "declined",
+            Some(Some(Closure::Abandoned)) => "abandoned",
+        });
+        if let Some(closer) = closer {
+            let mut by = json!({"entry_id":closer.entry.id,"author":closer.entry.author});
+            if let Some(role) = closer.entry.role {
+                by["role"] = json!(role);
+            }
+            value["closed_by"] = by;
+        }
+        value
     }
     /// Keys on which shown entries assert values that cannot all hold: two
     /// different `equals`, or `equals` and `not_equals` of one value. Each row
@@ -676,13 +967,8 @@ impl Task {
         }
         let mut confirmed = false;
         for state in &item.link_state {
-            if state.anchor.as_ref().is_some_and(|a| {
-                a.len == 0
-                    || !crate::is_lower_hex(&a.sha256, 64)
-                    || a.head.is_empty()
-                    || a.head.len() > ANCHOR_HEAD_BYTES
-                    || a.head.len() as u64 > a.len
-            }) || state.confirmed.len() > MAX_CONFIRMATIONS
+            if state.anchor.as_ref().is_some_and(|a| !a.well_formed())
+                || state.confirmed.len() > MAX_CONFIRMATIONS
             {
                 return Err(bad());
             }
@@ -694,7 +980,10 @@ impl Task {
                     || c.revision > self.revision
                     || !matches!(
                         c.basis.as_str(),
-                        "identical_bytes" | "operator_selected" | "fresh_bytes"
+                        "identical_bytes"
+                            | "identical_tokens"
+                            | "operator_selected"
+                            | "fresh_bytes"
                     )
                 {
                     return Err(bad());
@@ -708,9 +997,50 @@ impl Task {
         }
         Ok(())
     }
+    /// Stored outcome records are refused unless each could have been written
+    /// beside this entry: a rule, at most eight, oldest first, each with an
+    /// attributed result at a revision the notebook has reached.
+    fn outcomes_valid(&self, item: &StoredEntry) -> FResult<()> {
+        let bad = || invalid("invalid outcome record");
+        if item.outcomes.is_empty() {
+            return Ok(());
+        }
+        if !matches!(
+            item.entry.kind,
+            Kind::Decision | Kind::Constraint | Kind::Requirement
+        ) || item.outcomes.len() > MAX_OUTCOMES
+        {
+            return Err(bad());
+        }
+        let mut earlier = 0;
+        for o in &item.outcomes {
+            let measured = match o.result.as_str() {
+                "passed" | "failed" => true,
+                "not_run" => false,
+                _ => return Err(bad()),
+            };
+            if text(&o.author, 256).is_err()
+                || text(&o.check, 128).is_err()
+                || (measured && o.output_sha256.is_none())
+                || o.output_sha256
+                    .as_ref()
+                    .is_some_and(|d| !crate::is_lower_hex(d, 64))
+                || !o.anchor.well_formed()
+                || store::HandleRef::parse(&o.handle)
+                    .map_or(true, |h| h.ws16 != self.workspace_id[..16])
+                || o.revision <= earlier
+                || o.revision > self.revision
+            {
+                return Err(bad());
+            }
+            earlier = o.revision;
+        }
+        Ok(())
+    }
     /// Anchor the links of earlier entries that have no anchor yet, as in a
-    /// notebook written before anchors existed. Only a link that is fresh in
-    /// this write transaction is anchored; captured originals are left alone.
+    /// notebook written before anchors existed, and give a Rust link's anchor
+    /// the code digest it lacks. Only a link that is fresh in this write
+    /// transaction is described; captured originals are left alone.
     /// `room` is what the encoded record may still grow by: an anchor that
     /// does not fit ends the pass, so a nearly full notebook keeps the ones
     /// that did and reconstructs at most one source for nothing.
@@ -723,23 +1053,43 @@ impl Task {
         // Each anchor reconstructs one source of up to 2 MiB; later writes continue.
         let mut budget = 32;
         let mut changed = false;
+        let mut parsed = TokenCache::default();
         'entries: for item in &mut self.entries[..earlier] {
             let links = item.entry.source_links.len();
-            if (0..links).all(|i| item.link_anchor(i).is_some()) || item.entry.is_captured_source()
-            {
+            if item.entry.is_captured_source() {
                 continue;
             }
+            // A link is described when it has no anchor, or when its anchor
+            // lacks the code digest a Rust file can give it.
+            let wanted = |item: &StoredEntry, i: usize, handle: &str| -> FResult<bool> {
+                Ok(match item.link_anchor(i) {
+                    None => true,
+                    Some(anchor) => {
+                        anchor.code.is_none()
+                            && has_code_tokens(&store::HandleRef::parse(handle)?.path)
+                    }
+                })
+            };
             let handles: Vec<String> = item.link_handles().map(str::to_owned).collect();
             for (i, handle) in handles.iter().enumerate() {
                 if budget == 0 {
                     break 'entries;
                 }
-                if item.link_anchor(i).is_some() {
+                if !wanted(item, i, handle)? {
                     continue;
                 }
+                let known = item.link_anchor(i).cloned();
                 // The file digest is compared before any chunk is read.
                 let anchor = match store::verified_link_span(tx, &self.workspace_id, handle) {
-                    Ok((body, span)) => Anchor::of(&body[span]),
+                    Ok((body, span)) => {
+                        // A span that stays uncertain is read again by each
+                        // write, so the read counts whether or not it helps.
+                        if known.is_some() {
+                            budget -= 1;
+                        }
+                        let path = store::HandleRef::parse(handle)?.path;
+                        Anchor::cited(&path, &body, span, &mut parsed)
+                    }
                     Err(
                         FoundryError::StaleHandle
                         | FoundryError::NotFound
@@ -748,6 +1098,13 @@ impl Task {
                     ) => None,
                     Err(error) => return Err(error),
                 };
+                // A code digest is added only to the anchor of the same bytes.
+                let anchor = anchor.filter(|found| {
+                    known.as_ref().is_none_or(|known| {
+                        found.code.is_some()
+                            && (found.len, &found.sha256) == (known.len, &known.sha256)
+                    })
+                });
                 if anchor.is_none() {
                     continue;
                 }
@@ -759,7 +1116,9 @@ impl Task {
                     break 'entries;
                 }
                 room -= cost;
-                budget -= 1;
+                if known.is_none() {
+                    budget -= 1;
+                }
                 item.link_state = state;
                 changed = true;
             }
@@ -768,7 +1127,8 @@ impl Task {
     }
     /// The explicit, attributed edit that makes a link whose file changed
     /// fresh again. `Entry` keeps the citation; the confirmed handle and its
-    /// author go to `link_state`. Bytes found intact exactly once are followed;
+    /// author go to `link_state`. Bytes found intact exactly once are followed,
+    /// and so is code found unchanged exactly once apart from its comments;
     /// anything else needs the operator's own `to`. Returns the link for the
     /// reply and whether the notebook changed.
     fn reconfirm_link(
@@ -824,7 +1184,8 @@ impl Task {
                 ));
             }
             link["handle"] = json!(previous);
-            let anchor = Anchor::of(&body[span.clone()]);
+            let path = store::HandleRef::parse(&previous)?.path;
+            let anchor = Anchor::cited(&path, &body, span.clone(), &mut TokenCache::default());
             if item.link_anchor(i).is_some() || anchor.is_none() {
                 return Ok((link, false));
             }
@@ -844,24 +1205,36 @@ impl Task {
                 // A damaged source cannot be searched; `to` may still name other bytes.
                 Err(FoundryError::CorruptSource(_)) => "unchecked",
                 Err(error) => return Err(error),
-                Ok(Some((source, body))) => match locate_anchor(&body, anchor) {
-                    Located::Moved(at) => {
-                        moved = Some(relocated(&cited, &source, &body, at, anchor).0);
-                        "moved"
+                Ok(Some((meta, body))) => {
+                    let mut source = LinkedSource {
+                        meta,
+                        body,
+                        tokens: None,
+                    };
+                    let located = source.locate(&cited.path, anchor);
+                    if let Some((bytes, range)) = located.place(anchor) {
+                        let basis = match bytes {
+                            "moved" => "identical_bytes",
+                            _ => "identical_tokens",
+                        };
+                        let found = relocated(&cited, &source.meta, &source.body, range).0;
+                        moved = Some((found, basis));
                     }
-                    Located::Repeated => "repeated",
-                    Located::Changed => "changed",
-                    Located::Unchecked => "unchecked",
-                },
+                    located.bytes()
+                }
             },
         };
         let (new, basis) = match (moved, to) {
-            (Some(found), Some(to)) if to != found => {
+            (Some((found, basis)), Some(to)) if to != found => {
+                let what = match basis {
+                    "identical_bytes" => "the linked bytes moved intact to",
+                    _ => "the linked code is unchanged apart from comments at",
+                };
                 return Err(invalid(&format!(
-                    "the linked bytes moved intact to {found}; omit `to` or pass that handle"
+                    "{what} {found}; omit `to` or pass that handle"
                 )));
             }
-            (Some(found), _) => (found, "identical_bytes"),
+            (Some(found), _) => found,
             (None, Some(to)) => (to.to_owned(), "operator_selected"),
             (None, None) => {
                 return Err(invalid(&format!(
@@ -873,9 +1246,12 @@ impl Task {
         let (body, span) = store::verified_link_span(tx, &workspace, &new)?;
         item.link_state.resize_with(links, LinkState::default);
         let state = &mut item.link_state[i];
-        if basis == "operator_selected" {
+        // Followed bytes are the anchored ones; any other basis records the new span.
+        if basis != "identical_bytes" {
+            let path = store::HandleRef::parse(&new)?.path;
             state.anchor = Some(
-                Anchor::of(&body[span.clone()]).ok_or_else(|| invalid("`to` names no bytes"))?,
+                Anchor::cited(&path, &body, span.clone(), &mut TokenCache::default())
+                    .ok_or_else(|| invalid("`to` names no bytes"))?,
             );
         }
         // The citation itself stays in `Entry`, so the oldest confirmation can go.
@@ -924,6 +1300,7 @@ impl Task {
                 }
             }
             self.link_state_valid(item)?;
+            self.outcomes_valid(item)?;
             if seen.contains_key(e.id.as_str())
                 || item.sha256 != crate::digest(e.text.as_bytes())
                 || item.assertions_sha256 != assertions_digest(&e.assertions)?
@@ -938,6 +1315,16 @@ impl Task {
                     "supersession must name an earlier, unsuperseded entry of the same kind",
                 ));
             }
+            if let Some(answered) = &e.answers {
+                let Some(kind) = seen.get(answered.as_str()) else {
+                    return Err(invalid(
+                        "answers names an entry already in the notebook or added earlier in the batch",
+                    ));
+                };
+                if e.closes.is_some() && *kind != Kind::Question {
+                    return Err(invalid("closes requires answers to name a question"));
+                }
+            }
             seen.insert(&e.id, e.kind);
             validate_view(&item.view)?;
             if e.kind.protected()
@@ -946,6 +1333,17 @@ impl Task {
                 return Err(invalid(
                     "requirements and constraints must stay selected, pinned and expanded",
                 ));
+            }
+        }
+        let mut closed = BTreeSet::new();
+        for item in &self.entries {
+            let e = &item.entry;
+            if (e.kind == Kind::Decision || e.closes.is_some())
+                && !superseded.contains(e.id.as_str())
+                && let Some(root) = e.answers.as_deref().and_then(|q| self.question_root(q))
+                && !closed.insert(root)
+            {
+                return Err(invalid("a question has two current closing entries"));
             }
         }
         for entry_id in &self.dismissed {
@@ -998,17 +1396,36 @@ impl Task {
                     let old = self.entry_mut(parent)?;
                     if old.entry.kind != entry.kind {
                         return Err(invalid(
-                            "supersedes requires the same entry kind. To answer a question, add the decision and select the original question with selected:false in the same apply.",
+                            "supersedes requires the same entry kind. To answer a question, add a decision whose answers names it.",
+                        ));
+                    }
+                    if entry.kind == Kind::Question
+                        && let Some(root) = self.question_root(parent)
+                        && self.question_closer(root).is_some()
+                    {
+                        return Err(invalid(
+                            "an answered, declined or abandoned question cannot be reworded; ask a new question",
                         ));
                     }
                 }
+                if (entry.kind == Kind::Decision || entry.closes.is_some())
+                    && let Some(root) = entry.answers.as_deref().and_then(|q| self.question_root(q))
+                    && let Some(closer) = self.question_closer(root)
+                    && entry.supersedes.as_deref() != Some(closer.entry.id.as_str())
+                {
+                    return Err(FoundryError::Conflict(format!(
+                        "question {root} is already closed by {}; supersede that entry to correct it",
+                        closer.entry.id
+                    )));
+                }
                 self.entries.push(StoredEntry {
-                    entry: entry.clone(),
+                    entry: (**entry).clone(),
                     decision_revision: None,
                     capture_revision: None,
                     sha256: crate::digest(entry.text.as_bytes()),
                     assertions_sha256: assertions_digest(&entry.assertions)?,
                     link_state: Vec::new(),
+                    outcomes: Vec::new(),
                     view: View {
                         pinned: entry.kind.protected(),
                         ..View::default()
@@ -1031,12 +1448,20 @@ impl Task {
                     item.view.selected = true;
                 }
             }
-            Edit::Fold { entry_id, summary } => {
+            Edit::Fold {
+                entry_id,
+                summary,
+                author,
+            } => {
                 text(summary, 2048)?;
-                self.entry_mut(entry_id)?.view.summary = Some(summary.clone());
+                let view = &mut self.entry_mut(entry_id)?.view;
+                view.summary = Some(summary.clone());
+                view.summary_author = author.clone();
             }
             Edit::Expand { entry_id } => {
-                self.entry_mut(entry_id)?.view.summary = None;
+                let view = &mut self.entry_mut(entry_id)?.view;
+                view.summary = None;
+                view.summary_author = None;
             }
             Edit::Checkpoint { name } => {
                 id(name)?;
@@ -1068,6 +1493,14 @@ impl Task {
         self.valid()
     }
 }
+/// The reply field naming the entry a handoff saved of this kind.
+fn handoff_reply_key(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Decision => "decision_entry_id",
+        Kind::Hypothesis => "hypothesis_entry_id",
+        _ => "question_entry_id",
+    }
+}
 fn validate_view(view: &View) -> FResult<()> {
     if view.pinned && !view.selected {
         return Err(invalid("a pinned entry cannot be deselected"));
@@ -1075,7 +1508,102 @@ fn validate_view(view: &View) -> FResult<()> {
     if let Some(summary) = &view.summary {
         text(summary, 2048)?;
     }
+    if let Some(author) = &view.summary_author {
+        text(author, 256)?;
+        if view.summary.is_none() {
+            return Err(invalid("a summary author needs a summary"));
+        }
+    }
     Ok(())
+}
+
+/// Words whose loss changes what a rule permits.
+const KEY_WORDS: [&str; 13] = [
+    "never",
+    "not",
+    "no",
+    "none",
+    "must",
+    "shall",
+    "cannot",
+    "only",
+    "except",
+    "unless",
+    "without",
+    "required",
+    "forbidden",
+];
+/// A folded row lists at most this many dropped tokens, each at most this long.
+const DROPPED_TOKENS: usize = 16;
+const DROPPED_TOKEN_BYTES: usize = 128;
+
+/// The key tokens of `original` that `summary` lacks, in order of first
+/// appearance, and how many more were not listed. Key tokens are the fixed
+/// [`KEY_WORDS`], matched as whole words whatever their case, and path-like
+/// tokens, matched exactly: a backticked span, or a word holding `/`, or `.`
+/// or `_` between letters or digits. Nothing else decides what is key.
+/// Adapted from searchsim-org/cikm26-knowledge-triage `a6ceb01a33`
+/// `knowledge_triage/preservation.py` `constraint_key_tokens`, which also
+/// counts capitalised and long words and answers only yes or no.
+fn dropped_key_tokens(original: &str, summary: &str) -> (Vec<String>, usize) {
+    let kept_words: BTreeSet<String> = summary
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let path_like = |token: &str| {
+        token.contains('/')
+            || token.char_indices().any(|(at, c)| {
+                (c == '.' || c == '_')
+                    && token[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(char::is_alphanumeric)
+                    && token[at + c.len_utf8()..]
+                        .chars()
+                        .next()
+                        .is_some_and(char::is_alphanumeric)
+            })
+    };
+    let mut seen = BTreeSet::new();
+    let (mut dropped, mut omitted) = (Vec::new(), 0);
+    let mut note = |token: &str, lost: bool| {
+        if lost && seen.insert(token.to_owned()) {
+            if dropped.len() < DROPPED_TOKENS && token.len() <= DROPPED_TOKEN_BYTES {
+                dropped.push(token.to_owned());
+            } else {
+                omitted += 1;
+            }
+        }
+    };
+    // A piece between two backticks is a span; the rest is ordinary prose,
+    // and so is whatever follows a backtick that is never closed.
+    let pieces: Vec<&str> = original.split('`').collect();
+    for (index, piece) in pieces.iter().enumerate() {
+        if index % 2 == 1 && index + 1 < pieces.len() {
+            let span = piece.trim();
+            if !span.is_empty() {
+                note(span, !summary.contains(span));
+            }
+            continue;
+        }
+        for raw in piece.split_whitespace() {
+            let token = raw
+                .trim_start_matches(['(', '[', '{', '"', '\''])
+                .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'']);
+            if path_like(token) {
+                note(token, !summary.contains(token));
+                continue;
+            }
+            for word in token.split(|c: char| !c.is_alphanumeric()) {
+                let word = word.to_lowercase();
+                if KEY_WORDS.contains(&word.as_str()) {
+                    note(&word, !kept_words.contains(&word));
+                }
+            }
+        }
+    }
+    (dropped, omitted)
 }
 fn decode(raw: &str, task_id: &str, workspace_id: &str) -> FResult<Task> {
     if raw.len() > MAX_RECORD_BYTES {
@@ -1146,12 +1674,14 @@ fn anchored_links(
     workspace: &str,
     links: &[String],
 ) -> FResult<Vec<LinkState>> {
+    let mut parsed = TokenCache::default();
     let states = links
         .iter()
         .map(|handle| {
             let (body, span) = store::verified_link_span(tx, workspace, handle)?;
+            let path = store::HandleRef::parse(handle)?.path;
             Ok(LinkState {
-                anchor: Anchor::of(&body[span]),
+                anchor: Anchor::cited(&path, &body, span, &mut parsed),
                 confirmed: Vec::new(),
             })
         })
@@ -1167,17 +1697,42 @@ fn anchored_links(
 enum Located {
     /// The only place the anchored bytes occur, which may be where they were cited.
     Moved(usize),
+    /// The anchored bytes are gone and their code tokens occur exactly once,
+    /// from the first to the last byte of this range.
+    CommentOnly(std::ops::Range<usize>),
     Repeated,
     Changed,
     /// The search stopped at its work cap before it could decide.
     Unchecked,
 }
+impl Located {
+    /// The `bytes` state a stale link reports.
+    fn bytes(&self) -> &'static str {
+        match self {
+            Self::Moved(_) => "moved",
+            Self::CommentOnly(_) => "comment_only",
+            Self::Repeated => "repeated",
+            Self::Changed => "changed",
+            Self::Unchecked => "unchecked",
+        }
+    }
+    /// Where the linked code is now, for the two states that found it once.
+    fn place(&self, anchor: &Anchor) -> Option<(&'static str, std::ops::Range<usize>)> {
+        match self {
+            Self::Moved(at) => Some((self.bytes(), *at..*at + anchor.len as usize)),
+            Self::CommentOnly(range) => Some((self.bytes(), range.clone())),
+            _ => None,
+        }
+    }
+}
+/// Candidate positions one search tries before it stops undecided.
+const MAX_HEAD_HITS: usize = 4096;
+/// Bytes one search hashes before it stops undecided.
+const MAX_HASHED_BYTES: usize = 8 * 1024 * 1024;
 
 /// Find an anchor's bytes in the current body. Repeated bytes are never
 /// guessed, and only bytes with the anchored digest count as found.
 fn locate_anchor(body: &str, anchor: &Anchor) -> Located {
-    const MAX_HEAD_HITS: usize = 4096;
-    const MAX_HASHED_BYTES: usize = 8 * 1024 * 1024;
     let len = usize::try_from(anchor.len).unwrap_or(usize::MAX);
     if len == 0 || anchor.head.is_empty() || anchor.head.len() > len {
         return Located::Unchecked;
@@ -1206,6 +1761,40 @@ fn locate_anchor(body: &str, anchor: &Anchor) -> Located {
         }
     }
     found.map_or(Located::Changed, Located::Moved)
+}
+
+/// Find the one run of code tokens with the recorded digest: the bytes from
+/// its first to its last token. `None` for no such run, for more than one,
+/// and for a search that reached the limits of [`locate_anchor`]; none of
+/// those says that only comments changed.
+fn locate_code(
+    body: &str,
+    tokens: &CodeTokens,
+    code: &CodeDigest,
+) -> Option<std::ops::Range<usize>> {
+    let count = usize::try_from(code.count)
+        .ok()
+        .filter(|count| *count > 0)?;
+    let (mut found, mut hits, mut hashed) = (None, 0usize, 0usize);
+    for first in 0..(tokens.len() + 1).saturating_sub(count) {
+        let (start, end) = tokens.range(first);
+        if anchor_head(&body[start..end]) != code.head {
+            continue;
+        }
+        let last = tokens.range(first + count - 1).1;
+        hits += 1;
+        hashed += last - start;
+        if hits > MAX_HEAD_HITS || hashed > MAX_HASHED_BYTES {
+            return None;
+        }
+        if CodeDigest::of(body, tokens, first..first + count).sha256 == code.sha256 {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(start..last);
+        }
+    }
+    found
 }
 
 /// The cheap freshness of each effective link: `handle` and `status` only,
@@ -1238,9 +1827,31 @@ fn source_links(tx: &redb::ReadTransaction, item: &StoredEntry) -> FResult<Vec<V
 /// reconstructs and hashes a whole file on every call.
 #[derive(Default)]
 struct LinkSources {
-    bodies: BTreeMap<String, Option<(store::SourceMeta, String)>>,
+    bodies: BTreeMap<String, Option<LinkedSource>>,
     bytes: usize,
     located: usize,
+}
+/// One linked file as indexed now, and its code tokens once a link needs them.
+struct LinkedSource {
+    meta: store::SourceMeta,
+    body: String,
+    /// Parsed at most once, and only after a byte search found nothing.
+    tokens: Option<Option<CodeTokens>>,
+}
+impl LinkedSource {
+    /// [`locate_anchor`]; bytes that are gone are then looked for as
+    /// unchanged code. The byte search keeps its meaning and runs first.
+    fn locate(&mut self, path: &str, anchor: &Anchor) -> Located {
+        let located = locate_anchor(&self.body, anchor);
+        let (Located::Changed, Some(code)) = (&located, &anchor.code) else {
+            return located;
+        };
+        self.tokens
+            .get_or_insert_with(|| rust_code_tokens(path, &self.body))
+            .as_ref()
+            .and_then(|tokens| locate_code(&self.body, tokens, code))
+            .map_or(Located::Changed, Located::CommentOnly)
+    }
 }
 impl LinkSources {
     /// Bodies read per request. A link into a file past this stays unchecked.
@@ -1251,7 +1862,7 @@ impl LinkSources {
         &mut self,
         tx: &redb::ReadTransaction,
         path: &str,
-    ) -> FResult<Option<&(store::SourceMeta, String)>> {
+    ) -> FResult<Option<&mut LinkedSource>> {
         if !self.bodies.contains_key(path) {
             let read = if self.bytes < Self::BYTES {
                 match crate::boundary::source_in(tx, path) {
@@ -1264,9 +1875,14 @@ impl LinkSources {
                 None
             };
             self.bytes += read.as_ref().map_or(0, |(_, body)| body.len());
+            let read = read.map(|(meta, body)| LinkedSource {
+                meta,
+                body,
+                tokens: None,
+            });
             self.bodies.insert(path.to_owned(), read);
         }
-        Ok(self.bodies[path].as_ref())
+        Ok(self.bodies.get_mut(path).and_then(Option::as_mut))
     }
 }
 
@@ -1285,17 +1901,16 @@ fn line_range(body: &str, start: usize, end: usize) -> String {
     )
 }
 
-/// Where anchored bytes found at `at` are in the file as indexed now: their
-/// handle at its hash, and their lines. The cited version of the file is no
-/// longer stored, so the lines it was cited at are not known.
+/// Where linked code found at `found` is in the file as indexed now: its
+/// handle at the file's hash, and its lines. The cited version of the file is
+/// no longer stored, so the lines it was cited at are not known.
 fn relocated(
     cited: &store::HandleRef,
     source: &store::SourceMeta,
     body: &str,
-    at: usize,
-    anchor: &Anchor,
+    found: std::ops::Range<usize>,
 ) -> (String, Value) {
-    let end = at + anchor.len as usize;
+    let (at, end) = (found.start, found.end);
     let handle = store::HandleRef {
         path: cited.path.clone(),
         start: at as u64,
@@ -1328,17 +1943,16 @@ fn located_links(
                     let cited = store::HandleRef::parse(handle)?;
                     match sources.body(tx, &cited.path)? {
                         None => "unchecked",
-                        Some((source, body)) => match locate_anchor(body, anchor) {
-                            Located::Moved(at) => {
-                                let (current, lines) = relocated(&cited, source, body, at, anchor);
+                        Some(source) => {
+                            let located = source.locate(&cited.path, anchor);
+                            if let Some((_, range)) = located.place(anchor) {
+                                let (current, lines) =
+                                    relocated(&cited, &source.meta, &source.body, range);
                                 link["current_handle"] = json!(current);
                                 link["lines"] = lines;
-                                "moved"
                             }
-                            Located::Repeated => "repeated",
-                            Located::Changed => "changed",
-                            Located::Unchecked => "unchecked",
-                        },
+                            located.bytes()
+                        }
                     }
                 }
             };
@@ -1400,6 +2014,22 @@ fn render_view(
             if let Some(previous) = &e.entry.supersedes {
                 value["supersedes"] = json!(previous);
             }
+            // The excision receipt: what the summary stands for, who wrote it
+            // and which key tokens of the saved original it lacks. Compared
+            // with the saved text on every render, so a loss cannot compound.
+            if representation == "caller_summary"
+                && let Some(summary) = &e.view.summary
+            {
+                let (dropped, omitted) = dropped_key_tokens(&e.entry.text, summary);
+                value["original_bytes"] = json!(e.entry.text.len());
+                value["summary_author"] =
+                    json!(e.view.summary_author.as_deref().unwrap_or("unrecorded"));
+                value["dropped_key_tokens"] = json!(dropped);
+                if omitted > 0 {
+                    value["dropped_key_tokens_omitted"] = json!(omitted);
+                }
+            }
+            value = task.with_question_state(e, value);
             if let Some(reference) = &e.entry.relies_on {
                 connections::relies_on_status(tx, &task.workspace_id, &mut owners, reference, &mut value)?;
             }
@@ -1601,6 +2231,24 @@ impl Engine {
             return self.list_tasks(&request.workspace_id, after_id.as_deref(), control);
         }
         id(&request.task_id)?;
+        if let Command::RecheckCard { card, card_sha256 } = &request.command {
+            // A card outlives its notebook: one that is gone is a state, not an error.
+            let tx = self.db.begin_read()?;
+            let task = tx
+                .open_table(TASKS)?
+                .get(request.task_id.as_str())?
+                .map(|raw| decode(raw.value(), &request.task_id, &request.workspace_id))
+                .transpose()?;
+            return card::recheck(
+                &tx,
+                &request.workspace_id,
+                &request.task_id,
+                task.as_ref(),
+                card,
+                card_sha256,
+                control,
+            );
+        }
         match &request.command {
             Command::Create { .. }
             | Command::Handoff(_)
@@ -1772,7 +2420,15 @@ impl Engine {
                                     }
                                     Kind::RejectedAttempt if relevant => "related_failed_attempt",
                                     Kind::Work if *finishing => "open_work",
-                                    Kind::Question if *finishing => "open_question",
+                                    Kind::Question
+                                        if *finishing
+                                            && task
+                                                .question_root(&item.entry.id)
+                                                .and_then(|root| task.question_closer(root))
+                                                .is_none() =>
+                                    {
+                                        "open_question"
+                                    }
                                     Kind::Requirement if *finishing => "requirement_check",
                                     _ => continue,
                                 }
@@ -1888,7 +2544,13 @@ impl Engine {
                         result["title"] = json!(task.title);
                         result["checkpoints"] = json!(task.checkpoints.keys().collect::<Vec<_>>());
                         let mut sources = LinkSources::default();
-                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> { Ok(e.with_assertions(json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view}))) }).collect::<FResult<_>>()?);
+                        result["entries"] = Value::Array(task.entries.iter().map(|e| -> FResult<Value> {
+                            let mut listed = json!({"id":e.entry.id,"kind":e.entry.kind,"author":e.entry.author,"provenance":e.entry.provenance,"bytes":e.entry.text.len(),"sha256":e.sha256,"source_links":link_history(e, located_links(&tx, e, &mut sources)?),"supersedes":e.entry.supersedes,"action_key":e.entry.action_key,"historical":task.superseded(&e.entry.id),"view":e.view});
+                            if !e.outcomes.is_empty() {
+                                listed["outcomes"] = json!(e.outcomes);
+                            }
+                            Ok(task.with_question_state(e, e.with_assertions(listed)))
+                        }).collect::<FResult<_>>()?);
                     }
                     Command::Peek {
                         entry_id,
@@ -1971,6 +2633,19 @@ impl Engine {
                     Command::Export {} => {
                         result["record"] = serde_json::to_value(&task)?;
                     }
+                    Command::DecisionCard {
+                        expected_revision,
+                        entry_id,
+                    } => {
+                        if task.revision != *expected_revision {
+                            return Err(FoundryError::Conflict(
+                                "decision task revision changed; inspect before continuing".into(),
+                            ));
+                        }
+                        let (card, digest) = task.decision_card(&tx, entry_id, control)?;
+                        result["card"] = card;
+                        result["card_sha256"] = json!(digest);
+                    }
                     _ => unreachable!(),
                 }
                 control.check()?;
@@ -1996,11 +2671,16 @@ impl Engine {
         };
         let handoff_edits = handoff.map(|h| {
             let mut edits = vec![Edit::Add {
-                entry: h.entry(Kind::Decision, &h.decision),
+                entry: Box::new(h.entry(Kind::Decision, &h.decision)),
             }];
             if let Some(words) = &h.question {
                 edits.push(Edit::Add {
-                    entry: h.entry(Kind::Question, words),
+                    entry: Box::new(h.entry(Kind::Question, words)),
+                })
+            }
+            if let Some(words) = &h.hypothesis {
+                edits.push(Edit::Add {
+                    entry: Box::new(h.entry(Kind::Hypothesis, words)),
                 })
             }
             edits
@@ -2019,6 +2699,36 @@ impl Engine {
                 .get(request.task_id.as_str())?
                 .map(|v| decode(v.value(), &request.task_id, &request.workspace_id))
                 .transpose()?;
+            // A handoff whose every entry is already saved, identical, is a
+            // retry after a lost acknowledgement: answer it and write nothing.
+            if let (Some(task), Some(h), Some(edits)) = (&previous, handoff, &handoff_edits)
+                && h.title == task.title
+            {
+                let saved = |entry: &Entry| task.entries.iter().find(|e| e.entry == *entry);
+                let added = || {
+                    edits.iter().filter_map(|edit| match edit {
+                        Edit::Add { entry } => Some(entry),
+                        _ => None,
+                    })
+                };
+                if added().all(|entry| saved(entry).is_some())
+                    && capture.as_ref().is_none_or(|entry| saved(entry).is_some())
+                {
+                    let mut result = json!({"task_id":task.task_id,"revision":task.revision,"outcome":"existing"});
+                    for entry in added() {
+                        if entry.kind == Kind::Decision {
+                            result["historical"] = json!(task.superseded(&entry.id));
+                        }
+                        result[handoff_reply_key(entry.kind)] = json!(entry.id);
+                    }
+                    if let Some(original) = capture.as_ref().and_then(saved) {
+                        result["entry_id"] = json!(original.entry.id);
+                        result["sha256"] = json!(original.sha256);
+                        result["capture_revision"] = json!(original.capture_revision.unwrap_or(0));
+                    }
+                    return Ok(result);
+                }
+            }
             if let (Some(task), Some(entry)) = (&previous, &capture)
                 && let Some(existing) = task.entries.iter().find(|e| e.entry.id == entry.id)
             {
@@ -2031,6 +2741,23 @@ impl Engine {
                         "historical":task.superseded(&entry.id),"capture_revision":existing.capture_revision.unwrap_or(0)}));
                 }
                 capture = None;
+            }
+            // One turn ID holds one text: other words under it are a correction
+            // and must name the capture they replace.
+            if let (Some(task), Some(entry)) = (&previous, &capture)
+                && let Some(turn) = &entry.turn_id
+                && let Some(held) = task.entries.iter().find(|e| {
+                    e.entry.turn_id.as_ref() == Some(turn)
+                        && e.entry.text != entry.text
+                        && e.entry.is_captured_source()
+                        && !task.superseded(&e.entry.id)
+                        && entry.supersedes.as_deref() != Some(e.entry.id.as_str())
+                })
+            {
+                return Err(FoundryError::Conflict(format!(
+                    "turn_id is already held by {} with other text; name it in supersedes to correct it",
+                    held.entry.id
+                )));
             }
             if previous.as_ref().is_some_and(|t| t.proposal.is_some())
                 && !matches!(
@@ -2140,6 +2867,15 @@ impl Engine {
                     Some(task),
                 ) => {
                     if task.revision != *expected_revision {
+                        // A stale revision with the latest saved answer, exactly,
+                        // is a retry after a lost acknowledgement.
+                        if let Command::ClarifyProposal { answer, .. } = &request.command
+                            && task.latest_answer_is(answer)
+                        {
+                            return Ok(
+                                json!({"task_id":task.task_id,"revision":task.revision,"outcome":"existing"}),
+                            );
+                        }
                         return Err(FoundryError::Conflict(
                             "task revision changed; inspect and retry".into(),
                         ));
@@ -2178,7 +2914,9 @@ impl Engine {
                 }
                 let link_state = anchored_links(&tx, &request.workspace_id, &entry.source_links)?;
                 let excerpt = capture::excerpt(&entry.text).map(str::to_owned);
-                task.edit(&Edit::Add { entry })?;
+                task.edit(&Edit::Add {
+                    entry: Box::new(entry),
+                })?;
                 let added = task.entries.last_mut().expect("just added capture");
                 added.link_state = link_state;
                 if let Some(excerpt) = excerpt {
@@ -2261,8 +2999,14 @@ impl Engine {
                     action_key: None,
                     assertions: Vec::new(),
                     relies_on: None,
+                    turn_id: None,
+                    role: None,
+                    answers: None,
+                    closes: None,
                 };
-                task.edit(&Edit::Add { entry })?;
+                task.edit(&Edit::Add {
+                    entry: Box::new(entry),
+                })?;
                 archived = Some((entry_id, memory_id, memory_revision));
             }
             let mut promoted = None;
@@ -2438,12 +3182,7 @@ impl Engine {
             if let Some(edits) = &handoff_edits {
                 for edit in edits {
                     if let Edit::Add { entry } = edit {
-                        let key = if entry.kind == Kind::Decision {
-                            "decision_entry_id"
-                        } else {
-                            "question_entry_id"
-                        };
-                        result[key] = json!(entry.id);
+                        result[handoff_reply_key(entry.kind)] = json!(entry.id);
                     }
                 }
             }
@@ -2526,6 +3265,7 @@ mod tests {
             len: 7,
             sha256: crate::digest(b"aaaaXYZ"),
             head: "aaaa".into(),
+            code: None,
         };
         assert_eq!(locate_anchor("aaaaaXYZ", &cited), Located::Moved(1));
         assert_eq!(locate_anchor("ababa", &anchor("aba")), Located::Repeated);
@@ -2568,5 +3308,77 @@ mod tests {
         let rule = format!("{}X", "a".repeat(1024 * 1024));
         let body = format!("{}{rule}", "a".repeat(16));
         assert_eq!(locate_anchor(&body, &anchor(&rule)), Located::Unchecked);
+    }
+
+    #[test]
+    fn code_is_found_only_as_one_run_of_identical_tokens() {
+        let rule = "fn guard() -> bool {\n    true\n}";
+        let cite = |path: &str, body: &str, span: &str| {
+            let at = body.find(span).unwrap();
+            Anchor::cited(path, body, at..at + span.len(), &mut TokenCache::default())
+        };
+        let anchor = cite("a.rs", rule, rule).unwrap();
+        assert_eq!(anchor.len, rule.len() as u64);
+        let code = anchor.code.unwrap();
+        assert_eq!((code.count, code.head.as_str()), (9, "fn"));
+        let find = |body: &str, code: &CodeDigest| {
+            let tokens = rust_code_tokens("a.rs", body)?;
+            locate_code(body, &tokens, code).map(|found| body[found].to_owned())
+        };
+        let noted = rule.replace("{\n", "{\n    // why\n");
+        assert_eq!(find(rule, &code).as_deref(), Some(rule));
+        assert_eq!(
+            find(&format!("fn first() {{}}\n{noted} // end\n"), &code),
+            Some(noted.clone())
+        );
+        assert_eq!(
+            find("fn guard()->bool{true}", &code).as_deref(),
+            Some("fn guard()->bool{true}")
+        );
+        // No run, two runs, and a run cut short at the end of the file.
+        assert_eq!(find(&rule.replace("true", "false"), &code), None);
+        assert_eq!(find(&format!("{rule}\n{noted}\n"), &code), None);
+        assert_eq!(find("fn guard() -> bool", &code), None);
+        assert_eq!(find("", &code), None);
+        // The same texts cut at other places are other tokens.
+        let joined = cite("a.rs", "fn a() { b && c; }", "b && c").unwrap();
+        assert_eq!(find("fn a() { b & &c; }", &joined.code.unwrap()), None);
+
+        // A long first token is kept as its first bytes and still found.
+        let doc = format!("/// x{}\nfn a() {{}}", "é".repeat(40));
+        let long = cite("a.rs", &doc, &doc).unwrap().code.unwrap();
+        assert_eq!(long.head.len(), ANCHOR_HEAD_BYTES - 1);
+        assert_eq!(find(&format!("// moved\n{doc}"), &long), Some(doc.clone()));
+
+        // What is uncertain when cited has no code digest and keeps its bytes.
+        let plain = "// note\nfn a() {}\n";
+        for (path, body, span) in [
+            ("a.md", rule, rule),
+            ("a.rs", plain, "note\nfn a() {}"),
+            ("a.rs", plain, "// note"),
+            ("a.rs", plain, "n a() {}"),
+            ("a.rs", "fn broken( {\nfn a() {}\n", "fn a() {}"),
+        ] {
+            let anchor = cite(path, body, span).unwrap();
+            assert_eq!(anchor, Anchor::of(span).unwrap(), "{path}: {span}");
+        }
+
+        // The token search stops at the byte search's candidate limit.
+        let other = |n: usize| "fn f() {}\n".repeat(n);
+        let found = |n: usize| find(&format!("{}{rule}\n", other(n)), &code);
+        assert_eq!(found(MAX_HEAD_HITS - 1).as_deref(), Some(rule));
+        assert_eq!(found(MAX_HEAD_HITS), None);
+        let zero = CodeDigest {
+            count: 0,
+            ..code.clone()
+        };
+        assert_eq!(find(rule, &zero), None);
+        // And at its limit on hashed bytes: each candidate here hashes 4,000.
+        let long = "fn g() {}\n".repeat(400);
+        let wide = cite("a.rs", &long, long.trim_end()).unwrap().code.unwrap();
+        let found = |n: usize| find(&format!("{}{long}", other(n)), &wide);
+        assert_eq!(found(1000).as_deref(), Some(long.trim_end()));
+        assert!(3000 * long.trim_end().len() > MAX_HASHED_BYTES);
+        assert_eq!(found(3000), None);
     }
 }

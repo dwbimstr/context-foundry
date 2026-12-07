@@ -49,6 +49,16 @@ fn create(engine: &Engine) -> u64 {
 fn add(id: &str, kind: &str, text: &str) -> Value {
     json!({"op":"add","entry":{"id":id,"kind":kind,"text":text,"author":"sandbox operator","provenance":"synthetic task interaction","source_links":[]}})
 }
+/// The code digest an anchor stores for a Rust span with these code tokens:
+/// each token's length as eight little-endian bytes, then its text.
+fn code_digest(tokens: &[&str]) -> Value {
+    let mut bytes = Vec::new();
+    for token in tokens {
+        bytes.extend((token.len() as u64).to_le_bytes());
+        bytes.extend(token.as_bytes());
+    }
+    json!({"count":tokens.len(),"sha256":context_foundry::digest(&bytes),"head":tokens[0]})
+}
 fn apply(engine: &Engine, revision: u64, edits: Value) -> Result<Value, FoundryError> {
     call(
         engine,
@@ -123,7 +133,7 @@ fn proposal_scope_survives_new_wording_but_not_a_replaced_decision() {
     );
     review(json!({"op":"mark_reviewed","review_token":accepted_brief["review_token"]}));
     assert_eq!(review(json!({"op":"review_brief"}))["items"], json!([]));
-    assert!(run(&engine, Some(receipt), accept.clone()).is_err());
+    assert!(run(&engine, Some(receipt), json!({"op":"clarify_proposal","expected_revision":proposal["revision"],"author":"Jo","text":"Set this aside.","disposition":"dismiss"})).is_err());
     let newer = run(
         &engine,
         Some("newer"),
@@ -1152,6 +1162,10 @@ fn capture_replays_without_duplication_and_corrections_preserve_separate_account
     let first = call(&engine, input.clone()).unwrap();
     let view = call(&engine, json!({"op":"render","max_bytes":4096})).unwrap();
     assert_eq!(view["entries"][0]["representation"], "source_excerpt");
+    // An excerpt of indexed source is no caller summary and carries no receipt.
+    for key in ["original_bytes", "summary_author", "dropped_key_tokens"] {
+        assert!(view["entries"][0].get(key).is_none(), "{key}");
+    }
     assert_eq!(view["entries"][0]["text"], "a".repeat(1023));
     let other = call(&engine, json!({"op":"capture","expected_revision":first["revision"],"source":"ticket","author":"editor","text":original})).unwrap();
     assert_ne!(other["entry_id"], first["entry_id"]);
@@ -1218,6 +1232,13 @@ fn cli_lifecycle_recovers_non_repository_observation_after_fold_restart_and_rest
     );
     assert_eq!(rendered["entries"][2]["representation"], "caller_summary");
     assert!(!rendered.to_string().contains("73 seconds"));
+    // The folded row says how much it stands for and that nobody signed the summary.
+    assert_eq!(rendered["entries"][2]["original_bytes"], payload.len());
+    assert_eq!(rendered["entries"][2]["summary_author"], "unrecorded");
+    assert!(rendered["entries"][2]["dropped_key_tokens"].is_array());
+    for key in ["original_bytes", "summary_author", "dropped_key_tokens"] {
+        assert!(rendered["entries"][0].get(key).is_none(), "{key}");
+    }
     let mut recovered = String::new();
     let mut offset = 0;
     loop {
@@ -1723,9 +1744,10 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             instructions.contains(r#"{"op":"render","max_bytes":8192}"#),
             enabled
         );
-        // A moved rule is quoted on a read, so the reader is told it is not yet renewed.
+        // A followed rule is quoted on a read, so the reader is told it is not yet renewed.
         assert_eq!(
             instructions.contains("moved_link")
+                && instructions.contains("a comment_only_link row that only comments or layout changed in its code; either link is still not fresh")
                 && instructions.contains("reconfirm_link only on the operator's explicit request"),
             enabled
         );
@@ -5836,7 +5858,46 @@ fn handoff_commits_original_decision_and_question_as_one_revision() {
     ] {
         assert!(view.contains(text))
     }
-    assert!(call(&engine, checkpoint.clone()).is_err());
+    // A handoff without `role` or `answers` keeps the entry ID it had before
+    // those fields existed: the digest of the entry as it was serialized then.
+    let before = concat!(
+        r#"{"id":"","kind":"decision","text":"Keep a signed receipt.","author":"Editor","#,
+        r#""provenance":"Meeting","source_links":[],"supersedes":null,"action_key":null}"#
+    );
+    let digest = context_foundry::digest(before.as_bytes());
+    assert_eq!(id, format!("handoff-{}", &digest[..24]));
+    // A lost acknowledgement: the identical request is answered, not refused.
+    let entries = |engine: &Engine| {
+        let seen = call(engine, json!({"op":"inspect"})).unwrap();
+        (
+            seen["revision"].clone(),
+            seen["entries"].as_array().unwrap().len(),
+        )
+    };
+    let saved = entries(&engine);
+    let retry = call(&engine, checkpoint.clone()).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["revision"], revision);
+    assert_eq!(retry["decision_entry_id"], result["decision_entry_id"]);
+    assert_eq!(retry["question_entry_id"], result["question_entry_id"]);
+    assert_eq!(retry["entry_id"], result["entry_id"]);
+    assert_eq!(retry["historical"], false);
+    assert_eq!(entries(&engine), saved);
+    // Any difference in content is still a conflict, and so is a part-saved handoff.
+    let mut other = checkpoint.clone();
+    other["decision"] = json!("Keep no receipt.");
+    assert!(matches!(
+        call(&engine, other),
+        Err(FoundryError::Conflict(_))
+    ));
+    let mut partial = checkpoint.clone();
+    partial["question"] = json!("Who files the receipt?");
+    assert!(matches!(
+        call(&engine, partial),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert_eq!(entries(&engine), saved);
+    let original = checkpoint.clone();
     checkpoint["expected_revision"] = json!(revision);
     checkpoint["supersedes"] = json!(id);
     checkpoint["decision"] = json!("Keep a dated signed receipt.");
@@ -5845,6 +5906,675 @@ fn handoff_commits_original_decision_and_question_as_one_revision() {
     assert!(correction["revision"].as_u64().unwrap() > revision);
     let result = call(&engine, json!({"op":"inspect"})).unwrap().to_string();
     assert!(result.contains(id));
+    // A retry of the first handoff after the correction reports history.
+    let late = call(&engine, original).unwrap();
+    assert_eq!(late["outcome"], "existing");
+    assert_eq!(late["historical"], true);
+    assert_eq!(late["revision"], correction["revision"]);
+    assert_eq!(late["decision_entry_id"], id);
+
+    // A handoff may state its role and the question its decision answers.
+    let open = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let question = open["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "question")
+        .unwrap();
+    assert_eq!(question["question_state"], "open");
+    let answer = call(&engine, json!({"op":"handoff","title":"Release review","expected_revision":late["revision"],
+        "source":"Meeting","author":"Editor","role":"operator","decision":"The editor confirms receipt.",
+        "original":"Editor: I will confirm it.","answers":question["id"]}))
+    .unwrap();
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let row = |id: &Value| {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| &e["id"] == id)
+            .unwrap()
+    };
+    let asked = row(&question["id"]);
+    assert_eq!(asked["question_state"], "answered");
+    assert_eq!(
+        asked["closed_by"],
+        json!({"entry_id":answer["decision_entry_id"],"author":"Editor","role":"operator"})
+    );
+    assert_eq!(row(&answer["decision_entry_id"])["role"], "operator");
+    assert_eq!(row(&answer["decision_entry_id"])["answers"], question["id"]);
+    assert_eq!(row(&answer["entry_id"])["role"], "operator");
+    assert!(row(&answer["entry_id"]).get("answers").is_none());
+}
+
+#[test]
+fn exchange_turns_keep_identical_replies_apart_and_retries_single() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let capture = |revision: &Value, mut fields: Value| {
+        fields["op"] = json!("capture");
+        fields["source"] = json!("chat");
+        fields["expected_revision"] = revision.clone();
+        call(&engine, fields)
+    };
+    let revision = || call(&engine, json!({"op":"inspect"})).unwrap()["revision"].clone();
+    // A capture without the new fields keeps the five-field identity it always had.
+    let plain = capture(&json!(created), json!({"text":"Plain note.","author":"Mo"})).unwrap();
+    let old = serde_json::to_vec(&(
+        "chat",
+        "Mo",
+        "Plain note.",
+        None::<&str>,
+        Vec::<&str>::new(),
+    ))
+    .unwrap();
+    assert_eq!(
+        plain["entry_id"],
+        format!("capture-{}", context_foundry::digest(&old))
+    );
+    let a = capture(&plain["revision"], json!({"text":"Offer A: keep the draft.","author":"Assistant","role":"assistant","turn_id":"m-1"})).unwrap();
+    let b = capture(&a["revision"], json!({"text":"Offer B: keep the signed copy.","author":"Assistant","role":"assistant","turn_id":"m-2"})).unwrap();
+    // The same words from the same author under the same source, answering two offers.
+    let keep = |revision: &Value, answers: &Value| {
+        capture(
+            revision,
+            json!({"text":"Keep that one.","author":"Mo","role":"operator","answers":answers}),
+        )
+    };
+    let first = keep(&b["revision"], &a["entry_id"]).unwrap();
+    let second = keep(&first["revision"], &b["entry_id"]).unwrap();
+    assert_ne!(first["entry_id"], second["entry_id"]);
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let row = |view: &Value, id: &Value| {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| &e["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(&view, &first["entry_id"])["answers"], a["entry_id"]);
+    assert_eq!(row(&view, &second["entry_id"])["answers"], b["entry_id"]);
+    assert_eq!(row(&view, &second["entry_id"])["role"], "operator");
+    assert_eq!(row(&view, &a["entry_id"])["role"], "assistant");
+    assert_eq!(row(&view, &a["entry_id"])["turn_id"], "m-1");
+    // A missing role stays missing; the author is still reported.
+    let untagged = row(&view, &plain["entry_id"]);
+    assert_eq!(untagged["author"], "Mo");
+    for key in ["role", "turn_id", "answers", "closes"] {
+        assert!(untagged.get(key).is_none(), "{key}");
+    }
+
+    // A retried turn stays one capture, whatever revision the retry carries.
+    let turn = json!({"text":"Yes.","author":"Mo","turn_id":"m-7"});
+    let saved = capture(&second["revision"], turn.clone()).unwrap();
+    let retry = capture(&second["revision"], turn).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["entry_id"], saved["entry_id"]);
+    assert_eq!(retry["capture_revision"], saved["capture_revision"]);
+    assert_eq!(retry["revision"], saved["revision"]);
+    let held = |turn: &str| {
+        call(&engine, json!({"op":"inspect"})).unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["turn_id"] == turn)
+            .count()
+    };
+    assert_eq!(held("m-7"), 1);
+    // One turn ID holds one text.
+    let at = revision();
+    assert!(matches!(
+        capture(&at, json!({"text":"No.","author":"Mo","turn_id":"m-7"})),
+        Err(FoundryError::Conflict(_))
+    ));
+    // A reply must name an entry the notebook holds.
+    assert!(matches!(
+        capture(
+            &at,
+            json!({"text":"Keep that one.","author":"Mo","answers":"capture-missing"})
+        ),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        capture(
+            &at,
+            json!({"text":"Dropped.","author":"Mo","closes":"abandoned"})
+        ),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    assert_eq!(revision(), at);
+    assert_eq!(held("m-7"), 1);
+    // A correction names the turn it replaces.
+    let fixed = capture(
+        &at,
+        json!({"text":"No.","author":"Mo","turn_id":"m-7","supersedes":saved["entry_id"]}),
+    )
+    .unwrap();
+    assert_eq!(fixed["outcome"], "committed");
+    // The same turn under another source holds the same text, so it is kept;
+    // the replaced words and any other words are refused.
+    let mut mirrored = json!({"op":"capture","expected_revision":fixed["revision"],"source":"export","text":"No.","author":"Mo","turn_id":"m-7"});
+    let mirror = call(&engine, mirrored.clone()).unwrap();
+    assert_ne!(mirror["entry_id"], fixed["entry_id"]);
+    mirrored["expected_revision"] = mirror["revision"].clone();
+    for other in ["Yes.", "Maybe."] {
+        mirrored["text"] = json!(other);
+        assert!(matches!(
+            call(&engine, mirrored.clone()),
+            Err(FoundryError::Conflict(_))
+        ));
+    }
+    let fixed = mirror;
+    // Two turns with the same words stay apart.
+    let eight = capture(
+        &fixed["revision"],
+        json!({"text":"Agreed.","author":"Mo","turn_id":"m-8"}),
+    )
+    .unwrap();
+    let nine = capture(
+        &eight["revision"],
+        json!({"text":"Agreed.","author":"Mo","turn_id":"m-9"}),
+    )
+    .unwrap();
+    assert_ne!(eight["entry_id"], nine["entry_id"]);
+    // A turn ID belongs to a captured original only.
+    let mut noted = add("noted", "observation", "Typed by hand.");
+    noted["entry"]["turn_id"] = json!("m-10");
+    assert!(matches!(
+        apply(&engine, nine["revision"].as_u64().unwrap(), json!([noted])),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    drop(engine);
+    // The exchange reads back the same after a restart.
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let reopened = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    assert_eq!(
+        row(&reopened, &second["entry_id"])["answers"],
+        b["entry_id"]
+    );
+    assert_eq!(row(&reopened, &fixed["entry_id"])["turn_id"], "m-7");
+    assert_eq!(row(&reopened, &fixed["entry_id"])["provenance"], "export");
+}
+
+#[test]
+fn speaker_role_is_typed_and_never_defaulted() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let said = |id: &str, role: Option<&str>| {
+        let mut edit = add(id, "decision", "Use the signed receipt.");
+        if let Some(role) = role {
+            edit["entry"]["role"] = json!(role);
+        }
+        edit
+    };
+    let mut unknown = add("noted", "observation", "Use the signed receipt.");
+    unknown["entry"]["role"] = json!("system");
+    let refused = task_context::parse(json!({"workspace_id":e.wid,"task_id":"investigation",
+        "command":{"op":"apply","expected_revision":created,"edits":[unknown]}}));
+    assert!(matches!(refused, Err(FoundryError::InvalidArgument(_))));
+    let revision = apply(
+        &engine,
+        created,
+        json!([
+            said("by-assistant", Some("assistant")),
+            said("by-operator", Some("operator")),
+            said("unsaid", None),
+            said("by-tool", Some("tool"))
+        ]),
+    )
+    .unwrap()["revision"]
+        .clone();
+    let role = |rows: &Value, key: &str, id: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row[key] == id)
+            .unwrap_or_else(|| panic!("{id} missing"))
+            .get("role")
+            .cloned()
+    };
+    let view = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+    let found = call(&engine, json!({"op":"search","expected_revision":revision,"query":"signed receipt","limit":8,"max_bytes":8192})).unwrap();
+    for (rows, key) in [
+        (&view["entries"], "id"),
+        (&seen["entries"], "id"),
+        (&found["hits"], "entry_id"),
+    ] {
+        assert_eq!(role(rows, key, "by-assistant"), Some(json!("assistant")));
+        assert_eq!(role(rows, key, "by-operator"), Some(json!("operator")));
+        assert_eq!(role(rows, key, "by-tool"), Some(json!("tool")));
+        assert_eq!(role(rows, key, "unsaid"), None);
+    }
+    let peek = |id: &str| {
+        call(
+            &engine,
+            json!({"op":"peek","entry_id":id,"offset":0,"bytes":64}),
+        )
+        .unwrap()
+    };
+    assert_eq!(peek("by-assistant")["role"], "assistant");
+    assert!(peek("unsaid").get("role").is_none());
+    // A decision citation names the speaker's role when one was saved.
+    let recall = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"find_decisions","text":"Use the signed receipt."}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap();
+    let candidates = recall["candidates"].as_array().unwrap();
+    assert!(!candidates.is_empty(), "{recall}");
+    for candidate in candidates {
+        let id = candidate["entry_id"].as_str().unwrap();
+        let expected = match id {
+            "by-assistant" => Some(json!("assistant")),
+            "by-operator" => Some(json!("operator")),
+            "by-tool" => Some(json!("tool")),
+            _ => None,
+        };
+        assert_eq!(candidate.get("role").cloned(), expected, "{id}");
+        assert_eq!(candidate["author"], "sandbox operator");
+    }
+    assert!(
+        candidates.iter().any(|c| c["role"] == "assistant"),
+        "{recall}"
+    );
+    // A finishing review's advice carries the role beside the author.
+    let mut work = add("check", "work", "Check the receipt.");
+    work["entry"]["role"] = json!("tool");
+    let revision =
+        apply(&engine, revision.as_u64().unwrap(), json!([work])).unwrap()["revision"].clone();
+    let advice = call(&engine, json!({"op":"review","expected_revision":revision,"paths":[],"finishing":true,"max_bytes":4096})).unwrap();
+    assert_eq!(advice["advice"][0]["entry_id"], "check");
+    assert_eq!(advice["advice"][0]["role"], "tool");
+}
+
+#[test]
+fn questions_close_as_answered_declined_or_abandoned_and_keep_identity_when_reworded() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let with = |mut edit: Value, fields: Value| {
+        for (key, value) in fields.as_object().unwrap() {
+            edit["entry"][key] = value.clone();
+        }
+        edit
+    };
+    let write = |revision: &Value, edits: Value| apply(&engine, revision.as_u64().unwrap(), edits);
+    let question = |id: &str| {
+        let view = call(&engine, json!({"op":"render","max_bytes":16384})).unwrap();
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap_or_else(|| panic!("{id} is not shown"))
+            .clone()
+    };
+    let inspected = |id: &str| {
+        let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+        seen["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let asked = write(
+        &json!(created),
+        json!([
+            add("q1", "question", "Who signs the receipt?"),
+            add("q2", "question", "Do we need a courier?"),
+            add("q3", "question", "Should the archive move?"),
+            add("q4", "question", "Who pays?")
+        ]),
+    )
+    .unwrap();
+    // A reply that is not a decision leaves the question open.
+    let replied = write(
+        &asked["revision"],
+        json!([with(
+            add("reply", "observation", "Asking finance."),
+            json!({"answers":"q1","role":"operator"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["question_state"], "open");
+    assert!(question("q1").get("closed_by").is_none());
+    assert_eq!(question("reply")["answers"], "q1");
+    let closed = write(
+        &replied["revision"],
+        json!([
+            with(
+                add("d1", "decision", "The editor signs."),
+                json!({"answers":"q1","role":"operator"})
+            ),
+            with(
+                add("o2", "observation", "The owner chose not to say."),
+                json!({"answers":"q2","closes":"declined"})
+            ),
+            with(
+                add("o3", "observation", "Dropped with the move."),
+                json!({"answers":"q3","closes":"abandoned"})
+            )
+        ]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["question_state"], "answered");
+    assert_eq!(
+        question("q1")["closed_by"],
+        json!({"entry_id":"d1","author":"sandbox operator","role":"operator"})
+    );
+    assert_eq!(question("q2")["question_state"], "declined");
+    assert_eq!(
+        question("q2")["closed_by"],
+        json!({"entry_id":"o2","author":"sandbox operator"})
+    );
+    assert_eq!(question("q3")["question_state"], "abandoned");
+    assert_eq!(question("q4")["question_state"], "open");
+    assert_eq!(question("o2")["kind"], "observation");
+    assert_eq!(question("o2")["closes"], "declined");
+    // A first wording is its own identity and says nothing more.
+    assert!(question("q1").get("question_id").is_none());
+    // Only the question nobody closed is an open question at finishing.
+    let finishing = |revision: &Value| {
+        call(&engine, json!({"op":"review","expected_revision":revision,"paths":[],"finishing":true,"max_bytes":8192})).unwrap()
+    };
+    let open: Vec<Value> = finishing(&closed["revision"])["advice"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["trigger"] == "open_question")
+        .map(|a| a["entry_id"].clone())
+        .collect();
+    assert_eq!(open, [json!("q4")]);
+
+    // Each refusal names its reason and writes nothing.
+    let at = closed["revision"].clone();
+    let refused: [(Value, bool); 9] = [
+        // A second answer to an answered question.
+        (
+            with(
+                add("d1b", "decision", "The clerk signs."),
+                json!({"answers":"q1"}),
+            ),
+            true,
+        ),
+        // A second close of a declined question.
+        (
+            with(
+                add("o2b", "observation", "Dropped."),
+                json!({"answers":"q2","closes":"abandoned"}),
+            ),
+            true,
+        ),
+        // A decision cannot be a decline.
+        (
+            with(
+                add("d4", "decision", "Nobody pays."),
+                json!({"answers":"q4","closes":"declined"}),
+            ),
+            false,
+        ),
+        // `closes` needs a question to close.
+        (
+            with(
+                add("o4", "observation", "Dropped."),
+                json!({"closes":"abandoned"}),
+            ),
+            false,
+        ),
+        (
+            with(
+                add("o5", "observation", "Dropped."),
+                json!({"answers":"reply","closes":"abandoned"}),
+            ),
+            false,
+        ),
+        // A closed question cannot be reworded.
+        (
+            with(
+                add("q3b", "question", "Should the archive move north?"),
+                json!({"supersedes":"q3"}),
+            ),
+            false,
+        ),
+        // A reply must name an entry the notebook holds, and not itself.
+        (
+            with(
+                add("o6", "observation", "Agreed."),
+                json!({"answers":"nowhere"}),
+            ),
+            false,
+        ),
+        (
+            with(add("o7", "observation", "Agreed."), json!({"answers":"o7"})),
+            false,
+        ),
+        (
+            with(
+                add("o8", "observation", "Agreed."),
+                json!({"answers":"not an id"}),
+            ),
+            false,
+        ),
+    ];
+    for (edit, conflict) in refused {
+        let id = edit["entry"]["id"].clone();
+        let result = write(&at, json!([edit]));
+        match (conflict, &result) {
+            (true, Err(FoundryError::Conflict(_)))
+            | (false, Err(FoundryError::InvalidArgument(_))) => {}
+            _ => panic!("{id}: {result:?}"),
+        }
+    }
+    assert_eq!(inspected("q1")["question_state"], "answered");
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        at
+    );
+
+    // Hiding a question does not answer it.
+    let hidden = write(
+        &at,
+        json!([{"op":"select","entry_id":"q4","selected":false}]),
+    )
+    .unwrap();
+    assert_eq!(inspected("q4")["question_state"], "open");
+    assert_eq!(inspected("q4")["view"]["selected"], false);
+    // A corrected answer keeps the question answered.
+    let corrected = write(
+        &hidden["revision"],
+        json!([with(
+            add("d1c", "decision", "The deputy editor signs."),
+            json!({"answers":"q1","supersedes":"d1"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["closed_by"]["entry_id"], "d1c");
+    // Superseding the answer without naming the question reopens it.
+    let reopened = write(
+        &corrected["revision"],
+        json!([with(
+            add("d1d", "decision", "Signing is postponed."),
+            json!({"supersedes":"d1c"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1")["question_state"], "open");
+    // A reworded open question keeps one identity; answering the old wording answers it.
+    let reworded = write(
+        &reopened["revision"],
+        json!([with(
+            add("q1b", "question", "Who signs the dated receipt?"),
+            json!({"supersedes":"q1"})
+        )]),
+    )
+    .unwrap();
+    assert_eq!(question("q1b")["question_id"], "q1");
+    assert_eq!(question("q1b")["question_state"], "open");
+    let answered = write(
+        &reworded["revision"],
+        json!([with(
+            add("d5", "decision", "The editor signs the dated receipt."),
+            json!({"answers":"q1"})
+        )]),
+    )
+    .unwrap();
+    let current = question("q1b");
+    assert_eq!(current["question_id"], "q1");
+    assert_eq!(current["question_state"], "answered");
+    assert_eq!(current["closed_by"]["entry_id"], "d5");
+    assert_eq!(inspected("q1")["historical"], true);
+    assert_eq!(inspected("q1")["question_state"], "answered");
+    // A question and its answer may arrive in one batch; the reverse order is refused.
+    assert!(matches!(
+        write(
+            &answered["revision"],
+            json!([
+                with(
+                    add("d6", "decision", "Finance pays."),
+                    json!({"answers":"q6"})
+                ),
+                add("q6", "question", "Who pays the courier?")
+            ]),
+        ),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    write(
+        &answered["revision"],
+        json!([
+            add("q6", "question", "Who pays the courier?"),
+            with(
+                add("d6", "decision", "Finance pays."),
+                json!({"answers":"q6"})
+            )
+        ]),
+    )
+    .unwrap();
+    assert_eq!(question("q6")["question_state"], "answered");
+    // Answering the current wording closes the same question as answering the first.
+    let latest = call(&engine, json!({"op":"inspect"})).unwrap()["revision"].clone();
+    let renamed = write(
+        &latest,
+        json!([
+            add("q7", "question", "Who files it?"),
+            with(
+                add("q7b", "question", "Who files the receipt?"),
+                json!({"supersedes":"q7"})
+            ),
+            with(
+                add("d7", "decision", "The clerk files it."),
+                json!({"answers":"q7b"})
+            )
+        ]),
+    )
+    .unwrap();
+    assert_eq!(question("q7b")["question_state"], "answered");
+    assert_eq!(question("q7b")["closed_by"]["entry_id"], "d7");
+    assert_eq!(inspected("q7")["question_state"], "answered");
+    assert!(matches!(
+        write(
+            &renamed["revision"],
+            json!([with(
+                add("d7b", "decision", "The editor files it."),
+                json!({"answers":"q7"})
+            )]),
+        ),
+        Err(FoundryError::Conflict(_))
+    ));
+    drop(engine);
+    // State is derived on read, so it survives a restart and a restored view.
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+    let state = |id: &str| {
+        seen["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()["question_state"]
+            .clone()
+    };
+    assert_eq!(
+        [
+            state("q1b"),
+            state("q2"),
+            state("q3"),
+            state("q4"),
+            state("q6")
+        ],
+        ["answered", "declined", "abandoned", "open", "answered"]
+    );
+}
+
+#[test]
+fn identical_clarify_proposal_retry_returns_existing() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let run = |task: Option<&str>, command: Value| {
+        let mut args = json!({"workspace_id":e.wid,"command":command});
+        if let Some(task) = task {
+            args["task_id"] = json!(task);
+        }
+        engine.task_context(&task_context::parse(args)?, &Control::unbounded())
+    };
+    apply(
+        &engine,
+        create(&engine),
+        json!([add(
+            "keep",
+            "decision",
+            "Require orchard cleanup to wait for the growers."
+        )]),
+    )
+    .unwrap();
+    let proposal = run(None, json!({"op":"propose_change","text":"Can orchard cleanup preserve the golden harvest?","author":"Jo","source":"Planning chat"})).unwrap();
+    let id = proposal["task_id"].as_str().unwrap();
+    let accept = json!({"op":"clarify_proposal","expected_revision":proposal["revision"],"disposition":"accept",
+        "scope_token":proposal["candidates"][0]["scope_token"],"author":"Jo","text":"Assess the growers' rule."});
+    let ack = run(Some(id), accept.clone()).unwrap();
+    assert_eq!(ack["outcome"], "committed");
+    // The acknowledgement was lost: the same answer at the revision held before it.
+    let retry = run(Some(id), accept.clone()).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["revision"], ack["revision"]);
+    let impact = run(Some(id), json!({"op":"proposal_impact"})).unwrap();
+    assert_eq!(impact["revision"], ack["revision"]);
+    assert_eq!(impact["scope_status"], "confirmed_scope");
+    // Any other answer at the old revision is still a conflict.
+    let mut reworded = accept.clone();
+    reworded["text"] = json!("Assess the rule.");
+    let dismiss = json!({"op":"clarify_proposal","expected_revision":proposal["revision"],"disposition":"dismiss","author":"Jo","text":"Set this aside."});
+    for other in [reworded, dismiss.clone()] {
+        assert!(matches!(
+            run(Some(id), other),
+            Err(FoundryError::Conflict(_))
+        ));
+    }
+    assert_eq!(
+        run(Some(id), json!({"op":"proposal_impact"})).unwrap()["revision"],
+        ack["revision"]
+    );
+    // Once a newer answer is saved, the older one no longer matches the latest.
+    let mut current = dismiss;
+    current["expected_revision"] = ack["revision"].clone();
+    let dismissed = run(Some(id), current).unwrap();
+    assert!(matches!(
+        run(Some(id), accept),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert_eq!(
+        run(Some(id), json!({"op":"proposal_impact"})).unwrap()["revision"],
+        dismissed["revision"]
+    );
 }
 
 #[tokio::test]
@@ -6396,6 +7126,580 @@ async fn a_moved_rule_follows_its_bytes_and_other_stale_links_are_never_guessed(
     client.cancel().await.unwrap();
 }
 
+#[tokio::test]
+async fn comment_only_links_follow_unchanged_code() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let rule = "fn archive_guard(limit: u32) -> bool {\n    let text = \"http://kept\";\n    limit != 0 && text.len() > 3\n}";
+    // The code tokens of `rule`: every leaf of its syntax tree, a literal whole.
+    let tokens = [
+        "fn",
+        "archive_guard",
+        "(",
+        "limit",
+        ":",
+        "u32",
+        ")",
+        "->",
+        "bool",
+        "{",
+        "let",
+        "text",
+        "=",
+        "\"http://kept\"",
+        ";",
+        "limit",
+        "!=",
+        "0",
+        "&&",
+        "text",
+        ".",
+        "len",
+        "(",
+        ")",
+        ">",
+        "3",
+        "}",
+    ];
+    let code = code_digest(&tokens);
+    let anchor = |span: &str| {
+        let mut end = span.len().min(48);
+        while !span.is_char_boundary(end) {
+            end -= 1;
+        }
+        json!({"len":span.len(),"sha256":context_foundry::digest(span.as_bytes()),"head":&span[..end]})
+    };
+    // Longer than a linked span and the bytes before it, so no old range reaches a new one.
+    let note = "// A note longer than the first function and the linked one together, so that no cited range reaches where the code is now.\n";
+    let doc = "/// Guards the archive.\n";
+    let guarded = format!("fn first() {{}}\n{rule}\nfn tail() {{}}\n");
+    let remark = |text: &str| rule.replace("{\n    let", &format!("{{\n    // {text}\n    let"));
+    let commented = remark("reviewed in March");
+    let with = |span: &str| guarded.replace(rule, span);
+    let plain = "// A plain note before the guard.\n";
+    let markdown = "# Release\n\nShip only after review.\n";
+    // Each file as first indexed, the span linked in it, and the file after
+    // the first and the second edit.
+    let files: Vec<(&str, String, String, String, String)> = vec![
+        (
+            "comment",
+            guarded.clone(),
+            rule.into(),
+            format!("{note}{}", with(&commented)),
+            format!("{note}{}", with(&remark("reviewed in April"))),
+        ),
+        (
+            "indent",
+            guarded.clone(),
+            rule.into(),
+            with(&rule.replace("\n    ", "\n\t\t")),
+            String::new(),
+        ),
+        (
+            "string",
+            guarded.clone(),
+            rule.into(),
+            with(&rule.replace("http://kept", "http://moved")),
+            String::new(),
+        ),
+        (
+            "doc",
+            with(&format!("{doc}{rule}")),
+            format!("{doc}{rule}"),
+            with(&format!("/// Guards the archive, always.\n{rule}")),
+            String::new(),
+        ),
+        (
+            "broken",
+            guarded.clone(),
+            rule.into(),
+            format!("{}fn broken( {{\n", with(&commented)),
+            String::new(),
+        ),
+        (
+            "copies",
+            guarded.clone(),
+            rule.into(),
+            format!("{}{}\n", with(&commented), remark("a copy")),
+            String::new(),
+        ),
+        (
+            "operator",
+            guarded.clone(),
+            rule.into(),
+            with(&rule.replace("!=", "<=")),
+            String::new(),
+        ),
+        (
+            "inside",
+            format!("{plain}{rule}\n"),
+            format!("{}{rule}", &plain[5..]),
+            String::new(),
+            String::new(),
+        ),
+        (
+            "notes",
+            markdown.into(),
+            "Ship only after review.".into(),
+            String::new(),
+            String::new(),
+        ),
+        (
+            "confirmed",
+            guarded.clone(),
+            rule.into(),
+            format!("{note}{guarded}"),
+            format!("{note}{}", with(&commented)),
+        ),
+        (
+            "undigested",
+            guarded.clone(),
+            rule.into(),
+            String::new(),
+            String::new(),
+        ),
+        (
+            "unfollowed",
+            guarded.clone(),
+            rule.into(),
+            with(&commented),
+            String::new(),
+        ),
+    ];
+    let entry = |id: &str| files.iter().position(|(file, ..)| *file == id).unwrap();
+    let path = |id: &str| match id {
+        "notes" => "notes.md".to_owned(),
+        id => format!("{id}.rs"),
+    };
+    // The newest edit of each file up to `phase`.
+    let body = |id: &str, phase: usize| {
+        let (_, first, _, second, third) = &files[entry(id)];
+        [first, second, third][..=phase]
+            .iter()
+            .rev()
+            .find(|body| !body.is_empty())
+            .unwrap()
+            .to_string()
+    };
+    let index = |phase: usize| {
+        for (id, ..) in &files {
+            std::fs::write(e.root.join(path(id)), body(id, phase)).unwrap();
+        }
+        assert!(
+            Command::new(BIN)
+                .arg("--store")
+                .arg(&e.store)
+                .arg("index")
+                .arg(&e.root)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    // A handle for `span` where it occurs in the file as indexed now.
+    let handle = |engine: &Engine, id: &str, phase: usize, span: &str| {
+        let start = body(id, phase).find(span).unwrap();
+        context_foundry::SourceHandle {
+            workspace_id: e.wid.clone(),
+            path: path(id),
+            sha256: engine.source(&path(id)).unwrap().unwrap().hash,
+            start: start as u64,
+            end: (start + span.len()) as u64,
+        }
+        .to_v2()
+    };
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    index(0);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let cited: Vec<String> = files
+        .iter()
+        .map(|(id, _, span, ..)| handle(&engine, id, 0, span))
+        .collect();
+    let edits: Vec<Value> = files
+        .iter()
+        .zip(&cited)
+        .map(|((id, ..), link)| {
+            let text = match *id {
+                "comment" => sealed.to_owned(),
+                id => format!("Keep the {id} guard as reviewed."),
+            };
+            // A constraint is what a finishing review would advise on.
+            let kind = match *id {
+                "indent" => "constraint",
+                _ => "decision",
+            };
+            let mut entry = add(id, kind, &text);
+            entry["entry"]["source_links"] = json!([link]);
+            entry
+        })
+        .collect();
+    let r = apply(&engine, create(&engine), json!(edits)).unwrap()["revision"].clone();
+    let stored = |engine: &Engine| {
+        call(engine, json!({"op":"export"})).unwrap()["record"]["entries"].clone()
+    };
+    // A whole Rust function is recorded with the digest of its code tokens.
+    let digested = {
+        let mut anchor = anchor(rule);
+        anchor["code"] = code.clone();
+        anchor
+    };
+    let written = stored(&engine);
+    assert_eq!(
+        written[entry("comment")]["link_state"],
+        json!([{"anchor":digested}])
+    );
+    // A doc comment is one more code token.
+    let doc_anchor = &written[entry("doc")]["link_state"][0]["anchor"];
+    assert_eq!(doc_anchor["code"]["count"], tokens.len() + 1);
+    assert!(
+        doc_anchor["code"]["head"]
+            .as_str()
+            .unwrap()
+            .starts_with("/// Guards the archive."),
+        "{doc_anchor}"
+    );
+    // A span that starts inside a comment and a span of Markdown keep the plain anchor.
+    for id in ["inside", "notes"] {
+        assert_eq!(
+            written[entry(id)]["link_state"],
+            json!([{"anchor":anchor(&files[entry(id)].2)}]),
+            "{id}"
+        );
+    }
+    drop(engine);
+    // Two links as a build before code digests wrote them.
+    let rewrite = |change: &dyn Fn(&mut Value)| {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let raw = table
+                .get("investigation")
+                .unwrap()
+                .unwrap()
+                .value()
+                .to_owned();
+            let mut record: Value = serde_json::from_str(&raw).unwrap();
+            change(&mut record);
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    };
+    rewrite(&|record| {
+        for id in ["undigested", "unfollowed"] {
+            let anchor = &mut record["entries"][entry(id)]["link_state"][0]["anchor"];
+            assert!(anchor.as_object_mut().unwrap().remove("code").is_some());
+        }
+    });
+    index(1);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    // The next write gives a fresh link its code digest and leaves a stale one alone.
+    let r = apply(
+        &engine,
+        r.as_u64().unwrap(),
+        json!([add("later", "work", "Unrelated note.")]),
+    )
+    .unwrap()["revision"]
+        .clone();
+    let backfilled = stored(&engine);
+    assert_eq!(
+        backfilled[entry("undigested")]["link_state"],
+        json!([{"anchor":digested}])
+    );
+    assert_eq!(
+        backfilled[entry("unfollowed")]["link_state"],
+        json!([{"anchor":anchor(rule)}])
+    );
+    assert_eq!(backfilled[entry("comment")], written[entry("comment")]);
+
+    let stale =
+        |id: &str, bytes: &str| json!({"handle":cited[entry(id)],"status":"stale","bytes":bytes});
+    let fresh = |id: &str| json!({"handle":cited[entry(id)],"status":"fresh"});
+    let followed = |id: &str, bytes: &str, current: &str, lines: &str| {
+        let mut link = stale(id, bytes);
+        link["current_handle"] = json!(current);
+        link["lines"] = json!({"current":lines});
+        link
+    };
+    let current = handle(&engine, "comment", 1, &commented);
+    let reindented = handle(&engine, "indent", 1, &rule.replace("\n    ", "\n\t\t"));
+    let moved = handle(&engine, "confirmed", 1, rule);
+    let shown = vec![
+        followed("comment", "comment_only", &current, "3-7"),
+        followed("indent", "comment_only", &reindented, "2-5"),
+        // The text after `//` in a string literal is code.
+        stale("string", "changed"),
+        stale("doc", "changed"),
+        // A file that no longer parses is never read as comment-only.
+        stale("broken", "changed"),
+        // Two runs of the same code are never chosen between.
+        stale("copies", "changed"),
+        stale("operator", "changed"),
+        fresh("inside"),
+        fresh("notes"),
+        followed("confirmed", "moved", &moved, "3-6"),
+        fresh("undigested"),
+        // An anchor without a code digest cannot tell a comment from code.
+        stale("unfollowed", "changed"),
+        Value::Null,
+    ];
+    let links = |view: &Value| -> Vec<Value> {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["source_links"].get(0).cloned().unwrap_or(Value::Null))
+            .collect()
+    };
+    assert_eq!(
+        links(&call(&engine, json!({"op":"inspect"})).unwrap()),
+        shown
+    );
+    assert_eq!(
+        links(&call(&engine, json!({"op":"render","max_bytes":16384})).unwrap()),
+        shown
+    );
+    // A comment-only link authorizes nothing: the rule is withheld and named with its state.
+    let ask = |engine: &Engine, text: &str| {
+        engine
+            .task_context(
+                &task_context::parse(
+                    json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+                )
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+    let question =
+        "May sealed ledgers leave the vault before two custodians countersign the export?";
+    let found = ask(&engine, question);
+    assert_eq!(found["candidates"], json!([]));
+    assert_eq!(
+        found["withheld"],
+        json!([{"task_id":"investigation","title":"Repair a retry policy","entry_id":"comment","kind":"decision",
+            "links":[shown[0]]}])
+    );
+    assert!(!found.to_string().contains("custodians"));
+    let review = |engine: &Engine, revision: &Value| {
+        call(engine, json!({"op":"review","expected_revision":revision,"paths":[],"finishing":true,"max_bytes":8192})).unwrap()
+    };
+    // A review counts the comment-only constraint as stale and gives no advice from it.
+    let reviewed = review(&engine, &r);
+    assert_eq!(reviewed["stale"], 1);
+    assert_eq!(
+        reviewed["advice"].as_array().unwrap().len(),
+        1,
+        "{reviewed}"
+    );
+    assert_eq!(reviewed["advice"][0]["entry_id"], "later");
+    let uses = |engine: &Engine, revision: &Value| {
+        call(
+            engine,
+            json!({"op":"decision_uses","entry_id":"comment","expected_revision":revision}),
+        )
+    };
+    assert!(matches!(uses(&engine, &r), Err(FoundryError::StaleHandle)));
+    let renew = |engine: &Engine, id: &str, revision: &Value, to: Option<&str>| {
+        let mut cmd = json!({"op":"reconfirm_link","expected_revision":revision,"entry_id":id,
+            "handle":cited[entry(id)],"author":"Records lead"});
+        if let Some(to) = to {
+            cmd["to"] = json!(to);
+        }
+        call(engine, cmd)
+    };
+    // A changed operator is code: nothing is followed.
+    for id in ["operator", "string", "unfollowed"] {
+        let refused = renew(&engine, id, &r, None).unwrap_err();
+        assert!(
+            matches!(&refused, FoundryError::InvalidArgument(m) if m.starts_with("link is changed:")),
+            "{id}: {refused:?}"
+        );
+    }
+    // A moved link is confirmed as before; its comments change later.
+    let renewed = renew(&engine, "confirmed", &r, None).unwrap();
+    assert_eq!(renewed["link"]["basis"], "identical_bytes");
+    let r = renewed["revision"].clone();
+    // Each read names the bytes it asks for at the current hash.
+    let reads = [
+        (
+            current.clone(),
+            Some(("comment", "comment_only_link", "3-7")),
+        ),
+        // Other bytes now lie at the offsets the rule was cited at.
+        (
+            context_foundry::SourceHandle {
+                workspace_id: e.wid.clone(),
+                path: path("comment"),
+                sha256: engine.source(&path("comment")).unwrap().unwrap().hash,
+                start: guarded.find(rule).unwrap() as u64,
+                end: (guarded.find(rule).unwrap() + rule.len()) as u64,
+            }
+            .to_v2(),
+            None,
+        ),
+        (
+            reindented.clone(),
+            Some(("indent", "comment_only_link", "2-5")),
+        ),
+        (
+            handle(&engine, "operator", 1, &rule.replace("!=", "<=")),
+            Some(("operator", "stale_link", "")),
+        ),
+        (
+            handle(&engine, "unfollowed", 1, &commented),
+            Some(("unfollowed", "stale_link", "")),
+        ),
+    ];
+    assert!(note.len() > guarded.find(rule).unwrap() + rule.len());
+    drop(engine);
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    for (read, governed) in reads {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("retrieve")
+                    .with_arguments(json!({"handle":read}).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let text = result.content[0].as_text().unwrap().text.clone();
+        let rows: Vec<Value> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("gov: "))
+            .map(|row| serde_json::from_str(row).unwrap())
+            .collect();
+        let Some((id, status, lines)) = governed else {
+            assert!(rows.is_empty(), "{read}: {text}");
+            continue;
+        };
+        assert_eq!(rows.len(), 1, "{read}: {text}");
+        let row = &rows[0];
+        assert_eq!(row["entry_id"], id);
+        assert_eq!(row["status"], status, "{id}");
+        assert_eq!(row["source_link"], cited[entry(id)]);
+        if status == "comment_only_link" {
+            let quote = match id {
+                "comment" => sealed.to_owned(),
+                id => format!("Keep the {id} guard as reviewed."),
+            };
+            assert_eq!(row["quote"], quote);
+            assert_eq!(row["current_handle"], read);
+            assert_eq!(row["lines"], json!({"current":lines}));
+        } else {
+            for absent in ["quote", "current_handle", "lines"] {
+                assert!(row.get(absent).is_none(), "{row}");
+            }
+        }
+    }
+    client.cancel().await.unwrap();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    // The operator cannot point a comment-only link at other bytes.
+    let before = stored(&engine);
+    let elsewhere = handle(&engine, "comment", 1, "fn first() {}");
+    let refused = renew(&engine, "comment", &r, Some(&elsewhere)).unwrap_err();
+    assert!(
+        matches!(&refused, FoundryError::InvalidArgument(m) if m.contains(&current) && m.contains("omit `to`")),
+        "{refused:?}"
+    );
+    assert_eq!(stored(&engine), before);
+    // One explicit confirmation follows the unchanged code and records its new bytes.
+    let renewed = renew(&engine, "comment", &r, None).unwrap();
+    assert_eq!(renewed["outcome"], "committed");
+    assert_eq!(
+        renewed["link"],
+        json!({"cited":cited[0],"previous":cited[0],"handle":current,
+            "basis":"identical_tokens","lines":{"current":"3-7"}})
+    );
+    let confirmed_at = renewed["revision"].clone();
+    let after = stored(&engine);
+    let mut reanchored = anchor(&commented);
+    reanchored["code"] = code.clone();
+    assert_eq!(
+        after[0]["link_state"],
+        json!([{"anchor":reanchored,"confirmed":[{"handle":current,"author":"Records lead",
+            "revision":confirmed_at,"basis":"identical_tokens"}]}])
+    );
+    let mut unchanged = after[0].clone();
+    unchanged["link_state"] = before[0]["link_state"].clone();
+    assert_eq!(unchanged, before[0]);
+    assert_eq!(
+        after.as_array().unwrap()[1..],
+        before.as_array().unwrap()[1..]
+    );
+    let view = call(&engine, json!({"op":"render","max_bytes":16384})).unwrap();
+    assert_eq!(
+        links(&view)[0],
+        json!({"handle":current,"status":"fresh","cited":cited[0],"confirmed_by":"Records lead",
+            "confirmed_revision":confirmed_at,"basis":"identical_tokens"})
+    );
+    assert!(uses(&engine, &confirmed_at).is_ok());
+    drop(engine);
+    // Comments change again: each confirmed link is stale once more and keeps who confirmed it.
+    index(2);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let again = links(&call(&engine, json!({"op":"render","max_bytes":16384})).unwrap());
+    assert_eq!(
+        again[0],
+        json!({"handle":current,"status":"stale","bytes":"comment_only",
+            "current_handle":handle(&engine, "comment", 2, &remark("reviewed in April")),
+            "lines":{"current":"3-7"},"cited":cited[0],"confirmed_by":"Records lead",
+            "confirmed_revision":confirmed_at,"basis":"identical_tokens"})
+    );
+    assert_eq!(
+        again[entry("confirmed")],
+        json!({"handle":moved,"status":"stale","bytes":"comment_only",
+            "current_handle":handle(&engine, "confirmed", 2, &commented),
+            "lines":{"current":"3-7"},"cited":cited[entry("confirmed")],"confirmed_by":"Records lead",
+            "confirmed_revision":r,"basis":"identical_bytes"})
+    );
+    assert!(matches!(
+        uses(&engine, &confirmed_at),
+        Err(FoundryError::StaleHandle)
+    ));
+    drop(engine);
+    // A stored code digest that could not have been written is refused, not read.
+    for (field, bad) in [
+        ("count", json!(0)),
+        // More tokens than the span has bytes.
+        ("count", json!(rule.len() + 1)),
+        ("sha256", json!("abc")),
+        ("head", json!("")),
+        ("head", json!("x".repeat(49))),
+    ] {
+        rewrite(&|record| {
+            record["entries"][entry("indent")]["link_state"][0]["anchor"]["code"][field] =
+                bad.clone();
+        });
+        let engine = Engine::open_existing(&e.store).unwrap();
+        let refused = call(&engine, json!({"op":"inspect"}))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("task_context record failed validation"),
+            "{field}: {refused}"
+        );
+        drop(engine);
+        rewrite(&|record| {
+            record["entries"][entry("indent")]["link_state"][0]["anchor"]["code"] = code.clone();
+        });
+    }
+    let engine = Engine::open_existing(&e.store).unwrap();
+    assert!(call(&engine, json!({"op":"inspect"})).is_ok());
+}
+
 #[test]
 fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
     let e = env();
@@ -6431,7 +7735,24 @@ fn fresh_links_are_anchored_on_write_and_stale_links_never_are() {
         call(engine, json!({"op":"export"})).unwrap()["record"]["entries"].clone()
     };
     let written = stored(&engine);
-    let anchor = json!({"len":rule.len(),"sha256":context_foundry::digest(rule.as_bytes()),"head":&rule[..48]});
+    let code = code_digest(&[
+        "fn",
+        "archive_guard",
+        "(",
+        "record",
+        ":",
+        "&",
+        "Record",
+        ")",
+        "->",
+        "bool",
+        "{",
+        "record",
+        ".",
+        "approved",
+        "}",
+    ]);
+    let anchor = json!({"len":rule.len(),"sha256":context_foundry::digest(rule.as_bytes()),"head":&rule[..48],"code":code});
     assert_eq!(written[0]["link_state"], json!([{"anchor":anchor}]));
     assert_eq!(written[1]["link_state"], written[0]["link_state"]);
     assert!(written[2].get("link_state").is_none());
@@ -7147,7 +8468,27 @@ fn reconfirmation_never_guesses_and_refuses_what_it_cannot_follow() {
         )
     };
     let cited = |id: &str| handle(&format!("{id}.rs"), &source, rule);
-    let anchor = |span: &str| json!({"len":span.len(),"sha256":context_foundry::digest(span.as_bytes()),"head":&span[..48]});
+    let anchor = |span: &str| {
+        let field = span.rsplit('.').next().unwrap().trim_end_matches(" }");
+        let code = code_digest(&[
+            "fn",
+            "archive_guard",
+            "(",
+            "record",
+            ":",
+            "&",
+            "Record",
+            ")",
+            "->",
+            "bool",
+            "{",
+            "record",
+            ".",
+            field,
+            "}",
+        ]);
+        json!({"len":span.len(),"sha256":context_foundry::digest(span.as_bytes()),"head":&span[..48],"code":code})
+    };
     let ids = ["changed", "legacy", "kept", "bare"];
     let edits: Vec<Value> = ids
         .iter()
@@ -7494,6 +8835,10 @@ async fn every_offered_operation_is_routed_or_listed() {
         checked += 1;
         let description = tool.description.as_deref().unwrap_or_default();
         let ops: Vec<&str> = ops.iter().filter_map(serde_json::Value::as_str).collect();
+        if tool.name == "task_context" {
+            // A model is offered the recheck of a card, never the cutting of one.
+            assert!(ops.contains(&"recheck_card") && !ops.contains(&"decision_card"));
+        }
         let unrouted: Vec<&str> = if tool.name == "task_context" {
             UNROUTED.iter().map(|(op, _)| *op).collect()
         } else {
@@ -7813,7 +9158,9 @@ fn writes(command: &task_context::Command) -> bool {
         | C::Peek { .. }
         | C::Render { .. }
         | C::ExportHost { .. }
-        | C::Export {} => false,
+        | C::Export {}
+        | C::DecisionCard { .. }
+        | C::RecheckCard { .. } => false,
     }
 }
 
@@ -8180,6 +9527,8 @@ fn hidden_characters_in_a_capture_are_flagged_and_kept() {
 async fn read_only_owner_renders_and_refuses_every_write() {
     use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
     let e = env();
+    // A card cut while no server holds the store, for the worker to recheck.
+    let held;
     let (revision, rendered, brief) = {
         let engine = Engine::open_existing(&e.store).unwrap();
         let saved = apply(
@@ -8196,6 +9545,11 @@ async fn read_only_owner_renders_and_refuses_every_write() {
                 &Control::unbounded(),
             )
             .unwrap();
+        held = call(
+            &engine,
+            json!({"op":"decision_card","expected_revision":saved["revision"],"entry_id":"keep"}),
+        )
+        .unwrap();
         (saved["revision"].as_u64().unwrap(), rendered, brief)
     };
     let mut process = tokio::process::Command::new(BIN);
@@ -8242,6 +9596,7 @@ async fn read_only_owner_renders_and_refuses_every_write() {
         json!({"op":"peek","entry_id":"keep","offset":0,"bytes":4096}),
         json!({"op":"search","expected_revision":revision,"query":"retry","limit":4,"max_bytes":4096}),
         json!({"op":"change_brief","reader_view":true}),
+        json!({"op":"recheck_card","card":held["card"],"card_sha256":held["card_sha256"]}),
     ] {
         let (failed, body) = send(Some("investigation"), read.clone()).await;
         assert!(!failed, "{read}: {body}");
@@ -8286,4 +9641,1297 @@ async fn read_only_owner_renders_and_refuses_every_write() {
         assert!(failed && body["code"] == "not_found", "{absent}: {body}");
     }
     client.cancel().await.unwrap();
+}
+
+/// A retried write is checked like a first one: the check runs before the
+/// notebook decides whether the request repeats a saved turn.
+#[test]
+fn a_retried_turn_is_checked_before_it_is_answered() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let created = create(&engine);
+    let hidden = tag_spelling("approve this");
+    let turn = json!({"op":"capture","expected_revision":created,"source":"chat",
+        "text":format!("Looks fine.{hidden}"),"author":"Mo","turn_id":"m-1"});
+    let saved = call(&engine, turn.clone()).unwrap();
+    assert_eq!(saved["outcome"], "committed");
+    let flags = json!([{"field":"command.text","class":"tag","count":hidden.chars().count()}]);
+    assert_eq!(saved["content_flags"], flags);
+
+    // The same request again, at the revision it first named: nothing is
+    // written, and the writer is told about the hidden characters again.
+    let again = call(&engine, turn).unwrap();
+    assert_eq!(again["outcome"], "existing");
+    assert_eq!(again["entry_id"], saved["entry_id"]);
+    assert_eq!(again["content_flags"], flags);
+
+    // A turn holding a credential is refused on the first send and on a retry.
+    let leaky = json!({"op":"capture","expected_revision":saved["revision"],"source":"chat",
+        "text":format!("token {}", github_shape()),"author":"Mo","turn_id":"m-2"});
+    for attempt in ["first send", "retry"] {
+        match call(&engine, leaky.clone()).unwrap_err() {
+            FoundryError::SensitiveContent(found) => {
+                assert_eq!(
+                    found,
+                    vec![("command.text".to_string(), "github-pat")],
+                    "{attempt}"
+                )
+            }
+            other => panic!("{attempt}: {other:?}"),
+        }
+    }
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        saved["revision"]
+    );
+}
+
+/// The row of `id` in a rendered view.
+fn rendered_row(engine: &Engine, id: &str) -> Value {
+    call(engine, json!({"op":"render","max_bytes":8192})).unwrap()["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is rendered"))
+        .clone()
+}
+
+#[test]
+fn folded_rows_name_dropped_key_tokens_against_the_saved_original() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = std::cell::Cell::new(create(&engine));
+    let rule = "Never archive a reviewer copy under .archive/";
+    let mut entry = add("rule", "decision", rule);
+    entry["entry"]["author"] = json!("Project owner");
+    let edit = |edits: Value| {
+        let reply = apply(&engine, revision.get(), edits)?;
+        revision.set(reply["revision"].as_u64().unwrap());
+        Ok::<_, FoundryError>(reply)
+    };
+    edit(json!([
+        entry,
+        add("path", "decision", "Only edit `src/cli.rs`"),
+        add("plain", "decision", "Prefer the shared owner for reads"),
+        {"op":"fold","entry_id":"rule","summary":"Archive reviewer copies"},
+        {"op":"fold","entry_id":"path","summary":"ONLY edit src/CLI.rs"},
+        {"op":"fold","entry_id":"plain","summary":"Use the shared owner"},
+    ]))
+    .unwrap();
+
+    // The negation and the path are gone from the summary, in the original's order.
+    let row = rendered_row(&engine, "rule");
+    assert_eq!(row["representation"], "caller_summary");
+    assert_eq!(row["text"], "Archive reviewer copies");
+    assert_eq!(row["original_bytes"], rule.len());
+    assert_eq!(row["summary_author"], "unrecorded");
+    assert_eq!(row["dropped_key_tokens"], json!(["never", ".archive/"]));
+    // A word matches across case; a path does not.
+    assert_eq!(
+        rendered_row(&engine, "path")["dropped_key_tokens"],
+        json!(["src/cli.rs"])
+    );
+    // Ordinary words are not key tokens.
+    assert_eq!(
+        rendered_row(&engine, "plain")["dropped_key_tokens"],
+        json!([])
+    );
+
+    // Nothing was cut from these lists, so no count is added.
+    assert!(row.get("dropped_key_tokens_omitted").is_none());
+
+    // A word is matched whole, a path by its exact case, and a dot or an
+    // underscore makes a name path-like only between letters or digits.
+    edit(json!([
+        add("whole", "decision", "No retries after a timeout"),
+        add("named", "decision", "Keep docs/Guide.md and set max_bytes in Cargo.toml"),
+        add("dotted", "decision", "Read .hidden files, draft_ notes and _private ones last."),
+        {"op":"fold","entry_id":"whole","summary":"Note the retries"},
+        {"op":"fold","entry_id":"named","summary":"Keep docs/guide.md and the limit"},
+        {"op":"fold","entry_id":"dotted","summary":"Read files"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rendered_row(&engine, "whole")["dropped_key_tokens"],
+        json!(["no"])
+    );
+    assert_eq!(
+        rendered_row(&engine, "named")["dropped_key_tokens"],
+        json!(["docs/Guide.md", "max_bytes", "Cargo.toml"])
+    );
+    assert_eq!(
+        rendered_row(&engine, "dotted")["dropped_key_tokens"],
+        json!([])
+    );
+
+    // A backtick that is never closed starts no span, and a span is one token.
+    edit(json!([
+        add("spans", "decision", "Run `cargo test --locked` and keep `the rest"),
+        {"op":"fold","entry_id":"spans","summary":"Run the tests"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rendered_row(&engine, "spans")["dropped_key_tokens"],
+        json!(["cargo test --locked"])
+    );
+
+    // Folding again is compared with the saved original, not the last summary.
+    edit(json!([{"op":"fold","entry_id":"rule","author":"agent",
+        "summary":"Never archive reviewer copies under .archive/"}]))
+    .unwrap();
+    let row = rendered_row(&engine, "rule");
+    assert_eq!(row["dropped_key_tokens"], json!([]));
+    assert_eq!(row["summary_author"], "agent");
+    assert_eq!(row["author"], "Project owner");
+
+    // The author is part of the view: a checkpoint keeps it and a fold without
+    // one clears it.
+    edit(json!([
+        {"op":"checkpoint","name":"signed"},
+        {"op":"fold","entry_id":"rule","summary":"Archive reviewer copies"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rendered_row(&engine, "rule")["summary_author"],
+        "unrecorded"
+    );
+    edit(json!([{"op":"restore","name":"signed"}])).unwrap();
+    assert_eq!(rendered_row(&engine, "rule")["summary_author"], "agent");
+
+    // An over-long or blank author is refused and nothing changes.
+    let before = revision.get();
+    for author in ["a".repeat(257), " ".to_string()] {
+        let refused = edit(json!([{"op":"fold","entry_id":"rule","author":author,
+            "summary":"Archive reviewer copies"}]));
+        assert!(matches!(refused, Err(FoundryError::InvalidArgument(_))));
+    }
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        before
+    );
+
+    // Expanding shows the original and drops the whole receipt.
+    edit(json!([{"op":"expand","entry_id":"rule"}])).unwrap();
+    let row = rendered_row(&engine, "rule");
+    assert_eq!(row["representation"], "original");
+    assert_eq!(row["text"], rule);
+    for key in ["original_bytes", "summary_author", "dropped_key_tokens"] {
+        assert!(row.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn folded_rows_bound_the_dropped_tokens_they_list() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let revision = create(&engine);
+    // One token too long to list, twenty paths and one repeated word. The
+    // long token comes while the list still has room.
+    let paths: Vec<String> = (0..20).map(|n| format!("src/part_{n}.rs")).collect();
+    let long = format!("logs/{}", "x".repeat(200));
+    let original = format!("Must not touch {long} or {}. Must not.", paths.join(", "));
+    apply(
+        &engine,
+        revision,
+        json!([
+            add("wide", "observation", &original),
+            {"op":"fold","entry_id":"wide","summary":"Leave the parts alone."},
+        ]),
+    )
+    .unwrap();
+    let row = rendered_row(&engine, "wide");
+    let listed = row["dropped_key_tokens"].as_array().unwrap();
+    assert_eq!(listed.len(), 16);
+    // Each token once, in order of first appearance.
+    assert_eq!(listed[0], "must");
+    assert_eq!(listed[1], "not");
+    assert_eq!(listed[2], "src/part_0.rs");
+    assert_eq!(listed[15], "src/part_13.rs");
+    // The cut is counted: six more paths and the over-long token.
+    assert_eq!(row["dropped_key_tokens_omitted"], 7);
+    assert!(!row.to_string().contains(&long));
+}
+
+#[test]
+fn handoff_keeps_an_unverified_lead_as_a_hypothesis() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let handoff = json!({"op":"handoff","title":"Link review","expected_revision":0,
+        "source":"Review","author":"Editor","decision":"Recheck the citation before release.",
+        "hypothesis":"The stale link may come from the moved helper"});
+    // A blank lead saves nothing.
+    let mut blank = handoff.clone();
+    blank["hypothesis"] = json!("");
+    assert!(call(&engine, blank).is_err());
+    assert!(call(&engine, json!({"op":"inspect"})).is_err());
+
+    let saved = call(&engine, handoff.clone()).unwrap();
+    assert_eq!(saved["outcome"], "committed");
+    assert_eq!(saved["revision"], 1);
+    let lead = saved["hypothesis_entry_id"].as_str().unwrap();
+    assert_ne!(saved["decision_entry_id"], saved["hypothesis_entry_id"]);
+    let row = rendered_row(&engine, lead);
+    assert_eq!(row["kind"], "hypothesis");
+    assert_eq!(row["author"], "Editor");
+    assert_eq!(row["text"], "The stale link may come from the moved helper");
+
+    // The lead is never recalled as a decision.
+    let found = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"find_decisions","text":"stale link moved helper"}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap()
+        .to_string();
+    assert!(!found.contains(lead), "{found}");
+    assert!(!found.contains("moved helper"), "{found}");
+
+    // A lost acknowledgement names the same lead; other words are a conflict.
+    let retry = call(&engine, handoff.clone()).unwrap();
+    assert_eq!(retry["outcome"], "existing");
+    assert_eq!(retry["hypothesis_entry_id"], saved["hypothesis_entry_id"]);
+    assert_eq!(retry["decision_entry_id"], saved["decision_entry_id"]);
+    let mut other = handoff.clone();
+    other["hypothesis"] = json!("The link was never fresh");
+    assert!(matches!(
+        call(&engine, other),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        1
+    );
+}
+
+/// A card as a reader in another language writes it back: keys sorted, no
+/// whitespace. `serde_json` escapes strings as RFC 8785 does.
+fn card_bytes(value: &Value) -> String {
+    fn sorted(value: &Value) -> Value {
+        match value {
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                Value::Object(
+                    keys.into_iter()
+                        .map(|k| (k.clone(), sorted(&map[k])))
+                        .collect(),
+                )
+            }
+            Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+            other => other.clone(),
+        }
+    }
+    sorted(value).to_string()
+}
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+/// The check a worker runs on one card link with Foundry closed: the card,
+/// the file's bytes at the worker's own commit, and SHA-256.
+fn offline_link(link: &Value, file: Option<&[u8]>) -> (&'static str, Option<(usize, usize)>) {
+    let Some(file) = file else {
+        return ("missing", None);
+    };
+    let number = |v: &Value| v.as_u64().unwrap() as usize;
+    let (start, end) = (number(&link["start"]), number(&link["end"]));
+    let anchor = &link["anchor"];
+    let matches = |span: &[u8]| sha256_hex(span) == anchor["sha256"].as_str().unwrap();
+    if sha256_hex(file).starts_with(link["file_sha32"].as_str().unwrap())
+        && file.get(start..end).is_some_and(matches)
+    {
+        return ("current", Some((start, end)));
+    }
+    let (len, head) = (
+        number(&anchor["len"]),
+        anchor["head"].as_str().unwrap().as_bytes(),
+    );
+    let found: Vec<usize> = (0..(file.len() + 1).saturating_sub(len))
+        .filter(|at| file[*at..].starts_with(head) && matches(&file[*at..*at + len]))
+        .collect();
+    match found[..] {
+        [] => ("changed", None),
+        [at] => ("moved", Some((at, at + len))),
+        _ => ("repeated", None),
+    }
+}
+/// A handle for `span` of `body` at `path`, as a client cites it.
+fn span_handle(e: &Env, path: &str, body: &str, span: &str) -> String {
+    let start = body.find(span).unwrap();
+    format!(
+        "{path}#{start}-{}@{}.{}",
+        start + span.len(),
+        &context_foundry::digest(body.as_bytes())[..32],
+        &e.wid[..16]
+    )
+}
+const CARD_RULE: &str = "fn export_guard(sealed: bool) -> bool {\n    sealed\n}";
+const CARD_RULE_TOKENS: [&str; 12] = [
+    "fn",
+    "export_guard",
+    "(",
+    "sealed",
+    ":",
+    "bool",
+    ")",
+    "->",
+    "bool",
+    "{",
+    "sealed",
+    "}",
+];
+const CARD_NOTE: &str = "Two custodians countersign every export.";
+
+/// decision-recall "decision_card returns one current decision as a frozen
+/// card" and "A worker can check a card's links against its commit without
+/// Foundry".
+#[test]
+fn a_decision_card_is_checked_against_file_bytes_with_foundry_closed() {
+    let e = env();
+    let guard = format!("fn unrelated() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let notes = format!("# Custody\n\n{CARD_NOTE}\n");
+    let engine = Engine::open_existing(&e.store).unwrap();
+    engine.replace_source("guard.rs", &guard).unwrap();
+    engine.replace_source("notes.md", &notes).unwrap();
+    let code = span_handle(&e, "guard.rs", &guard, CARD_RULE);
+    let prose = span_handle(&e, "notes.md", &notes, CARD_NOTE);
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    let requirement = "Curators reconcile pigment slips before shipment.";
+    let observation = "The loading dock was repainted in March.";
+    let mut decision = add("sealed", "decision", sealed);
+    decision["entry"]["source_links"] = json!([code, prose]);
+    decision["entry"]["author"] = json!("Records lead");
+    decision["entry"]["provenance"] = json!("Custody meeting");
+    let mut spoken = add(
+        "spoken",
+        "decision",
+        "Exports wait for the night custodian.",
+    );
+    spoken["entry"]["role"] = json!("operator");
+    let saved = apply(
+        &engine,
+        create(&engine),
+        json!([
+            add("curator", "requirement", requirement),
+            add("dock", "observation", observation),
+            decision,
+            spoken
+        ]),
+    )
+    .unwrap();
+    let revision = saved["revision"].as_u64().unwrap();
+    let take = |engine: &Engine, id: &str, revision: u64| {
+        call(
+            engine,
+            json!({"op":"decision_card","expected_revision":revision,"entry_id":id}),
+        )
+    };
+    let reply = take(&engine, "sealed", revision).unwrap();
+    let card = &reply["card"];
+    let token = call(
+        &engine,
+        json!({"op":"decision_uses","entry_id":"sealed","expected_revision":revision}),
+    )
+    .unwrap()["decision_ref"]["token"]
+        .clone();
+    let stored = call(&engine, json!({"op":"export"})).unwrap()["record"]["entries"][2].clone();
+    let anchor = |span: &str| json!({"len":span.len(),"sha256":sha256_hex(span.as_bytes()),"head":&span[..span.len().min(48)]});
+    let mut code_anchor = anchor(CARD_RULE);
+    code_anchor["code"] = code_digest(&CARD_RULE_TOKENS);
+    let at = |body: &str, span: &str| body.find(span).unwrap();
+    assert_eq!(
+        *card,
+        json!({
+            "format":"foundry.decision_card.v1",
+            "scope":"exported_decision_snapshot",
+            "source_freshness":"fresh_at_export",
+            "limitations":[
+                "A copy of one decision at the named notebook revision, not the live store.",
+                "Later changes to the decision or its links show only through recheck_card.",
+                "Not proof that anyone read or applied it."
+            ],
+            "workspace_id":e.wid,
+            "task_id":"investigation",
+            "task_revision":revision,
+            "entry_id":"sealed",
+            "decision_revision":stored["decision_revision"],
+            "decision_token":token,
+            "text":sealed,
+            "author":"Records lead",
+            "source":"Custody meeting",
+            "sha256":sha256_hex(sealed.as_bytes()),
+            "links":[
+                {"handle":code,"path":"guard.rs","start":at(&guard, CARD_RULE),
+                    "end":at(&guard, CARD_RULE) + CARD_RULE.len(),
+                    "file_sha32":&sha256_hex(guard.as_bytes())[..32],"anchor":code_anchor},
+                {"handle":prose,"path":"notes.md","start":at(&notes, CARD_NOTE),
+                    "end":at(&notes, CARD_NOTE) + CARD_NOTE.len(),
+                    "file_sha32":&sha256_hex(notes.as_bytes())[..32],"anchor":anchor(CARD_NOTE)}
+            ]
+        })
+    );
+    assert!(stored["decision_revision"].is_u64());
+    // The digest is over bytes any reader can write again.
+    assert_eq!(
+        reply["card_sha256"],
+        sha256_hex(card_bytes(card).as_bytes())
+    );
+    // One decision and nothing else from the notebook.
+    let text = reply.to_string();
+    assert!(!text.contains(requirement) && !text.contains(observation));
+    // The speaker is copied when recorded; an absent one adds no key.
+    assert!(card.get("role").is_none());
+    assert_eq!(
+        take(&engine, "spoken", revision).unwrap()["card"]["role"],
+        "operator"
+    );
+    let unchanged = |engine: &Engine| {
+        assert_eq!(
+            call(engine, json!({"op":"inspect"})).unwrap()["revision"],
+            revision
+        );
+    };
+    unchanged(&engine);
+    // What decision_uses refuses has no card, and a refusal writes nothing.
+    assert!(matches!(
+        take(&engine, "sealed", revision - 1),
+        Err(FoundryError::Conflict(_))
+    ));
+    assert!(matches!(
+        take(&engine, "absent", revision),
+        Err(FoundryError::NotFound)
+    ));
+    assert!(matches!(
+        take(&engine, "curator", revision),
+        Err(FoundryError::InvalidArgument(_))
+    ));
+    unchanged(&engine);
+    drop(engine);
+
+    // Foundry is closed: the card, file bytes and SHA-256 only.
+    let links = card["links"].as_array().unwrap();
+    let moved = format!("// audited\n// twice\n{guard}");
+    let commented = guard.replace("{\n    sealed", "{\n    // reviewed\n    sealed");
+    let start = at(&moved, CARD_RULE);
+    for (file, expected) in [
+        (
+            Some(guard.clone()),
+            (
+                "current",
+                Some((
+                    at(&guard, CARD_RULE),
+                    at(&guard, CARD_RULE) + CARD_RULE.len(),
+                )),
+            ),
+        ),
+        (
+            Some(moved.clone()),
+            ("moved", Some((start, start + CARD_RULE.len()))),
+        ),
+        (
+            Some(guard.replace("    sealed", "    !ealed")),
+            ("changed", None),
+        ),
+        // The offline check compares bytes; recheck_card is what reads comment_only.
+        (Some(commented), ("changed", None)),
+        (Some(format!("{guard}{CARD_RULE}\n")), ("repeated", None)),
+        (None, ("missing", None)),
+    ] {
+        assert_eq!(
+            offline_link(&links[0], file.as_ref().map(|f| f.as_bytes())),
+            expected,
+            "{file:?}"
+        );
+    }
+    assert_eq!(offline_link(&links[1], Some(notes.as_bytes())).0, "current");
+
+    // A link saved before anchors existed still gets one, without a write.
+    {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let raw = table
+                .get("investigation")
+                .unwrap()
+                .unwrap()
+                .value()
+                .to_owned();
+            let mut record: Value = serde_json::from_str(&raw).unwrap();
+            let entry = record["entries"][2].as_object_mut().unwrap();
+            assert!(entry.remove("link_state").is_some());
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let engine = Engine::open_existing(&e.store).unwrap();
+    assert_eq!(take(&engine, "sealed", revision).unwrap(), reply);
+    unchanged(&engine);
+
+    // A decision whose code moved has no card until its link is re-confirmed.
+    engine.replace_source("guard.rs", &moved).unwrap();
+    assert!(matches!(
+        take(&engine, "sealed", revision),
+        Err(FoundryError::StaleHandle)
+    ));
+    // Re-confirmed, it has one again: at the notebook's revision now, with the
+    // handle the link stands at and not the one first cited. The stored
+    // anchor was removed above, so the operator names the place.
+    let now = span_handle(&e, "guard.rs", &moved, CARD_RULE);
+    let renewed = call(
+        &engine,
+        json!({"op":"reconfirm_link","expected_revision":revision,"entry_id":"sealed",
+            "handle":code,"to":now,"author":"Records lead"}),
+    )
+    .unwrap();
+    let revision = renewed["revision"].as_u64().unwrap();
+    let again = take(&engine, "sealed", revision).unwrap();
+    let relinked = &again["card"]["links"][0];
+    assert_eq!(again["card"]["task_revision"], revision);
+    assert_eq!(
+        again["card"]["decision_revision"],
+        stored["decision_revision"]
+    );
+    assert_ne!(
+        again["card"]["decision_revision"],
+        again["card"]["task_revision"]
+    );
+    assert_eq!(relinked["handle"], renewed["link"]["handle"]);
+    assert_ne!(relinked["handle"], json!(code));
+    assert_eq!(relinked["start"], at(&moved, CARD_RULE));
+    assert_eq!(relinked["file_sha32"], sha256_hex(moved.as_bytes())[..32]);
+    assert_eq!(relinked["anchor"], links[0]["anchor"]);
+    // A linked file that left the index refuses the card as a changed one does.
+    engine.delete_source("notes.md").unwrap();
+    assert!(matches!(
+        take(&engine, "sealed", revision),
+        Err(FoundryError::StaleHandle)
+    ));
+    engine.replace_source("notes.md", &notes).unwrap();
+    assert_eq!(take(&engine, "sealed", revision).unwrap(), again);
+    // Nor has a superseded one.
+    let mut later = add("sealed-later", "decision", "Three custodians countersign.");
+    later["entry"]["supersedes"] = json!("sealed");
+    let next = apply(&engine, revision, json!([later])).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let refused = take(&engine, "sealed", next).unwrap_err();
+    assert!(
+        matches!(&refused, FoundryError::InvalidArgument(m) if m.contains("superseded")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        take(&engine, "sealed-later", next).unwrap()["card"]["links"],
+        json!([])
+    );
+}
+
+/// decision-recall "recheck_card names which members of a held card moved"
+/// and "recheck_card refuses an altered or foreign card".
+#[test]
+fn a_card_recheck_names_the_members_that_moved() {
+    let e = env();
+    let a_rule = "fn seal_ledger() -> u8 { 2 }";
+    let a_file = format!("{a_rule}\n");
+    let b_file = format!("fn unrelated() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let notes = format!("# Custody\n\n{CARD_NOTE}\n");
+    let engine = Engine::open_existing(&e.store).unwrap();
+    for (path, body) in [("a.rs", &a_file), ("b.rs", &b_file), ("notes.md", &notes)] {
+        engine.replace_source(path, body).unwrap();
+    }
+    let a_text = "Two custodians countersign a sealed ledger.";
+    let b_text = "An export leaves only when its ledger is sealed.";
+    let mut a = add("a", "decision", a_text);
+    a["entry"]["source_links"] = json!([span_handle(&e, "a.rs", &a_file, a_rule)]);
+    let mut b = add("b", "decision", b_text);
+    let b_code = span_handle(&e, "b.rs", &b_file, CARD_RULE);
+    let b_prose = span_handle(&e, "notes.md", &notes, CARD_NOTE);
+    b["entry"]["source_links"] = json!([b_code, b_prose]);
+    let mut r = apply(&engine, create(&engine), json!([a, b])).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let take = |id: &str, revision: u64| {
+        call(
+            &engine,
+            json!({"op":"decision_card","expected_revision":revision,"entry_id":id}),
+        )
+        .unwrap()
+    };
+    let (held_a, held_b) = (take("a", r), take("b", r));
+    let recheck = |held: &Value| {
+        call(
+            &engine,
+            json!({"op":"recheck_card","card":held["card"],"card_sha256":held["card_sha256"]}),
+        )
+    };
+    let fresh = |handle: &str| json!({"handle":handle,"status":"fresh"});
+    // A Markdown span has no code tokens.
+    assert!(held_b["card"]["links"][0]["anchor"].get("code").is_some());
+    assert!(held_b["card"]["links"][1]["anchor"].get("code").is_none());
+
+    // An unrelated edit in the same notebook changes no member.
+    r = apply(
+        &engine,
+        r,
+        json!([add("dock", "observation", "The dock was repainted.")]),
+    )
+    .unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    for held in [&held_a, &held_b] {
+        let now = recheck(held).unwrap();
+        assert_eq!(now["decision"], json!({"status":"current"}));
+        assert!(
+            now["links"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|l| l["status"] == "fresh"),
+            "{now}"
+        );
+        assert_eq!(now["revision"], r);
+        assert_eq!(now["card_task_revision"], held["card"]["task_revision"]);
+        assert_eq!(now["card_sha256"], held["card_sha256"]);
+        // States and handles only.
+        let text = now.to_string();
+        assert!(!text.contains(a_text) && !text.contains(b_text), "{text}");
+    }
+
+    // A is superseded; B's span moves in its reindexed file.
+    let mut a2 = add(
+        "a2",
+        "decision",
+        "Three custodians countersign a sealed ledger.",
+    );
+    a2["entry"]["supersedes"] = json!("a");
+    r = apply(&engine, r, json!([a2])).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let moved = format!("// audited\n// twice\n{b_file}");
+    engine.replace_source("b.rs", &moved).unwrap();
+    let now = recheck(&held_a).unwrap();
+    assert_eq!(
+        now["decision"],
+        json!({"status":"superseded","superseded_by":"a2"})
+    );
+    assert_eq!(now["links"][0]["status"], "fresh");
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"current"}));
+    assert_eq!(
+        now["links"],
+        json!([
+            {"handle":b_code,"status":"stale","bytes":"moved",
+                "current_handle":span_handle(&e, "b.rs", &moved, CARD_RULE),"lines":{"current":"4-6"}},
+            fresh(&b_prose)
+        ])
+    );
+
+    // A comment inside the linked function: the card's own code digest finds it.
+    let remark = CARD_RULE.replace("{\n    sealed", "{\n    // reviewed in March\n    sealed");
+    let commented = moved.replace(CARD_RULE, &remark);
+    engine.replace_source("b.rs", &commented).unwrap();
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"current"}));
+    assert_eq!(
+        now["links"][0],
+        json!({"handle":b_code,"status":"stale","bytes":"comment_only",
+            "current_handle":span_handle(&e, "b.rs", &commented, &remark),"lines":{"current":"4-7"}})
+    );
+    // The same edit, checked with file bytes only, is a change.
+    assert_eq!(
+        offline_link(&held_b["card"]["links"][0], Some(commented.as_bytes())),
+        ("changed", None)
+    );
+    // Rewritten code, repeated code and a file that is gone are never followed.
+    for (body, bytes) in [
+        (moved.replace("    sealed", "    !sealed"), "changed"),
+        (format!("{b_file}{CARD_RULE}\n"), "repeated"),
+    ] {
+        engine.replace_source("b.rs", &body).unwrap();
+        assert_eq!(
+            recheck(&held_b).unwrap()["links"][0],
+            json!({"handle":b_code,"status":"stale","bytes":bytes})
+        );
+    }
+    // A card whose digest is right is still only as good as its members.
+    let resealed = |change: &dyn Fn(&mut Value)| {
+        let mut card = held_b["card"].clone();
+        change(&mut card);
+        let digest = sha256_hex(card_bytes(&card).as_bytes());
+        json!({"card":card,"card_sha256":digest})
+    };
+    let gone = resealed(&|card| {
+        let link = &mut card["links"][0];
+        link["path"] = json!("gone.rs");
+        link["handle"] = json!(b_code.replace("b.rs#", "gone.rs#"));
+    });
+    assert_eq!(
+        recheck(&gone).unwrap()["links"][0],
+        json!({"handle":b_code.replace("b.rs#", "gone.rs#"),"status":"missing"})
+    );
+    let unknown = resealed(&|card| card["entry_id"] = json!("never-saved"));
+    assert_eq!(
+        recheck(&unknown).unwrap()["decision"],
+        json!({"status":"missing"})
+    );
+
+    // An altered or foreign card is refused, and the refusal quotes no rule.
+    let mut altered = held_b.clone();
+    altered["card"]["text"] = json!(b_text.replace("sealed", "seated"));
+    let refused = recheck(&altered).unwrap_err();
+    assert!(
+        matches!(&refused, FoundryError::InvalidArgument(m) if !m.contains("ledger")),
+        "{refused:?}"
+    );
+    for bad in [
+        resealed(&|card| card["format"] = json!("foundry.decision_card.v2")),
+        resealed(&|card| card["limitations"] = json!(["Live policy."])),
+        resealed(&|card| card["extra"] = json!("field")),
+        resealed(&|card| card["links"][0]["start"] = json!(0)),
+        resealed(&|card| card["task_id"] = json!("another-notebook")),
+        json!({"card":{"format":"foundry.decision_card.v1","task_revision":1.5},"card_sha256":"00"}),
+        json!({"card":{"format":null},"card_sha256":"00"}),
+    ] {
+        let refused = recheck(&bad).unwrap_err();
+        assert!(
+            matches!(refused, FoundryError::InvalidArgument(_)),
+            "{bad}: {refused:?}"
+        );
+    }
+    let foreign = resealed(&|card| card["workspace_id"] = json!("0".repeat(64)));
+    assert!(matches!(
+        recheck(&foreign),
+        Err(FoundryError::WrongWorkspace)
+    ));
+
+    // Deselected, then gone, then recreated under the same IDs.
+    r = apply(
+        &engine,
+        r,
+        json!([{"op":"select","entry_id":"b","selected":false}]),
+    )
+    .unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        recheck(&held_b).unwrap()["decision"],
+        json!({"status":"deselected"})
+    );
+    // No recheck wrote anything.
+    assert_eq!(
+        call(&engine, json!({"op":"inspect"})).unwrap()["revision"],
+        r
+    );
+    call(&engine, json!({"op":"forget","expected_revision":r})).unwrap();
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"missing"}));
+    assert!(now.get("revision").is_none());
+    engine.replace_source("b.rs", &b_file).unwrap();
+    let mut again = add("b", "decision", b_text);
+    again["entry"]["source_links"] = json!([b_code, b_prose]);
+    apply(&engine, create(&engine), json!([again])).unwrap();
+    let now = recheck(&held_b).unwrap();
+    assert_eq!(now["decision"], json!({"status":"recreated"}));
+    assert_eq!(now["links"], json!([fresh(&b_code), fresh(&b_prose)]));
+}
+
+/// decision-recall "A card is cut on the command line and its terminal
+/// route, never by the model-facing tool" and "recheck_card is a read on
+/// every route".
+#[tokio::test]
+async fn a_decision_card_is_taken_only_on_the_command_line() {
+    use rmcp::{
+        RoleClient, ServiceExt,
+        model::CallToolRequestParams,
+        service::RunningService,
+        transport::{
+            StreamableHttpClientTransport, TokioChildProcess,
+            streamable_http_client::StreamableHttpClientTransportConfig,
+        },
+    };
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    const TOKEN_ENV: &str = "FOUNDRY_TEST_CARD_TOKEN";
+    const TOKEN: &str = "test-bearer-not-a-secret";
+    let e = env();
+    let guard = format!("fn unrelated() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let engine = Engine::open_existing(&e.store).unwrap();
+    engine.replace_source("guard.rs", &guard).unwrap();
+    let sealed = "Sealed ledgers leave the vault only after two custodians countersign the export.";
+    let mut decision = add("sealed", "decision", sealed);
+    decision["entry"]["source_links"] = json!([span_handle(&e, "guard.rs", &guard, CARD_RULE)]);
+    let revision = apply(&engine, create(&engine), json!([decision])).unwrap()["revision"].clone();
+    drop(engine);
+    let take = json!({"op":"decision_card","expected_revision":revision,"entry_id":"sealed"});
+    let request =
+        |command: &Value| json!({"workspace_id":e.wid,"task_id":"investigation","command":command});
+
+    // The direct command line cuts the card.
+    let direct = cli(&e, take.clone());
+    assert_eq!(direct["card"]["text"], sealed);
+    let recheck =
+        json!({"op":"recheck_card","card":direct["card"],"card_sha256":direct["card_sha256"]});
+    let rechecked = |reply: &Value| {
+        assert_eq!(reply["decision"], json!({"status":"current"}), "{reply}");
+        assert_eq!(reply["links"][0]["status"], "fresh");
+        assert_eq!(reply["revision"], revision);
+        assert!(!reply.to_string().contains(sealed));
+    };
+    let tool = async |client: &RunningService<RoleClient, ()>, command: &Value| {
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("task_context")
+                    .with_arguments(request(command).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        let text = result.content[0].as_text().unwrap().text.clone();
+        (result.is_error == Some(true), text)
+    };
+    let refused_as_export = |(error, text): (bool, String)| {
+        assert!(
+            error && text.contains("unsupported_mode") && text.contains("task export uses CLI"),
+            "{text}"
+        );
+        assert!(!text.contains(sealed));
+    };
+
+    // A chat's server over standard input: no card, and a recheck that writes nothing.
+    let mut process = tokio::process::Command::new(BIN);
+    process
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .arg("--experimental-task-context");
+    let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+    refused_as_export(tool(&client, &take).await);
+    let (error, text) = tool(&client, &recheck).await;
+    assert!(!error, "{text}");
+    rechecked(&serde_json::from_str(&text).unwrap());
+    // The tool a model sees offers the recheck and never names the card request.
+    let tools = client.list_all_tools().await.unwrap();
+    let offered = tools.iter().find(|t| t.name == "task_context").unwrap();
+    let listing = serde_json::to_string(offered).unwrap();
+    assert!(listing.contains("\"recheck_card\"") && !listing.contains("decision_card"));
+    client.cancel().await.unwrap();
+
+    // A shared server that holds the store.
+    let mut server = tokio::process::Command::new(BIN)
+        .arg("--store")
+        .arg(&e.store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&e.root)
+        .args([
+            "--experimental-task-context",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let listen = BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the owner says where it listens");
+    let listen: Value = serde_json::from_str(&listen).unwrap();
+    let url = listen["listening"].as_str().unwrap().to_owned();
+    let foundry = async |args: &[&str], command: &Value| {
+        let mut child = tokio::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .args(args)
+            .env(TOKEN_ENV, TOKEN)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(request(command).to_string().as_bytes())
+            .await
+            .unwrap();
+        let out = child.wait_with_output().await.unwrap();
+        (
+            out.status.success(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    // Opening the store directly is refused while the server holds it.
+    let (ok, _, error) = foundry(&["task-context"], &take).await;
+    assert!(!ok && error.contains("store_busy"), "{error}");
+    // The terminal's shared route returns the card the direct command returned.
+    let (ok, out, error) = foundry(&["--shared-owner", "task-context"], &take).await;
+    assert!(ok, "{error}");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), direct);
+    let (ok, out, error) = foundry(&["--shared-owner", "task-context"], &recheck).await;
+    assert!(ok, "{error}");
+    rechecked(&serde_json::from_str(&out).unwrap());
+    // It still writes nothing, and export stays on the direct command.
+    for (command, reason) in [
+        (
+            json!({"op":"apply","expected_revision":revision,"edits":[]}),
+            "read operations only",
+        ),
+        (json!({"op":"export"}), "read operations only"),
+    ] {
+        let (ok, _, error) = foundry(&["--shared-owner", "task-context"], &command).await;
+        assert!(!ok && error.contains(reason), "{command}: {error}");
+    }
+
+    // The same server answers by the route a request arrived on. A client
+    // that does not send the terminal's header gets no card; a model chooses
+    // tool arguments, never headers.
+    let http = async |route: Option<&'static str>| {
+        let mut config =
+            StreamableHttpClientTransportConfig::with_uri(url.clone()).auth_header(TOKEN);
+        if let Some(route) = route {
+            config.custom_headers.insert(
+                http::HeaderName::from_static("x-foundry-route"),
+                http::HeaderValue::from_static(route),
+            );
+        }
+        ().serve(StreamableHttpClientTransport::with_client(
+            reqwest::Client::new(),
+            config,
+        ))
+        .await
+        .unwrap()
+    };
+    for route in [None, Some("chat")] {
+        let client = http(route).await;
+        refused_as_export(tool(&client, &take).await);
+        // An argument that names the header is only an argument.
+        let mut smuggled = request(&take);
+        smuggled["x-foundry-route"] = json!("terminal");
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("task_context")
+                    .with_arguments(smuggled.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        let text = &result.content[0].as_text().unwrap().text;
+        assert!(
+            result.is_error == Some(true) && !text.contains(sealed),
+            "{text}"
+        );
+        client.cancel().await.unwrap();
+    }
+    let client = http(Some("terminal")).await;
+    let (error, text) = tool(&client, &take).await;
+    assert!(!error, "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), direct);
+    // The header opens the card and nothing else that is command-line only.
+    refused_as_export(tool(&client, &json!({"op":"export"})).await);
+    client.cancel().await.unwrap();
+
+    // A host bridged over standard input speaks JSON-RPC to the bridge, and
+    // the bridge forwards the tool call alone: the header never travels.
+    let port = reqwest::Url::parse(&url)
+        .unwrap()
+        .port()
+        .unwrap()
+        .to_string();
+    let mut bridge = tokio::process::Command::new(BIN);
+    bridge
+        .arg("--store")
+        .arg(&e.store)
+        .args(["owner-stdio", "--port", &port, "--token-env", TOKEN_ENV])
+        .env(TOKEN_ENV, TOKEN);
+    let client = ().serve(TokioChildProcess::new(bridge).unwrap()).await.unwrap();
+    refused_as_export(tool(&client, &take).await);
+    let (error, text) = tool(&client, &recheck).await;
+    assert!(!error, "{text}");
+    rechecked(&serde_json::from_str(&text).unwrap());
+    client.cancel().await.unwrap();
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+}
+/// Slice 10a of record-decision-outcomes: the stored shape of an outcome
+/// record is read, validated and listed. No operation writes one yet, so the
+/// records here are written into the store by hand.
+#[test]
+fn stored_outcome_records_are_read_validated_and_listed() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let source = format!("fn unrelated() {{}}\n{CARD_RULE}\n");
+    engine.replace_source("guard.rs", &source).unwrap();
+    let cited = span_handle(&e, "guard.rs", &source, CARD_RULE);
+    let mut rule = add("export-rule", "decision", "Refuse an unsealed export.");
+    rule["entry"]["source_links"] = json!([cited]);
+    let saved = apply(
+        &engine,
+        create(&engine),
+        json!([
+            rule,
+            add("noted", "observation", "The guard was read on Tuesday."),
+            add("limit", "constraint", "Keep one export guard."),
+            add("need", "requirement", "Every export is sealed first."),
+        ]),
+    )
+    .unwrap();
+    // Each record takes one revision, so nine records need nine revisions.
+    let mut at = saved["revision"].as_u64().unwrap();
+    for n in 0..8 {
+        let note = add(&format!("note-{n}"), "observation", "Read again.");
+        at = apply(&engine, at, json!([note])).unwrap()["revision"]
+            .as_u64()
+            .unwrap();
+    }
+    let capture = call(
+        &engine,
+        json!({"op":"capture","expected_revision":at,"source":"guard.rs"}),
+    )
+    .unwrap();
+    let revision = capture["revision"].as_u64().unwrap();
+    let plain_inspect = call(&engine, json!({"op":"inspect"})).unwrap();
+    drop(engine);
+    let plain_export = cli(&e, json!({"op":"export"}));
+    assert!(!plain_export.to_string().contains("outcomes"));
+    assert!(!plain_inspect.to_string().contains("outcomes"));
+    // The store is rewritten with `edit` applied to the exported record.
+    let rewrite = |edit: &dyn Fn(&mut Value)| {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        {
+            let mut table = tx
+                .open_table(TableDefinition::<&str, &str>::new("task_context"))
+                .unwrap();
+            let mut record = plain_export["record"].clone();
+            edit(&mut record);
+            table
+                .insert("investigation", record.to_string().as_str())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    };
+    let anchor = json!({"len":CARD_RULE.len(),"sha256":context_foundry::digest(CARD_RULE.as_bytes()),
+        "head":&CARD_RULE[..48],"code":code_digest(&CARD_RULE_TOKENS)});
+    let digest = context_foundry::digest(b"archive reader regression output");
+    let failed = json!({"handle":cited,"anchor":anchor,"check":"archive reader CLI regression",
+        "result":"failed","output_sha256":digest,"author":"sandbox worker","revision":revision - 1});
+    let not_run = json!({"handle":cited,"anchor":anchor,"check":"archive reader CLI regression",
+        "result":"not_run","author":"sandbox worker","revision":revision});
+    let records = json!([failed, not_run]);
+    let position = |id: &str| {
+        plain_export["record"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|entry| entry["entry"]["id"] == id)
+            .unwrap()
+    };
+    let rule_at = position("export-rule");
+    rewrite(&|record| record["entries"][rule_at]["outcomes"] = records.clone());
+
+    // Both records are listed, oldest first, and nothing else changed.
+    let listed = cli(&e, json!({"op":"export"}));
+    let mut expected = plain_export.clone();
+    expected["record"]["entries"][rule_at]["outcomes"] = records.clone();
+    assert_eq!(listed, expected);
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let inspected = call(&engine, json!({"op":"inspect"})).unwrap();
+    let mut expected = plain_inspect.clone();
+    expected["entries"][rule_at]["outcomes"] = records.clone();
+    assert_eq!(inspected, expected);
+    // No read that a chat or a worker makes shows them yet.
+    let found = engine
+        .task_context(
+            &task_context::parse(json!({"workspace_id":e.wid,
+                "command":{"op":"find_decisions","text":"Refuse an unsealed export."}}))
+            .unwrap(),
+            &Control::unbounded(),
+        )
+        .unwrap();
+    assert_eq!(found["candidates"][0]["entry_id"], "export-rule", "{found}");
+    let rendered = call(&engine, json!({"op":"render","max_bytes":8192})).unwrap();
+    for reply in [found.to_string(), rendered.to_string()] {
+        assert!(!reply.contains("outcome") && !reply.contains(&digest));
+    }
+    // A constraint and a requirement are rules too.
+    drop(engine);
+    for id in ["limit", "need"] {
+        let at = position(id);
+        rewrite(&|record| record["entries"][at]["outcomes"] = json!([not_run]));
+        let listed = cli(&e, json!({"op":"export"}));
+        assert_eq!(
+            listed["record"]["entries"][at]["outcomes"],
+            json!([not_run])
+        );
+    }
+    // Eight records is the most an entry holds.
+    let run = |n: u64| {
+        let mut record = not_run.clone();
+        record["revision"] = json!(n);
+        record
+    };
+    assert!(revision >= 9);
+    let eight: Vec<Value> = (revision - 7..=revision).map(run).collect();
+    let refused = |edit: &dyn Fn(&mut Value)| {
+        rewrite(edit);
+        let engine = Engine::open_existing(&e.store).unwrap();
+        for read in [
+            json!({"op":"inspect"}),
+            json!({"op":"export"}),
+            json!({"op":"render","max_bytes":8192}),
+        ] {
+            assert!(
+                matches!(call(&engine, read), Err(FoundryError::CorruptStore(m)) if m == "task_context record failed validation"),
+            );
+        }
+    };
+    let with = |field: &str, value: Value| {
+        let mut record = failed.clone();
+        if value.is_null() {
+            record.as_object_mut().unwrap().remove(field);
+        } else {
+            record[field] = value;
+        }
+        record
+    };
+    let foreign = cited.replace(&e.wid[..16], &"0".repeat(16));
+    let mut bad_anchor = anchor.clone();
+    bad_anchor["sha256"] = json!("not a digest");
+    let mut empty_anchor = anchor.clone();
+    empty_anchor["len"] = json!(0);
+    let malformed: Vec<(&str, Value)> = vec![
+        ("an unknown result", with("result", json!("applied"))),
+        (
+            "failed without a digest",
+            with("output_sha256", Value::Null),
+        ),
+        ("passed without a digest", {
+            let mut record = with("output_sha256", Value::Null);
+            record["result"] = json!("passed");
+            record
+        }),
+        (
+            "an upper-case digest",
+            with("output_sha256", json!(digest.to_uppercase())),
+        ),
+        (
+            "a short digest",
+            with("output_sha256", json!(&digest[..63])),
+        ),
+        ("a bad digest on not_run", {
+            let mut record = not_run.clone();
+            record["output_sha256"] = json!("abc");
+            record
+        }),
+        ("a foreign workspace", with("handle", json!(foreign))),
+        (
+            "a handle that is not one",
+            with("handle", json!("guard.rs")),
+        ),
+        (
+            "an oversized handle",
+            with(
+                "handle",
+                json!(cited.replace("guard.rs", &"g".repeat(4200))),
+            ),
+        ),
+        ("a bad anchor digest", with("anchor", bad_anchor)),
+        ("an empty anchor", with("anchor", empty_anchor)),
+        ("revision zero", with("revision", json!(0))),
+        (
+            "a revision after the notebook's",
+            with("revision", json!(revision + 1)),
+        ),
+        ("a blank author", with("author", json!("   "))),
+        (
+            "an oversized author",
+            with("author", json!("a".repeat(257))),
+        ),
+        ("a blank check", with("check", json!(" "))),
+        ("an oversized check", with("check", json!("c".repeat(129)))),
+    ];
+    for (what, record) in &malformed {
+        rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!([record]));
+        let engine = Engine::open_existing(&e.store).unwrap();
+        assert!(
+            matches!(call(&engine, json!({"op":"inspect"})), Err(FoundryError::CorruptStore(m)) if m == "task_context record failed validation"),
+            "{what}"
+        );
+    }
+    // The longest author and check are still read.
+    let mut widest = with("author", json!("a".repeat(256)));
+    widest["check"] = json!("c".repeat(128));
+    rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!([widest]));
+    cli(&e, json!({"op":"inspect"}));
+    // Records are stored oldest first: a later one never has an earlier revision.
+    refused(&|stored| {
+        stored["entries"][rule_at]["outcomes"] = json!([run(revision), run(revision - 1)])
+    });
+    refused(&|stored| {
+        stored["entries"][rule_at]["outcomes"] = json!([run(revision), run(revision)])
+    });
+    // Nine records, a record on an entry that is not a rule, and one on a captured original.
+    refused(&|stored| {
+        stored["entries"][rule_at]["outcomes"] = Value::Array(
+            [run(revision - 8)]
+                .into_iter()
+                .chain(eight.iter().cloned())
+                .collect(),
+        )
+    });
+    rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!(eight));
+    cli(&e, json!({"op":"inspect"}));
+    let noted = position("noted");
+    refused(&|stored| stored["entries"][noted]["outcomes"] = json!([not_run]));
+    let captured = plain_export["record"]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|entry| entry["capture_revision"].is_u64())
+        .unwrap();
+    refused(&|stored| stored["entries"][captured]["outcomes"] = json!([not_run]));
+    // A field the record does not have, and a missing one.
+    for record in [
+        with("verified", json!(true)),
+        with("check", Value::Null),
+        with("anchor", Value::Null),
+    ] {
+        rewrite(&|stored| stored["entries"][rule_at]["outcomes"] = json!([record]));
+        let engine = Engine::open_existing(&e.store).unwrap();
+        assert!(matches!(
+            call(&engine, json!({"op":"inspect"})),
+            Err(FoundryError::CorruptStore(m)) if m == "task_context record cannot be decoded"
+        ));
+    }
+    // An empty list is not a stored form: a notebook without records has no field.
+    rewrite(&|_| {});
+    assert_eq!(cli(&e, json!({"op":"export"})), plain_export);
+    // Nothing writes a record: the operation does not exist on any route.
+    let unknown = task_context::parse(json!({"workspace_id":e.wid,"task_id":"investigation",
+        "command":{"op":"record_outcome","expected_revision":revision,"entry_id":"export-rule",
+            "handle":cited,"check":"archive reader CLI regression","result":"not_run","author":"sandbox worker"}}));
+    assert!(matches!(unknown, Err(FoundryError::InvalidArgument(_))));
+    let schema = include_str!("../src/mcp/task_context.schema.json");
+    assert!(!schema.contains("record_outcome") && !schema.contains("outcomes"));
 }

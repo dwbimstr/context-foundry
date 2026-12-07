@@ -22,6 +22,50 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Stored outcome records join the batch, December 7.** The owner put the
+stored shape of decision outcomes in the batch before its one install. At
+`425a290` a rule may hold up to eight attributed check results, a malformed
+record fails the notebook's reads, and `inspect` and `export` list them. No
+operation writes one yet and no other reply changed; the batch chain passed
+again and all eight gates pass
+([receipt](validation.md#stored-outcome-records-join-the-batch--2026-12-07)).
+
+**The batch is proven together and waits for the install, December 6.** On
+the batch branch at `7a3032d`, a terminal read through `--shared-owner` names
+a store with no published owner record (`owner_unadvertised`) instead of the
+operating system's text. One 27-row chain on a throwaway store, made by the
+build the everyday server runs and then opened by the batch build, passed:
+a captured choice with its speaker, a rule on Rust code through a comment edit
+and its re-confirmation, a lossy fold, the hook on a compact event, and a card
+checked with Foundry stopped. All eight local gates pass
+([receipt](validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)).
+Nothing is installed: the merge to `main` and the one install on the everyday
+store both wait for the owner. No model ran.
+
+**One rule as a card a worker can check, December 6.** On the batch branch,
+`decision_card` cuts one current decision as a frozen record whose digest and
+code span check with SHA-256 alone, and `recheck_card` says what became of it.
+A card is cut on the command line and the terminal's shared route, never by
+the chat tool. Gates and a replay on a copy of this repository passed
+([receipt](validation.md#one-rule-as-a-card-a-worker-can-check--2026-12-06)).
+No consumer uses a card yet and no model ran.
+
+**A comment edit keeps a rule on its code, December 6.** On the batch branch,
+a stale link to Rust code whose comments or layout changed reads `comment_only`
+with the code's current handle, reads of that code carry the rule again, and one
+explicit `reconfirm_link` renews it. All eight local gates pass and a replay on
+a copy of this repository passed
+([receipt](validation.md#a-comment-edit-keeps-a-rule-on-its-code--2026-12-06)).
+No model ran and the everyday owner does not have it.
+
+**A pinned task comes back after compaction, December 6.** On the batch branch,
+`foundry session-hook` re-delivers one pinned notebook after a Claude Code
+compaction or resume, a folded row names what its summary dropped, and a
+handoff can save an unverified lead that is never returned as a decision. All
+eight local gates pass and a scripted stand-in ran the printed hook. No Claude
+Code chat has run it and the everyday owner does not have it.
+[Receipt](validation.md#a-pinned-task-comes-back-after-compaction--2026-12-06).
+
 **Memory and notebook writes refuse credentials, December 6.** A write to
 project memory or a notebook that holds one of twelve prefixed credential
 shapes is refused whole and names the field and the rule, never the value.
@@ -31,6 +75,16 @@ and none of the writes. It is on `main` (merged December 6,
 [dwbimstr/context-foundry#81](https://github.com/dwbimstr/context-foundry/pull/81)) and not
 installed on the everyday owner; no chat host has run it.
 [Receipt](validation.md#memory-and-notebook-writes-refuse-credentials--2026-12-06).
+
+**Captured turns keep their identity, December 5.** On the batch branch
+`experimental/store-format-batch`, a capture can carry the client's turn ID,
+the speaker's role and the entry it answers. Questions read as open, answered,
+declined or abandoned, and an identical handoff or proposal answer can be
+sent again safely. All eight local gates pass and a Codex CLI chat pair wrote
+and read an exchange on a disposable store. The everyday owner does not run
+it: an older build cannot read a notebook written with the new fields, so the
+install waits for the rest of the batch and the owner.
+[Receipt](validation.md#captured-turns-keep-their-identity-speaker-and-answer--2026-12-05).
 
 **Resuming work shows which requirements still hold, December 5.** A
 notebook's ordinary view (`render`) now marks each requirement whose relied-on

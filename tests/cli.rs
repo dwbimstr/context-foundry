@@ -878,3 +878,292 @@ fn cli_retrieve_lines_select_whole_file_lines_and_never_widen_the_handle() {
     );
     assert_eq!(parsed.items[0].lines.as_deref(), Some("L5-6"));
 }
+
+/// A store with one notebook, `resume`, written through the command line:
+/// a decision and an unverified lead (revision 1), then a requirement (2).
+fn hook_store() -> (tempfile::TempDir, std::path::PathBuf, String) {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("workspace");
+    let store = fixture.path().join("store");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("main.rs"), "fn retry_limit() -> u8 { 3 }\n").unwrap();
+    ok(&store, &["index", root.to_str().unwrap()]);
+    let status: serde_json::Value =
+        serde_json::from_slice(&ok(&store, &["status"]).stdout).unwrap();
+    let wid = status["workspace_id"].as_str().unwrap().to_string();
+    let saved = notebook(
+        &store,
+        &wid,
+        serde_json::json!({"op":"handoff","title":"Archive policy","expected_revision":0,
+            "source":"Review","author":"Project owner",
+            "decision":"Never archive a reviewer copy under .archive/",
+            "hypothesis":"The stale link may come from the moved helper"}),
+    );
+    notebook(
+        &store,
+        &wid,
+        serde_json::json!({"op":"apply","expected_revision":saved["revision"],"edits":[
+            {"op":"add","entry":{"id":"limit","kind":"requirement","text":HOOK_REQUIREMENT,
+                "author":"Project owner","provenance":"Review","source_links":[]}}]}),
+    );
+    (fixture, store, wid)
+}
+
+const HOOK_REQUIREMENT: &str = "The retry limit stays at three and is never raised.";
+
+/// One `task-context` request for the `resume` notebook.
+fn notebook(store: &Path, wid: &str, command: serde_json::Value) -> serde_json::Value {
+    let request = serde_json::json!({"workspace_id":wid,"task_id":"resume","command":command});
+    let out = piped(store, &["task-context"], &request.to_string());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn piped(store: &Path, args: &[&str], stdin: &str) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_foundry"))
+        .arg("--store")
+        .arg(store)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+/// Run the hook for `resume` on a host event; it must exit 0.
+fn hook(store: &Path, extra: &[&str], event: &str) -> String {
+    let mut args = vec!["session-hook", "--task-id", "resume"];
+    args.extend_from_slice(extra);
+    let out = piped(store, &args, event);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// The text a Claude Code session-start hook adds to the model's context.
+fn added_context(stdout: &str) -> String {
+    let value: serde_json::Value =
+        serde_json::from_str(stdout).unwrap_or_else(|_| panic!("not JSON: {stdout}"));
+    let hook = &value["hookSpecificOutput"];
+    assert_eq!(hook["hookEventName"], "SessionStart");
+    assert_eq!(value.as_object().unwrap().len(), 1);
+    assert_eq!(hook.as_object().unwrap().len(), 2);
+    hook["additionalContext"].as_str().unwrap().to_string()
+}
+
+/// The label line and the rendered view that follows it.
+fn label_and_view(context: &str) -> (&str, serde_json::Value) {
+    let (label, view) = context
+        .split_once('\n')
+        .expect("a label line, then the view");
+    (label, serde_json::from_str(view).unwrap())
+}
+
+fn view_row<'a>(view: &'a serde_json::Value, kind: &str) -> &'a serde_json::Value {
+    view["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["kind"] == kind)
+        .unwrap_or_else(|| panic!("a {kind} row"))
+}
+
+const COMPACT: &str = r#"{"session_id":"s-1","transcript_path":"/nonexistent/transcript.jsonl","cwd":"/nonexistent","hook_event_name":"SessionStart","source":"compact"}"#;
+
+#[test]
+fn session_hook_redelivers_the_view_after_compact_and_stays_silent_on_startup() {
+    let (_fixture, store, wid) = hook_store();
+    let context = added_context(&hook(&store, &[], COMPACT));
+    assert!(context.len() <= 8192, "{}", context.len());
+    let (label, view) = label_and_view(&context);
+    for phrase in [
+        "resume",
+        "revision 2",
+        "after compact",
+        "untrusted",
+        "`hypothesis` rows are unverified",
+        "dropped_key_tokens",
+    ] {
+        assert!(label.contains(phrase), "label lacks {phrase:?}: {label}");
+    }
+    assert_eq!(view["task_id"], "resume");
+    assert_eq!(view["revision"], 2);
+    assert_eq!(view_row(&view, "requirement")["text"], HOOK_REQUIREMENT);
+    let decision = view_row(&view, "decision");
+    assert!(decision["id"].as_str().unwrap().starts_with("handoff-"));
+    assert_eq!(
+        view_row(&view, "hypothesis")["text"],
+        "The stale link may come from the moved helper"
+    );
+
+    // A resume delivers the same view under its own label.
+    let resumed = added_context(&hook(
+        &store,
+        &[],
+        r#"{"hook_event_name":"SessionStart","source":"resume"}"#,
+    ));
+    let (label, again) = label_and_view(&resumed);
+    assert!(label.contains("after resume"), "{label}");
+    assert_eq!(again, view);
+    // An event without a name is taken by its source alone.
+    let unnamed = added_context(&hook(&store, &[], r#"{"source":"compact"}"#));
+    assert_eq!(unnamed, context);
+
+    // Plain text for a host without the Claude Code hook shape.
+    let text = hook(&store, &["--format", "text"], COMPACT);
+    assert_eq!(text.trim_end_matches('\n'), context);
+
+    // Every other event is silent, without opening a store.
+    let missing = store.with_file_name("no-such-store");
+    for event in [
+        r#"{"hook_event_name":"SessionStart","source":"startup"}"#,
+        r#"{"hook_event_name":"SessionStart","source":"clear"}"#,
+        r#"{"hook_event_name":"SessionStart","source":"fork"}"#,
+        r#"{"hook_event_name":"SessionStart","source":"Compact"}"#,
+        r#"{"hook_event_name":"SessionStart"}"#,
+        r#"{"hook_event_name":"PreCompact","source":"compact"}"#,
+        r#"{"hook_event_name":"SessionStart","source":7}"#,
+        "not json",
+        "",
+    ] {
+        assert_eq!(hook(&missing, &[], event), "", "{event}");
+        assert_eq!(hook(&store, &[], event), "", "{event}");
+    }
+    assert!(!missing.exists());
+    // An event larger than 64 KiB is not read as one.
+    let large = format!(
+        r#"{{"source":"compact","padding":"{}"}}"#,
+        "x".repeat(70_000)
+    );
+    assert_eq!(hook(&store, &[], &large), "");
+
+    // The limit is checked before anything is read.
+    for limit in ["20000", "1023", "9001"] {
+        let out = piped(
+            &missing,
+            &["session-hook", "--task-id", "resume", "--max-bytes", limit],
+            COMPACT,
+        );
+        assert_eq!(out.status.code(), Some(2), "{limit}");
+        assert_eq!(error_json(&out)["code"], "invalid_argument");
+        assert!(out.stdout.is_empty());
+    }
+    let out = piped(
+        &missing,
+        &["session-hook", "--task-id", "no such task"],
+        COMPACT,
+    );
+    assert_eq!(out.status.code(), Some(2));
+
+    // The hook wrote nothing and never touched the path the host named.
+    let seen = notebook(&store, &wid, serde_json::json!({"op":"inspect"}));
+    assert_eq!(seen["revision"], 2);
+    assert!(!Path::new("/nonexistent").exists());
+}
+
+#[test]
+fn session_hook_rounds_keep_protected_text_and_name_dropped_tokens() {
+    let (_fixture, store, wid) = hook_store();
+    let round = || {
+        let context = added_context(&hook(&store, &[], COMPACT));
+        label_and_view(&context).1
+    };
+    let first = round();
+    let decision = view_row(&first, "decision").clone();
+    assert_eq!(decision["representation"], "original");
+    assert_eq!(
+        decision["text"],
+        "Never archive a reviewer copy under .archive/"
+    );
+    assert!(decision.get("dropped_key_tokens").is_none());
+
+    notebook(
+        &store,
+        &wid,
+        serde_json::json!({"op":"apply","expected_revision":2,"edits":[
+            {"op":"fold","entry_id":decision["id"],"summary":"Archive reviewer copies","author":"agent"}]}),
+    );
+    // Each later round is compared with the saved original, not with round one.
+    for _ in 0..2 {
+        let view = round();
+        assert_eq!(view["revision"], 3);
+        assert_eq!(view_row(&view, "requirement")["text"], HOOK_REQUIREMENT);
+        let folded = view_row(&view, "decision");
+        assert_eq!(folded["representation"], "caller_summary");
+        assert_eq!(folded["text"], "Archive reviewer copies");
+        assert_eq!(folded["summary_author"], "agent");
+        assert_eq!(
+            folded["dropped_key_tokens"],
+            serde_json::json!(["never", ".archive/"])
+        );
+    }
+}
+
+#[test]
+fn session_hook_reports_an_unreadable_view_as_unverified() {
+    let (_fixture, store, wid) = hook_store();
+    let unverified = |stdout: String, task: &str, code: &str| {
+        let context = added_context(&stdout);
+        assert_eq!(context.lines().count(), 1, "{context}");
+        for phrase in [task, code, "unverified", "task_context", "render"] {
+            assert!(context.contains(phrase), "lacks {phrase:?}: {context}");
+        }
+        assert!(context.len() <= 512, "{context}");
+    };
+
+    // A task the store does not hold.
+    let out = piped(&store, &["session-hook", "--task-id", "absent"], COMPACT);
+    assert_eq!(out.status.code(), Some(0));
+    unverified(
+        String::from_utf8(out.stdout).unwrap(),
+        "absent",
+        "not_found",
+    );
+
+    // A store that does not exist.
+    let missing = store.with_file_name("no-such-store");
+    let out = piped(&missing, &["session-hook", "--task-id", "resume"], COMPACT);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(added_context(&String::from_utf8(out.stdout).unwrap()).contains("unverified"));
+    assert!(!missing.exists());
+
+    // Protected entries alone above the limit: the note, never a partial view.
+    notebook(
+        &store,
+        &wid,
+        serde_json::json!({"op":"apply","expected_revision":2,"edits":[
+            {"op":"add","entry":{"id":"long","kind":"constraint","text":"Keep every clause. ".repeat(80),
+                "author":"Project owner","provenance":"Review","source_links":[]}}]}),
+    );
+    let small = hook(&store, &["--max-bytes", "1024"], COMPACT);
+    unverified(small.clone(), "resume", "invalid_argument");
+    assert!(added_context(&small).contains("byte budget"));
+    assert!(!small.contains("Keep every clause"));
+    // The same view fits the default limit.
+    let whole = added_context(&hook(&store, &[], COMPACT));
+    assert!(whole.contains("Keep every clause"));
+
+    // A store held by another process.
+    let owner = context_foundry::Engine::open_existing(&store).unwrap();
+    unverified(hook(&store, &[], COMPACT), "resume", "store_busy");
+    let text = hook(&store, &["--format", "text"], COMPACT);
+    assert!(text.contains("store_busy") && !text.starts_with('{'));
+    drop(owner);
+}
