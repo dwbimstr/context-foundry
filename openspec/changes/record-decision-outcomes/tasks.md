@@ -10,7 +10,7 @@ Built on `experimental/store-format-batch`. No operation writes an outcome in th
 - [x] 0.2 Add `outcomes: Vec<OutcomeRecord>` to `StoredEntry` (omitted when empty) with the seven fields of design.md Decision 1, its validation, and the listing. Verify 0.1 passes; a notebook without records exports byte-identically to the build before this task; and each malformed record of the spec's "A malformed stored outcome record is refused" fails the read.
 - [x] 0.3 Verify that no route can write a record: `record_outcome` is still an unknown operation on the command line and over MCP, and the `task_context` schema is unchanged.
 - [x] 0.4 Note in the batch's receipt that the outcome record's fields are now a stored format.
-  Done 2026-12-07. The test failed first with `task_context record cannot be decoded`.
+  Done 2026-12-07 ([receipt](../../../docs/validation.md#stored-outcome-records-join-the-batch--2026-12-07)). The test failed first with `task_context record cannot be decoded`.
   As built: a malformed stored record fails every read of its notebook with
   `corrupt_store` ("task_context record failed validation"), the error a damaged
   notebook already gets. Two rules go beyond the spec's list and bind the later

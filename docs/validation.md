@@ -1,5 +1,89 @@
 # Validation
 
+## Stored outcome records join the batch — 2026-12-07
+
+The first slice of the OpenSpec change
+[`record-decision-outcomes`](../openspec/changes/record-decision-outcomes/proposal.md)
+(tasks group 0), at `425a290` on `experimental/store-format-batch`. The owner
+put it in the batch on 2026-12-07: "yes, add the decision-outcomes stored
+shape to this batch before the install, as you recommended". Self-review
+only; no model ran.
+
+- **What a notebook may now hold.** A decision, constraint or requirement may
+  store up to eight outcome records beside it. Each has the checked handle,
+  an anchor of the checked bytes, a check label, a result (`passed`, `failed`
+  or `not_run`), the SHA-256 of the check's output, an author and the
+  notebook revision. These seven fields are now a stored format: changing
+  them later is a one-way step.
+- **Nothing writes one.** `record_outcome` is still an unknown operation on
+  the command line and over MCP, and the `task_context` schema is unchanged.
+  The test writes its records into the store by hand.
+- **Where a record shows.** `inspect` lists `outcomes` on an entry that has
+  records, and command-line `export` shows the stored field. `render` and
+  `find_decisions` do not mention them.
+- **A malformed record fails the read.** The notebook reads `corrupt_store`
+  ("task_context record failed validation") for: a ninth record; a record on
+  an observation or a captured original; an unknown result; `passed` or
+  `failed` without a digest; a digest that is not 64 lowercase hexadecimal
+  characters; a handle of another workspace or one that does not parse; a
+  bad anchor; a blank or oversized author or check; a revision of zero,
+  after the notebook's, or not greater than the record before it. An unknown
+  or missing field reads "task_context record cannot be decoded".
+- **Existing stores read the same.** On a copy of the chain's store, `export`,
+  `inspect` and `render` at 8,192 bytes of its three notebooks were
+  byte-identical between the `7a3032d` gate build and this one (nine reads,
+  481 to 5,962 bytes).
+
+**Checks.**
+
+- `stored_outcome_records_are_read_validated_and_listed` in
+  `tests/task_context.rs` failed first with "task_context record cannot be
+  decoded" and passes now.
+- 32 one-line mutations of the new code: 30 caught. One survivor was a
+  redundant handle-length check, since removed, because handle parsing
+  already bounds the length. The other is equivalent: an anchor with a
+  non-empty head no longer than its span cannot have length zero.
+- The [27-row batch chain](#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)
+  was run again with this gate build (SHA-256 `c77571a6…`) on a fresh
+  throwaway store made by the build the everyday server runs. All 27 rows
+  pass, with the same values apart from digests.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `425a290`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates:
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,450 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `9df4816aac0d5938b4e60ddef22c93892b70ca99a13a2656f5ea934ee28e55a8` |
+| `test.log` | `fd4cb6c64e4af9b2c8d2fed0115c51069b5ccc2a18d4e9b0b595ba8a073c51e3` |
+| `pilot-clippy.log` | `0a9f542e748624fbde9f4329b8a75d40998f0b8ff779629bc8198b0782d1491f` |
+| `pilot-test.log` | `244540c310e43fcb8a3cc5f88729e84f2e15892bb51261d26d3583bc1394053a` |
+| `msrv-check.log` | `b0ff05aac965a7067981d38d5972766bfae4a5c94cd22ae4d9131e267e4a1aab` |
+| `msrv-clippy.log` | `3cb1492d2da2b55afb8b01f68fc0f7cca85bda3bcb329183a98728159043966d` |
+| `msrv-pilot-check.log` | `8c0e14a8d7205a1ff5d7ecd1465b4f4afd9954236b5704ee8aee8908457d16cf` |
+
+**Not done.**
+- No operation records an outcome, and no read shows one beside a rule
+  (groups 1 to 3 of the change). The owner's choices on annotate-only and on
+  who may record are still to confirm before that build.
+- Native macOS acceptance was not run for this change.
+- No model ran.
+
 ## The rule-continuity batch runs as one chain — 2026-12-06
 
 The OpenSpec change [`install-rule-continuity-batch`](../openspec/changes/install-rule-continuity-batch/proposal.md),
@@ -138,9 +222,9 @@ passed.
   merged; merging waits for the owner.
 - No Claude Code chat has shown the hook after a real compaction (task 4.7),
   so the capability note still says "not yet observed".
-- record-decision-outcomes is not in the batch. Whether its stored shape
-  should be admitted now is the owner's open choice, so task 0.1 is not
-  complete.
+- record-decision-outcomes was not in the batch on this date. The owner
+  admitted its stored shape on 2026-12-07
+  ([receipt](#stored-outcome-records-join-the-batch--2026-12-07)).
 - The six uncommitted research files in the main checkout are untouched
   (task 0.2).
 - `--worktree-of` shares the code path of `--shared-owner` and was not

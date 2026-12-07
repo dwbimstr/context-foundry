@@ -22,6 +22,14 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**Stored outcome records join the batch, December 7.** The owner put the
+stored shape of decision outcomes in the batch before its one install. At
+`425a290` a rule may hold up to eight attributed check results, a malformed
+record fails the notebook's reads, and `inspect` and `export` list them. No
+operation writes one yet and no other reply changed; the batch chain passed
+again and all eight gates pass
+([receipt](validation.md#stored-outcome-records-join-the-batch--2026-12-07)).
+
 **The batch is proven together and waits for the install, December 6.** On
 the batch branch at `7a3032d`, a terminal read through `--shared-owner` names
 a store with no published owner record (`owner_unadvertised`) instead of the
