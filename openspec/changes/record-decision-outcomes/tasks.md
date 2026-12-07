@@ -59,12 +59,20 @@ Groups 1 to 3 are the rest of the change. After slice 10a they need no store-for
 
 ## 3. Real-consumer replay and receipt
 
-- [ ] 3.1 On a disposable store under `runs/` (not `/private/tmp`), built from the current branch head before group 1, send `record_outcome` through `foundry task-context`; verify it is refused as an unknown operation. Keep the reply as the before state.
-- [ ] 3.2 Run `scripts/gates.sh . OUTDIR` on the clean tree; verify every `GATE` line exits 0 and keep the log digests.
-- [ ] 3.3 No-model replay on a fresh disposable store: index a copy holding the retained 2026-12-03 files, save the archive reader rule linked to its guard, record the direct-rule control's final file as `failed` and the reference implementation as `passed`, each with the SHA-256 of the existing CLI regression output, using `foundry task-context` and a stdio `foundry mcp` server. Verify that a fresh `find_decisions` and one `retrieve` of each file tell the two apart, and that an edit plus reindex turns the record `needs_review`.
-- [ ] 3.4 Record a dated receipt in `docs/validation.md` (commit, toolchains, `GATE` lines, test totals, log SHA-256s, the replay table, and "Not done": no model ran, no ChatGPT chat read the field, everyday owner not upgraded, native macOS acceptance not run, self-review only), and point `docs/resume-context-ecosystem.md` at it; verify `node scripts/check-links.mjs`.
+- [x] 3.1 On a disposable store under `runs/` (not `/private/tmp`), built from the current branch head before group 1, send `record_outcome` through `foundry task-context`; verify it is refused as an unknown operation. Keep the reply as the before state.
+- [x] 3.2 Run `scripts/gates.sh . OUTDIR` on the clean tree; verify every `GATE` line exits 0 and keep the log digests.
+- [x] 3.3 No-model replay on a fresh disposable store: index a copy holding the retained 2026-12-03 files, save the archive reader rule linked to its guard, record the direct-rule control's final file as `failed` and the reference implementation as `passed`, each with the SHA-256 of the existing CLI regression output, using `foundry task-context` and a stdio `foundry mcp` server. Verify that a fresh `find_decisions` and one `retrieve` of each file tell the two apart, and that an edit plus reindex turns the record `needs_review`.
+- [x] 3.4 Record a dated receipt in `docs/validation.md` (commit, toolchains, `GATE` lines, test totals, log SHA-256s, the replay table, and "Not done": no model ran, no ChatGPT chat read the field, everyday owner not upgraded, native macOS acceptance not run, self-review only), and point `docs/resume-context-ecosystem.md` at it; verify `node scripts/check-links.mjs`.
+  Done 2026-12-07 ([receipt](../../../docs/validation.md#a-rule-shows-what-a-check-reported-about-its-code--2026-12-07)).
+  As built: the before state is the `425a290` gate build, which refuses the request
+  with "invalid task request fields"; the same replay then continues on that store
+  with the new build. The rule is saved once per retained copy, so a lookup and a
+  read of each file tell the two apart. No check ran in the replay, so the edited
+  control is reported `not_run`, not `passed`. The first gate run failed on an
+  unrelated intermittent watcher test in `tests/knowledge.rs`; the second run at the
+  same commit passed all eight.
 
 ## Workflow follow-up
 
-- Install on the everyday project owner only after the owner accepts the one-way format, with a store copy taken while no process holds it.
+- Install on the everyday project owner only on the owner's word. The one-way format step was the 2026-12-07 batch install; this build adds none.
 - Archive this change only after the gates pass and the receipt is in `docs/validation.md`.
