@@ -1,5 +1,78 @@
 # Validation
 
+## The rule-continuity batch on the everyday project owner — 2026-12-07
+
+The project owner moved from `6d5fb1b` to `08f021a`, the merge of
+[#84](https://github.com/dwbimstr/context-foundry/pull/84), on the owner's
+word: "merge the PR and go for whatever is needed to make progress". Its tree
+is identical to `3830ab5`, whose code is the gated `425a290`
+([receipt](#stored-outcome-records-join-the-batch--2026-12-07)). A locked,
+offline default-feature debug build produced the installed executable, with
+SHA-256 `ff2d8b8b611bb5507fe2e90e3aced9d7205097fbd26c0305bba3294834371d6e`.
+This is the one install for the store-format batch
+([`install-rule-continuity-batch`](../openspec/changes/install-rule-continuity-batch/proposal.md),
+group 4). Self-review only; no model ran.
+
+- **What restarted.** Only the project listener and its embed worker. The
+  process started from `~/.local/share/context-foundry-desktop/bin/foundry`
+  serves the demo snapshot's store, not the project store, so it was left
+  running and kept its PID.
+- **The store copy.** With the listener stopped, `lsof` listed no holder of
+  `knowledge.redb`. The store was copied to
+  `runs/survives-correction-2026-12-04/rollout-batch/store-backup-6d5fb1b`:
+  97 files on both sides, a full comparison found no difference, and
+  `knowledge.redb` has SHA-256
+  `bf72954b76ebf7d71ccc08b8da60a525c9c7d6c948cf9bba970299d5e6e1931d`. The
+  earlier launcher is beside it.
+- **The launcher.** Two changes on its one command line: the executable's
+  path, and `--advertise-owner` added before `--transport`. Every other line
+  is unchanged.
+- **Going back.** Stop the listener and restore the earlier launcher. Once
+  the new build has written any notebook, also restore the store copy,
+  because the earlier build refuses the new fields.
+
+**After the restart.**
+
+| Check | Result |
+| --- | --- |
+| `doctor` with the token variable set | `connection: authenticated_http`; live `connected`; owner `advertised` |
+| `doctor` without it | `credential_unavailable`, naming the variable to set |
+| `--shared-owner status` | answers; before the install it failed for want of an owner record |
+| `--shared-owner task-context` `render` of `restore-location-handoff` | 5,562 bytes, equal to the MCP `render` |
+| The printed hook command, fed a `compact` event by hand | 5,853 bytes of context for `restore-location-handoff` at revision 122 (cap 8,192) |
+| This session's mounted `status` tool | answers from the new listener, same store location and workspace, source revision 750 |
+
+**Read-back.** Eighteen read-only reads through the listener were
+byte-identical before the stop and after the start:
+
+- `status` (594 bytes), two `find_decisions` (1,128 and 1,492), `search`,
+  `retrieve`, `diff_impact` and `desktop_store` `describe`;
+- `render` at 8,192 bytes of `restore-location-handoff` (5,562),
+  `desktop-check-handoff-112bee0` (2,329) and `retained-copy-readback` (3,118);
+- the four pages of the editorial reader brief (3,522 / 2,518 plain,
+  3,616 / 2,518 with the reviewer's copy);
+- the first page of the notebook `list` (945), `review_brief` (7,204), a
+  memory `search` (1,077) and the memory `archive_status` of
+  `review-copy-1253729` (169).
+
+Memory holds 247 live records. The earlier build exported them from a copy
+and the new build from the original before it was started; the two exports
+were byte-identical.
+
+**Not done.**
+- No Claude Code chat has shown the hook after a real compaction (task 4.7).
+  The hook block for `restore-location-handoff` is printed to
+  `runs/survives-correction-2026-12-04/rollout-batch/claude-code-session-hook.json`
+  for the owner to merge into Claude Code's settings; the token variable must
+  be set where Claude Code starts. The capability note still says "not yet
+  observed" (task 4.8).
+- No notebook on the everyday store has been written by the new build, so no
+  new field is stored there yet, and no chat has read one.
+- The six uncommitted research files in the main checkout are untouched
+  (task 0.2).
+- Native macOS acceptance was not run on this build.
+- No model ran.
+
 ## Stored outcome records join the batch — 2026-12-07
 
 The first slice of the OpenSpec change
@@ -218,8 +291,9 @@ passed.
 **Not done.**
 - Nothing is installed. No copy of the everyday store was taken, the server
   was not stopped and the launcher was not edited (group 4).
-- The pull request to `main`, [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84), is not
-  merged; merging waits for the owner.
+- The pull request to `main`, [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84), was not
+  merged on this date. It was merged and installed on 2026-12-07
+  ([receipt](#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).
 - No Claude Code chat has shown the hook after a real compaction (task 4.7),
   so the capability note still says "not yet observed".
 - record-decision-outcomes was not in the batch on this date. The owner

@@ -56,7 +56,9 @@ The owner answered the two blockers below: "raise the cap, batch the store upgra
   portable-decision-card (all 2026-12-06). The batch ran as one chain on a throwaway
   store the same day ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)).
   record-decision-outcomes has its stored shape on the branch since 2026-12-07
-  (milestone choice 4); its operation is not built.
+  (milestone choice 4); its operation is not built. The batch reached the everyday
+  owner in one backup and one install on 2026-12-07
+  ([receipt](../../docs/validation.md#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).
 
 ## Milestone, 2026-12-06: a rule stays connected to its code
 
@@ -77,7 +79,7 @@ worker. All of it reaches the everyday store in one backup and one install.
 | The pinned task returns after compaction; a fold names what it dropped; a lead is not a decision | [redeliver-after-compaction](redeliver-after-compaction/proposal.md) | Built at `ee7ec02`, self-reviewed with 49 mutations | A real Claude Code chat (tasks 5.3) |
 | One rule as a self-checking card, rechecked before use | [portable-decision-card](portable-decision-card/proposal.md) | Built 2026-12-06 at `32f64bc`; gates and replay pass ([receipt](../../docs/validation.md#one-rule-as-a-card-a-worker-can-check--2026-12-06)). Choice 1 built as A after its header check held. Not installed | Installs with the batch; no consumer uses a card yet |
 | Whether a rule's code was checked, and the result | [record-decision-outcomes](record-decision-outcomes/proposal.md) | Stored shape built 2026-12-07 ([tasks](record-decision-outcomes/tasks.md) group 0): outcome records are read, validated and listed, and nothing writes one. Groups 1 to 3 planned, not built | The owner's choices on annotate-only and who may record, before group 1 |
-| Terminal reads fail with a clear reason; the everyday server advertises itself; one backup and one install; the pieces proven together first | [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md) | Groups 1 to 3 built 2026-12-06 at `7a3032d`: the clear error, a 27-row chain on a throwaway store and the gates ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)). Nothing installed | The owner's word to merge; then the install with the owner present (group 4) |
+| Terminal reads fail with a clear reason; the everyday server advertises itself; one backup and one install; the pieces proven together first | [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md) | Groups 1 to 3 built 2026-12-06 at `7a3032d`: the clear error, a 27-row chain on a throwaway store and the gates ([receipt](../../docs/validation.md#the-rule-continuity-batch-runs-as-one-chain--2026-12-06)). Merged as `08f021a` and installed on the everyday owner 2026-12-07 ([receipt](../../docs/validation.md#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)) | The owner's Claude Code `/compact` round (tasks 4.7 and 4.8) |
 | The six uncommitted research files in the main checkout | No change: they alter no behavior. Task 0.2 of the install change waits on them | Untouched. `main` cites one of them as untracked | Choice 5 |
 
 Outside this milestone and still open: [render-dependency-status](render-dependency-status/tasks.md)
@@ -94,10 +96,11 @@ Developer ID signing and the 0.2.0 release.
    Picked and built 2026-12-07.
 4. install-rule-continuity-batch groups 1 to 3: the clear error, the chain on a
    disposable store, the gates and one pull request to `main`. Built 2026-12-06;
-   [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84) waits for the
-   owner's word to merge.
+   [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84) was merged on
+   the owner's word on 2026-12-07.
 5. install-rule-continuity-batch group 4, with the owner present, then its receipt.
-   The milestone stops at that receipt.
+   The milestone stops at that receipt. Installed 2026-12-07; the Claude Code
+   compaction round (tasks 4.7 and 4.8) is the part still open.
 
 The Claude Code check for redeliver-after-compaction (its task 5.3) can run at any
 point, because it uses a throwaway store.

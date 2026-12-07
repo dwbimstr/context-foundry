@@ -22,6 +22,15 @@ It maps each capability to its runtime owner, client entry point and operating
 limits. The [desktop setup](deployment.md#desktop-decision-lookup) covers both
 the ordinary task workspace and its optional decision profile.
 
+**The batch is on the everyday project owner, December 7.** Pull request 84
+is merged as `08f021a` and that build serves the everyday store, after one
+store copy taken while nothing held it. The launcher now passes
+`--advertise-owner`, so terminal reads through `--shared-owner` work there.
+Eighteen read-only reads and the 247 memory records read the same before and
+after ([receipt](validation.md#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).
+Still open: a real Claude Code compaction showing the hook, which needs the
+owner in a signed-in chat.
+
 **Stored outcome records join the batch, December 7.** The owner put the
 stored shape of decision outcomes in the batch before its one install. At
 `425a290` a rule may hold up to eight attributed check results, a malformed
