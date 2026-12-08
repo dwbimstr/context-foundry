@@ -1,5 +1,211 @@
 # Validation
 
+## A rule shows what a check reported about its code — 2026-12-07
+
+Groups 1 to 3 of the OpenSpec change
+[`record-decision-outcomes`](../openspec/changes/record-decision-outcomes/proposal.md),
+at `6a1bfe6` on `experimental/record-decision-outcomes`. The owner chose the
+build and both defaults on 2026-12-07: "build outcome recording next, with the
+two defaults the proposal recommends (outcomes annotate a rule and never hide
+it, and any attributed caller may record one)". Self-review only; no model ran.
+
+- **One new write.** `record_outcome` saves a report beside a current decision,
+  constraint or requirement: a fresh handle of the checked code, a check label,
+  `passed`, `failed` or `not_run`, the SHA-256 of the check's output (required
+  for a measured result) and an author. It consumes one notebook revision and
+  leaves the entry, its digest and its links as they were. An exact repeat of
+  the latest report replies `existing`. An entry keeps its latest eight.
+- **Where it reads.** A `find_decisions` candidate and a `gov:` row carry the
+  latest report as `check_outcome`. Its state is the result while the checked
+  file is unchanged, `inconclusive` for `not_run`, and `needs_review` with
+  `bytes` once the file's indexed hash differs.
+- **A caller's report, never a verification.** Every `check_outcome` says
+  `basis: "caller_report"`. Foundry runs no check and does not compare the
+  digest with anything.
+- **Annotation only.** With the field removed, a lookup reply and a `gov:` row
+  equal the ones before the report, apart from the notebook revision. A rule
+  with no report reads byte for byte as before. A rule withheld for a stale
+  link stays withheld and shows no outcome. Recording against a moved rule's
+  code leaves its row `moved_link`.
+- **Refusals.** An observation, hypothesis, superseded or deselected entry, a
+  captured original, a proposal notebook, a stale or foreign handle, an empty
+  range, `passed` or `failed` without a digest, an unknown result, a blank or
+  oversized author or check, an unknown field and a stale revision are refused
+  and save nothing. A read-only owner and the shared command-line route refuse
+  the write, and the content guard scans its strings.
+- **No store-format step.** The record's fields were admitted on 2026-12-07
+  ([receipt](#stored-outcome-records-join-the-batch--2026-12-07)). The replay
+  below ran this build on a store the `425a290` build had made.
+
+**Checks.**
+
+- `recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code`,
+  `outcome_records_refuse_what_they_cannot_attribute` and
+  `only_an_identical_report_is_answered_as_existing` in `tests/task_context.rs`.
+  The build before the operation refuses the request (first replay row).
+- 43 one-line mutations of the new code. 37 were caught at first. Five
+  survived: four fields of the retry comparison and the lookup's entry match.
+  The third test above was added for them and now catches all five. One
+  survives: the shared limit of 64 located sources per read inside the outcome
+  derivation, which no test reaches.
+
+**Replay.** `runs/survives-correction-2026-12-04/outcome-replay/replay.py`
+(outside Git) with the gate-built binary (SHA-256 `022aebd4…`) and, for the
+two "before" rows, the `425a290` gate build (`c77571a6…`). The workspace held
+two files retained from the
+[2026-12-03 direct-rule run](#giving-the-archive-reader-rule-directly-to-the-editor--2026-12-03):
+the control's final reader and the reference reader. The same owner rule was
+saved once per copy, linked to that copy's `approval_for`. The digests recorded
+are those of the two retained final-check logs. No check ran here, so the
+edited control was reported `not_run`.
+
+| Step | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| before: `record_outcome` on the build without it | refused as an invalid request; nothing saved | `{"code":"invalid_argument","message":"invalid argument: invalid task request fields","retryable":false}` | pass |
+| before: `find_decisions` in the rule's words | both copies are candidates; neither says anything about a check | `{"control": false, "reference": false}` | pass |
+| `record_outcome` failed for the control, command line | committed with the record | `{"outcome": "committed", "result": "failed", "revision": 5}` | pass |
+| `record_outcome` passed for the reference, stdio MCP | committed with the record | `{"outcome": "committed", "result": "passed", "revision": 6}` | pass |
+| `record_outcome` passed without a digest | refused; nothing saved | `{"code":"invalid_argument","message":"invalid argument: a passed or failed result need` | pass |
+| `find_decisions` in the rule's words | same two candidates in the same order; control failed, reference passed, both caller reports | `{"control": {"state": "failed", "result": "failed", "output_sha256": "0f7d1b89b98e", "basis": "caller_report"}, "reference": {"state": "passed", "result": "passed", "output_sha256": "c39dd180ba13", "basis": "caller_report"}}` | pass |
+| the same reply without `check_outcome` | equal to the reply of the build before, apart from each notebook's revision | `differs only in task_revision` | pass |
+| `retrieve` the control guard | one current `gov:` row quoting the rule, check failed | `{"status": "current", "check_outcome": {"state": "failed", "result": "failed", "output_sha256": "0f7d1b89b98e", "basis": "caller_report"}}` | pass |
+| `retrieve` the reference guard | one current `gov:` row quoting the rule, check passed | `{"status": "current", "check_outcome": {"state": "passed", "result": "passed", "output_sha256": "c39dd180ba13", "basis": "caller_report"}}` | pass |
+| the same report sent again | existing; no revision consumed | `{"outcome": "existing", "revision": 6}` | pass |
+| `find_decisions` after the control's guard was edited | the control's rule is withheld for its changed link and shows no outcome; the reference still reads passed | `{"candidates": {"reference": {"state": "passed", "result": "passed", "output_sha256": "c39dd180ba13", "basis": "caller_report"}}, "withheld": [["control", "changed"]]}` | pass |
+| `retrieve` the edited control guard | a `stale_link` row without the rule; its failed outcome needs review, bytes changed | `{"status": "stale_link", "quote": false, "check_outcome": {"state": "needs_review", "result": "failed", "bytes": "changed", "output_sha256": "0f7d1b89b98e", "basis": "caller_report"}}` | pass |
+| `record_outcome` against the handle of the earlier file | refused as a stale handle | `{"code":"stale_handle","message":"source hash changed since ` | pass |
+| after the owner re-confirms the link and a `not_run` report names the edited guard | the control's rule is a candidate again and reads inconclusive, not passed; the reference reads passed | `{"control": {"state": "inconclusive", "result": "not_run", "basis": "caller_report"}, "reference": {"state": "passed", "result": "passed", "output_sha256": "c39dd180ba13", "basis": "caller_report"}}` | pass |
+| `inspect` on the control notebook | both reports are kept, oldest first; the rule and its digest are unchanged | `[["failed", 5], ["not_run", 8]]` | pass |
+
+All 15 rows pass (table SHA-256 `f9b5b044…`, 28 wire records `2c542850…`).
+
+**Gates.** `scripts/gates.sh` on the clean tree at `6a1bfe6`; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates. Two full runs:
+
+- **First run: the test gate failed.**
+  `mcp_watcher_accepts_edits_during_http_and_rejects_the_stale_completion` in
+  `tests/knowledge.rs` read `pending:1 · shown:0 · stale:1` where it expects
+  the edited source. The other 1,452 tests passed and the other seven gates
+  exited 0 (`test.log` SHA-256 `16768601…`, kept as `gates-6a1bfe6-run1`).
+  The test times a file watcher against a held HTTP call and this change does
+  not touch that path. Run alone ten times and in its test binary six times
+  on the same build, it passed every time. It is left unchanged.
+- **Second run, same commit, nothing edited between:**
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,453 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed. The second run reused the first run's compiled artifacts, so the two
+clippy logs hold the same single line.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `9a30d54c8b16d7e49510b182028079bca120aeebb7d662e88f8566e6196a49f6` |
+| `test.log` | `fd285ce73e17fb30df8af9d797e00281186219468b84e648c131bdf1fc54b81f` |
+| `pilot-clippy.log` | `9a30d54c8b16d7e49510b182028079bca120aeebb7d662e88f8566e6196a49f6` |
+| `pilot-test.log` | `404126eca0b81433dd81380b38adcf5fc71001121a904f60ae47d5f387e0007f` |
+| `msrv-check.log` | `8b1fd2394f7b6f177ede882431154a419bd9f404f00add314c912e91a7fc0ec0` |
+| `msrv-clippy.log` | `f4403412cb20dc7d8a0a94c08c9c8853e4bac9b3e8489158834f30512311ed97` |
+| `msrv-pilot-check.log` | `732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd` |
+
+**Not done.**
+- No model ran, and no ChatGPT or Claude chat read `check_outcome`. Whether a
+  reader acts differently on a failed or stale report is unmeasured.
+- The everyday project owner still runs `08f021a`, which has no
+  `record_outcome`. Installing this build needs the owner and no store step.
+- Nothing sends a report automatically. An executor or operator must call
+  `record_outcome` with a real check's output digest.
+- A lookup shows `needs_review` only when the checked code is in another file
+  than the rule's own link; when they share a file the rule is withheld first.
+  The replay shows that case on the `gov:` row.
+- The 64-source limit inside the outcome derivation is untested.
+- Native macOS acceptance was not run for this change.
+- The intermittent watcher test is not repaired.
+
+## The rule-continuity batch on the everyday project owner — 2026-12-07
+
+The project owner moved from `6d5fb1b` to `08f021a`, the merge of
+[#84](https://github.com/dwbimstr/context-foundry/pull/84), on the owner's
+word: "merge the PR and go for whatever is needed to make progress". Its tree
+is identical to `3830ab5`, whose code is the gated `425a290`
+([receipt](#stored-outcome-records-join-the-batch--2026-12-07)). A locked,
+offline default-feature debug build produced the installed executable, with
+SHA-256 `ff2d8b8b611bb5507fe2e90e3aced9d7205097fbd26c0305bba3294834371d6e`.
+This is the one install for the store-format batch
+([`install-rule-continuity-batch`](../openspec/changes/install-rule-continuity-batch/proposal.md),
+group 4). Self-review only; no model ran.
+
+- **What restarted.** Only the project listener and its embed worker. The
+  process started from `~/.local/share/context-foundry-desktop/bin/foundry`
+  serves the demo snapshot's store, not the project store, so it was left
+  running and kept its PID.
+- **The store copy.** With the listener stopped, `lsof` listed no holder of
+  `knowledge.redb`. The store was copied to
+  `runs/survives-correction-2026-12-04/rollout-batch/store-backup-6d5fb1b`:
+  97 files on both sides, a full comparison found no difference, and
+  `knowledge.redb` has SHA-256
+  `bf72954b76ebf7d71ccc08b8da60a525c9c7d6c948cf9bba970299d5e6e1931d`. The
+  earlier launcher is beside it.
+- **The launcher.** Two changes on its one command line: the executable's
+  path, and `--advertise-owner` added before `--transport`. Every other line
+  is unchanged.
+- **Going back.** Stop the listener and restore the earlier launcher. Once
+  the new build has written any notebook, also restore the store copy,
+  because the earlier build refuses the new fields.
+
+**After the restart.**
+
+| Check | Result |
+| --- | --- |
+| `doctor` with the token variable set | `connection: authenticated_http`; live `connected`; owner `advertised` |
+| `doctor` without it | `credential_unavailable`, naming the variable to set |
+| `--shared-owner status` | answers; before the install it failed for want of an owner record |
+| `--shared-owner task-context` `render` of `restore-location-handoff` | 5,562 bytes, equal to the MCP `render` |
+| The printed hook command, fed a `compact` event by hand | 5,853 bytes of context for `restore-location-handoff` at revision 122 (cap 8,192) |
+| This session's mounted `status` tool | answers from the new listener, same store location and workspace, source revision 750 |
+
+**Read-back.** Eighteen read-only reads through the listener were
+byte-identical before the stop and after the start:
+
+- `status` (594 bytes), two `find_decisions` (1,128 and 1,492), `search`,
+  `retrieve`, `diff_impact` and `desktop_store` `describe`;
+- `render` at 8,192 bytes of `restore-location-handoff` (5,562),
+  `desktop-check-handoff-112bee0` (2,329) and `retained-copy-readback` (3,118);
+- the four pages of the editorial reader brief (3,522 / 2,518 plain,
+  3,616 / 2,518 with the reviewer's copy);
+- the first page of the notebook `list` (945), `review_brief` (7,204), a
+  memory `search` (1,077) and the memory `archive_status` of
+  `review-copy-1253729` (169).
+
+Memory holds 247 live records. The earlier build exported them from a copy
+and the new build from the original before it was started; the two exports
+were byte-identical.
+
+**Not done.**
+- No Claude Code chat has shown the hook after a real compaction (task 4.7).
+  The hook block for `restore-location-handoff` is printed to
+  `runs/survives-correction-2026-12-04/rollout-batch/claude-code-session-hook.json`
+  for the owner to merge into Claude Code's settings; the token variable must
+  be set where Claude Code starts. The capability note still says "not yet
+  observed" (task 4.8).
+- No notebook on the everyday store has been written by the new build, so no
+  new field is stored there yet, and no chat has read one.
+- The six uncommitted research files in the main checkout are untouched
+  (task 0.2).
+- Native macOS acceptance was not run on this build.
+- No model ran.
+
 ## Stored outcome records join the batch — 2026-12-07
 
 The first slice of the OpenSpec change
@@ -218,8 +424,9 @@ passed.
 **Not done.**
 - Nothing is installed. No copy of the everyday store was taken, the server
   was not stopped and the launcher was not edited (group 4).
-- The pull request to `main`, [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84), is not
-  merged; merging waits for the owner.
+- The pull request to `main`, [dwbimstr/context-foundry#84](https://github.com/dwbimstr/context-foundry/pull/84), was not
+  merged on this date. It was merged and installed on 2026-12-07
+  ([receipt](#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).
 - No Claude Code chat has shown the hook after a real compaction (task 4.7),
   so the capability note still says "not yet observed".
 - record-decision-outcomes was not in the batch on this date. The owner

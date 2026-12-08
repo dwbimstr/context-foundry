@@ -251,6 +251,40 @@ oldest first. This state describes an entry's own code link. The
 `quote_match` status under [Commands and output](#commands-and-output)
 describes a cited passage of a captured original and is unchanged.
 
+### Outcome records
+
+`record_outcome` saves what a named check reported about code a rule governs.
+It takes expected_revision, entry_id, a fresh `handle` for the checked bytes,
+a `check` label of at most 128 bytes, a `result` of `passed`, `failed` or
+`not_run`, an author and `output_sha256`, the SHA-256 of the check's output. A
+`passed` or `failed` result needs the digest; a `not_run` result may omit it.
+The entry must be a selected, current decision, constraint or requirement, and
+the handle must pass the checks of a new citation. It need not be one of the
+rule's own links. A commit consumes one notebook revision and replies with the
+record. An exact repeat of the latest record replies `existing` and consumes
+none. An entry keeps its latest eight records, and `inspect` and CLI `export`
+list them under `outcomes`, oldest first. A read-only owner and the shared
+command-line route refuse the write.
+
+Foundry runs no check and does not verify the digest. Every read labels the
+record `basis: "caller_report"`. A `find_decisions` candidate and a `gov:` row
+carry the latest record as `check_outcome`, with `state`, `result`, `check`,
+`handle`, `author`, `revision` and the digest when one was given. While the
+checked file is unchanged the state is the result, and `not_run` reads
+`inconclusive`. Once the file's indexed hash differs, the state is
+`needs_review` and `bytes` says what became of the checked bytes, as for a
+stale link: `moved`, `comment_only`, `changed`, `repeated`, `unchecked` or
+`missing`. Only a new record against fresh bytes makes the state measured
+again.
+
+An outcome is an annotation. It never adds, removes, reorders or withholds a
+candidate or a `gov:` row, never changes a row's status and never re-confirms
+a link. A rule with no record reads exactly as before. A rule withheld for a
+stale link stays withheld whatever its outcome, and a withheld rule shows no
+`check_outcome`. The row is counted whole against the read's `gov:` budget:
+a row that does not fit is left out and the `gov: partial` line names the
+cut; no row is sent with its outcome removed.
+
 ## Implementation plan
 
 1. Extend 008's existing task record with optional, attributed citation

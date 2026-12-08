@@ -5,7 +5,7 @@
 ### Requirement: record_outcome saves an attributed check result beside a rule
 `record_outcome` SHALL require `expected_revision`, `entry_id`, `handle`, `check`, `result` and `author`, accept `output_sha256` and no other field. A commit SHALL consume one revision, anchor the checked bytes and reply `outcome: "committed"` with the record. MCP offers it only with `--experimental-task-context`.
 
-Evidence: proposed, src/task_context.rs, src/mcp/task_context.schema.json · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: src/task_context.rs, src/mcp/task_context.schema.json · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: Recording a failed behavior check
 - **WHEN** a caller sends `record_outcome` for a current decision with a fresh handle, `check: "archive reader CLI regression"`, `result: "failed"`, a 64-character `output_sha256` and an author
@@ -18,7 +18,7 @@ Evidence: proposed, src/task_context.rs, src/mcp/task_context.schema.json · tes
 ### Requirement: An outcome belongs only to a current rule
 `record_outcome` MUST be refused as an invalid argument unless `entry_id` names a selected, not superseded entry of kind decision, constraint or requirement in a notebook that is not a saved change proposal. A captured original MUST be refused.
 
-Evidence: proposed, `Task::record_outcome` in src/task_context.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (to be written)
+Evidence: `Task::record_outcome` in src/task_context.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (built 2026-12-07)
 
 #### Scenario: An outcome on an observation
 - **WHEN** a caller sends `record_outcome` naming an entry of kind observation
@@ -31,7 +31,7 @@ Evidence: proposed, `Task::record_outcome` in src/task_context.rs · tests/task_
 ### Requirement: The checked handle must be fresh
 The `handle` of `record_outcome` MUST pass the checks of a new source link: the notebook's workspace, an indexed file at its current hash and a valid, non-empty range. Otherwise the write SHALL fail with `wrong_workspace`, `not_found`, `stale_handle` or `invalid_range`. It need not equal a link of the rule.
 
-Evidence: proposed, `verified_link_span` in src/store.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (to be written)
+Evidence: `verified_link_span` in src/store.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (built 2026-12-07)
 
 #### Scenario: Recording against an earlier version of the file
 - **WHEN** a caller sends `record_outcome` with a handle carrying the hash of a file version that is no longer indexed
@@ -40,7 +40,7 @@ Evidence: proposed, `verified_link_span` in src/store.rs · tests/task_context.r
 ### Requirement: A measured result needs the output digest
 `result` MUST be `passed`, `failed` or `not_run`. A `passed` or `failed` record MUST carry `output_sha256`, 64 lowercase hexadecimal characters; a `not_run` record MAY carry one. Any other value or a missing digest SHALL be refused as an invalid argument. Foundry does not run the check or verify the digest.
 
-Evidence: proposed, `Task::record_outcome` in src/task_context.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (to be written)
+Evidence: `Task::record_outcome` in src/task_context.rs · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (built 2026-12-07)
 
 #### Scenario: A passed result without a digest
 - **WHEN** a caller sends `record_outcome` with `result: "passed"` and no `output_sha256`
@@ -57,7 +57,7 @@ Evidence: proposed, `Task::record_outcome` in src/task_context.rs · tests/task_
 ### Requirement: Outcome text fields are bounded
 `record_outcome` MUST be refused as an invalid argument when `author` is blank or longer than 256 bytes or `check` is blank or longer than 128 bytes, before the handle is examined.
 
-Evidence: proposed, `text` in src/task_context.rs called from `Task::record_outcome` · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (to be written)
+Evidence: `text` in src/task_context.rs called from `Task::record_outcome` · tests/task_context.rs::outcome_records_refuse_what_they_cannot_attribute (built 2026-12-07)
 
 #### Scenario: A blank author
 - **WHEN** a caller sends `record_outcome` with `author` set to spaces only
@@ -66,7 +66,7 @@ Evidence: proposed, `text` in src/task_context.rs called from `Task::record_outc
 ### Requirement: record_outcome is bound to the notebook revision
 `record_outcome` MUST be refused with `conflict` when `expected_revision` is not the notebook's current revision. When the entry's latest record already holds the same handle, check, result, digest and author, the call SHALL reply `outcome: "existing"` and consume no revision.
 
-Evidence: proposed, `Engine::task_mutate` in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: `Engine::task_mutate` in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: An exact retry
 - **WHEN** a caller repeats a committed `record_outcome` with the same fields and the notebook's new revision
@@ -79,7 +79,7 @@ Evidence: proposed, `Engine::task_mutate` in src/task_context.rs · tests/task_c
 ### Requirement: An outcome record leaves the entry untouched
 An outcome record SHALL be stored beside the entry, never in it. The entry's text, ID, digests, source links, link state and decision reference MUST stay what they were.
 
-Evidence: proposed, stored entry record in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: stored entry record in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: Exporting before and after an outcome
 - **WHEN** a caller exports a notebook through `foundry task-context` before and after recording an outcome on a decision
@@ -88,7 +88,7 @@ Evidence: proposed, stored entry record in src/task_context.rs · tests/task_con
 ### Requirement: Each rule keeps at most eight outcome records
 `inspect` and CLI `export` SHALL list an entry's outcome records under `outcomes`, oldest first, each with handle, anchor, check, result, digest when given, author and revision. An entry SHALL hold at most eight; a ninth drops the oldest.
 
-Evidence: proposed, stored entry record in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: stored entry record in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: The ninth outcome
 - **WHEN** a ninth outcome is recorded on one decision

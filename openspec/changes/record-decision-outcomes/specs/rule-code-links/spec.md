@@ -5,7 +5,7 @@
 ### Requirement: A gov row carries the rule's latest check outcome
 With `--experimental-task-context`, a `gov:` row for a rule holding an outcome record SHALL carry `check_outcome` for its latest record: `state`, `result`, `check`, `handle`, `output_sha256` when given, `author`, `revision` and `basis: "caller_report"`. A rule with no record SHALL get no `check_outcome` key.
 
-Evidence: proposed, src/task_context/governance.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: src/task_context/governance.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: Retrieving code whose rule passed its check
 - **WHEN** a client retrieves a function linked from a decision whose latest outcome is `passed` against bytes that are still fresh
@@ -18,16 +18,16 @@ Evidence: proposed, src/task_context/governance.rs · tests/task_context.rs::rec
 ### Requirement: The outcome state separates measured results from inconclusive ones
 While the checked handle is fresh, `check_outcome.state` SHALL equal the result for `passed` and `failed`, and SHALL be `inconclusive` for `not_run`. A `not_run` record MUST NOT read as `failed`.
 
-Evidence: proposed, outcome state in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: `check_outcome` in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: A check that crashed before measuring
 - **WHEN** a client retrieves code whose rule's latest outcome is `not_run`
 - **THEN** the `gov:` row's `check_outcome` has `result: "not_run"` and `state: "inconclusive"`
 
 ### Requirement: An outcome needs review once its checked code changes
-When the checked handle is no longer fresh, `check_outcome.state` SHALL be `needs_review` with `bytes` found as for a stale link: `moved`, `comment_only`, `changed`, `repeated`, `unchecked`, `unanchored` or `missing`. The state is derived at each read; only a new record against fresh bytes makes it measured again.
+When the checked handle is no longer fresh, `check_outcome.state` SHALL be `needs_review` with `bytes` found as for a stale link: `moved`, `comment_only`, `changed`, `repeated`, `unchecked` or `missing`. The state is derived at each read; only a new record against fresh bytes makes it measured again.
 
-Evidence (proposed): src/task_context.rs `locate_anchor` · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code
+Evidence: `check_outcome` in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: Editing the checked function
 - **WHEN** a `failed` outcome was recorded, the checked function's body is then edited and reindexed, and a caller asks `find_decisions`
@@ -44,7 +44,7 @@ Evidence (proposed): src/task_context.rs `locate_anchor` · tests/task_context.r
 ### Requirement: Recording an outcome never re-confirms a link or changes a row's status
 Recording an outcome MUST NOT re-confirm a source link, turn a `stale_link` or `moved_link` row `current`, or add or remove a `gov:` row. The row's `status` SHALL depend only on the rule's links.
 
-Evidence: proposed, `Engine::governing_entries` in src/task_context/governance.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: `Engine::governing_entries` in src/task_context/governance.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
 #### Scenario: A passed outcome on a moved rule
 - **WHEN** a rule's link moved and a caller records `passed` against the code at its new position
@@ -53,8 +53,12 @@ Evidence: proposed, `Engine::governing_entries` in src/task_context/governance.r
 ### Requirement: Outcome detail counts against the read's bounds
 `check_outcome` SHALL be counted in the `gov:` lines' token budget and in the read's tokens, as the rest of the row is. When a bound cuts rows, the existing `gov: partial` line SHALL be added; a row MUST NOT be sent with its outcome removed.
 
-Evidence: proposed, `governed_read` in src/mcp/tools.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (to be written)
+Evidence: `governed_read` in src/mcp/tools.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 
-#### Scenario: A budget too small for the code and its rule with outcome
-- **WHEN** a client retrieves linked code with a token budget that cannot hold the smallest source delivery and its `gov:` row with `check_outcome`
+#### Scenario: A budget that holds the code but not its row with outcome
+- **WHEN** a client retrieves linked code with a token budget that holds the source delivery and not the `gov:` row with its `check_outcome`
+- **THEN** the reply carries `gov: partial` with `shown: 0` and no row, and no `check_outcome` text
+
+#### Scenario: A budget too small for the code
+- **WHEN** a client retrieves linked code with a token budget that cannot hold the smallest source delivery
 - **THEN** the call fails with `budget_too_small`

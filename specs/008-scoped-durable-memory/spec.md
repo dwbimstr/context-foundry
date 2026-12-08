@@ -321,6 +321,15 @@ This adds one migration and one record validator, without another index or queue
   in the same task record, which `export` includes. A captured original saved before
   this record existed keeps none. Use the updated experimental
   reader for records containing link state. An older binary rejects them.
+  `record_outcome` saves an attributed check result beside a current decision,
+  constraint or requirement: the checked handle with its anchor, a check label,
+  `passed`, `failed` or `not_run`, the SHA-256 of the check's output (required for a
+  measured result) and the author. It consumes one revision, leaves the entry, its
+  digest and its links unchanged, and keeps the latest eight records per entry. Reads
+  report the latest record as `check_outcome` with `basis: "caller_report"`. Foundry
+  runs no check and does not verify the digest; an outcome never selects, hides or
+  re-confirms a rule.
+  [Outcome rules](../003-agent-retrieval-context/contracts/shared-source-review.md#outcome-records).
 - Edits add, select, pin, fold, expand, checkpoint and restore. Requirements and
   constraints stay selected, pinned and expanded. A folded summary is explicitly a
   caller claim; original bytes remain retrievable. Restoring a view never undoes tool

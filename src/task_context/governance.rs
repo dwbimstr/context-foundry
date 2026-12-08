@@ -130,6 +130,10 @@ impl Engine {
                             row["more"] = json!(true);
                         }
                     }
+                    // An annotation: the row's status depends only on the rule's links.
+                    if let Some(outcome) = check_outcome(&tx, stored, &mut sources)? {
+                        row["check_outcome"] = outcome;
+                    }
                     result.rows.push(row);
                     break;
                 }

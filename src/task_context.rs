@@ -142,6 +142,18 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<String>,
     },
+    /// A caller's attributed report of one check against the code a current
+    /// rule governs. Foundry neither runs the check nor verifies the digest.
+    RecordOutcome {
+        expected_revision: u64,
+        entry_id: String,
+        handle: String,
+        check: String,
+        result: String,
+        author: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output_sha256: Option<String>,
+    },
     Capture {
         expected_revision: u64,
         source: String,
@@ -246,6 +258,7 @@ impl Command {
             | Self::WithdrawCitation { .. }
             | Self::ReviewConnection(_)
             | Self::ReconfirmLink { .. }
+            | Self::RecordOutcome { .. }
             | Self::Promote { .. }
             | Self::ArchiveCopy { .. }
             | Self::Forget { .. }
@@ -496,8 +509,7 @@ struct StoredEntry {
     /// Empty (written before link state existed) or one per source link, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     link_state: Vec<LinkState>,
-    /// Attributed check results reported beside a rule, oldest first. No
-    /// operation writes one yet; the shape is read, validated and listed.
+    /// Attributed check results reported beside a rule, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     outcomes: Vec<OutcomeRecord>,
     view: View,
@@ -996,6 +1008,95 @@ impl Task {
             return Err(bad());
         }
         Ok(())
+    }
+    /// Save one attributed check result beside a current rule. The checked
+    /// handle passes the checks of a new source link and is anchored like
+    /// one; it need not be a link of the rule. The entry itself is not
+    /// touched. Returns the record and whether the notebook changed.
+    fn record_outcome(
+        &mut self,
+        tx: &redb::WriteTransaction,
+        cmd: &Command,
+        revision: u64,
+    ) -> FResult<(Value, bool)> {
+        let Command::RecordOutcome {
+            entry_id,
+            handle,
+            check,
+            result,
+            author,
+            output_sha256,
+            ..
+        } = cmd
+        else {
+            return Err(invalid("not an outcome record"));
+        };
+        text(author, 256)?;
+        text(check, 128)?;
+        let measured = match result.as_str() {
+            "passed" | "failed" => true,
+            "not_run" => false,
+            _ => return Err(invalid("result must be passed, failed or not_run")),
+        };
+        if measured && output_sha256.is_none() {
+            return Err(invalid(
+                "a passed or failed result needs output_sha256, the SHA-256 of the check's output",
+            ));
+        }
+        if output_sha256
+            .as_ref()
+            .is_some_and(|d| !crate::is_lower_hex(d, 64))
+        {
+            return Err(invalid(
+                "output_sha256 must be 64 lowercase hexadecimal characters",
+            ));
+        }
+        let rule = || invalid("an outcome needs a current decision, constraint or requirement");
+        // A saved proposal's notebook is refused before this is reached.
+        if self.superseded(entry_id) {
+            return Err(rule());
+        }
+        let workspace = self.workspace_id.clone();
+        let item = self
+            .entries
+            .iter_mut()
+            .find(|e| e.entry.id == *entry_id)
+            .ok_or(FoundryError::NotFound)?;
+        if !item.view.selected
+            || !matches!(
+                item.entry.kind,
+                Kind::Decision | Kind::Constraint | Kind::Requirement
+            )
+        {
+            return Err(rule());
+        }
+        let (body, span) = store::verified_link_span(tx, &workspace, handle)?;
+        let path = store::HandleRef::parse(handle)?.path;
+        let anchor = Anchor::cited(&path, &body, span, &mut TokenCache::default())
+            .ok_or_else(|| invalid("handle names no bytes"))?;
+        let record = OutcomeRecord {
+            handle: handle.clone(),
+            anchor,
+            check: check.clone(),
+            result: result.clone(),
+            output_sha256: output_sha256.clone(),
+            author: author.clone(),
+            revision,
+        };
+        // A lost acknowledgement is retried with the same report.
+        if let Some(last) = item.outcomes.last()
+            && (&last.handle, &last.check, &last.result) == (handle, check, result)
+            && (&last.output_sha256, &last.author) == (output_sha256, author)
+        {
+            return Ok((json!(last), false));
+        }
+        // The rule and its citation do not depend on the dropped history.
+        if item.outcomes.len() == MAX_OUTCOMES {
+            item.outcomes.remove(0);
+        }
+        let reply = json!(record);
+        item.outcomes.push(record);
+        Ok((reply, true))
     }
     /// Stored outcome records are refused unless each could have been written
     /// beside this entry: a rule, at most eight, oldest first, each with an
@@ -1651,6 +1752,9 @@ pub fn parse(value: Value) -> FResult<Request> {
         Some("reconfirm_link") => {
             "reconfirm_link requires expected_revision, entry_id, handle and author; `to` is optional. Copy handle from the entry's source_links in inspect."
         }
+        Some("record_outcome") => {
+            "record_outcome requires expected_revision, entry_id, handle, check, result and author; output_sha256 is required for a passed or failed result."
+        }
         _ => "invalid task request fields",
     };
     let request: Request = serde_json::from_value(value).map_err(|_| invalid(field_hint))?;
@@ -1967,6 +2071,57 @@ fn located_links(
     }
     Ok(links)
 }
+/// What a reader is told about a rule's latest outcome record, or `None`
+/// for a rule without one. The state is derived at each read: the reported
+/// result while the checked file is the one the handle names, `needs_review`
+/// with what became of the checked bytes once it is not. A span that moved
+/// intact still needs review, because the code around it changed. `basis`
+/// says the result is the caller's report, never Foundry's verification.
+fn check_outcome(
+    tx: &redb::ReadTransaction,
+    item: &StoredEntry,
+    sources: &mut LinkSources,
+) -> FResult<Option<Value>> {
+    let Some(latest) = item.outcomes.last() else {
+        return Ok(None);
+    };
+    let checked = store::HandleRef::parse(&latest.handle)?;
+    let indexed = tx.open_table(SOURCES)?;
+    let bytes = match indexed.get(checked.path.as_str())? {
+        None => Some("missing"),
+        Some(raw) => {
+            let source: store::SourceMeta = serde_json::from_str(raw.value()).map_err(|_| {
+                FoundryError::CorruptStore("checked source cannot be decoded".into())
+            })?;
+            if source.hash.starts_with(&checked.sha32) {
+                None
+            } else if sources.located == LinkSources::LINKS {
+                Some("unchecked")
+            } else {
+                sources.located += 1;
+                Some(match sources.body(tx, &checked.path)? {
+                    None => "unchecked",
+                    Some(source) => source.locate(&checked.path, &latest.anchor).bytes(),
+                })
+            }
+        }
+    };
+    let state = match (bytes, latest.result.as_str()) {
+        (Some(_), _) => "needs_review",
+        (None, "not_run") => "inconclusive",
+        (None, result) => result,
+    };
+    let mut outcome = json!({"state":state,"result":latest.result,"check":latest.check,
+        "handle":latest.handle,"author":latest.author,"revision":latest.revision,
+        "basis":"caller_report"});
+    if let Some(digest) = &latest.output_sha256 {
+        outcome["output_sha256"] = json!(digest);
+    }
+    if let Some(bytes) = bytes {
+        outcome["bytes"] = json!(bytes);
+    }
+    Ok(Some(outcome))
+}
 /// For `inspect`: every re-confirmation a link still holds, oldest first.
 fn link_history(item: &StoredEntry, mut links: Vec<Value>) -> Vec<Value> {
     for (link, state) in links.iter_mut().zip(&item.link_state) {
@@ -2254,6 +2409,7 @@ impl Engine {
             | Command::Handoff(_)
             | Command::Apply { .. }
             | Command::ReconfirmLink { .. }
+            | Command::RecordOutcome { .. }
             | Command::Capture { .. }
             | Command::ClarifyProposal { .. }
             | Command::CiteSource(_)
@@ -2848,6 +3004,9 @@ impl Engine {
                     | Command::ReconfirmLink {
                         expected_revision, ..
                     }
+                    | Command::RecordOutcome {
+                        expected_revision, ..
+                    }
                     | Command::Capture {
                         expected_revision, ..
                     }
@@ -3110,6 +3269,15 @@ impl Engine {
                 }
                 reconfirmed = Some((entry_id, link));
             }
+            let mut recorded = None;
+            if let Command::RecordOutcome { entry_id, .. } = &request.command {
+                let (record, changed) = task.record_outcome(&tx, &request.command, revision)?;
+                if !changed {
+                    return Ok(json!({"task_id":task.task_id,"revision":task.revision,
+                        "outcome":"existing","entry_id":entry_id,"record":record}));
+                }
+                recorded = Some((entry_id, record));
+            }
             if matches!(request.command, Command::Forget { .. }) {
                 let mut removed = Vec::new();
                 let mut retained = BTreeMap::new();
@@ -3178,6 +3346,10 @@ impl Engine {
             if let Some((entry_id, link)) = reconfirmed {
                 result["entry_id"] = json!(entry_id);
                 result["link"] = link;
+            }
+            if let Some((entry_id, record)) = recorded {
+                result["entry_id"] = json!(entry_id);
+                result["record"] = record;
             }
             if let Some(edits) = &handoff_edits {
                 for edit in edits {
