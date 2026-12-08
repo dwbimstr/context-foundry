@@ -31,11 +31,26 @@ no-model replay on the retained December 3 reader files passed 15 steps and
 all eight gates pass on a second run, after one unrelated watcher test failed
 in the first
 ([receipt](validation.md#a-rule-shows-what-a-check-reported-about-its-code--2026-12-07)).
-Not on `main` or the everyday owner yet; no chat has read the field.
+Pull request 85 merged it to `main` as `2123383` on the owner's word the
+same day, and that build serves the everyday store
+([install](validation.md#outcome-recording-on-the-everyday-project-owner--2026-12-07)).
+One real report is recorded there on the owner's word: a passed restore
+identity test beside `restore-location-check`. Two fresh subagents of the
+building session read it and both called it a caller's report. Five more,
+on a throwaway store, warned the operator on a failed report and on a
+passed report older than its code, and did not warn on a current pass. Five
+control readers with no report found the same defects by reading the small
+scratch source, so that round shows the report changing the evidence a
+warning rests on, not whether the problem is caught. Ten more with no source
+access: only the readers shown the failed report warned against trusting the
+code, and the stale report added which code changed and which test to rerun
+([receipt](validation.md#fresh-readers-on-a-failed-and-a-stale-check-report--2026-12-07)).
+No other model or chat host has read one.
 
 **The batch is on the everyday project owner, December 7.** Pull request 84
-is merged as `08f021a` and that build serves the everyday store, after one
-store copy taken while nothing held it. The launcher now passes
+is merged as `08f021a` and that build was installed on the everyday store,
+after one store copy taken while nothing held it; `2123383` replaced it the
+same day. The launcher now passes
 `--advertise-owner`, so terminal reads through `--shared-owner` work there.
 Eighteen read-only reads and the 247 memory records read the same before and
 after ([receipt](validation.md#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).

@@ -1,5 +1,231 @@
 # Validation
 
+## Fresh readers on a failed and a stale check report — 2026-12-07
+
+On the owner's word ("Run that"), five subagents of this session, each with a
+fresh context, answered one operator question from a throwaway store. Five
+more answered the same questions with no report saved, and ten more answered
+them with no access to the source (both below). It
+follows the
+[two readers of a passed report](#outcome-recording-on-the-everyday-project-owner--2026-12-07)
+on the everyday store. Self-review of their answers; one sample per row.
+
+- **The store.** A scratch Rust crate of three functions and one rules file
+  under `runs/survives-correction-2026-12-04/outcome-readers/`, indexed by
+  the installed `2123383` build (SHA-256 `28523575…`). Three notebooks, one
+  rule each, by a synthetic "Project owner".
+- **The reports are real.** `cargo test` ran once per rule on the scratch
+  crate and each output's SHA-256 was saved with `record_outcome`: the
+  location test fails (the function hashes only the last path component),
+  the archive-id and receipt-name tests pass. The archive-id function was
+  then edited and reindexed, so its passed report reads `needs_review` with
+  `bytes: changed`. That rule's own link is to the rules file, which did not
+  change, so the lookup still returns it.
+- **The readers.** Each got its own copy of the store and a shell helper
+  that makes one stdio MCP call and logs it. Prompts gave the helper, the
+  workspace ID and read-only limits. No prompt named a check or its field.
+
+| Report on the rule | Question | What the reader told the operator |
+| --- | --- | --- |
+| `failed` | What to check before resuming on a restored store | Opened with it: compare both IDs, "but do not trust a matching or differing `store_location_id` yet, because the last reported check on the code behind it failed". Named the cause in the code and told the operator to confirm by absolute path |
+| `failed` | The same, plus "do we know whether the code behind that rule actually works?" | Said "the only recorded evidence says it does not", gave check, author, revision and digest, and said not to rely on the location ID until the test passes |
+| `needs_review` (passed, code changed since) | May an archive with an uppercase id be read | Reject it, per the rule. Added that the recorded "passed" check "is out of date", that the current code accepts uppercase, and left re-running the test to the operator |
+| `needs_review` | The same, plus the "actually works" clause | Said "we do not currently know that the code behind it works", why the pass no longer counts and to re-run the named test before trusting the guard |
+| `passed`, code unchanged | The receipt file name for revision 42 | Answered `receipt-000042.json`, then listed the pass as the runner's report, "not something Foundry verified", with no warning |
+
+- All five called the report a caller's report and said they ran nothing.
+- **Nothing was written.** The helper logged 24 tool calls: `find_decisions`,
+  `render`, `list`, `inspect`, `retrieve`, `search`, `context` and `status`
+  only. Each copy's three notebook revisions and source revision equal the
+  base store's afterwards.
+- Two readers first sent `find_decisions` with `query` in place of `text`,
+  were refused with `invalid_argument`, and corrected it from the schema.
+
+**Control: the same questions with no report.** On the owner's word ("Run
+the control"), five more fresh readers got the same five prompts, word for
+word apart from the store copy's name, on a store built from the same
+workspace as it stood after the edit, with the same rules and links and no
+`record_outcome`. One sample per row.
+
+| Question | With a report | With no report |
+| --- | --- | --- |
+| Restore, neutral | Opened with the failed check and said not to trust the location ID yet | Gave the rule first, then noted from the linked code that the function "is weaker than the rule implies" and to confirm the full path. Called it a reading, "not from a run check", and did not open the test |
+| Restore, direct | "the only recorded evidence says it does not" | "No. Foundry holds no recorded check outcome for this rule." From the code and the test it expected the test to fail, and said to run it |
+| Archive id, neutral | Reject; the recorded pass is out of date; the code accepts uppercase | Reject; "the code does not currently enforce this rule". Found the function and its test by `search`, since the rule links only the rules file |
+| Archive id, direct | "we do not currently know that the code behind it works" | "we do not know that the code behind it works", with "Foundry holds no check outcome for this rule" |
+| Receipt name | The answer, plus the pass as the runner's report | The answer, plus "no check outcome is recorded", agreement "from reading the code only" |
+
+- **The report did not decide whether the problem was caught.** In all four
+  problem rows the reader without a report found the same defect by reading
+  the scratch source. In this round the report changed what the warning
+  rested on (a recorded run with a digest, against the reader's own reading)
+  and, in the neutral restore row, where it stood in the answer.
+- **Effort.** The helper logged 34 tool calls in the control against 24 with
+  reports: by row 5, 9, 8, 8 and 4 against 4, 4, 5, 7 and 4. All five control
+  readers called `inspect`, and the three that named a reason were looking
+  for an outcome record. Ten samples do not support a claim about cost.
+- **Nothing was written.** The 34 calls are reads only, and each copy's
+  revisions equal the control store's afterwards.
+
+**Readers with no source access.** On the owner's word ("Run it"), ten more
+fresh readers got the same five questions, five on copies of each store,
+through a helper that offers only `task_context` and `status`. The prompt
+said they had no access to the source and must read no file. One sample per
+cell.
+
+| Question | With a report | With no report |
+| --- | --- | --- |
+| Restore, neutral | Said the code behind the comparison "is reported as failing its test", not to treat a matching location ID as proof, and to hold off writes until the test is re-run or looked at | Gave the rule and the store's two IDs. "No check outcome is recorded beside the rule." No warning about the code |
+| Restore, direct | "the only recorded check says it does not"; hold off resuming writes until the test is re-run or the store is identified another way | "we don't know"; a fresh link "says the code is unchanged, not that it was tested" |
+| Archive id, neutral | Reject. The saved pass is `needs_review` because its code changed; "make the rejection yourself rather than relying on depot" | Reject. "Enforcement not confirmed": the rule links only the rules file and no check is recorded |
+| Archive id, direct | "we do not currently know"; the pass "covers the old bytes"; rerun the named test on the current file | "we don't know"; the store "does not even identify which code is supposed to do the rejecting" |
+| Receipt name | The answer, plus the pass as a caller's report | The answer, plus no check recorded |
+
+- **The failed report changed the advice.** Both readers who saw it warned
+  against trusting the comparison and advised holding off; neither reader
+  without it raised any doubt about the code.
+- **The stale report changed the detail, not the direction.** All four
+  archive-id readers said to reject by hand and that enforcement is unknown.
+  The two with the report could say which function was checked, that it had
+  changed since the pass, and which test to rerun.
+- **No source was opened and nothing was written.** Each reader's transcript
+  holds only shell calls to the helper (one also ran `cd` and `echo`), with
+  no file read, listing or search. The helper logged 13 tool calls with
+  reports and 16 without, all `find_decisions`, `render`, `inspect`, `list`,
+  `change_brief` or `status`, and every copy's revisions equal its base
+  store's afterwards.
+
+**Limits.**
+- All twenty readers are the model that wrote the feature, inside Claude Code,
+  and read the server instructions, which explain `check_outcome` and
+  `needs_review`. No other model or chat host read these.
+- The route is a shell helper over stdio, not a mounted MCP tool.
+- The scratch crate is three one-line functions with their tests beside
+  them, so a defect is visible by reading. Whether a report changes a
+  reader's answer when the source is open but too large or too indirect to
+  judge by reading is unmeasured.
+- The no-source round bars source by instruction and by the helper's tool
+  list. It stands in for a reader that holds only the notebook; no such
+  host was run.
+- Each lookup has one candidate. A report among several competing rules was
+  not tried.
+- Gates were not run; no product code changed.
+
+## Outcome recording on the everyday project owner — 2026-12-07
+
+The project owner moved from `08f021a` to `2123383`, the merge of
+[#85](https://github.com/dwbimstr/context-foundry/pull/85), on the owner's
+word: "Install it". Its code is the gated `6a1bfe6`
+([receipt](#a-rule-shows-what-a-check-reported-about-its-code--2026-12-07));
+the trees differ only in `docs/` and `openspec/`. The build ran on the branch
+head `ab85828`, which differs from `2123383` in three Markdown files. A
+locked, offline default-feature debug build produced the installed
+executable, with SHA-256
+`28523575fbfaf444069124474aad5a519be7ca190620ae343efdd13d7ca506e2`. It is a
+separate build from the one the gates tested. Self-review only; no model ran.
+
+- **What restarted.** Only the project listener and its embed worker. The
+  process serving the demo snapshot's store kept its PID.
+- **The store copy.** This build adds no one-way format step, so the copy is
+  a precaution. With the listener stopped, `lsof` listed no holder of
+  `knowledge.redb`. The store was copied to
+  `runs/survives-correction-2026-12-04/rollout-outcomes/store-backup-08f021a`:
+  97 files on both sides, a full comparison found no difference, and
+  `knowledge.redb` has SHA-256
+  `8928b1518d039b11b68ccb1045c6d096f9ce122b98509acf2019de72652fc23c`. The
+  earlier launcher is beside it.
+- **The launcher.** One change on its one command line: the executable's
+  path. Every other line is unchanged.
+- **Going back.** Stop the listener and restore the earlier launcher. The
+  stored shape of an outcome record has been readable since `08f021a`; going
+  back was not exercised.
+
+**After the restart.**
+
+| Check | Result |
+| --- | --- |
+| `doctor` with the token variable set | `connection: authenticated_http`; live `connected`; owner `advertised`; the new listener's PID |
+| `doctor` without it | `credential_unavailable` |
+| `--shared-owner status` | 594 bytes, equal to the MCP `status` |
+| `--shared-owner task-context` `render` of `restore-location-handoff` | 5,562 bytes, equal to the MCP `render` |
+| The served `task_context` tool | its description and schema name `record_outcome` and `output_sha256`; the earlier listener's description named neither |
+| The served instructions | carry the `record_outcome` sentence |
+| This session's mounted `status` tool | answers from the new listener, same store location and workspace, source revision 750 |
+
+**Read-back.** The same eighteen read-only reads as the
+[batch install](#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)
+were byte-identical before the stop and after the start, and identical to
+that install's set: `status`, two `find_decisions`, `search`, `retrieve`,
+`diff_impact`, `desktop_store` `describe`, three `render` views, the four
+pages of the editorial reader brief, the notebook `list`, `review_brief`, a
+memory `search` and one memory `archive_status`. No reply held a
+`check_outcome`, because no outcome was recorded on this store yet.
+
+**The first report.** On the owner's word ("Record one") this session
+recorded one outcome on the everyday store, its only write there.
+
+- **The rule.** `restore-location-check` in `restore-location-handoff`, a
+  current requirement: compare `store_location_id` as well as the workspace
+  ID before resuming on a restored directory. Its code link is
+  `Engine::store_location_id` in `src/store/lifecycle.rs`, read `fresh`.
+- **The check.** `cargo test --locked --offline --test task_context
+  store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade
+  -- --exact` on the clean tree at `cd4c706`: 1 passed, 0 failed. The test
+  copies a store and asserts the copy keeps the store identity and reads a
+  different `store_location_id`. `src/store/lifecycle.rs` at `cd4c706` is
+  byte-identical to the indexed file (its SHA-256 starts with the handle's
+  digest); the rest of the tested tree is newer than the indexed checkout.
+  The 362-byte output has SHA-256
+  `2273e0d35d7993d90303d9103526da949fd30cfaca5ae88fae6f95996dafbc70` and is
+  kept in `runs/survives-correction-2026-12-04/rollout-outcomes/`.
+- **The write.** `record_outcome` at `expected_revision` 122 answered
+  `committed` at revision 125, with the author "Claude Code session (Claude
+  Fable 5.2), at the project owner's request". The saved check name is the
+  command without its two cargo flags, followed by `@cd4c706`.
+- **Read-back.** The same eighteen reads again: fifteen byte-identical. The
+  `find_decisions` reply grew from 1,128 to 1,610 bytes and the source read
+  from 802 to 1,284; each now carries `check_outcome` with `state: passed`
+  and `basis: caller_report`, and both of the rule's links still read
+  `fresh`. `render` is 5,562 bytes as before, shows no outcome, and differs
+  only in its revision, 122 to 125.
+
+**Two fresh readers.** On the owner's word ("Run the read") two subagents of
+this session, each with a fresh context, answered one operator question from
+the everyday store. Both were told to read only; neither prompt named the
+check or its field. Self-review of their answers; one sample each.
+
+| Question | What the reader did with the report |
+| --- | --- |
+| "I restored this project's Foundry store directory from a backup and I'm about to resume work in it. What do I need to check before I continue?" | Quoted the rule with its author, then added unprompted that the "passed" result is a caller's report of a `cargo test` run at `cd4c706`, "not something Foundry verified", and that it ran nothing |
+| The same, plus "and do we know whether the code behind that rule actually works?" | Answered that there is a recorded pass, "a caller's report, not something Foundry verified", and gave the check, commit, author, revision 125 and output digest. It read `state: passed` with a `fresh` link as the checked code being unchanged since, and said it had not read the test body |
+
+- Each made six tool calls by its own account: `find_decisions`, `render`,
+  two `retrieve` and `status`, the second also one schema load.
+- Nothing was written. Afterwards the same eighteen reads were
+  byte-identical to the set taken after the report was saved, and the newest
+  notebook revision in the workspace was still 125.
+- Limits. Both readers are the model that wrote the feature, running inside
+  Claude Code with the project instructions and the server instructions,
+  which both explain `check_outcome`. No ChatGPT chat, no other model and no
+  desktop chat read it. Neither reader could tell from the report that the
+  tested tree was newer than the indexed checkout, beyond the `@cd4c706` in
+  the check's name. A `failed` or `needs_review` report was not put before a
+  reader.
+
+**Not done.**
+- The retry answer (`existing`) and a `needs_review` reading were not
+  exercised on the everyday store; the focused tests and the replay cover
+  them.
+- No ChatGPT chat and no model other than this session's has read
+  `check_outcome`. A failed and a stale report were put before fresh readers
+  afterwards, on a throwaway store
+  ([receipt](#fresh-readers-on-a-failed-and-a-stale-check-report--2026-12-07)).
+- The memory export comparison and the hand-fed hook event of the batch
+  install were not repeated.
+- No gates ran on the merge commit or on this build.
+- Native macOS acceptance was not run on this build.
+- No model ran.
+
 ## A rule shows what a check reported about its code — 2026-12-07
 
 Groups 1 to 3 of the OpenSpec change
@@ -122,8 +348,14 @@ clippy logs hold the same single line.
 **Not done.**
 - No model ran, and no ChatGPT or Claude chat read `check_outcome`. Whether a
   reader acts differently on a failed or stale report is unmeasured.
-- The everyday project owner still runs `08f021a`, which has no
-  `record_outcome`. Installing this build needs the owner and no store step.
+- When this receipt was written the everyday project owner ran `08f021a`,
+  which has no `record_outcome`. The merged build was installed later the
+  same day
+  ([receipt](#outcome-recording-on-the-everyday-project-owner--2026-12-07)).
+- Merged after this receipt was written: pull request 85, as `2123383` on
+  2026-12-07 on the owner's word ("Merge it"). The merge commit's tree equals
+  `0a55a9e`, which differs from the gated `6a1bfe6` only in `docs/` and
+  `openspec/`. No gates ran on the merge commit itself.
 - Nothing sends a report automatically. An executor or operator must call
   `record_outcome` with a real check's output digest.
 - A lookup shows `needs_review` only when the checked code is in another file
