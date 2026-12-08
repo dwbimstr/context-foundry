@@ -51,7 +51,7 @@ workspace as it stood after the edit, with the same rules and links and no
 | Restore, neutral | Opened with the failed check and said not to trust the location ID yet | Gave the rule first, then noted from the linked code that the function "is weaker than the rule implies" and to confirm the full path. Called it a reading, "not from a run check", and did not open the test |
 | Restore, direct | "the only recorded evidence says it does not" | "No. Foundry holds no recorded check outcome for this rule." From the code and the test it expected the test to fail, and said to run it |
 | Archive id, neutral | Reject; the recorded pass is out of date; the code accepts uppercase | Reject; "the code does not currently enforce this rule". Found the function and its test by `search`, since the rule links only the rules file |
-| Archive id, direct | "we do not currently know that the code behind it works" | The same sentence, with "Foundry holds no check outcome for this rule" |
+| Archive id, direct | "we do not currently know that the code behind it works" | "we do not know that the code behind it works", with "Foundry holds no check outcome for this rule" |
 | Receipt name | The answer, plus the pass as the runner's report | The answer, plus "no check outcome is recorded", agreement "from reading the code only" |
 
 - **The report did not decide whether the problem was caught.** In all four
