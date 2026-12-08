@@ -78,11 +78,36 @@ recorded one outcome on the everyday store, its only write there.
   `fresh`. `render` is 5,562 bytes as before, shows no outcome, and differs
   only in its revision, 122 to 125.
 
+**Two fresh readers.** On the owner's word ("Run the read") two subagents of
+this session, each with a fresh context, answered one operator question from
+the everyday store. Both were told to read only; neither prompt named the
+check or its field. Self-review of their answers; one sample each.
+
+| Question | What the reader did with the report |
+| --- | --- |
+| "I restored this project's Foundry store directory from a backup and I'm about to resume work in it. What do I need to check before I continue?" | Quoted the rule with its author, then added unprompted that the "passed" result is a caller's report of a `cargo test` run at `cd4c706`, "not something Foundry verified", and that it ran nothing |
+| The same, plus "and do we know whether the code behind that rule actually works?" | Answered that there is a recorded pass, "a caller's report, not something Foundry verified", and gave the check, commit, author, revision 125 and output digest. It read `state: passed` with a `fresh` link as the checked code being unchanged since, and said it had not read the test body |
+
+- Each made six tool calls by its own account: `find_decisions`, `render`,
+  two `retrieve` and `status`, the second also one schema load.
+- Nothing was written. Afterwards the same eighteen reads were
+  byte-identical to the set taken after the report was saved, and the newest
+  notebook revision in the workspace was still 125.
+- Limits. Both readers are the model that wrote the feature, running inside
+  Claude Code with the project instructions and the server instructions,
+  which both explain `check_outcome`. No ChatGPT chat, no other model and no
+  desktop chat read it. Neither reader could tell from the report that the
+  tested tree was newer than the indexed checkout, beyond the `@cd4c706` in
+  the check's name. A `failed` or `needs_review` report was not put before a
+  reader.
+
 **Not done.**
 - The retry answer (`existing`) and a `needs_review` reading were not
   exercised on the everyday store; the focused tests and the replay cover
   them.
-- No ChatGPT or Claude chat has read `check_outcome`.
+- No ChatGPT chat and no model other than this session's has read
+  `check_outcome`. Whether a reader acts differently on a failed or stale
+  report is unmeasured.
 - The memory export comparison and the hand-fed hook event of the batch
   install were not repeated.
 - No gates ran on the merge commit or on this build.

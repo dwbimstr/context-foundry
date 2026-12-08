@@ -35,7 +35,9 @@ Pull request 85 merged it to `main` as `2123383` on the owner's word the
 same day, and that build serves the everyday store
 ([install](validation.md#outcome-recording-on-the-everyday-project-owner--2026-12-07)).
 One real report is recorded there on the owner's word: a passed restore
-identity test beside `restore-location-check`. No chat has read the field.
+identity test beside `restore-location-check`. Two fresh subagents of the
+building session read it and both called it a caller's report; no other
+model or chat host has.
 
 **The batch is on the everyday project owner, December 7.** Pull request 84
 is merged as `08f021a` and that build was installed on the everyday store,
