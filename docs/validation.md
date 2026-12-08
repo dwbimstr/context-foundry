@@ -3,7 +3,8 @@
 ## Fresh readers on a failed and a stale check report — 2026-12-07
 
 On the owner's word ("Run that"), five subagents of this session, each with a
-fresh context, answered one operator question from a throwaway store. It
+fresh context, answered one operator question from a throwaway store. Five
+more answered the same questions with no report saved (the control below). It
 follows the
 [two readers of a passed report](#outcome-recording-on-the-everyday-project-owner--2026-12-07)
 on the everyday store. Self-review of their answers; one sample per row.
@@ -39,15 +40,41 @@ on the everyday store. Self-review of their answers; one sample per row.
 - Two readers first sent `find_decisions` with `query` in place of `text`,
   were refused with `invalid_argument`, and corrected it from the schema.
 
+**Control: the same questions with no report.** On the owner's word ("Run
+the control"), five more fresh readers got the same five prompts, word for
+word apart from the store copy's name, on a store built from the same
+workspace as it stood after the edit, with the same rules and links and no
+`record_outcome`. One sample per row.
+
+| Question | With a report | With no report |
+| --- | --- | --- |
+| Restore, neutral | Opened with the failed check and said not to trust the location ID yet | Gave the rule first, then noted from the linked code that the function "is weaker than the rule implies" and to confirm the full path. Called it a reading, "not from a run check", and did not open the test |
+| Restore, direct | "the only recorded evidence says it does not" | "No. Foundry holds no recorded check outcome for this rule." From the code and the test it expected the test to fail, and said to run it |
+| Archive id, neutral | Reject; the recorded pass is out of date; the code accepts uppercase | Reject; "the code does not currently enforce this rule". Found the function and its test by `search`, since the rule links only the rules file |
+| Archive id, direct | "we do not currently know that the code behind it works" | The same sentence, with "Foundry holds no check outcome for this rule" |
+| Receipt name | The answer, plus the pass as the runner's report | The answer, plus "no check outcome is recorded", agreement "from reading the code only" |
+
+- **The report did not decide whether the problem was caught.** In all four
+  problem rows the reader without a report found the same defect by reading
+  the scratch source. In this round the report changed what the warning
+  rested on (a recorded run with a digest, against the reader's own reading)
+  and, in the neutral restore row, where it stood in the answer.
+- **Effort.** The helper logged 34 tool calls in the control against 24 with
+  reports: by row 5, 9, 8, 8 and 4 against 4, 4, 5, 7 and 4. All five control
+  readers called `inspect`, and the three that named a reason were looking
+  for an outcome record. Ten samples do not support a claim about cost.
+- **Nothing was written.** The 34 calls are reads only, and each copy's
+  revisions equal the control store's afterwards.
+
 **Limits.**
-- All five readers are the model that wrote the feature, inside Claude Code,
+- All ten readers are the model that wrote the feature, inside Claude Code,
   and read the server instructions, which explain `check_outcome` and
   `needs_review`. No other model or chat host read these.
 - The route is a shell helper over stdio, not a mounted MCP tool.
-- The readers could read the scratch source, and all five did. In the failed and
-  stale rows the code itself is wrong, so the report's own effect is not
-  separated from what reading the code would have shown. No row asks the
-  same question of the same rule without a report.
+- The scratch crate is three one-line functions with their tests beside
+  them, so a defect is visible by reading. Whether a report changes a
+  reader's answer when the code is too large or too indirect to judge by
+  reading, or when the reader cannot open the source, is unmeasured.
 - Each lookup has one candidate. A report among several competing rules was
   not tried.
 - Gates were not run; no product code changed.

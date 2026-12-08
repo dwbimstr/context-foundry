@@ -38,7 +38,10 @@ One real report is recorded there on the owner's word: a passed restore
 identity test beside `restore-location-check`. Two fresh subagents of the
 building session read it and both called it a caller's report. Five more,
 on a throwaway store, warned the operator on a failed report and on a
-passed report older than its code, and did not warn on a current pass
+passed report older than its code, and did not warn on a current pass. Five
+control readers with no report found the same defects by reading the small
+scratch source, so that round shows the report changing the evidence a
+warning rests on, not whether the problem is caught
 ([receipt](validation.md#fresh-readers-on-a-failed-and-a-stale-check-report--2026-12-07)).
 No other model or chat host has read one.
 
