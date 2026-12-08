@@ -65,6 +65,40 @@ automatic compaction are not yet observed
 (`connect_prints_a_session_start_hook_only_when_a_task_is_pinned` asserts
 each part).
 
+**Gates.** `scripts/gates.sh` on the clean tree at `89a37c0`, which holds the
+note, its test and this receipt without this paragraph; Rust 1.97.1
+(Homebrew) and actual Rust 1.90.0 for the MSRV gates. One run. The test fails
+when the note names another version (one mutation).
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,453 passed, zero failed and 35 ignored. The pilot gate's
+main run passed 133 with one ignored, and its three single-test runs each
+passed.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `9ad87ffe9750447fa834b1dff4222e1cea72e29ca9e23e2bb694c9a12a136c9a` |
+| `test.log` | `6ee4b71ac4f443740319b92464296a2331c730061d229739999a81dba487ef2f` |
+| `pilot-clippy.log` | `6bee39083011512a00de83a84390545e9354f3605149e9b30cb857449f08b82e` |
+| `pilot-test.log` | `9c2bb604093ca4bb3823345c1da9e2df8b532554e0c65749483bb5739fa15f10` |
+| `msrv-check.log` | `858029ded87c54ddcb85fdcdee826d7321b6857ae7348ce357d0a96a2761e473` |
+| `msrv-clippy.log` | `3725d6058de3211027403ceebef58c195b1f6803419a99fc186b6634b6aac31e` |
+| `msrv-pilot-check.log` | `6d4e2fb55f74141b8f3fbaa9a8ad2a796b70ccfe19733454f862d588ceea7ea9` |
+
+Native macOS acceptance was not run on this build, and the build is not
+installed on the everyday owner, which still runs `2123383`.
+
 **Limits.**
 - A manual `/compact` only. No real chat has shown the hook after an
   automatic compaction or a resume.
