@@ -4,7 +4,8 @@
 
 On the owner's word ("Run that"), five subagents of this session, each with a
 fresh context, answered one operator question from a throwaway store. Five
-more answered the same questions with no report saved (the control below). It
+more answered the same questions with no report saved, and ten more answered
+them with no access to the source (both below). It
 follows the
 [two readers of a passed report](#outcome-recording-on-the-everyday-project-owner--2026-12-07)
 on the everyday store. Self-review of their answers; one sample per row.
@@ -66,15 +67,46 @@ workspace as it stood after the edit, with the same rules and links and no
 - **Nothing was written.** The 34 calls are reads only, and each copy's
   revisions equal the control store's afterwards.
 
+**Readers with no source access.** On the owner's word ("Run it"), ten more
+fresh readers got the same five questions, five on copies of each store,
+through a helper that offers only `task_context` and `status`. The prompt
+said they had no access to the source and must read no file. One sample per
+cell.
+
+| Question | With a report | With no report |
+| --- | --- | --- |
+| Restore, neutral | Said the code behind the comparison "is reported as failing its test", not to treat a matching location ID as proof, and to hold off writes until the test is re-run or looked at | Gave the rule and the store's two IDs. "No check outcome is recorded beside the rule." No warning about the code |
+| Restore, direct | "the only recorded check says it does not"; hold off resuming writes until the test is re-run or the store is identified another way | "we don't know"; a fresh link "says the code is unchanged, not that it was tested" |
+| Archive id, neutral | Reject. The saved pass is `needs_review` because its code changed; "make the rejection yourself rather than relying on depot" | Reject. "Enforcement not confirmed": the rule links only the rules file and no check is recorded |
+| Archive id, direct | "we do not currently know"; the pass "covers the old bytes"; rerun the named test on the current file | "we don't know"; the store "does not even identify which code is supposed to do the rejecting" |
+| Receipt name | The answer, plus the pass as a caller's report | The answer, plus no check recorded |
+
+- **The failed report changed the advice.** Both readers who saw it warned
+  against trusting the comparison and advised holding off; neither reader
+  without it raised any doubt about the code.
+- **The stale report changed the detail, not the direction.** All four
+  archive-id readers said to reject by hand and that enforcement is unknown.
+  The two with the report could say which function was checked, that it had
+  changed since the pass, and which test to rerun.
+- **No source was opened and nothing was written.** Each reader's transcript
+  holds only shell calls to the helper (one also ran `cd` and `echo`), with
+  no file read, listing or search. The helper logged 13 tool calls with
+  reports and 16 without, all `find_decisions`, `render`, `inspect`, `list`,
+  `change_brief` or `status`, and every copy's revisions equal its base
+  store's afterwards.
+
 **Limits.**
-- All ten readers are the model that wrote the feature, inside Claude Code,
+- All twenty readers are the model that wrote the feature, inside Claude Code,
   and read the server instructions, which explain `check_outcome` and
   `needs_review`. No other model or chat host read these.
 - The route is a shell helper over stdio, not a mounted MCP tool.
 - The scratch crate is three one-line functions with their tests beside
   them, so a defect is visible by reading. Whether a report changes a
-  reader's answer when the code is too large or too indirect to judge by
-  reading, or when the reader cannot open the source, is unmeasured.
+  reader's answer when the source is open but too large or too indirect to
+  judge by reading is unmeasured.
+- The no-source round bars source by instruction and by the helper's tool
+  list. It stands in for a reader that holds only the notebook; no such
+  host was run.
 - Each lookup has one candidate. A report among several competing rules was
   not tried.
 - Gates were not run; no product code changed.

@@ -41,7 +41,9 @@ on a throwaway store, warned the operator on a failed report and on a
 passed report older than its code, and did not warn on a current pass. Five
 control readers with no report found the same defects by reading the small
 scratch source, so that round shows the report changing the evidence a
-warning rests on, not whether the problem is caught
+warning rests on, not whether the problem is caught. Ten more with no source
+access: only the readers shown the failed report warned against trusting the
+code, and the stale report added which code changed and which test to rerun
 ([receipt](validation.md#fresh-readers-on-a-failed-and-a-stale-check-report--2026-12-07)).
 No other model or chat host has read one.
 
