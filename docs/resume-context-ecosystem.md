@@ -34,7 +34,8 @@ in the first
 Pull request 85 merged it to `main` as `2123383` on the owner's word the
 same day, and that build serves the everyday store
 ([install](validation.md#outcome-recording-on-the-everyday-project-owner--2026-12-07)).
-No outcome is recorded there yet and no chat has read the field.
+One real report is recorded there on the owner's word: a passed restore
+identity test beside `restore-location-check`. No chat has read the field.
 
 **The batch is on the everyday project owner, December 7.** Pull request 84
 is merged as `08f021a` and that build was installed on the everyday store,

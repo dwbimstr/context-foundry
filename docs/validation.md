@@ -47,13 +47,41 @@ were byte-identical before the stop and after the start, and identical to
 that install's set: `status`, two `find_decisions`, `search`, `retrieve`,
 `diff_impact`, `desktop_store` `describe`, three `render` views, the four
 pages of the editorial reader brief, the notebook `list`, `review_brief`, a
-memory `search` and one memory `archive_status`. No reply holds a
-`check_outcome`, because no outcome is recorded on this store.
+memory `search` and one memory `archive_status`. No reply held a
+`check_outcome`, because no outcome was recorded on this store yet.
+
+**The first report.** On the owner's word ("Record one") this session
+recorded one outcome on the everyday store, its only write there.
+
+- **The rule.** `restore-location-check` in `restore-location-handoff`, a
+  current requirement: compare `store_location_id` as well as the workspace
+  ID before resuming on a restored directory. Its code link is
+  `Engine::store_location_id` in `src/store/lifecycle.rs`, read `fresh`.
+- **The check.** `cargo test --locked --offline --test task_context
+  store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade
+  -- --exact` on the clean tree at `cd4c706`: 1 passed, 0 failed. The test
+  copies a store and asserts the copy keeps the store identity and reads a
+  different `store_location_id`. `src/store/lifecycle.rs` at `cd4c706` is
+  byte-identical to the indexed file (its SHA-256 starts with the handle's
+  digest); the rest of the tested tree is newer than the indexed checkout.
+  The 362-byte output has SHA-256
+  `2273e0d35d7993d90303d9103526da949fd30cfaca5ae88fae6f95996dafbc70` and is
+  kept in `runs/survives-correction-2026-12-04/rollout-outcomes/`.
+- **The write.** `record_outcome` at `expected_revision` 122 answered
+  `committed` at revision 125, with the author "Claude Code session (Claude
+  Fable 5.2), at the project owner's request". The saved check name is the
+  command without its two cargo flags, followed by `@cd4c706`.
+- **Read-back.** The same eighteen reads again: fifteen byte-identical. The
+  `find_decisions` reply grew from 1,128 to 1,610 bytes and the source read
+  from 802 to 1,284; each now carries `check_outcome` with `state: passed`
+  and `basis: caller_report`, and both of the rule's links still read
+  `fresh`. `render` is 5,562 bytes as before, shows no outcome, and differs
+  only in its revision, 122 to 125.
 
 **Not done.**
-- No outcome was recorded on the everyday store. Agent calls there stay
-  read-only, so the first `record_outcome` waits for an operator or an
-  executor with a real check's output.
+- The retry answer (`existing`) and a `needs_review` reading were not
+  exercised on the everyday store; the focused tests and the replay cover
+  them.
 - No ChatGPT or Claude chat has read `check_outcome`.
 - The memory export comparison and the hand-fed hook event of the batch
   install were not repeated.
