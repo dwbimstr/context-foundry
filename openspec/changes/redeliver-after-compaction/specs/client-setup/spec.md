@@ -129,7 +129,8 @@ Evidence: src/bootstrap.rs `SESSION_HOOK_NOTE` · tests/mcp.rs::connect_prints_a
 #### Scenario: After the replay receipt of 2026-12-08
 - **WHEN** an operator prints Claude Code settings with a pinned task
 - **THEN** the printed `capability` says delivery after a manual `/compact` was observed on Claude Code 2.1.339
-- **AND** it says a resume and an automatic compaction are not yet observed, and does not claim enforced routing
+- **AND** it says delivery after a terminal resume was observed on Claude Code 2.1.340
+- **AND** it leaves automatic compaction unverified and keeps the instruction-based reopen
 
 ## MODIFIED Requirements
 

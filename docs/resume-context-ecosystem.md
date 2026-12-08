@@ -65,9 +65,12 @@ before the next request, `usage import --rules` read them `live`, and no
 Foundry tool was called. The capability note now names that version and a
 manual `/compact`
 ([receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
-Still open: the hook is in nobody's settings, a chat needs the token variable
-in its environment, and no automatic compaction, resume or desktop-app chat
-has shown it.
+The operator subsequently enabled the hook in this project. A normal terminal
+resume on 2.1.340 delivered a superseding decision before the operator typed
+`continue`. Claude reread the notebook and repaired the receipt reader on
+a disposable copy. The [resumed edit receipt](validation.md#a-resumed-claude-code-edit-preserves-historical-receipts--2026-12-08)
+records the on-disk edit and historical receipt checks. Automatic compaction
+and a desktop-app launch remain open.
 
 **Stored outcome records join the batch, December 7.** The owner put the
 stored shape of decision outcomes in the batch before its one install. At

@@ -8276,7 +8276,8 @@ fn connect_prints_a_session_start_hook_only_when_a_task_is_pinned() {
     // Delivery is claimed only for the version and event a receipt shows.
     for claim in [
         "after a manual /compact was observed on Claude Code 2.1.339",
-        "a resume and an automatic compaction are not yet observed",
+        "after a terminal resume was observed on Claude Code 2.1.340",
+        "automatic compaction remains unverified",
         "instruction-based reopen still applies",
     ] {
         assert!(

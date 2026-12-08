@@ -1,5 +1,48 @@
 # Validation
 
+## A resumed Claude Code edit preserves historical receipts — 2026-12-08
+
+One interactive Sonnet 5.5 session started with plain `claude` in this project
+on 2.1.339. The operator enabled a `compact|resume` SessionStart hook in the
+project's ignored local settings, preserving its existing permissions. A local
+helper read the existing protected project credential for the hook child.
+The session used the terminal subscription with usage credits off before and
+after. Claude displayed a $0.2651 usage estimate. No API key, paid credits,
+per-launch settings override or special token export was used for the chat.
+
+- The editor read the broken Rust function from the [earlier archive-reader
+  exercise](#giving-the-archive-reader-rule-directly-to-the-editor--2026-12-03).
+  The opening decision for this disposable task was to return no approval for
+  a valid older receipt. The chat explicitly planned that behavior and left the
+  file untouched. The operator exited Claude.
+- With the process gone, a superseding decision was committed to the exercise
+  notebook on the everyday owner (`2123383`). Readback at revision 128 showed
+  the new rule: return the original signed row, including its signer and
+  provenance, for revisions 1 through current. Only current approval can
+  authorize archive. Zero, future and malformed rows remain invalid.
+- The same chat reopened normally with `claude --resume`. Claude had updated
+  itself to 2.1.340 between launches. The session record shows Foundry hook
+  context at line 67, the entire operator message `continue` at 68, a
+  model-initiated Foundry `render` at 91 and its one native Edit at 105.
+  It changed the invalid-revision check from `!=` to `>`. Its output file
+  matched the production reader at `a2e2460` byte for byte. The prompt and
+  the file were confined to the disposable edit. Production archive policy
+  and code did not need a change.
+- To verify the edit, the exact bytes went into a clean copy of the crate.
+  The seed failed the existing archive regression. The edited build passed
+  all 44 tests in the memory integration suite, including that regression
+  extended with the earlier exercise's physical-row checks. A valid historical
+  row returned the original revision, workspace, ID, signer and provenance
+  and required fresh archive approval. Current approval remained eligible.
+  Zero and future revisions, mismatched IDs and invalid attribution were
+  rejected. The production test file was restored after the run.
+
+This was one terminal resume. The hook and the subsequent explicit read both
+delivered the correction; their individual effects were not isolated. Automatic
+compaction and desktop-app launch remain open. The trace, edit and checks stay
+under the ignored local run directory. Edited function SHA-256
+`6c96bb0f5db08bc3b17f5fa2650d14e1079704fc0ec1801e10b0f43b1c709619`.
+
 ## A pinned task comes back after a real Claude Code compaction — 2026-12-08
 
 On the owner's word ("Run the compact round"), three Claude Code 2.1.339 chats

@@ -140,20 +140,24 @@ The output gains a `session_hook` field: a `hooks.SessionStart` entry with match
 Claude Code's settings by hand; Foundry prints it and never writes host settings.
 The hook reads through the shared server, so `--resume-task` is refused without
 `--experimental-task-context`, `--http-port` and `--token-env`, and for every other
-host, which keeps the instruction-based reopen. The token variable must be set in the
-environment Claude Code starts from, and the server must run with `--advertise-owner`:
-against a server that published no record, the hook's line reads `owner_unadvertised`
-and names that option. To pin another task, print again with its ID.
-To remove the hook, delete the block.
+host, which keeps the instruction-based reopen. The shared server must run with `--advertise-owner`.
+The bare hook command expects the configured token variable. For a normal launch
+on a machine with a project headers file, put the hook in
+`.claude/settings.local.json`, preserving existing hooks and permissions. Its
+command can call an owner-local helper that reads the existing project bearer,
+sets the configured variable for the hook child and execs the printed Foundry
+command with its original stdin and stdout. Keep the bearer in its protected
+file. The chat process does not need to inherit the variable. Pin one task
+explicitly. To change the pin, substitute the new task ID in the command. To
+disable it, remove that one SessionStart entry.
 
-The capability note claims delivery only where a dated receipt shows it: after a manual
-`/compact` on Claude Code 2.1.339
-([receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
-Other versions, a resume and an automatic compaction are not yet observed. A chat started
-without the token variable gets the hook's one-line failure, not the view. The command,
-its limit and its failure line
-are described under
-[re-deliver the view after compaction](experimental-context.md#re-deliver-the-view-after-compaction).
+A terminal session received its pinned task after a manual `/compact` on Claude
+Code 2.1.339 and after a normal `--resume` on 2.1.340. The latter retrieved a
+decision changed while the session was closed. Automatic compaction and desktop
+launches remain unverified. A missing credential leaves a one-line failure and
+unverified decisions. See the [manual compaction receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08),
+[resumed edit receipt](validation.md#a-resumed-claude-code-edit-preserves-historical-receipts--2026-12-08)
+and [hook contract](experimental-context.md#re-deliver-the-view-after-compaction).
 
 ### Identify the running desktop owner
 
