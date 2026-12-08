@@ -60,13 +60,14 @@ Re-planned on 2026-12-06 with the [milestone](../README.md#milestone-2026-12-06-
 
 - [x] 5.1 Run `scripts/gates.sh . OUTDIR` on the change's head. Verify that every `GATE` line passes. Record the commit, toolchains, test totals and log SHA-256 values in a new dated section of `docs/validation.md`.
 - [x] 5.2 Local stand-in for the host, no model: on a store made for the run, with a live advertised server, run the exact command `connect` prints through `sh -c` with `SessionStart` events of the documented shape. Verify two rounds (a saved decision arrives after `compact`; after a lossy fold the row names the dropped tokens), silence on `startup` and `clear`, the `resume` label, and the `not_found` and `owner_unadvertised` lines. Record the table in the receipt.
-- [ ] 5.3 Real Claude Code check on a throwaway store, with the owner's existing sign-in, no API key and no spend. The everyday store is not touched.
+- [x] 5.3 Real Claude Code check on a throwaway store, with the owner's existing sign-in, no API key and no spend. The everyday store is not touched.
+  Done 2026-12-08 on the owner's word ("Run the compact round"), on Claude Code 2.1.339: both rounds pass ([receipt](../../../docs/validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)). A script typed the messages into one print-mode process; the owner did not open the chat.
   - Prepare a scratch project folder under `runs/` with its own store, its own advertised server and the printed hook block in that folder's own Claude Code settings.
   - The owner opens a Claude Code chat in that folder, sends one prompt, runs `/compact` and sends one neutral prompt.
   - Pass means the pinned decision's ID is in the post-compaction context before any Foundry tool call, and `usage import --rules` on that session reads the rule `live` after the compaction.
   - Fold the decision with a lossy summary and compact again. Pass means the second round names the dropped tokens.
   - Record the Claude Code version, both rounds and any miss as the receipt's result.
-- [ ] 5.4 Only after 5.3 or the everyday-owner check (install-rule-continuity-batch 4.7) passes, change the claude-code capability note from `not yet observed` to name the observed version. Update the test in 4.1 to match.
+- [x] 5.4 Only after 5.3 or the everyday-owner check (install-rule-continuity-batch 4.7) passes, change the claude-code capability note from `not yet observed` to name the observed version. Update the test in 4.1 to match.
 - [x] 5.5 Add one status line to `docs/resume-context-ecosystem.md` linking the receipt, then run `node scripts/check-links.mjs`.
 
 ## Workflow follow-up

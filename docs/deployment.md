@@ -146,8 +146,12 @@ against a server that published no record, the hook's line reads `owner_unadvert
 and names that option. To pin another task, print again with its ID.
 To remove the hook, delete the block.
 
-The capability note says the hook's delivery is not yet observed until a dated receipt
-shows it on a named Claude Code version. The command, its limit and its failure line
+The capability note claims delivery only where a dated receipt shows it: after a manual
+`/compact` on Claude Code 2.1.339
+([receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
+Other versions, a resume and an automatic compaction are not yet observed. A chat started
+without the token variable gets the hook's one-line failure, not the view. The command,
+its limit and its failure line
 are described under
 [re-deliver the view after compaction](experimental-context.md#re-deliver-the-view-after-compaction).
 

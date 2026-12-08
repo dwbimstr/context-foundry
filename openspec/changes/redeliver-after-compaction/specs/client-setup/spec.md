@@ -122,13 +122,14 @@ Evidence: src/bootstrap.rs `session_hook` · tests/mcp.rs::connect_prints_a_sess
 - **THEN** the command fails with an invalid-argument error and prints no configuration
 
 ### Requirement: The hook note claims delivery only where it was observed
-When `session_hook` is printed, the capability note SHALL say the session-start hook is printed but its delivery after compaction has not been observed, until a dated receipt in docs/validation.md shows it on the named Claude Code version. Other hosts' notes MUST stay instruction-based.
+When `session_hook` is printed, the capability note SHALL say the session-start hook is printed and SHALL claim delivery only for the Claude Code version and event that a dated receipt in docs/validation.md shows. It SHALL say that other versions and events are not yet observed. Other hosts' notes MUST stay instruction-based.
 
 Evidence: src/bootstrap.rs `SESSION_HOOK_NOTE` · tests/mcp.rs::connect_prints_a_session_start_hook_only_when_a_task_is_pinned
 
-#### Scenario: Before the replay receipt
+#### Scenario: After the replay receipt of 2026-12-08
 - **WHEN** an operator prints Claude Code settings with a pinned task
-- **THEN** the printed `capability` contains `not yet observed` and does not claim enforced routing
+- **THEN** the printed `capability` says delivery after a manual `/compact` was observed on Claude Code 2.1.339
+- **AND** it says a resume and an automatic compaction are not yet observed, and does not claim enforced routing
 
 ## MODIFIED Requirements
 

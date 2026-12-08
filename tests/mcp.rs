@@ -8273,12 +8273,18 @@ fn connect_prints_a_session_start_hook_only_when_a_task_is_pinned() {
             ]
         );
     }
-    // Delivery is not claimed before a replay shows it.
-    assert!(
-        printed.capability_note.contains("not yet observed"),
-        "{}",
-        printed.capability_note
-    );
+    // Delivery is claimed only for the version and event a receipt shows.
+    for claim in [
+        "after a manual /compact was observed on Claude Code 2.1.339",
+        "a resume and an automatic compaction are not yet observed",
+        "instruction-based reopen still applies",
+    ] {
+        assert!(
+            printed.capability_note.contains(claim),
+            "{}",
+            printed.capability_note
+        );
+    }
     assert!(!printed.capability_note.contains("enforce"));
 
     // Without a pinned task nothing about a hook is printed, and the
@@ -8338,7 +8344,7 @@ fn connect_prints_a_session_start_hook_only_when_a_task_is_pinned() {
         shown["capability"]
             .as_str()
             .unwrap()
-            .contains("not yet observed")
+            .contains("observed on Claude Code 2.1.339")
     );
     let out = run("claude-code", &["--print-config"]);
     let shown: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();

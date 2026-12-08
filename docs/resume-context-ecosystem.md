@@ -54,8 +54,20 @@ same day. The launcher now passes
 `--advertise-owner`, so terminal reads through `--shared-owner` work there.
 Eighteen read-only reads and the 247 memory records read the same before and
 after ([receipt](validation.md#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).
-Still open: a real Claude Code compaction showing the hook, which needs the
-owner in a signed-in chat.
+The hook after a real compaction was shown the next day (below).
+
+**The pinned task comes back after a real compaction, December 8.** Three
+Claude Code 2.1.339 chats ran a prompt, `/compact` and a neutral prompt with
+the printed session-start hook: one on a throwaway store, with a lossy fold
+and a second compaction, and two reading the everyday store, one of them an
+interactive terminal chat. In each, the pinned entries were in the context
+before the next request, `usage import --rules` read them `live`, and no
+Foundry tool was called. The capability note now names that version and a
+manual `/compact`
+([receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
+Still open: the hook is in nobody's settings, a chat needs the token variable
+in its environment, and no automatic compaction, resume or desktop-app chat
+has shown it.
 
 **Stored outcome records join the batch, December 7.** The owner put the
 stored shape of decision outcomes in the batch before its one install. At
@@ -97,8 +109,8 @@ No model ran and the everyday owner does not have it.
 `foundry session-hook` re-delivers one pinned notebook after a Claude Code
 compaction or resume, a folded row names what its summary dropped, and a
 handoff can save an unverified lead that is never returned as a decision. All
-eight local gates pass and a scripted stand-in ran the printed hook. No Claude
-Code chat has run it and the everyday owner does not have it.
+eight local gates pass and a scripted stand-in ran the printed hook. On that
+date no Claude Code chat had run it; three did on December 8 (above).
 [Receipt](validation.md#a-pinned-task-comes-back-after-compaction--2026-12-06).
 
 **Memory and notebook writes refuse credentials, December 6.** A write to
