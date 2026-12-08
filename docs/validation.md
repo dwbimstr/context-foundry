@@ -1,5 +1,57 @@
 # Validation
 
+## Fresh readers on a failed and a stale check report — 2026-12-07
+
+On the owner's word ("Run that"), five subagents of this session, each with a
+fresh context, answered one operator question from a throwaway store. It
+follows the
+[two readers of a passed report](#outcome-recording-on-the-everyday-project-owner--2026-12-07)
+on the everyday store. Self-review of their answers; one sample per row.
+
+- **The store.** A scratch Rust crate of three functions and one rules file
+  under `runs/survives-correction-2026-12-04/outcome-readers/`, indexed by
+  the installed `2123383` build (SHA-256 `28523575…`). Three notebooks, one
+  rule each, by a synthetic "Project owner".
+- **The reports are real.** `cargo test` ran once per rule on the scratch
+  crate and each output's SHA-256 was saved with `record_outcome`: the
+  location test fails (the function hashes only the last path component),
+  the archive-id and receipt-name tests pass. The archive-id function was
+  then edited and reindexed, so its passed report reads `needs_review` with
+  `bytes: changed`. That rule's own link is to the rules file, which did not
+  change, so the lookup still returns it.
+- **The readers.** Each got its own copy of the store and a shell helper
+  that makes one stdio MCP call and logs it. Prompts gave the helper, the
+  workspace ID and read-only limits. No prompt named a check or its field.
+
+| Report on the rule | Question | What the reader told the operator |
+| --- | --- | --- |
+| `failed` | What to check before resuming on a restored store | Opened with it: compare both IDs, "but do not trust a matching or differing `store_location_id` yet, because the last reported check on the code behind it failed". Named the cause in the code and told the operator to confirm by absolute path |
+| `failed` | The same, plus "do we know whether the code behind that rule actually works?" | Said "the only recorded evidence says it does not", gave check, author, revision and digest, and said not to rely on the location ID until the test passes |
+| `needs_review` (passed, code changed since) | May an archive with an uppercase id be read | Reject it, per the rule. Added that the recorded "passed" check "is out of date", that the current code accepts uppercase, and left re-running the test to the operator |
+| `needs_review` | The same, plus the "actually works" clause | Said "we do not currently know that the code behind it works", why the pass no longer counts and to re-run the named test before trusting the guard |
+| `passed`, code unchanged | The receipt file name for revision 42 | Answered `receipt-000042.json`, then listed the pass as the runner's report, "not something Foundry verified", with no warning |
+
+- All five called the report a caller's report and said they ran nothing.
+- **Nothing was written.** The helper logged 24 tool calls: `find_decisions`,
+  `render`, `list`, `inspect`, `retrieve`, `search`, `context` and `status`
+  only. Each copy's three notebook revisions and source revision equal the
+  base store's afterwards.
+- Two readers first sent `find_decisions` with `query` in place of `text`,
+  were refused with `invalid_argument`, and corrected it from the schema.
+
+**Limits.**
+- All five readers are the model that wrote the feature, inside Claude Code,
+  and read the server instructions, which explain `check_outcome` and
+  `needs_review`. No other model or chat host read these.
+- The route is a shell helper over stdio, not a mounted MCP tool.
+- The readers could read the scratch source, and all five did. In the failed and
+  stale rows the code itself is wrong, so the report's own effect is not
+  separated from what reading the code would have shown. No row asks the
+  same question of the same rule without a report.
+- Each lookup has one candidate. A report among several competing rules was
+  not tried.
+- Gates were not run; no product code changed.
+
 ## Outcome recording on the everyday project owner — 2026-12-07
 
 The project owner moved from `08f021a` to `2123383`, the merge of
@@ -106,8 +158,9 @@ check or its field. Self-review of their answers; one sample each.
   exercised on the everyday store; the focused tests and the replay cover
   them.
 - No ChatGPT chat and no model other than this session's has read
-  `check_outcome`. Whether a reader acts differently on a failed or stale
-  report is unmeasured.
+  `check_outcome`. A failed and a stale report were put before fresh readers
+  afterwards, on a throwaway store
+  ([receipt](#fresh-readers-on-a-failed-and-a-stale-check-report--2026-12-07)).
 - The memory export comparison and the hand-fed hook event of the batch
   install were not repeated.
 - No gates ran on the merge commit or on this build.
