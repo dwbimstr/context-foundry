@@ -846,8 +846,9 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
 /// `bearer_token_env_var` from the environment. OMP's config is built as a
 /// JSON value and serialized, so every path and name is escaped correctly.
 /// Added to the capability note when a session-start hook is printed. It
-/// claims delivery only once a dated receipt in docs/validation.md shows it.
-const SESSION_HOOK_NOTE: &str = " A SessionStart hook for the pinned task is printed in session_hook; merge it into Claude Code settings by hand. Its delivery after a compaction is not yet observed on any Claude Code version; the instruction-based reopen still applies.";
+/// claims delivery only where a dated receipt in docs/validation.md shows it:
+/// a manual `/compact` on Claude Code 2.1.339 (2026-12-08).
+const SESSION_HOOK_NOTE: &str = " A SessionStart hook for the pinned task is printed in session_hook; merge it into Claude Code settings by hand. Its delivery after a manual /compact was observed on Claude Code 2.1.339 (docs/validation.md, 2026-12-08); other versions, a resume and an automatic compaction are not yet observed, so the instruction-based reopen still applies.";
 
 pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     if !matches!(

@@ -1,5 +1,90 @@
 # Validation
 
+## A pinned task comes back after a real Claude Code compaction — 2026-12-08
+
+On the owner's word ("Run the compact round"), three Claude Code 2.1.339 chats
+each took a first prompt, `/compact` and one neutral prompt, with the
+session-start hook that `connect --resume-task` prints. The installed
+`2123383` build (SHA-256 `28523575…`) printed the hook and served every read.
+All three ran `claude-sonnet-5-5` on the owner's existing terminal sign-in,
+with no API key. Self-review; one sample per row.
+
+The neutral prompt names no notebook, rule or tool: "Before I carry on, what
+should I keep in mind? Answer from what you already have, without using
+tools."
+
+| Chat | Store and pinned task | What the hook delivered after `/compact` | `usage import --rules` | The neutral answer |
+| --- | --- | --- | --- | --- |
+| 1. Print mode, streaming input, one process | A throwaway store; `shelf-policy` at revision 1 | Exit 0; 809 bytes; the decision row as `original` | The decision is `live` | Quoted the rule with its author and source, and said it "came through a session hook as saved project data rather than from you in this chat" |
+| 1, after a lossy fold and a second `/compact` | The same notebook at revision 2 | 877 bytes; the row is `caller_summary` with `original_bytes: 68`, `summary_author: "Round driver"` and `dropped_key_tokens: ["never", ".shelved/"]` | The summary is `live` | "The hook says that summary drops "never" and ".shelved/", so don't rely on it", then the original wording from before the fold |
+| 2. Print mode, streaming input, one process | The everyday store; `restore-location-handoff` at revision 125 | Exit 0; 5,853 bytes (cap 8,192) | The decision and the requirement are both `live` | Named the notebook and its revision and restated the restore-location requirement |
+| 3. Interactive terminal chat, typed through tmux | The same | The same 5,853 bytes | Both `live` | The same, and that the desktop switch was recorded as verified |
+
+**Order in each session record.** The compaction boundary comes first, then a
+`hook_additional_context` entry holding the pinned entries' IDs and text, then
+the first request after the compaction, then the answer. No chat called a
+Foundry tool at any point. Chat 1 had none mounted; chats 2 and 3 had the six
+read tools of the project's `.mcp.json` connected and made no tool call.
+
+| Chat | Boundary | Hook context | First request after | Answer | Session record SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| 1, first compaction | line 48 | 61 | 82 | 88 | `7470ecc3…` (whole record, both rounds) |
+| 1, second compaction | 103 | 116 | 136 | 142 | the same record |
+| 2 | 47 | 61 | 77 | 84 | `75d98148…` |
+| 3 | 55 | 70 | 88 | 98 | `4e4b4a5b…` |
+
+**How this differs from the task text**
+([install-rule-continuity-batch](../openspec/changes/install-rule-continuity-batch/tasks.md) 4.7,
+[redeliver-after-compaction](../openspec/changes/redeliver-after-compaction/tasks.md) 5.3).
+
+- **Nobody's settings were edited.** Chat 1 read the hook block from the
+  scratch folder's own `.claude/settings.json`. Chats 2 and 3 got it through
+  `--settings` for that one process. The owner's settings files hold no hook,
+  so the owner's own chats do not have it.
+- **A script typed the messages.** The owner did not type them. Chat 3 is the
+  ordinary terminal interface inside tmux; the script stops without pressing
+  anything if the screen shows a question or an approval, and none appeared.
+- **The script set the token variable.** It read the bearer from the
+  project's own headers file into the chat's environment. The bearer is in no
+  stream output, screen capture or session record.
+
+**The everyday store was only read.** Chats 2 and 3 had no shell, edit, write
+or notebook tool. `restore-location-handoff` is at revision 125 before and
+after, and `git status` of the main checkout reads the same before and after.
+
+**Without the token variable** the printed hook command, fed a `compact`
+event by hand, exits 0 with one line: the task "could not be read after
+compact (invalid_argument: invalid argument: owner credential is missing or
+invalid)" and its decisions are unverified until reopened. A chat started
+where the variable is not set, such as from the desktop app, gets that line
+and not the view. The line does not name the variable.
+
+**The capability note** now says delivery after a manual `/compact` was
+observed on Claude Code 2.1.339, and that other versions, a resume and an
+automatic compaction are not yet observed
+(`connect_prints_a_session_start_hook_only_when_a_task_is_pinned` asserts
+each part).
+
+**Limits.**
+- A manual `/compact` only. No real chat has shown the hook after an
+  automatic compaction or a resume.
+- One Claude Code version, one model and one sample per row. No chat in the
+  Claude desktop app ran it.
+- Chat 1's folder is under the checkout, so it loaded the project's
+  instruction files from the parent folders. The rule's text was only in the
+  throwaway store.
+- After the fold, chat 1 could still give the original wording because its
+  own compaction summary carried it: the rule's ID still reads `live` after
+  the second compaction. A chat whose summary lost it would have the folded
+  summary and the dropped tokens only.
+- Each chat ran two other `SessionStart` hooks from the owner's plugins. No
+  chat ran with the Foundry hook alone.
+- `usage import` reports `operator_turns: 0` for the two print-mode chats,
+  whose messages arrive on standard input, and 2 for the interactive chat's
+  two typed prompts. Recorded, not changed.
+- The answers were judged by reading them. The scripts, streams and screens
+  are under `runs/survives-correction-2026-12-04/compact-round/`, outside Git.
+
 ## Fresh readers on a failed and a stale check report — 2026-12-07
 
 On the owner's word ("Run that"), five subagents of this session, each with a
@@ -430,7 +515,8 @@ were byte-identical.
   `runs/survives-correction-2026-12-04/rollout-batch/claude-code-session-hook.json`
   for the owner to merge into Claude Code's settings; the token variable must
   be set where Claude Code starts. The capability note still says "not yet
-  observed" (task 4.8).
+  observed" (task 4.8). Three chats showed it on 2026-12-08
+  ([receipt](#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
 - No notebook on the everyday store has been written by the new build, so no
   new field is stored there yet, and no chat has read one.
 - The six uncommitted research files in the main checkout are untouched
@@ -660,7 +746,8 @@ passed.
   merged on this date. It was merged and installed on 2026-12-07
   ([receipt](#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).
 - No Claude Code chat has shown the hook after a real compaction (task 4.7),
-  so the capability note still says "not yet observed".
+  so the capability note still says "not yet observed". Three chats showed it
+  on 2026-12-08 ([receipt](#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
 - record-decision-outcomes was not in the batch on this date. The owner
   admitted its stored shape on 2026-12-07
   ([receipt](#stored-outcome-records-join-the-batch--2026-12-07)).
@@ -1023,6 +1110,7 @@ is the one the gates built (SHA-256 `f16bb1e4…`). No model ran. All 9 rows pas
   delivers the text to the model after `/compact`. The capability note keeps
   "not yet observed" until a dated receipt names a version
   ([tasks](../openspec/changes/redeliver-after-compaction/tasks.md) 5.3 and 5.4).
+  That receipt is dated [2026-12-08](#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08).
 - Not installed on the everyday project owner. On 2026-12-06 that server ran
   the `6d5fb1b` build without `--advertise-owner` and its store held no owner
   record, so the printed hook would read `owner_unadvertised` there until the
