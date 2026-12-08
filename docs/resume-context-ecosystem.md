@@ -31,7 +31,9 @@ no-model replay on the retained December 3 reader files passed 15 steps and
 all eight gates pass on a second run, after one unrelated watcher test failed
 in the first
 ([receipt](validation.md#a-rule-shows-what-a-check-reported-about-its-code--2026-12-07)).
-Not on `main` or the everyday owner yet; no chat has read the field.
+Pull request 85 merged it to `main` as `2123383` on the owner's word the
+same day. The everyday owner still runs `08f021a`, and no chat has read the
+field.
 
 **The batch is on the everyday project owner, December 7.** Pull request 84
 is merged as `08f021a` and that build serves the everyday store, after one

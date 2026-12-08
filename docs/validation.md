@@ -124,6 +124,10 @@ clippy logs hold the same single line.
   reader acts differently on a failed or stale report is unmeasured.
 - The everyday project owner still runs `08f021a`, which has no
   `record_outcome`. Installing this build needs the owner and no store step.
+- Merged after this receipt was written: pull request 85, as `2123383` on
+  2026-12-07 on the owner's word ("Merge it"). The merge commit's tree equals
+  `0a55a9e`, which differs from the gated `6a1bfe6` only in `docs/` and
+  `openspec/`. No gates ran on the merge commit itself.
 - Nothing sends a report automatically. An executor or operator must call
   `record_outcome` with a real check's output digest.
 - A lookup shows `needs_review` only when the checked code is in another file
