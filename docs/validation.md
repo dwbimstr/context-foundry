@@ -43,6 +43,13 @@ compaction and desktop-app launch remain open. The trace, edit and checks stay
 under the ignored local run directory. Edited function SHA-256
 `6c96bb0f5db08bc3b17f5fa2650d14e1079704fc0ec1801e10b0f43b1c709619`.
 
+**Publication checks.** All eight local gates exited 0 on clean `424963e`.
+The default suite reported 1,453 passed, 0 failed and 35 ignored. The pilot
+library gate passed 133 with one ignored. The updated capability-note test
+failed on the previous text and passed with both version-specific events.
+Strict OpenSpec validation and the documentation link check passed.
+Default test log SHA-256 `703c171fffc128098d2bbaaa65faf882071a71eca9fb65948ecab2066b31aa63`.
+
 ## A pinned task comes back after a real Claude Code compaction — 2026-12-08
 
 On the owner's word ("Run the compact round"), three Claude Code 2.1.339 chats
