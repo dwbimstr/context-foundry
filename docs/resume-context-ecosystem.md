@@ -32,12 +32,14 @@ all eight gates pass on a second run, after one unrelated watcher test failed
 in the first
 ([receipt](validation.md#a-rule-shows-what-a-check-reported-about-its-code--2026-12-07)).
 Pull request 85 merged it to `main` as `2123383` on the owner's word the
-same day. The everyday owner still runs `08f021a`, and no chat has read the
-field.
+same day, and that build serves the everyday store
+([install](validation.md#outcome-recording-on-the-everyday-project-owner--2026-12-07)).
+No outcome is recorded there yet and no chat has read the field.
 
 **The batch is on the everyday project owner, December 7.** Pull request 84
-is merged as `08f021a` and that build serves the everyday store, after one
-store copy taken while nothing held it. The launcher now passes
+is merged as `08f021a` and that build was installed on the everyday store,
+after one store copy taken while nothing held it; `2123383` replaced it the
+same day. The launcher now passes
 `--advertise-owner`, so terminal reads through `--shared-owner` work there.
 Eighteen read-only reads and the 247 memory records read the same before and
 after ([receipt](validation.md#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)).

@@ -1,5 +1,66 @@
 # Validation
 
+## Outcome recording on the everyday project owner — 2026-12-07
+
+The project owner moved from `08f021a` to `2123383`, the merge of
+[#85](https://github.com/dwbimstr/context-foundry/pull/85), on the owner's
+word: "Install it". Its code is the gated `6a1bfe6`
+([receipt](#a-rule-shows-what-a-check-reported-about-its-code--2026-12-07));
+the trees differ only in `docs/` and `openspec/`. The build ran on the branch
+head `ab85828`, which differs from `2123383` in three Markdown files. A
+locked, offline default-feature debug build produced the installed
+executable, with SHA-256
+`28523575fbfaf444069124474aad5a519be7ca190620ae343efdd13d7ca506e2`. It is a
+separate build from the one the gates tested. Self-review only; no model ran.
+
+- **What restarted.** Only the project listener and its embed worker. The
+  process serving the demo snapshot's store kept its PID.
+- **The store copy.** This build adds no one-way format step, so the copy is
+  a precaution. With the listener stopped, `lsof` listed no holder of
+  `knowledge.redb`. The store was copied to
+  `runs/survives-correction-2026-12-04/rollout-outcomes/store-backup-08f021a`:
+  97 files on both sides, a full comparison found no difference, and
+  `knowledge.redb` has SHA-256
+  `8928b1518d039b11b68ccb1045c6d096f9ce122b98509acf2019de72652fc23c`. The
+  earlier launcher is beside it.
+- **The launcher.** One change on its one command line: the executable's
+  path. Every other line is unchanged.
+- **Going back.** Stop the listener and restore the earlier launcher. The
+  stored shape of an outcome record has been readable since `08f021a`; going
+  back was not exercised.
+
+**After the restart.**
+
+| Check | Result |
+| --- | --- |
+| `doctor` with the token variable set | `connection: authenticated_http`; live `connected`; owner `advertised`; the new listener's PID |
+| `doctor` without it | `credential_unavailable` |
+| `--shared-owner status` | 594 bytes, equal to the MCP `status` |
+| `--shared-owner task-context` `render` of `restore-location-handoff` | 5,562 bytes, equal to the MCP `render` |
+| The served `task_context` tool | its description and schema name `record_outcome` and `output_sha256`; the earlier listener's description named neither |
+| The served instructions | carry the `record_outcome` sentence |
+| This session's mounted `status` tool | answers from the new listener, same store location and workspace, source revision 750 |
+
+**Read-back.** The same eighteen read-only reads as the
+[batch install](#the-rule-continuity-batch-on-the-everyday-project-owner--2026-12-07)
+were byte-identical before the stop and after the start, and identical to
+that install's set: `status`, two `find_decisions`, `search`, `retrieve`,
+`diff_impact`, `desktop_store` `describe`, three `render` views, the four
+pages of the editorial reader brief, the notebook `list`, `review_brief`, a
+memory `search` and one memory `archive_status`. No reply holds a
+`check_outcome`, because no outcome is recorded on this store.
+
+**Not done.**
+- No outcome was recorded on the everyday store. Agent calls there stay
+  read-only, so the first `record_outcome` waits for an operator or an
+  executor with a real check's output.
+- No ChatGPT or Claude chat has read `check_outcome`.
+- The memory export comparison and the hand-fed hook event of the batch
+  install were not repeated.
+- No gates ran on the merge commit or on this build.
+- Native macOS acceptance was not run on this build.
+- No model ran.
+
 ## A rule shows what a check reported about its code — 2026-12-07
 
 Groups 1 to 3 of the OpenSpec change
@@ -122,8 +183,10 @@ clippy logs hold the same single line.
 **Not done.**
 - No model ran, and no ChatGPT or Claude chat read `check_outcome`. Whether a
   reader acts differently on a failed or stale report is unmeasured.
-- The everyday project owner still runs `08f021a`, which has no
-  `record_outcome`. Installing this build needs the owner and no store step.
+- When this receipt was written the everyday project owner ran `08f021a`,
+  which has no `record_outcome`. The merged build was installed later the
+  same day
+  ([receipt](#outcome-recording-on-the-everyday-project-owner--2026-12-07)).
 - Merged after this receipt was written: pull request 85, as `2123383` on
   2026-12-07 on the owner's word ("Merge it"). The merge commit's tree equals
   `0a55a9e`, which differs from the gated `6a1bfe6` only in `docs/` and

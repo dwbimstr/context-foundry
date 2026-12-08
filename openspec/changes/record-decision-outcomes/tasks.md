@@ -74,5 +74,5 @@ Groups 1 to 3 are the rest of the change. After slice 10a they need no store-for
 
 ## Workflow follow-up
 
-- Install on the everyday project owner only on the owner's word. The one-way format step was the 2026-12-07 batch install; this build adds none.
+- Installed on the everyday project owner on 2026-12-07, on the owner's word ("Install it"; [receipt](../../../docs/validation.md#outcome-recording-on-the-everyday-project-owner--2026-12-07)). The one-way format step was the batch install earlier that day; this build added none.
 - Archive this change only after the gates pass and the receipt is in `docs/validation.md`.
