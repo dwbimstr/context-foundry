@@ -12,6 +12,11 @@ With `--memory-read-only`, the owner SHALL keep the tool list, advertise only su
 - **AND** initialization omits instructions for writing memory or notebooks
 - **AND** other tool definitions match the ordinary owner exactly
 
+#### Scenario: Finding the rules for a new action
+- **WHEN** a read-only client opens a specific work request whose governing rules are unknown
+- **THEN** initialization directs its first notebook call to workspace `find_decisions` using the operator's actions, affected objects and any destination
+- **AND** the reader checks the attributed quotes for each action before relying on them
+
 #### Scenario: A client reuses a write from its cached catalog
 - **WHEN** the client sends a valid memory or notebook write to the read-only owner
 - **THEN** the normal request handler returns `unsupported_mode` without consuming a revision
