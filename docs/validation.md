@@ -147,7 +147,8 @@ usage to its distinct provider requests. Usage credits stayed off throughout.
 into `main` at `f488f5f` with an identical tree. All four branch and pull request
 checks passed on Ubuntu and macOS. All eight local merge gates passed. The
 default suite passed 1,452 top-level tests with 35 ignored. The pilot suite
-passed 133 with one ignored.
+passed 133 with one ignored. Ubuntu and macOS also passed on the
+[installed merge commit](https://github.com/dwbimstr/context-foundry/actions/runs/48240296962).
 
 The project launcher and pinned Claude hook use the locked, offline build of
 that tree, SHA-256 `bc747479500a17209213519ce85b76ff76bd6f5457921e5b973bdbbd15afe802`.
