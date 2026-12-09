@@ -5,6 +5,20 @@
 
 ## Current status
 
+**Everyday installation, December 8.** The project listener and project-local
+Claude hook use the merged `a9dc0fe` build. A fresh connection verified grouped
+receipts and the single-copy reads matched the previous installation.
+[Installation and rollback record](validation.md#grouped-approval-reads-on-the-everyday-project--2026-12-08)
+
+**Whole-task input, December 8.** In two fresh Claude Code sessions, the local
+read-only candidate fetched the corrected rule and all three signed receipts
+together before writing. Both passed the ten Editorial checks. The two runs
+used 173,892 and 228,723 inputs, compared with 265,344 in the original run
+and about 69,000 using equivalent local files. The higher run spent extra
+requests finding the rule on the opening turn. The installed build averaged
+215,403 with native tool discovery. The follow-up is on a local branch.
+[Matched runs, cache usage and remaining difference](validation.md#whole-task-inputs-for-the-editorial-closeout--2026-12-08)
+
 **Editorial closeout and offline catalog work, December 8.** The project owner
 used for this exercise ran `2123383`. A fresh desktop chat followed the reviewer
 receipts. Both CLI arms followed a new appeal and kept historical approvals.

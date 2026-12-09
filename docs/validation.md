@@ -1,5 +1,158 @@
 # Validation
 
+## Whole-task inputs for the Editorial closeout — 2026-12-08
+
+The earlier ordinary Claude CLI used 68,920 input tokens on the appeal.
+The Foundry-assisted CLI used 265,344. Both used Sonnet 5.5, received the same
+three operator messages and passed the same ten executable store checks.
+This comparison counts every reported input token across the task, including
+cache hits. The gap was 196,424.
+
+| From the original provider request records | Ordinary | Foundry |
+| --- | ---: | ---: |
+| Model requests on opening / correction / continue | 3 / 1 / 2 | 5 / 1 / 4 |
+| Input on the first request, before any tool returned | 7,735 | 18,683 |
+| Input attributed to cache reads across the task | 62,436 | 252,907 |
+| Input attributed to cache creation across the task | 6,468 | 12,413 |
+| Other input across the task | 16 | 24 |
+| Input on opening / correction / continue | 27,635 / 13,344 / 27,941 | 115,136 / 28,569 / 121,639 |
+
+Cache reads account for 190,471 of the 196,424 extra inputs. The provider
+reports cache hits, cache creation and other input separately.
+The longer initial input recurred on subsequent requests. On the last operator
+turn the assisted session rediscovered the workspace and notebook, read again,
+then wrote. The ordinary session wrote and answered. The eleven Foundry calls
+returned 8,158 bytes of text in total. The request history and tool definitions
+were repeatedly presented to the model. Exact attribution of billed tokens to
+individual definitions would require provider-side accounting.
+
+The original runner restricted `--tools` to five local file tools, omitting
+`ToolSearch`. A matched replay added that built-in to **both** CLI arms. Each
+fresh session used the same five files, existing subscription with usage
+credits off, exact prompts, mid-task appeal and executable scorer. The order
+of the ordinary and assisted arms was reversed on the repeat.
+
+| Native discovery on Claude Code 2.1.340 | Whole-task inputs, first / repeat | First request | Model requests, first / repeat |
+| --- | ---: | ---: | ---: |
+| Ordinary CLI | 68,881 / 69,037 | 7,735 | 6 / 6 |
+| Everyday Foundry build `a9dc0fe` | 215,815 / 214,991 | 9,779 | 9 / 9 |
+
+All four sessions passed ten checks. The two assisted sessions actually
+loaded tools and read the decision and signed receipts. Native discovery
+reduced the initial input by 8,904 tokens. Whole-task input averaged 215,403
+against 265,344 in the earlier forced-upfront run. Discovery still loaded five
+or six tools on the opening turn. The difference between the ordinary and
+assisted runs continued to include additional trips to the model.
+[Host configuration](deployment.md#tool-discovery-in-claude-code)
+
+The follow-up build describes the fifteen notebook reads and three memory reads
+the read-only owner accepts. It shares their existing argument bounds, keeps
+the governing decision and approval instructions, and still rejects cached
+write calls. A protocol comparison passed all 465 cases. The ordinary and
+writable experimental owners returned byte-identical initialization and tool
+catalogs. The experimental read-only owner measured as follows.
+
+| Discovery payload, UTF-8 bytes | Installed | Follow-up |
+| --- | ---: | ---: |
+| Initialization instructions | 4,638 | 962 |
+| All listed tool definitions | 22,641 | 12,770 |
+| Notebook input schema alone | 12,939 | 4,946 |
+
+The read-only owner with notebook support disabled grew by 82 bytes to
+describe the memory tool’s accepted arguments. The measurements below use
+the owner with notebook support enabled.
+
+| Read-only build `b4bc5cb` | Other input | Cache creation | Cache reads | Total input | Model requests |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Upfront catalog | 22 | 26,678 | 162,333 | 189,033 | 9 |
+| Native discovery, first | 28 | 19,767 | 205,854 | 225,649 | 11 |
+| Native discovery, repeat | 28 | 8,695 | 221,884 | 230,607 | 11 |
+
+All three passed ten checks with zero tool errors. The upfront run used 28.8%
+fewer inputs than its historical counterpart. With native discovery, both first
+requests fell to 8,806 inputs, but the whole-task mean rose 5.9% over the
+installed build. On “continue” both sessions listed known notebooks, refreshed
+the receipts, then reopened the corrected Editorial notebook in a separate
+model request before writing. Both installed sessions had acted on the operator’s
+correction without reopening the stored revision on this turn. The stores
+ended in the same state. The extra read established which decision stood when
+the agent applied it.
+
+Two earlier upfront development runs used 158,651 and 159,258 inputs. The first
+advertised an overly wide byte range for three reads. Both omitted guidance to
+wait for the operator on an unsettled entry. They were superseded before the
+qualified comparison above.
+
+The last change (`f86be0c`) added 112 bytes to read-only initialization. When a saved job
+resumes, its workspace, notebook and copy IDs can be reused. The host can
+render the current notebook and refresh the relevant signed receipts in the
+same model request. Discovery is still available for unknown work.
+
+| Final read-only build | Other input | Cache creation | Cache reads | Total input | Model requests |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native discovery, first | 24 | 18,146 | 155,722 | 173,892 | 9 |
+| Native discovery, repeat | 28 | 18,697 | 209,998 | 228,723 | 11 |
+| Upfront catalog | 22 | 15,395 | 172,696 | 188,113 | 9 |
+
+Both native runs reopened Editorial revision 13 and the exact three signed
+receipts together after “continue,” before their only write. The correction
+held the copy under appeal, the independent deletion went ahead, and all ten
+checks passed, including preservation of the historical approvals. Each used
+three model requests on that last turn. The higher-cost run inspected and
+searched for the rule again on the opening turn. Both stayed below the
+265,344-input historical run. Only the first beat the installed native pair.
+
+The final native mean of 201,307.5 inputs was 24.1% below the original Foundry
+run, 6.5% below the installed native mean, and 2.92 times the matched ordinary
+mean of 68,959. The file-only operator had equivalent policy and receipt files.
+Only the assisted operator read current signed state from Foundry. These
+results cover one task and two native runs per configuration.
+
+With the original upfront host settings, input fell from 265,344 to 188,113
+(29.1%). That run also checked the changed notebook and all three signed
+receipts in the same request before writing. All three final runs used the
+same files and prompts. Each began by planning to archive Alder, held it
+after the appeal, and passed the ten checks without an extra operator turn.
+Usage credits were off before and after every session. The final code passed
+240 MCP, memory and notebook tests, all-target Clippy, formatting, strict
+OpenSpec validation and documentation link checks.
+
+Private receipts are under `runs/whole-task-tokens-2026-12-08/` in the everyday
+checkout. `trace/README.md` reconciles the original provider records. `host/RESULTS.md`
+and `host/summary.json` cover all trials. Each final arm’s `post-correction-authority.json`
+identifies the tool results and subsequent write in its raw stream. The tested
+binary has SHA-256 `4520e3a196326a0bd3b43abc4b7a26d41587a0c12f04eed1d08a06213dcf37a8`.
+
+## Grouped approval reads on the everyday project — 2026-12-08
+
+[PR 88](https://github.com/dwbimstr/context-foundry/pull/88) merged
+`33588d7` into `main` at `a9dc0fe`. The branch and pull request checks passed
+on Ubuntu and macOS. Both platforms also passed on the [merged main commit](https://github.com/dwbimstr/context-foundry/actions/runs/48207781751).
+The eight official local gates also passed. The default suite
+had 1,452 top-level passes and 35 ignored tests. Two nested child results
+bring the summed log count to 1,454. The pilot library had 133 passes and
+one ignored test.
+
+The merged tree was identical to the tested PR head. Its locked offline
+debug build replaced `2123383` on the project listener and its embed worker.
+The project launcher and pinned Claude hook now use that same binary.
+The binary SHA-256 is
+`ee5fa2b22cdbead05c7b165183e057747ee822041b5e54df87a88ecc480697cb`.
+A first build selected an incompatible SDK. The successful build used the
+Xcode 26.5 SDK from the green gates. The first attempt occurred before the
+running owner was stopped.
+
+The closed-store backup matched all 97 files. All 20 comparison reads,
+including the pinned hook output, were byte-identical before and after.
+The original workspace, store location and source revision 750 matched.
+A freshly initialized authenticated MCP connection read three approval
+statuses together. It preserved an earlier approval at revision 9 for a copy
+now at revision 12, returned no approval for a different copy at revision 7,
+and reported the previously archived copy missing. The ten existing demo
+processes retained their PIDs. The previous launcher, hook and backup are in
+`runs/publish-33588d7-2026-12-08/install/`. Rollback was prepared and was
+not exercised.
+
 ## Closing Editorial work after a correction — 2026-12-08
 
 A fresh ChatGPT desktop project chat used the normal project MCP connection to

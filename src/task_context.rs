@@ -18,6 +18,7 @@ use connections::{ConnectionReview, ProposalState, SourceCitation};
 
 pub(crate) const TASKS: TableDefinition<&str, &str> = TableDefinition::new("task_context");
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+pub(crate) const TASK_QUERY_BYTES: std::ops::RangeInclusive<usize> = 512..=65_536;
 const LIVE_LIMIT_PER_KIND: u64 = 128;
 const MAX_RECORD_BYTES: usize = 2 * 1024 * 1024;
 
@@ -2442,7 +2443,7 @@ impl Engine {
                             ));
                         }
                         text(query, 256)?;
-                        if !(1..=32).contains(limit) || !(512..=65536).contains(max_bytes) {
+                        if !(1..=32).contains(limit) || !TASK_QUERY_BYTES.contains(max_bytes) {
                             return Err(invalid(
                                 "search limit must be 1..32 and max_bytes 512..65536",
                             ));
@@ -2521,7 +2522,7 @@ impl Engine {
                                 "task revision changed; inspect before review".into(),
                             ));
                         }
-                        if paths.len() > 16 || !(512..=65536).contains(max_bytes) {
+                        if paths.len() > 16 || !TASK_QUERY_BYTES.contains(max_bytes) {
                             return Err(invalid(
                                 "review requires at most 16 paths and 512..65536 max_bytes",
                             ));
@@ -2621,7 +2622,7 @@ impl Engine {
                         max_bytes,
                     } => {
                         text(action_key, 256)?;
-                        if !(512..=65536).contains(max_bytes) {
+                        if !TASK_QUERY_BYTES.contains(max_bytes) {
                             return Err(invalid("advice max_bytes must be 512..65536"));
                         }
                         result["silence"] = json!(true);

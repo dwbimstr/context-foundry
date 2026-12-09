@@ -9611,6 +9611,128 @@ async fn read_only_owner_renders_and_refuses_every_write() {
         .arg(&e.root)
         .args(["--experimental-task-context", "--memory-read-only"]);
     let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+
+    // A host must be able to discover every usable read without planning refused writes.
+    let catalog = client.list_tools(None).await.unwrap().tools;
+    let task = catalog
+        .iter()
+        .find(|tool| tool.name == "task_context")
+        .unwrap();
+    let description = task.description.as_deref().unwrap();
+    for safeguard in [
+        "wait for the operator before acting",
+        "without choosing a side",
+        "unrelated entries can proceed",
+    ] {
+        assert!(
+            description.contains(safeguard),
+            "read-only guidance lacks {safeguard}"
+        );
+    }
+    let schema = &task.input_schema;
+    let command = &schema["properties"]["command"];
+    let ordinary: Value =
+        serde_json::from_str(include_str!("../src/mcp/task_context.schema.json")).unwrap();
+    let ordinary_command = &ordinary["properties"]["command"];
+    let operations = |op: &Value| -> std::collections::BTreeSet<String> {
+        op["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut expected = operations(&ordinary_command["properties"]["op"]);
+    for write in WRITING_OPS {
+        assert!(expected.remove(write), "{write}");
+    }
+    assert_eq!(operations(&command["properties"]["op"]), expected);
+
+    let workspace_ops = &schema["allOf"][0];
+    let workspace_only =
+        operations(&workspace_ops["if"]["properties"]["command"]["properties"]["op"]);
+    assert_eq!(
+        workspace_only,
+        ["list", "find_decisions", "review_brief", "source_review"]
+            .map(str::to_owned)
+            .into()
+    );
+    assert_eq!(workspace_ops["then"]["not"]["required"], json!(["task_id"]));
+    assert_eq!(workspace_ops["else"]["required"], json!(["task_id"]));
+    assert_eq!(command["additionalProperties"], false);
+    for field in ["edits", "author", "review_token", "provenance"] {
+        assert!(command["properties"].get(field).is_none(), "{field}");
+    }
+    let read_rules = command["allOf"].as_array().unwrap();
+    for (op, required) in [
+        ("peek", &["entry_id", "offset", "bytes"][..]),
+        (
+            "search",
+            &["expected_revision", "query", "limit", "max_bytes"],
+        ),
+        (
+            "review",
+            &["expected_revision", "paths", "finishing", "max_bytes"],
+        ),
+    ] {
+        let rule = read_rules
+            .iter()
+            .find(|rule| rule["if"]["properties"]["op"]["const"] == op)
+            .unwrap();
+        for field in required {
+            assert!(
+                rule["then"]["required"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(field)),
+                "{op} requires {field}"
+            );
+        }
+    }
+    let query_bound = read_rules
+        .iter()
+        .find(|rule| rule["then"]["properties"]["max_bytes"].is_object())
+        .unwrap();
+    assert_eq!(
+        operations(&query_bound["if"]["properties"]["op"]),
+        ["advise", "review", "search"].map(str::to_owned).into()
+    );
+    assert_eq!(
+        query_bound["then"]["properties"]["max_bytes"],
+        json!({"minimum":512,"maximum":65536})
+    );
+    assert_eq!(
+        command["properties"]["max_bytes"]["maximum"], 1048576,
+        "render retains its larger maximum"
+    );
+    for (field, bound, value) in [
+        ("bytes", "minimum", 4),
+        ("offset", "minimum", 0),
+        ("limit", "maximum", 32),
+        ("paths", "maxItems", 16),
+        ("assertions", "maxItems", 16),
+    ] {
+        assert_eq!(command["properties"][field][bound], value, "{field}");
+    }
+    let server_info = client.peer_info().unwrap();
+    let instructions = server_info.instructions.as_deref().unwrap();
+    for step in [
+        "reuse the workspace_id, task_id and copy ids",
+        "in parallel",
+        "archive_status",
+        "List or search only when",
+    ] {
+        assert!(
+            instructions.contains(step),
+            "missing resume guidance: {step}"
+        );
+    }
+    for write in ["mark_reviewed", "reconfirm_link", "record_outcome"] {
+        assert!(
+            !names_whole_word(instructions, write),
+            "initialization advertises {write}"
+        );
+    }
     let send = async |task: Option<&str>, command: Value| {
         let mut args = json!({"workspace_id":e.wid,"command":command});
         if let Some(task) = task {

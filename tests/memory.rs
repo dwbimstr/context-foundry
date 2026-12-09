@@ -3268,6 +3268,18 @@ async fn read_only_owner_reads_memory_and_refuses_every_write() {
             assert!(!description.contains(write), "{name} names {write}");
         }
     }
+    let memory = tools.iter().find(|t| t.name == "memory").unwrap();
+    let fields = memory.input_schema["properties"].as_object().unwrap();
+    let names: std::collections::BTreeSet<_> = fields.keys().map(String::as_str).collect();
+    assert_eq!(names, ["op", "workspace_id", "query", "id", "ids"].into());
+    let ops: std::collections::BTreeSet<_> = fields["op"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|op| op.as_str().unwrap())
+        .collect();
+    assert_eq!(ops, ["get", "search", "archive_status"].into());
+    assert_eq!(fields["ids"]["maxItems"], 8);
     let status: Value =
         serde_json::from_str(&text_of(&call(&owner, "status", json!({})).await)).unwrap();
     assert_eq!(status["memory_access"], "read_only");
@@ -3354,7 +3366,7 @@ async fn read_only_owner_reads_memory_and_refuses_every_write() {
         serde_json::from_str(&text_of(&call(&plain, "status", json!({})).await)).unwrap();
     assert!(status.get("memory_access").is_none(), "{status}");
     let plain_tools = plain.list_tools(None).await.unwrap().tools;
-    // The read-only owner lists the same tools; only two descriptions differ.
+    // Code/index discovery is identical on both owners.
     let names = |tools: &[rmcp::model::Tool]| -> Vec<String> {
         tools.iter().map(|t| t.name.to_string()).collect()
     };
@@ -3364,6 +3376,14 @@ async fn read_only_owner_reads_memory_and_refuses_every_write() {
             assert_eq!(
                 tool.annotations.as_ref().and_then(|a| a.read_only_hint),
                 Some(false),
+                "{}",
+                tool.name
+            );
+        } else {
+            let read_tool = tools.iter().find(|t| t.name == tool.name).unwrap();
+            assert_eq!(
+                serde_json::to_value(&tool).unwrap(),
+                serde_json::to_value(read_tool).unwrap(),
                 "{}",
                 tool.name
             );
