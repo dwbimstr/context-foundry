@@ -9763,6 +9763,23 @@ async fn read_only_owner_renders_and_refuses_every_write() {
             "missing resume guidance: {step}"
         );
     }
+    for (surface, guidance) in [("initialize", instructions), ("task_context", description)] {
+        for step in [
+            "source handles",
+            "callers",
+            "stale_handle",
+            "existing tests",
+        ] {
+            assert!(
+                guidance.contains(step),
+                "{surface} omits code-resume step {step}"
+            );
+        }
+    }
+    assert!(
+        instructions.contains("only for promoted copies"),
+        "the receipt refresh must apply to governed copy actions"
+    );
     for write in ["mark_reviewed", "reconfirm_link", "record_outcome"] {
         assert!(
             !names_whole_word(instructions, write),

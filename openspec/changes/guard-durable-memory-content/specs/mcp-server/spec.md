@@ -20,7 +20,8 @@ With `--memory-read-only`, the owner SHALL keep the tool list, advertise only su
 - **AND** when the request targets a specific artifact, the reader adds its relevant field names as words and its actual destination value if present to that same query
 - **AND** requests without a matching artifact use only the operator's words
 - **AND** the reader checks the attributed quotes for each action before relying on them
-- **AND** when applying a corrected plan, the reader refreshes the current decision and relevant signed receipts before writing an action the artifact accepts
+- **AND** when applying a corrected plan, the reader reopens the governing decision before writing an action the artifact accepts. For a promoted-copy action it refreshes the affected copies' signed receipts together.
+- **AND** before resuming a code edit, the reader retrieves the affected dependency and caller handles again, follows stale handles to current source, and checks the callers' existing tests.
 
 #### Scenario: A reader discovers the receipt tool first
 - **WHEN** the read-only owner serves notebooks and the client loads the memory tool to decide an action
