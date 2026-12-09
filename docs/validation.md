@@ -55,6 +55,13 @@ Edited function SHA-256:
 The private trace, test patch and run logs are in the ignored directory
 `runs/natural-compaction-2026-12-08/`.
 
+**Publication checks.** All eight local gates exited 0 on clean `279c94e`.
+The default suite reported 1,453 passed, 0 failed and 35 ignored. The pilot
+library gate passed 133 with one ignored. The hook capability test failed on
+the previous note and passed on the observed version and event. OpenSpec strict
+validation and the documentation link check passed. Default suite log SHA-256
+`ef555cfa7341399e8ee5430b0a127407139fd18f4bd0865cb5f375ba8819a024`.
+
 ## A resumed Claude Code edit preserves historical receipts — 2026-12-08
 
 One interactive Sonnet 5.5 session started with plain `claude` in this project
