@@ -5,9 +5,18 @@
 
 ## Current status
 
+**Editorial closeout and offline catalog work, December 8.** The project owner
+used for this exercise ran `2123383`. A fresh desktop chat followed the reviewer
+receipts. Both CLI arms followed a new appeal and kept historical approvals.
+The ordinary CLI used fewer tokens at equal correctness. A local candidate
+can refresh several named receipts together. An offline worker also demonstrated
+that superseding a rule can hold one catalog item while another finishes.
+The local promotion adapter is an exercise implementation.
+[Outcomes, usage and remaining limits](validation.md#closing-editorial-work-after-a-correction--2026-12-08)
+
 A code read can now return its saved review rule. A pre-commit comparison names the affected code, callers, tests and governing entries. The shared owner serves code and decision semantics with one local worker, and a single handoff call saves the decision and open question together. The desktop, CLI, worktree and host-configuration checks are recorded in [code and notebook review](validation.md#code-and-notebook-review-on-one-owner--2026-12-03).
 
-The everyday ChatGPT project runs `33e4173` on the original store with
+On December 3 the everyday ChatGPT project ran `33e4173` on the original store with
 its decision-only Gemma profile. On `f5b4684` a fresh chat compared `src/mcp/tools.rs`
 at the reported minimum of 3,260 tokens. The partial report retained the
 Rust `impl`, its methods and syntax-based caller and test candidates.
