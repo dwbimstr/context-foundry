@@ -9725,6 +9725,18 @@ async fn read_only_owner_renders_and_refuses_every_write() {
             && instructions.contains("supported actions"),
         "a host should use the target's vocabulary when finding applicable rules"
     );
+    for (surface, guidance) in [("initialize", instructions), ("task_context", description)] {
+        assert!(
+            guidance.contains("field names")
+                && guidance.contains("destination value")
+                && guidance.contains("operator's words"),
+            "{surface} must ground a targeted request in the actual artifact: {guidance}"
+        );
+        assert!(
+            guidance.contains("only the operator's words"),
+            "{surface} must keep unrelated artifact vocabulary out of other lookups"
+        );
+    }
     assert!(
         instructions.contains("in that turn before the first write")
             && instructions.contains("only action values the artifact accepts"),

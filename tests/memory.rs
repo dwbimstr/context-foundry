@@ -3277,6 +3277,14 @@ async fn read_only_owner_reads_memory_and_refuses_every_write() {
         .unwrap()
         .unwrap();
     assert_eq!(lookup["command"]["op"], "find_decisions");
+    let query = lookup["command"]["text"].as_str().unwrap();
+    for term in ["requested actions", "field names", "destination value"] {
+        assert!(
+            query.contains(term),
+            "missing {term} from first lookup: {query}"
+        );
+    }
+
     assert!(lookup.get("task_id").is_none());
     assert!(
         lookup["workspace_id"]

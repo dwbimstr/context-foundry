@@ -15,7 +15,9 @@ With `--memory-read-only`, the owner SHALL keep the tool list, advertise only su
 #### Scenario: Finding the rules for a new action
 - **WHEN** a read-only client opens a specific work request whose governing rules are unknown
 - **THEN** when a native artifact is involved, the reader checks its instructions and supported actions before querying
-- **AND** initialization directs its first notebook call to workspace `find_decisions` using the operator's intent and the workspace terms for the actions, affected objects and any destination
+- **AND** initialization directs its first notebook call to workspace `find_decisions` using the operator's words for all requested actions and affected objects
+- **AND** when the request targets a specific artifact, the reader adds its relevant field names as words and its actual destination value if present to that same query
+- **AND** requests without a matching artifact use only the operator's words
 - **AND** the reader checks the attributed quotes for each action before relying on them
 - **AND** when applying a corrected plan, the reader refreshes the current decision and relevant signed receipts before writing an action the artifact accepts
 
