@@ -126,8 +126,9 @@ binary has SHA-256 `4520e3a196326a0bd3b43abc4b7a26d41587a0c12f04eed1d08a06213dcf
 ## Grouped approval reads on the everyday project — 2026-12-08
 
 [PR 88](https://github.com/dwbimstr/context-foundry/pull/88) merged
-`33588d7` into `main` at `a9dc0fe`. Both GitHub events passed on Ubuntu
-and macOS. The eight official local gates also passed. The default suite
+`33588d7` into `main` at `a9dc0fe`. The branch and pull request checks passed
+on Ubuntu and macOS. Both platforms also passed on the [merged main commit](https://github.com/dwbimstr/context-foundry/actions/runs/48207781751).
+The eight official local gates also passed. The default suite
 had 1,452 top-level passes and 35 ignored tests. Two nested child results
 bring the summed log count to 1,454. The pilot library had 133 passes and
 one ignored test.
