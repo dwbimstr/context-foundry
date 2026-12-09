@@ -54,6 +54,10 @@ struct Queue {
     status: Status,
 }
 impl Queue {
+    fn ready(&self) -> bool {
+        self.last.elapsed() >= QUIET || self.first.elapsed() >= MAX_DEBOUNCE
+    }
+
     fn dirty(&mut self, overflow: bool) {
         self.paths.clear();
         self.bytes = 0;
@@ -379,6 +383,57 @@ impl Watch {
         q.status.deleted = q.status.deleted.saturating_add(counts.deleted);
         q.status.excluded = q.status.excluded.saturating_add(counts.excluded);
     }
+    /// Try one queued path per turn. Rotate past unknown paths without
+    /// removing them: they still need the ordinary ignore-aware scoped walk.
+    fn take_revisited_hint(
+        &self,
+        engine: &Engine,
+        reader: &ChangeReader,
+        scan: &ChangeScan,
+        epoch: u64,
+        cursor: &mut Option<String>,
+    ) -> FResult<Option<String>> {
+        let candidate = {
+            let q = self
+                .queue
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if q.dirty || !q.ready() {
+                return Ok(None);
+            }
+            cursor
+                .as_ref()
+                .and_then(|last| {
+                    q.paths
+                        .range::<String, _>((
+                            std::ops::Bound::Excluded(last),
+                            std::ops::Bound::Unbounded,
+                        ))
+                        .next()
+                })
+                .or_else(|| q.paths.first())
+                .cloned()
+        };
+        let Some(path) = candidate else {
+            return Ok(None);
+        };
+        *cursor = Some(path.clone());
+        if !scan.visited(engine, &path)? || !reader.direct(engine, &path)? {
+            return Ok(None);
+        }
+        // The walk/metadata check ran outside the event callback mutex.
+        // A queued parent, overflow, or changed ignore policy supersedes it.
+        let mut q = self
+            .queue
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if q.epoch != epoch || !q.paths.remove(&path) {
+            return Ok(None);
+        }
+        q.bytes -= path.len();
+        Ok(Some(path))
+    }
+
     fn drive(&self, owner: &dyn Owner, reader: Arc<ChangeReader>) {
         let mut scan: Option<ChangeScan> = None;
         let mut scan_epoch = 0;
@@ -386,6 +441,7 @@ impl Watch {
         let mut retry_at = Instant::now();
         let mut failures = 0u32;
         let mut source_steps = 0usize;
+        let mut hint_cursor = None;
         let mut boundary_turn = 0usize;
         while !self.stop.is_cancelled() && !owner.closing() {
             if Instant::now() < retry_at {
@@ -427,14 +483,27 @@ impl Watch {
                         }
                     }
                     if let Some(active) = &mut scan {
-                        self.phase("reconciling");
-                        let (counts, done) = active.step(engine, &self.stop)?;
-                        self.counts(counts);
-                        source_steps += 1;
-                        if done {
-                            scan = None;
-                            drain = true;
+                        if source_steps.is_multiple_of(8)
+                            && let Some(path) = self.take_revisited_hint(
+                                engine,
+                                &reader,
+                                active,
+                                scan_epoch,
+                                &mut hint_cursor,
+                            )?
+                        {
+                            self.phase("updating");
+                            self.counts(reader.update(engine, &path, &self.stop)?);
+                        } else {
+                            self.phase("reconciling");
+                            let (counts, done) = active.step(engine, &self.stop)?;
+                            self.counts(counts);
+                            if done {
+                                scan = None;
+                                drain = true;
+                            }
                         }
+                        source_steps += 1;
                         return Ok(());
                     }
                     let (work, work_epoch) = {
@@ -442,8 +511,7 @@ impl Watch {
                             .queue
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        let ready = q.last.elapsed() >= QUIET || q.first.elapsed() >= MAX_DEBOUNCE;
-                        if !ready && (q.dirty || !q.paths.is_empty()) {
+                        if !q.ready() && (q.dirty || !q.paths.is_empty()) {
                             idle = true;
                             return Ok(());
                         }
@@ -959,6 +1027,104 @@ mod tests {
         );
         assert_eq!(watch.status(0)["source_reads"], 48);
         assert_eq!(watch.status(0)["full_reconciliations"], 0);
+    }
+
+    #[test]
+    fn known_edits_and_the_restart_walk_make_progress_together() {
+        // Step the real owner through a restart. Re-edit a file each time its
+        // new bytes are admitted so a strategy that always prioritizes edits
+        // would never finish the walk.
+        struct Observed<F>(TestOwner, Mutex<F>);
+        impl<F: FnMut(&Engine) + Send> Owner for Observed<F> {
+            fn try_watch_step(&self, step: &mut dyn FnMut(&mut Engine)) -> FResult<bool> {
+                self.0.try_watch_step(&mut |engine| {
+                    step(engine);
+                    self.1.lock().unwrap()(engine);
+                })
+            }
+            fn closing(&self) -> bool {
+                false
+            }
+        }
+
+        let f = fixture();
+        let paths = (0..192).map(|i| format!("dep{i}.rs")).collect::<Vec<_>>();
+        for path in &paths {
+            fs::write(f.root.join(path), "fn before() {}").unwrap();
+        }
+        // The old index still knows a file that is now ignored. Its hint
+        // sorts first; it must neither block a later edit nor re-admit it.
+        let ignored = "000-ignored.rs";
+        f.engine.replace_source(ignored, "fn prior() {}").unwrap();
+        fs::write(f.root.join(".ignore"), ignored).unwrap();
+        fs::write(f.root.join(ignored), "fn newly_ignored() {}").unwrap();
+
+        let reader = Arc::new(ChangeReader::new(&f.engine, &f.root).unwrap());
+        let watch = Watch::new(f.root.clone(), f.engine.directory().to_owned());
+        let mut target = None::<String>;
+        let mut version = 0;
+        let mut expected_hash = crate::digest(b"fn before() {}");
+        let mut completed = false;
+        let mut updated_after_seen_page = false;
+        let mut turns = 0;
+        {
+            let observe = |engine: &Engine| {
+                turns += 1;
+                assert!(turns < 1200, "continuous edits starved the restart walk");
+                let s = engine.status().unwrap();
+                assert!(
+                    engine.source(ignored).unwrap().is_none_or(|source|
+                        source.hash != crate::digest(b"fn newly_ignored() {}")),
+                    "an old source row cannot override current ignore policy"
+                );
+                if target.is_some() && s.scan_state == "complete" {
+                    completed = true;
+                    assert_eq!(s.source_count, paths.len() as u64);
+                    watch.cancel();
+                    return;
+                }
+                if target.is_none() && s.source_count >= 5 {
+                    target = paths
+                        .iter()
+                        .find(|p| engine.source(p).unwrap().is_some())
+                        .cloned();
+                    watch.event(Ok(event(&f.root, ignored)));
+                }
+                if let Some(path) = &target
+                    && engine
+                        .source(path)
+                        .unwrap()
+                        .is_some_and(|s| s.hash == expected_hash)
+                {
+                    updated_after_seen_page |= s.source_count > 160;
+                    version += 1;
+                    let text = format!("fn edit_{version}() {{}}");
+                    fs::write(f.root.join(path), &text).unwrap();
+                    expected_hash = crate::digest(text.as_bytes());
+                    watch.event(Ok(event(&f.root, path)));
+                    // The elapsed debounce is controlled without wall-clock sleeps.
+                    watch.queue.lock().unwrap().first = Instant::now() - MAX_DEBOUNCE;
+                }
+            };
+            let owner = Observed(
+                TestOwner {
+                    engine: Mutex::new(f.engine),
+                    closing: AtomicBool::new(false),
+                },
+                Mutex::new(observe),
+            );
+            watch.running.store(true, Ordering::SeqCst);
+            watch.drive(&owner, reader);
+        }
+        assert!(completed);
+        assert!(
+            version >= 3,
+            "edited dependency remained stale through the restart walk"
+        );
+        assert!(
+            updated_after_seen_page,
+            "a flushed seen mark must still allow a new edit"
+        );
     }
 
     #[test]

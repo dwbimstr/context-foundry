@@ -851,7 +851,10 @@ path still commits alone. The 2026-11-10 F18 repair set both sizes: every source
 index commit is forced to disk, and singles with eight-key pages made a first
 reconciliation's time follow the disk's sync latency ([FOLLOWUP](../../FOLLOWUP.md)). During
 long walks and busy edit queues lexical pages publish every 32 source steps;
-remaining index work drains when hints settle. Cancellation is cooperative between
+remaining index work drains when hints settle. During a walk, one in eight
+source steps can process a debounced hint for a known file already visited under
+this scan's ignore rules. Unknown paths retain their ordinary scoped admission.
+The walk and lexical publication continue while the edited file is refreshed. Cancellation is cooperative between
 these steps; an individual OS call or commit is not a hard latency bound. Read failures retry after 2–30 seconds
 with a visible error. The queue bound excludes OS/native-library registrations.
 Status exposes pending work, overflows, last success and sticky backend errors.
