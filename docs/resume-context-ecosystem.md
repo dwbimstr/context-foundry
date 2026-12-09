@@ -10,6 +10,16 @@ Claude hook use the merged `f488f5f` build. All 20 comparison reads matched.
 A disposable read-only connection verified the smaller catalog and write refusal.
 [Installation and rollback record](validation.md#everyday-rollout-of-the-read-only-token-fix--2026-12-09)
 
+**First lookup, December 9.** On a local candidate (`9853f2a`), all four fresh
+Editorial sessions returned the two governing decisions on their first notebook
+call across three phrasings. All four reread the corrected decision and three
+signed receipts before writing, and passed all ten checks. On the original
+wording, the candidate averaged 195,649.5 whole-task inputs. The installed
+build averaged 167,372.5 on the same prompts and skipped the saved correction
+on both runs. One final session explicitly compared all three copies' promotion
+and current revisions before deleting the original.
+[Host traces, file-only control and limits](validation.md#finding-the-governing-rules-on-the-first-lookup--2026-12-09)
+
 **Whole-task input, December 8.** In two fresh Claude Code sessions, the local
 read-only candidate fetched the corrected rule and all three signed receipts
 together before writing. Both passed the ten Editorial checks. The two runs
