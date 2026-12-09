@@ -11,7 +11,17 @@ through `397ffa5`. All 20 comparison reads matched. A disposable read-only
 connection verified the first lookup and the write refusal.
 [Installation and rollback record](validation.md#everyday-rollout-of-the-first-lookup-fix--2026-12-09)
 
-**First lookup, December 9.** On a local candidate (`9853f2a`), all four fresh
+**Editorial offshoots and sign-offs, December 9.** A local follow-up
+(`d81d385`) found both attributed rules in one opening notebook lookup in all
+five fresh Claude Code sessions. All five applied the saved appeal and passed
+all ten disposition and history checks. Across four matched openings, the
+everyday build reached the single-call target in three and the follow-up in
+four. Whole-task input averaged 240,987 and 228,571 respectively. The original
+offshoots question used more input on the follow-up. Billing and payroll both
+asked for the governing policy and left the work order untouched.
+[Per-wording usage, controls and limitations](validation.md#the-offshoots-and-sign-offs-lookup--2026-12-09)
+
+**Original first-lookup qualification, December 9.** On the then-local candidate (`9853f2a`), all four fresh
 Editorial sessions returned the two governing decisions on their first notebook
 call across three phrasings. All four reread the corrected decision and three
 signed receipts before writing, and passed all ten checks. On the original

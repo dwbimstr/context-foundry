@@ -1,5 +1,105 @@
 # Validation
 
+## The offshoots and sign-offs lookup — 2026-12-09
+
+On local candidate `d81d385`, five fresh Claude Code sessions found both
+governing decisions in the first notebook call, with no other notebook call in
+the same model request. Each quoted the two current rules, reread the saved
+correction and all three signed receipts before its first write, and passed
+all ten executable checks. Mina's rule preserved independently edited copies
+when deleting the finished original. Rowan's rule routed copies with current
+approval to the named destination. When the later appeal arrived, all three
+copies stayed put and their signed histories survived.
+
+| Wording | Installed input | Local input | Installed output | Local output | Installed sole lookup | Local sole lookup |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Original offshoots/sign-offs | 205,073 | 222,404 | 5,641 | 5,388 | Yes | Yes |
+| First fresh phrasing | 235,459 | 206,328 | 6,296 | 5,371 | Yes | Yes |
+| Second fresh phrasing | 244,463 | 234,711 | 6,510 | 5,482 | No | Yes |
+| Independently held phrasing | 278,952 | 250,841 | 6,821 | 5,865 | Yes | Yes |
+
+Within each row, the two builds used the same opening, three operator messages, fixture, model,
+and local decision profile. Input includes new, cache-creation and cache-read
+tokens over the whole task, deduplicated by provider response. The mean fell
+from 240,986.75 to 228,571 (5.15%). Mean output fell from 6,317 to 5,526.5.
+Three of four wordings used fewer inputs. The original offshoots question used
+17,331 more. There is one session per wording per build. The separate canonical
+control used 198,900 input and 5,837 output. This comparison measures fresh
+read-only Editorial sessions. It establishes neither a general token saving
+nor parity with the earlier file-only runs.
+
+The earlier transfer trial produced an unsupported closeout action and passed
+six of ten checks. Replaying that agent's literal “offshoots/sign-offs” query
+without the decision model still returned zero candidates. Local EmbeddingGemma
+returned both relevant decisions as unconfirmed leads on the authentic store.
+Adding six unrelated decisions displaced one of those leads with a build-signing
+rule. Adding the requested work order's own field names and destination to the
+query found both current, attributed decisions lexically on both stores.
+Combining unrelated billing requests with those same fields could also produce
+both rules. A current quote must govern the actual action.
+
+The real-host comparison used fresh Claude Code 2.1.340 sessions on Sonnet 5.5,
+the existing subscription with usage credits off, and disposable copies of the
+same frozen Editorial store and work order. The read-only notebook owner used
+the everyday project's local decision profile except in the explicitly identified
+historical control. The operator asked for a plan, saved one correction, and
+said only “continue.” The ten unchanged executable checks inspected the deleted
+source, the three surviving edited copies, their exact revisions and signed
+receipts, including the old approval and the appealed copy. The additional
+trace checks identified the first notebook response and checked that the revised
+decision and current signed receipts were reread before writing.
+
+The first local experiment (`e03bd7b`) asked for the relevant native field names
+and destination. On the previously missed opening and fresh wording A it returned
+both rules in one opening call. On wording B both the installed build and this
+experiment fetched the right rules, but also rendered a notebook concurrently
+before the decision lookup returned. The experiment's other matched runs
+offered no extra successes on the three opening questions. The follow-up
+(`d81d385`) makes the workspace rule lookup the only notebook call in the
+opening request. Current receipt reads may run alongside it. The reader can
+select additional notebooks after seeing which rules apply. An independent
+author supplied a further unseen wording, C, before the follow-up trials.
+
+The candidate and installed executables reproduced all 58 frozen direct
+responses apiece. Across four owner modes, all tool input schemas matched.
+The final read-only notebook initialization grew by 141 bytes and the full
+catalog by 530 bytes relative to the installation. The default, writable and
+memory-only modes matched byte for byte. Two focused checks for each product
+change failed on its predecessor and passed on its candidate. Each candidate
+passed all 240 MCP, notebook and memory tests as well as all-target Clippy
+and formatting.
+
+A fresh installed session without the local decision model still authored a query
+that found both attributed rules. It also listed the notebooks in the same
+opening request. On “continue” it recovered the corrected revision 13 through
+`find_decisions` and read the three signed receipts. The strict correction
+check requires the full governing view and supersession evidence via render or
+peek. That separate check failed and all ten execution checks passed. Usage was
+178,629 input and 5,401 output. This result distinguishes rewriting the query in
+a fresh chat from replaying the previously failed literal query.
+
+For the two separate one-turn negative controls, the final candidate sent the
+operator's own billing and payroll questions to `find_decisions` without adding
+Editorial terms. Each response returned no lexical rule and two unrelated
+semantic leads. Both agents explicitly rejected the leads, asked for the
+applicable finance or payroll policy, and left every workspace file unchanged.
+Billing used 64,015 input and 1,489 output. Payroll used 62,644 input and
+1,059 output. Both installed controls also withheld authorization. The installed
+payroll chat and the first experiment's billing chat used other search tools
+instead of the dedicated policy lookup. Credits stayed off for every run.
+
+On the final candidate, the held and second fresh wordings and the canonical
+opening also retrieved the promotion and current revision evidence for all
+three copies before writing. The other two did not show that full comparison.
+Two initial plans asked for optional clarification about compatible rules. No
+extra operator message was supplied. The everyday project continues to run
+`2186e18`. Raw local session evidence is under `runs/offshoots-2026-12-09/` in
+the everyday checkout. `host/summary.json` ties the first call to its response ID,
+`host/receipt-manifest.json` pins 260 files, and `metrics.md` reports the
+input, cache and output counts. All 14 fresh positive sessions across the three
+builds passed the ten executable checks. Only the final five passed both the
+single-lookup and corrected-read criteria across all their tested wordings.
+
 ## Everyday rollout of the first-lookup fix — 2026-12-09
 
 [PR 90](https://github.com/dwbimstr/context-foundry/pull/90) merged the five
@@ -7,7 +107,8 @@ commits through `397ffa5` into `main` as `2186e18`. Its tree matches the
 qualified branch exactly. All four branch and pull request checks passed on
 Ubuntu and macOS. All eight local merge gates passed on `397ffa5`. The default
 suite passed 1,452 tests with 35 ignored. The pilot suite passed 133 with one
-ignored. Neither suite had a failure.
+ignored. Neither suite had a failure. Ubuntu and macOS subsequently passed on
+the [installed merge commit](https://github.com/dwbimstr/context-foundry/actions/runs/48254164556).
 
 The everyday project launcher and the project-local Claude hook now select the
 locked, offline default-feature build, SHA-256
