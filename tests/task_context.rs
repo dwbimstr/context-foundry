@@ -9716,6 +9716,17 @@ async fn read_only_owner_renders_and_refuses_every_write() {
     }
     let server_info = client.peer_info().unwrap();
     let instructions = server_info.instructions.as_deref().unwrap();
+    for step in [
+        "reuse the workspace_id, task_id and copy ids",
+        "in parallel",
+        "archive_status",
+        "List or search only when",
+    ] {
+        assert!(
+            instructions.contains(step),
+            "missing resume guidance: {step}"
+        );
+    }
     for write in ["mark_reviewed", "reconfirm_link", "record_outcome"] {
         assert!(
             !names_whole_word(instructions, write),

@@ -2672,7 +2672,7 @@ impl ServerHandler for FoundryMcp {
         );
         let instructions = if self.state.memory_read_only && self.state.experimental_task_context {
             format!(
-                "{instructions} On this owner, use task_context and memory for read-only project evidence. For a specific job, use its known notebook or rule. On resume, including after chat compaction, reopen the current notebook before acting; say which decisions you could not verify if it is unavailable. Before changing product behavior, check its governing decision; if open or conflicting, quote the rule, cite the guard and ask the operator. Reuse current evidence and refresh mutable receipts before acting."
+                "{instructions} On this owner, use task_context and memory for read-only project evidence. On resume, including after chat compaction, reuse the workspace_id, task_id and copy ids from the work so far. Before acting, render the current notebook and refresh any relevant receipts in parallel (one archive_status call per group of ids). List or search only when the relevant work or its IDs are unknown. If the view is unavailable, say which decisions you could not verify. Before changing product behavior, check the governing decision. If open or conflicting, quote the rule, cite the guard and ask the operator."
             )
         } else {
             instructions
