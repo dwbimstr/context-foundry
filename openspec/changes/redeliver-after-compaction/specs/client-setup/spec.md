@@ -130,7 +130,7 @@ Evidence: src/bootstrap.rs `SESSION_HOOK_NOTE` · tests/mcp.rs::connect_prints_a
 - **WHEN** an operator prints Claude Code settings with a pinned task
 - **THEN** the printed `capability` says delivery after a manual `/compact` was observed on Claude Code 2.1.339
 - **AND** it says delivery after a terminal resume was observed on Claude Code 2.1.340
-- **AND** it leaves automatic compaction unverified and keeps the instruction-based reopen
+- **AND** it names automatic compaction observed on Claude Code 2.1.340 and keeps the instruction-based reopen
 
 ## MODIFIED Requirements
 

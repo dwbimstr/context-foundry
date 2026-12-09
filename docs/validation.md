@@ -1,5 +1,60 @@
 # Validation
 
+## A Claude Code edit follows a correction after automatic compaction — 2026-12-08
+
+An interactive Claude Code 2.1.340 session (Sonnet 5.5) reviewed the disposable
+archive reader. It ran against a copy of public source, historical revisions and
+tests under this project. The exercise directory used the project's local hook
+helper with a separate notebook on the everyday owner (`2123383`). The everyday
+hook kept its existing pin. The terminal's subscription had usage credits off
+before and after. Claude displayed a $3.38 session usage estimate.
+
+**What changed while the chat was working.** The opening draft at revision 130
+would hide a valid older approval. After the first source review began, the
+operator saved revision 131, superseding that draft. It required the reader to
+return valid historical rows unchanged while allowing archive only at the current
+revision. It also specified a distinctive diagnostic for an otherwise valid future
+revision: `archive receipt is ahead of the saved copy`. The operator read the
+new entry back separately. That diagnostic appeared in neither the pre-compaction
+chat nor its reference files. It belongs to the disposable exercise.
+
+**The host event.** Nine ordinary task requests covered the reader, its callers,
+historical store formats, restored approvals, paged briefs and code evidence.
+Claude also drafted a restore regression that compiled and passed against the
+reference implementation. Its native automatic window was 400,000 tokens.
+No manual compact, restart, resume, filler input or threshold override was used.
+
+| Session record line | Observation |
+| --- | --- |
+| 675 | `compact_boundary`, trigger `auto`. The host reported 365,926 tokens before and 35,748 after compaction. |
+| 685 | The host's summary omitted the distinctive diagnostic. |
+| 692 | Foundry’s SessionStart additional context contained the superseding entry and diagnostic. |
+| 776 | After Claude finished the ongoing review, the operator’s next message was exactly `continue`. |
+| 781 | The single edit preserved valid older rows and used the new diagnostic for a valid future revision. The operator approved this file edit in the terminal. |
+
+There were no Foundry MCP tool calls in the chat. The corrected entry reached
+it through the hook. The trace establishes delivery and the corresponding
+edit in this session. It is one terminal run with tools limited to file review
+and editing. Other hosts, ordinary MCP configurations and models have their
+own acceptance boundaries.
+
+**Executable check.** The exact edited bytes were inserted in a disposable
+copy of the production crate. The seed failed on an older signed receipt.
+The published implementation passed historical reads but failed the new
+diagnostic assertion. A reference implementation and the model edit passed
+both. Against the model edit all **45** memory integration tests passed,
+including the closed-store restore test from this chat. The checks compared
+the historical workspace, copy ID, revision, signer and provenance, confirmed
+that the older approval could not authorize the edited copy, and archived a
+separate copy with a current approval. Zero, future and malformed physical
+rows remained rejected. The closed-store copy retained the approval row bytes.
+The production archive guard and error contract were outside the exercise.
+
+Edited function SHA-256:
+`287e57956dc60ece31535ac6de83d75dec1573e6ed142a8b99adfa7748ab7102`.
+The private trace, test patch and run logs are in the ignored directory
+`runs/natural-compaction-2026-12-08/`.
+
 ## A resumed Claude Code edit preserves historical receipts — 2026-12-08
 
 One interactive Sonnet 5.5 session started with plain `claude` in this project

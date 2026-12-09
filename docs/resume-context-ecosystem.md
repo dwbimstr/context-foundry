@@ -69,8 +69,11 @@ The operator subsequently enabled the hook in this project. A normal terminal
 resume on 2.1.340 delivered a superseding decision before the operator typed
 `continue`. Claude reread the notebook and repaired the receipt reader on
 a disposable copy. The [resumed edit receipt](validation.md#a-resumed-claude-code-edit-preserves-historical-receipts--2026-12-08)
-records the on-disk edit and historical receipt checks. Automatic compaction
-and a desktop-app launch remain open.
+records the on-disk edit and historical receipt checks. In a separate interactive
+2.1.340 session on this project owner, a correction arrived after automatic
+compaction and the next operator message, `continue`, produced the correct
+edit. [Automatic compaction and restore checks](validation.md#a-claude-code-edit-follows-a-correction-after-automatic-compaction--2026-12-08).
+A Claude desktop-app launch remains open.
 
 **Stored outcome records join the batch, December 7.** The owner put the
 stored shape of decision outcomes in the batch before its one install. At

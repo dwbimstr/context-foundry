@@ -847,8 +847,8 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
 /// JSON value and serialized, so every path and name is escaped correctly.
 /// Added to the capability note when a session-start hook is printed. It
 /// claims delivery only where a dated receipt in docs/validation.md shows it:
-/// a manual compact and a terminal resume on the recorded Claude Code versions.
-const SESSION_HOOK_NOTE: &str = " A SessionStart hook for the pinned task is printed in session_hook; merge it into Claude Code settings by hand. Its delivery after a manual /compact was observed on Claude Code 2.1.339. Delivery after a terminal resume was observed on Claude Code 2.1.340 (docs/validation.md, 2026-12-08). Delivery after automatic compaction remains unverified. The instruction-based reopen still applies.";
+/// a manual compact, a terminal resume and automatic compaction.
+const SESSION_HOOK_NOTE: &str = " A SessionStart hook for the pinned task is printed in session_hook; merge it into Claude Code settings by hand. Its delivery after a manual /compact was observed on Claude Code 2.1.339. Delivery after a terminal resume was observed on Claude Code 2.1.340 (docs/validation.md, 2026-12-08). Delivery after automatic compaction was observed on Claude Code 2.1.340 in the same dated receipts. The instruction-based reopen still applies.";
 
 pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     if !matches!(

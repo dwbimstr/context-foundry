@@ -8277,7 +8277,7 @@ fn connect_prints_a_session_start_hook_only_when_a_task_is_pinned() {
     for claim in [
         "after a manual /compact was observed on Claude Code 2.1.339",
         "after a terminal resume was observed on Claude Code 2.1.340",
-        "automatic compaction remains unverified",
+        "after automatic compaction was observed on Claude Code 2.1.340",
         "instruction-based reopen still applies",
     ] {
         assert!(

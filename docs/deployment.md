@@ -153,8 +153,10 @@ disable it, remove that one SessionStart entry.
 
 A terminal session received its pinned task after a manual `/compact` on Claude
 Code 2.1.339 and after a normal `--resume` on 2.1.340. The latter retrieved a
-decision changed while the session was closed. Automatic compaction and desktop
-launches remain unverified. A missing credential leaves a one-line failure and
+decision changed while the session was closed. An interactive Claude Code 2.1.340
+chat also received its corrected task after automatic compaction and applied it on
+the next operator turn. See the [automatic compaction receipt](validation.md#a-claude-code-edit-follows-a-correction-after-automatic-compaction--2026-12-08).
+Desktop-app launches remain unverified. A missing credential leaves a one-line failure and
 unverified decisions. See the [manual compaction receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08),
 [resumed edit receipt](validation.md#a-resumed-claude-code-edit-preserves-historical-receipts--2026-12-08)
 and [hook contract](experimental-context.md#re-deliver-the-view-after-compaction).
