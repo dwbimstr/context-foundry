@@ -9716,6 +9716,20 @@ async fn read_only_owner_renders_and_refuses_every_write() {
     }
     let server_info = client.peer_info().unwrap();
     let instructions = server_info.instructions.as_deref().unwrap();
+    assert!(
+        instructions.contains("first notebook call is workspace find_decisions"),
+        "a new action should go straight to its governing rules"
+    );
+    assert!(
+        instructions.contains("artifact's own instructions")
+            && instructions.contains("supported actions"),
+        "a host should use the target's vocabulary when finding applicable rules"
+    );
+    assert!(
+        instructions.contains("in that turn before the first write")
+            && instructions.contains("only action values the artifact accepts"),
+        "a corrected native write should recheck authority and honor the target format"
+    );
     for step in [
         "reuse the workspace_id, task_id and copy ids",
         "in parallel",

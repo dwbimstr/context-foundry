@@ -1,5 +1,170 @@
 # Validation
 
+## Finding the governing rules on the first lookup — 2026-12-09
+
+The final local candidate, `9853f2a`, found both current rules on the first
+notebook call in **four of four** fresh sessions across three phrasings.
+Every session reopened the saved correction and signed receipts before writing
+and passed all ten executable checks. On the original wording the candidate
+averaged 195,649.5 inputs, 16.9% more than the fresh installed pair. That
+installed pair missed the corrected notebook read on both runs.
+
+The same frozen Editorial closeout requires decisions from two people.
+Mina’s rule keeps independently edited copies when the original task is deleted.
+Rowan’s rule routes currently approved copies to Review Desk. Listing the
+notebooks returns their names and revisions. In the earlier higher-cost run,
+the seventh notebook call returned both attributed rules in one
+`find_decisions` response. Its query used actions and objects from the
+operator’s request.
+
+The new trials kept the five files, store, three messages, model (Sonnet 5.5)
+and native Claude Code 2.1.340 discovery settings fixed. A first-try success
+requires one targeted opening notebook response with both decisions, authors,
+current revisions and complete quotes, followed by an outline that uses them.
+Listing notebooks first or opening several in parallel fails that check.
+After the operator’s correction, the chat must read the saved appeal and all
+three signed receipts before writing. The separate ten executable checks
+verify what happened to the original task, edited copies and historical
+approvals after the work order ran.
+
+On the newly installed `f488f5f`, one of two fresh sessions found both rules
+on its first notebook call. The other listed first and found the pair on its
+second notebook call. Both outlined the correct original action and passed
+the ten final checks. On “continue,” the first wrote directly from the
+conversation. The second refreshed receipts but skipped the saved appeal.
+
+The local change directs a new action to workspace `find_decisions` using
+the operator’s requested actions, affected objects and destination. It also
+directs the agent to reopen the current notebook and signed receipts when
+applying a corrected plan. On the read-only notebook owner, raw initialization
+grew by 212 bytes and the notebook tool description by 95. Tool schemas
+and the default, writable and memory-only owner catalogs matched the install.
+
+| Fresh session | Opening input | Other input, whole task | Cache creation | Cache reads | Whole-task input | Output | Model requests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| File-only | 28,116 | 16 | 11,214 | 60,006 | 71,236 | 3,585 | 6 |
+| Installed, first | 75,631 | 22 | 17,273 | 121,018 | 138,313 | 4,130 | 8 |
+| Installed, repeat | 77,726 | 26 | 16,437 | 179,969 | 196,432 | 5,525 | 10 |
+| Local `e14069f`, first | 75,945 | 24 | 14,824 | 146,752 | 161,600 | 4,316 | 9 |
+| Local `e14069f`, repeat | 76,391 | 24 | 6,772 | 158,334 | 165,130 | 4,755 | 9 |
+
+Both local sessions found both attributed decisions in the first notebook
+response. Their outlines kept the edited copies intact on original removal
+and proposed archiving Alder on the then-current approval. Each raised an
+interpretation question and made an additional notebook read after finding the
+rules. The operator used the same three messages. After the appeal, both
+sessions read the exact stored correction and grouped receipts in one request
+before their only write. All ten executable checks passed in both sessions.
+Their lookup wording was identical.
+
+The two candidate sessions averaged 163,365 whole-task inputs, 2.4% below
+the installed pair’s 167,372.5. Average opening input fell 0.7%. The fresh
+file-only control kept the finished original. Seven checks passed, deletion
+failed, and the two checks that depend on deletion were unexercised. The
+earlier file-only pair that passed all ten averaged 68,959 inputs, about
+42% of this candidate’s mean. The low-input installed session skipped the
+post-correction readback. The successful earlier installed pair that did read
+back the revised rule and receipts averaged 201,307.5 inputs.
+
+Eight direct lookup controls passed on each binary. The original opening,
+an unnamed paraphrase and an earlier successful query returned both complete,
+attributed rules. Billing, payroll and an ambiguous acknowledgement asked for
+more information. Active opposing rules surfaced for clarification. After
+explicit supersession, only the replacement and the independent retention rule
+remained. These controls exercised the tool directly on disposable stores.
+The read-only guidance was the only behavior change. The same 240 MCP, memory
+and notebook tests, all-target Clippy, formatting and strict spec checks passed.
+
+A separate, single transfer trial used “offshoots” and “sign-offs” for the same
+job. On `e14069f`, the first query returned no rules. Listing the notebooks and
+rendering four views eventually found both decisions. The client read only the
+work-order file among the local artifacts. It skipped the workspace README that
+names the valid actions. It read the appeal on the correction turn, then wrote
+without rereading it on “continue.” The resulting order used unsupported
+`close` and `keep` values. Six checks passed, two failed and two depended on a
+deletion that did not occur. Opening input was 94,317, whole-task input was
+174,050, and the session used eleven provider requests. This predeclared single
+trial is retained separately from the matched means.
+
+A subsequent experiment directed clients to read the target artifact's
+instructions and use its vocabulary. Four fresh sessions read the README
+and used valid action values. Two had the original opening (232,567 and
+180,793 inputs), and two used independently authored openings (124,929
+and 180,181). None passed the opening rule check, corrected evidence check
+and ten dispositions together. One supplied a notebook ID on a workspace
+query and had to retry. Both independently worded openings read approvals
+without looking up the governing rule. One session found the rules but
+kept the original because it had not checked the revisions at promotion.
+The grounded variant was held.
+
+The final candidate exposes the policy lookup in the receipt tool description
+on owners that also serve read-only notebooks. It shows the complete workspace
+request with no notebook ID. It also identifies the existing inspection that
+returns a copy's revision at promotion when independent edits govern its
+disposition. The native action vocabulary and corrected-plan readback remain
+part of the client guidance. The change adds no storage or retrieval operation.
+
+| Final run | Opening input | Other input, whole task | Cache creation | Cache reads | Whole-task input | Output | Model requests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 82,835 | 26 | 20,195 | 191,048 | 211,269 | 6,176 | 10 |
+| Conversational | 96,832 | 28 | 18,559 | 176,515 | 195,102 | 5,632 | 10 |
+| Concise | 96,647 | 30 | 20,443 | 204,055 | 224,528 | 6,016 | 11 |
+| Original repeat | 82,783 | 24 | 17,361 | 162,645 | 180,030 | 5,349 | 9 |
+
+The two alternate openings were frozen before the preceding experiment and
+reused verbatim in the same order for this comparison. Each final session’s
+first notebook call returned the two current attributed rules together. Each
+initially proposed archiving Alder. After “continue,” each reopened Editorial
+revision 13 and the three signed receipts in one model request before its
+only write. The original was deleted, the appealed copy was held and all
+three copies and their historical receipts survived. The agents used the
+same three operator messages, with no tool errors or additional instructions.
+
+The original-prompt pair averaged 82,809 opening inputs and 195,649.5 for
+the whole task. That whole-task mean was 2.8% below the earlier 201,307.5
+pair that also refreshed the correction, and 2.84 times the earlier
+file-only mean that passed all ten checks. Each final opening still rendered
+two notebooks after its successful first lookup. Only the concise session
+used all three exact promotion and current revisions (1→2, 3→4, 5→7) to
+justify deleting the source. Tests directly confirmed those facts on this
+binary. The original “offshoots” query still returned no rule in a direct
+lookup and was never rerun as a host trial. The positive result covers the
+three measured phrasings on this task.
+
+All eight direct controls passed on the final binary, including the billing,
+payroll, conflict and supersession cases. All 240 MCP, notebook and memory
+tests passed, along with all-target Clippy, formatting and strict OpenSpec
+validation. The final binary had SHA-256
+`a624e357ca737a61c2fb266438fa7d7aa01b40e48aa2a7c6125530d253af3fe9`.
+Private evidence is under `runs/first-governing-rule-2026-12-08/` in the
+everyday checkout. `RESULTS.md` links to the host traces and `v3-summary.json`
+records the final comparison. Each session reconciles input, cache and output
+usage to its distinct provider requests. Usage credits stayed off throughout.
+
+## Everyday rollout of the read-only token fix — 2026-12-09
+
+[PR 89](https://github.com/dwbimstr/context-foundry/pull/89) merged `cff2eb7`
+into `main` at `f488f5f` with an identical tree. All four branch and pull request
+checks passed on Ubuntu and macOS. All eight local merge gates passed. The
+default suite passed 1,452 top-level tests with 35 ignored. The pilot suite
+passed 133 with one ignored. Ubuntu and macOS also passed on the
+[installed merge commit](https://github.com/dwbimstr/context-foundry/actions/runs/48240296962).
+
+The project launcher and pinned Claude hook use the locked, offline build of
+that tree, SHA-256 `bc747479500a17209213519ce85b76ff76bd6f5457921e5b973bdbbd15afe802`.
+The closed backup matched all 97 files. A fresh connection to the original
+store reported source revision 750. All 20 before-and-after reads matched
+byte for byte, including the hook. The writable owner's catalog, initialization
+and grouped approval receipts also matched. On disposable stores all eight
+protocol captures across four owner modes matched the qualified candidate.
+A cached write on a read-only connection was refused and its readback matched.
+
+The installer signaled only the project listener and its embedding worker.
+Eleven of twelve pre-existing demo processes were visible afterward. One
+demo process and its parent exited during the observation window. The cause
+was unobserved. The saved launcher, hook and closed backup provide a rollback
+path. Private evidence is in `runs/publish-cff2eb7-2026-12-08/install/`.
+
 ## Whole-task inputs for the Editorial closeout — 2026-12-08
 
 The earlier ordinary Claude CLI used 68,920 input tokens on the appeal.

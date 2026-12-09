@@ -3269,6 +3269,26 @@ async fn read_only_owner_reads_memory_and_refuses_every_write() {
         }
     }
     let memory = tools.iter().find(|t| t.name == "memory").unwrap();
+    let evidence = memory.description.as_deref().unwrap();
+    let start = evidence.find('{').expect("workspace policy example");
+    let mut lookup: Value = serde_json::Deserializer::from_str(&evidence[start..])
+        .into_iter()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(lookup["command"]["op"], "find_decisions");
+    assert!(lookup.get("task_id").is_none());
+    assert!(
+        lookup["workspace_id"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
+    lookup["workspace_id"] = json!(e.wid);
+    assert_ne!(
+        call(&owner, "task_context", lookup).await.is_error,
+        Some(true)
+    );
+    assert!(evidence.contains("promotions[id].memory_revision"));
     let fields = memory.input_schema["properties"].as_object().unwrap();
     let names: std::collections::BTreeSet<_> = fields.keys().map(String::as_str).collect();
     assert_eq!(names, ["op", "workspace_id", "query", "id", "ids"].into());

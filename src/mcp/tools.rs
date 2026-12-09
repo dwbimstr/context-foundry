@@ -133,9 +133,12 @@ const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-rea
 /// `memory` on a read-only owner: the three reading operations and no write.
 const READ_ONLY_MEMORY: &str = "Project memory is read-only. Use get for a known id, search with query to locate one, and archive_status for current guard facts and full receipts, including earlier revisions. Check all relevant ids together (up to eight distinct copies) before acting. Eligibility or an earlier receipt grants no new approval.";
 
+/// Additional evidence available when the same owner also serves notebooks.
+const READ_ONLY_NOTEBOOK_EVIDENCE: &str = r#"An action needs its governing rule as well as the receipt. With workspace_id from status, first call task_context {"workspace_id":"WORKSPACE","command":{"op":"find_decisions","text":"requested actions, objects and destination in workspace terms"}}. Omit task_id. If the rule depends on whether a promoted copy was edited, inspect its source notebook: promotions[id].memory_revision gives its revision at promotion. A larger current revision from archive_status proves it changed since. Before applying a correction, recheck the current notebook and signed receipts together. Use an action the target artifact accepts."#;
+
 /// Reader guidance lives on its owning tool so clients can discover it once.
-const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every write is refused. Supply workspace_id (from status) and, for a notebook, task_id alongside command. Use a known ID directly. For an unknown decision use {"op":"find_decisions","text":"<operator's words>"}. Cite the current decision and author; check action, object and changed_support. Ask if only wording matches. A preview, withheld rule or stale link is not authority.
-For a meeting or spec use {"op":"change_brief","reader_view":true}; memory_id adds a named copy. Answer from a complete brief with attributed sources. If next_after_id is present pass it as after_id; otherwise follow next. A page conflict requires a fresh brief. For review_brief use next_offset as offset with if_sha256=sha256. Use list with recent:true for general catch-up.
+const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every write is refused. Supply workspace_id from status alongside command. For rules governing an action use {"op":"find_decisions","text":"<requested actions and affected objects>"}; omit task_id. Add task_id only for notebook reads such as render or inspect. Check action, object and changed_support. Cite each applicable current quote and its author; peek for missing text. Ask if only wording matches. A preview, withheld rule or stale link is not authority.
+For a named meeting or spec add its task_id and use {"op":"change_brief","reader_view":true}; memory_id adds a named copy. Answer from a complete brief with attributed sources. If next_after_id is present pass it as after_id; otherwise follow next. A page conflict requires a fresh brief. For review_brief use next_offset as offset with if_sha256=sha256. Use list with recent:true for general catch-up.
 Resume the active notebook with {"op":"render","max_bytes":8192}. For an unsettled entry quote relies_on_now and wait for the operator before acting on it. Show each disagreement without choosing a side; unrelated entries can proceed. For missing evidence use {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset. Use decision_uses for dependencies and source_review for changed support."#;
 
 #[tool_router]
@@ -263,12 +266,17 @@ impl FoundryMcp {
         if state.memory_read_only {
             // Reads and writes share a tool name, so the tools stay listed;
             // their descriptions name no write and say why one is refused.
+            let memory_description = if state.experimental_task_context {
+                format!("{READ_ONLY_MEMORY} {READ_ONLY_NOTEBOOK_EVIDENCE}").into()
+            } else {
+                READ_ONLY_MEMORY.into()
+            };
             for (name, description) in [
-                ("memory", READ_ONLY_MEMORY),
-                ("task_context", READ_ONLY_TASK_CONTEXT),
+                ("memory", memory_description),
+                ("task_context", READ_ONLY_TASK_CONTEXT.into()),
             ] {
                 if let Some(route) = tool_router.map.get_mut(name) {
-                    route.attr.description = Some(description.into());
+                    route.attr.description = Some(description);
                     let schema = Arc::make_mut(&mut route.attr.input_schema);
                     if name == "task_context" {
                         read_only::task_schema(schema);
@@ -2672,7 +2680,7 @@ impl ServerHandler for FoundryMcp {
         );
         let instructions = if self.state.memory_read_only && self.state.experimental_task_context {
             format!(
-                "{instructions} On this owner, use task_context and memory for read-only project evidence. On resume, including after chat compaction, reuse the workspace_id, task_id and copy ids from the work so far. Before acting, render the current notebook and refresh any relevant receipts in parallel (one archive_status call per group of ids). List or search only when the relevant work or its IDs are unknown. If the view is unavailable, say which decisions you could not verify. Before changing product behavior, check the governing decision. If open or conflicting, quote the rule, cite the guard and ask the operator."
+                "{instructions} For work on a native artifact, read the artifact's own instructions (README or schema) and referenced records first. Use its supported actions and workspace terms for the affected objects and destination to express the operator's intent. For a new action, the first notebook call is workspace find_decisions: use workspace_id from status and omit task_id. Verify the current rules there and read relevant receipts in parallel. Local notes alone cannot establish authority. On resume or after compaction, reuse the workspace_id, task_id and copy ids to reopen the current notebook. List or search only when resuming unidentified work. When applying a corrected plan, even on a bare ‘continue’, render the current notebook and refresh relevant signed receipts in parallel with grouped archive_status in that turn before the first write. Check the correction against the returned rule and use only action values the artifact accepts. If the decision is unavailable, say what you could not verify. For an open or conflicting rule, quote it, cite the guard and ask the operator."
             )
         } else {
             instructions
