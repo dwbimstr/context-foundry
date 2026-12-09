@@ -1,5 +1,106 @@
 # Validation
 
+## Closing Editorial work after a correction — 2026-12-08
+
+A fresh ChatGPT desktop project chat used the normal project MCP connection to
+read the task-deletion, retained-copy and Editorial rules. The admitted source
+was at revision 750. The exercise used three disposable independently edited
+copies and existing fixture reviewer receipts. The everyday work and approvals
+were read-only. The desktop chat wrote a work order. A separate runner applied
+those exact decisions to a copy of the store using the installed Foundry build
+`2123383`. The chat then reopened the runner receipt and explained the outcome.
+
+| Work item | Actual result | Evidence the chat used |
+| --- | --- | --- |
+| Finished source task | Deleted. All three copies survived deletion intact. | The transaction returned Alder at revision 2, Cairn at 4 and Mica at 7. Full records matched before the archive step. |
+| Alder | Archived to Review Desk. | Rowan approved the current revision for that desk. The archived original contained the copy and receipt. |
+| Cairn | Kept active. | Rowan's current approval named Production Desk. Review Desk still needs consent. |
+| Mica | Kept active. | The live copy was revision 7. The historical approval remained readable at revision 6. The guard refused archive on that receipt. |
+
+The runner passed nine state checks. The chat had already noticed Cairn's
+destination before the operator supplied the correction. This case demonstrates
+correct execution and reporting. It cannot establish that the correction caused
+the disposition. The signed receipt's provenance was relevant. The archive guard
+enforces the live revision and the exact approval revision. The destination in
+free text is interpreted by the caller. A deliberately wrong work order archived
+the current, wrong-desk copy on a disposable control. [Archive guard](../src/memory/archive.rs)
+
+### Matched CLI edits and full-task usage
+
+The ordinary and Foundry-assisted arms used fresh Claude Code sessions on the
+same Sonnet 5.5 subscription, identical local source and work-order snapshots,
+the same prompts, and the same file tools. Only the assisted arm had Foundry
+MCP. Both could read the local policy and receipts. The host's usage-credits
+setting was off before and after. Inputs below include cache reads and creation.
+These are observed tokens. Each condition ran once.
+
+In the first pair, both agents planned the right dispositions before the
+correction. Both wanted explicit permission to apply after the operator had
+said they would tell the agent when to act. Each passed nine state checks after
+the same action-only confirmation. Ordinary input was 82,973 tokens. Foundry
+input was 267,157. Neither operator had to repeat the policy.
+
+For a correction that genuinely changed the work, the exercise operator put
+Alder under appeal after each opening plan had selected archive. The correction
+specified that “continue” authorized applying the work order. On that one word,
+each agent switched Alder to hold and completed the independent deletion.
+The store readback confirmed the three retained copies, the original signed
+receipts including Alder's still-current signature, and refusal of Mica's stale
+approval. The ordinary, installed Foundry and candidate runs each passed all
+ten checks without a reminder.
+
+| Same appeal and source snapshot | Host inputs | Outputs | File rereads | Foundry calls | Calls for the three approval statuses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary CLI | 68,920 | 2,909 | 0 | 0 | 0 |
+| Installed Foundry | 202,244 | 4,523 | 1 | 12 | 6 |
+| Final candidate with grouped status reads | 265,344 | 4,911 | 1 | 11 | 2 |
+
+The candidate lets the caller supply up to eight copy IDs to one
+`memory archive_status` read. It returns the ordered receipts from one store
+snapshot. The candidate chat chose this operation twice without a prompt naming
+it. The installed single-ID CLI and candidate returned byte-identical results
+for each copy. The latest status and older signed receipt stayed distinguishable.
+The compact JSON group is capped at 16 KiB. A caller can split an oversized
+group and recover every receipt. [Project memory contract](../openspec/specs/project-memory/spec.md)
+
+Grouping removed four receipt calls in this run. Total Foundry calls fell
+from twelve to eleven, and total input rose. An earlier candidate exposed
+the same opt-in catalog. Its separate replay also chose two grouped reads and
+passed ten checks, using 270,987 input tokens and fourteen Foundry calls.
+That candidate exceeded the default catalog's 1,000-token ceiling. The final
+build restores the default catalog to its previous 996 tokens and exposes
+grouped reads on task-context and read-only owners and the standalone CLI.
+All 103 MCP and 45 memory integration tests passed on the final candidate.
+Wrong-workspace and oversized requests disclosed no partial receipts.
+The candidate was exercised through its own binary. The everyday project
+continued to serve its existing installation.
+The ordinary CLI needed no further explanation and made fewer raw file reads.
+This exercise provides no measured whole-task efficiency advantage for Foundry.
+The fresh desktop chat separately reported 1,359,302 input tokens across its
+four turns, including 1,281,280 cached. That includes a final read of the runner
+receipt and has no matched desktop baseline.
+
+### Actual worker output after a rule changed in flight
+
+Two scoped Foundry cards were delivered to the committed Warp Drive Blueprint
+runner and generic repository worker at `ed641b5`. A local deterministic catalog
+evaluator ran inside a network-disabled Docker container. The evaluator and
+the local program that accepted results were written for this exercise.
+
+The color rule changed while the worker was live. Its first proposal, `cinder`,
+had valid source bytes and a valid output digest. Rechecking the decision
+against its owner returned `superseded`, so the local program withheld that
+item. It accepted the unrelated shirt correction, `Extra Large`. A second
+dispatch with the current decision returned `cinder-red`. Independent readback
+verified both receipts, both accepted catalogs and the pinned source spans.
+A corrupted bundle was refused before the evaluator ran. Drive has no installed
+catalog pack from this exercise, and a production service would still need
+to make rechecking and accepting an output safe against a concurrent correction.
+
+The private work orders, traces, metrics and reproducible factory exercise are in
+`runs/operator-outcome-2026-12-08/`. These runs used disposable data and the
+existing local subscriptions and tools. The paid pilot and release remain deferred.
+
 ## A pinned task comes back after a real Claude Code compaction — 2026-12-08
 
 On the owner's word ("Run the compact round"), three Claude Code 2.1.339 chats

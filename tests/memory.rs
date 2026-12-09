@@ -2155,6 +2155,135 @@ fn archives_require_the_reviewers_approval_of_the_live_revision() {
     }
 }
 
+#[tokio::test]
+async fn grouped_archive_status_preserves_full_receipts_and_scope() {
+    let e = env();
+    for id in ["current", "edited"] {
+        let mut body = e.body(id, "Draft", "Editor", &[]);
+        let revision = stdout_json(&ok(e.put(&body)))["revision"].as_u64().unwrap();
+        ok(run(
+            &e.store,
+            &["memory", "approve-archive"],
+            Some(
+                &json!({"id":id,"workspace_id":e.wid,"expected_revision":revision,
+                "author":"Rowan","provenance":"Approved this revision for Review Desk."})
+                .to_string(),
+            ),
+        ));
+        if id == "edited" {
+            body["text"] = json!("New wording after review");
+            ok(e.update(&body, revision));
+        }
+    }
+    let cli = |ids: &[&str]| {
+        let mut args = vec!["memory", "archive-status", "--workspace-id", &e.wid];
+        for id in ids {
+            args.extend(["--id", id]);
+        }
+        run(&e.store, &args, None)
+    };
+    let current = stdout_json(&ok(cli(&["current"])));
+    let edited = stdout_json(&ok(cli(&["edited"])));
+    assert_eq!(current["status"], "approved");
+    assert_eq!(edited["status"], "approval_required");
+    assert!(
+        edited["approval"]["revision"].as_u64().unwrap() < edited["revision"].as_u64().unwrap()
+    );
+    assert_eq!(
+        edited["approval"]["provenance"],
+        "Approved this revision for Review Desk."
+    );
+    fails(cli(&["missing"]), "not_found");
+    let expected = json!({"copies":[edited,{"id":"missing","status":"not_found"},current]});
+    assert_eq!(
+        stdout_json(&ok(cli(&["edited", "missing", "current"]))),
+        expected
+    );
+
+    let owner = client(&e, &["--memory-read-only"]).await;
+    let request =
+        json!({"op":"archive_status","workspace_id":e.wid,"ids":["edited","missing","current"]});
+    let result = call(&owner, "memory", request.clone()).await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&text_of(&result)).unwrap(),
+        expected
+    );
+    let mut foreign = request.clone();
+    foreign["workspace_id"] = json!("0".repeat(64));
+    let refused = call(&owner, "memory", foreign).await;
+    assert_eq!(mcp_code(&refused), "wrong_workspace");
+    assert!(!text_of(&refused).contains("Rowan"));
+    for ids in [
+        json!([]),
+        json!(["current", "current"]),
+        json!(["current", "bad id"]),
+        json!((0..9).map(|n| n.to_string()).collect::<Vec<_>>()),
+    ] {
+        let result = call(
+            &owner,
+            "memory",
+            json!({"op":"archive_status",
+            "workspace_id":e.wid,"ids":ids}),
+        )
+        .await;
+        assert_eq!(mcp_code(&result), "invalid_argument");
+    }
+    let both = call(
+        &owner,
+        "memory",
+        json!({"op":"archive_status","workspace_id":e.wid,
+        "id":"current","ids":["current"]}),
+    )
+    .await;
+    assert_eq!(mcp_code(&both), "invalid_argument");
+    owner.cancel().await.unwrap();
+    ok(run(&e.store, &["status"], None));
+
+    for (flags, grouped) in [
+        (&[][..], false),
+        (&["--experimental-task-context"][..], true),
+    ] {
+        let owner = client(&e, flags).await;
+        let memory = owner
+            .list_tools(None)
+            .await
+            .unwrap()
+            .tools
+            .into_iter()
+            .find(|tool| tool.name == "memory")
+            .unwrap();
+        assert_eq!(
+            memory.input_schema["properties"].get("ids").is_some(),
+            grouped
+        );
+        let result = call(&owner, "memory", request.clone()).await;
+        if grouped {
+            assert_eq!(
+                serde_json::from_str::<Value>(&text_of(&result)).unwrap(),
+                expected
+            );
+        } else {
+            assert_eq!(mcp_code(&result), "invalid_argument");
+        }
+        owner.cancel().await.unwrap();
+        ok(run(&e.store, &["status"], None));
+    }
+
+    {
+        let db = redb::Database::open(e.store.join("knowledge.redb")).unwrap();
+        let tx = db.begin_write().unwrap();
+        let approvals = redb::TableDefinition::<&str, &str>::new("memory_archive_approvals");
+        tx.open_table(approvals)
+            .unwrap()
+            .insert("edited", "{}")
+            .unwrap();
+        tx.commit().unwrap();
+    }
+    let corrupt = cli(&["current", "edited"]);
+    fails(corrupt.clone(), "corrupt_store");
+    assert!(corrupt.stdout.is_empty());
+}
+
 /// Keys anywhere under `value`, for asserting that no field joins a copy to a feature.
 fn keys_in(value: &Value, out: &mut Vec<String>) {
     match value {

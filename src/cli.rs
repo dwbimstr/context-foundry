@@ -473,10 +473,10 @@ enum LearningAction {
 enum MemoryAction {
     /// Record the named reviewer's explicit approval for one exact revision (JSON on stdin).
     ApproveArchive,
-    /// Check whether the current copy has reviewer approval.
+    /// Check current approval and its receipt. Repeat --id for up to eight copies.
     ArchiveStatus {
-        #[arg(long)]
-        id: String,
+        #[arg(long, required = true)]
+        id: Vec<String>,
         #[arg(long)]
         workspace_id: String,
     },
@@ -655,15 +655,20 @@ fn memory_run(store: &std::path::Path, action: MemoryAction) -> AResult<()> {
             }
             object
         }
-        MemoryAction::Get { id, workspace_id }
-        | MemoryAction::ArchiveStatus { id, workspace_id } => {
+        MemoryAction::ArchiveStatus { id, workspace_id } => {
             let mut object = serde_json::Map::new();
-            let op = if matches!(action, MemoryAction::ArchiveStatus { .. }) {
-                "archive_status"
+            object.insert("op".into(), Value::String("archive_status".into()));
+            object.insert("workspace_id".into(), Value::String(workspace_id.clone()));
+            if let [single] = id.as_slice() {
+                object.insert("id".into(), Value::String(single.clone()));
             } else {
-                "get"
-            };
-            object.insert("op".into(), Value::String(op.into()));
+                object.insert("ids".into(), serde_json::json!(id));
+            }
+            object
+        }
+        MemoryAction::Get { id, workspace_id } => {
+            let mut object = serde_json::Map::new();
+            object.insert("op".into(), Value::String("get".into()));
             object.insert("id".into(), Value::String(id.clone()));
             object.insert("workspace_id".into(), Value::String(workspace_id.clone()));
             object
@@ -743,6 +748,10 @@ fn memory_run(store: &std::path::Path, action: MemoryAction) -> AResult<()> {
         MemoryRequest::ArchiveStatus { workspace_id, id } => {
             let engine = Engine::open_authoritative(store)?;
             println!("{}", engine.memory_archive_status(&workspace_id, &id)?);
+        }
+        MemoryRequest::ArchiveStatuses { workspace_id, ids } => {
+            let engine = Engine::open_authoritative(store)?;
+            println!("{}", engine.memory_archive_statuses(&workspace_id, &ids)?);
         }
         MemoryRequest::Put(input) => {
             // The healthy-index open lets the mutation apply its own pending

@@ -648,6 +648,11 @@ Evidence: src/memory/archive.rs `Engine::memory_archive_status`, `live_copy` · 
 - **WHEN** `memory archive-status` names an `id` that was never created
 - **THEN** the command fails with code `not_found`
 
+#### Scenario: Check several copies for the same handoff
+- **WHEN** a reader supplies `ids` in place of `id` for `archive_status` on a `--experimental-task-context` or `--memory-read-only` owner, or repeats `--id` on the CLI
+- **THEN** one read snapshot returns `copies` in request order. Each live row includes the same status and full receipt as its individual read. A missing copy has only its ID and `status: "not_found"`.
+- **AND** the request accepts one to eight distinct valid IDs. A wrong workspace, corruption or a compact JSON payload over 16 KiB fails the whole request. For an oversized payload the reader can request fewer copies.
+
 ### Requirement: Approval names one exact revision
 `approve_archive` SHALL record an approval from `id`, `workspace_id`, `expected_revision`, `author` (the reviewer) and `provenance` (the source of the reviewer's consent). It MUST fail with `not_found` when no live record has that `id`, and with `conflict` unless `expected_revision` is current. It counts only for that revision.
 

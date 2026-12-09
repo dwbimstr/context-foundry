@@ -131,7 +131,7 @@ impl Clone for FoundryMcp {
 const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-read-only)";
 
 /// `memory` on a read-only owner: the three reading operations and no write.
-const READ_ONLY_MEMORY: &str = "Explicit project memory records, read-only on this owner. get (id, workspace_id) returns one record, search (query, workspace_id) finds records, and archive_status (id, workspace_id) reports the current copy with its full approval receipt. Every write is refused.";
+const READ_ONLY_MEMORY: &str = "Explicit project memory records, read-only on this owner. get (id, workspace_id) returns one record, search (query, workspace_id) finds records, and archive_status takes workspace_id and either id or ids (up to 8 distinct copies). It returns each full approval receipt, including older revisions. Every write is refused.";
 
 /// `task_context` on a read-only owner: the reading commands and no write.
 const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks, read-only on this owner: every reading command answers and every write is refused. Supply workspace_id and task_id at the top level, alongside command. Get the workspace ID from status.
@@ -187,9 +187,19 @@ impl FoundryMcp {
             tool_router.remove_route("task_context");
             tool_router.remove_route("diff_impact");
         }
+        if !state.no_memory && (state.experimental_task_context || state.memory_read_only) {
+            let route = tool_router.map.get_mut("memory").expect("memory route");
+            let schema = Arc::make_mut(&mut route.attr.input_schema);
+            schema.get_mut("properties").and_then(serde_json::Value::as_object_mut)
+                .expect("memory properties").insert("ids".into(), serde_json::json!(
+                    {"type":"array","minItems":1,"maxItems":8,"uniqueItems":true,
+                     "items":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$"},
+                     "description":"archive_status only. Supply instead of id for full receipts in request order."}
+                ));
+        }
         if state.experimental_task_context && !state.no_memory {
             let route = tool_router.map.get_mut("memory").expect("memory route");
-            route.attr.description = Some("Explicit project memory records. Use archive_status with id and workspace_id to check the current copy and read its full approval receipt. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());
+            route.attr.description = Some("Explicit project memory records. Use archive_status with workspace_id and either id or ids (up to 8 distinct copies) to read current approval status and full receipts in one snapshot. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());
         }
         if state.experimental_task_context {
             for name in ["context", "retrieve"] {
@@ -1650,6 +1660,7 @@ For a proposed change use workspace propose_change with verbatim text, author an
             &[
                 "op",
                 "id",
+                "ids",
                 "text",
                 "author",
                 "provenance",
@@ -1660,6 +1671,14 @@ For a proposed change use workspace propose_change with verbatim text, author an
             ],
         ) {
             return Ok(foundry_error_result(&e));
+        }
+        if arguments.contains_key("ids")
+            && !self.state.experimental_task_context
+            && !self.state.memory_read_only
+        {
+            return Ok(foundry_error_result(&FoundryError::InvalidArgument(
+                "grouped archive_status requires a task-context or read-only memory owner; use id for one copy".into(),
+            )));
         }
         let request = match memory::parse_request(&arguments) {
             Ok(request) => request,
@@ -1695,6 +1714,12 @@ For a proposed change use workspace propose_change with verbatim text, author an
             MemoryRequest::ArchiveStatus { workspace_id, id } => {
                 self.memory_op(&ctx, true, move |engine, _| {
                     engine.memory_archive_status(&workspace_id, &id)
+                })
+                .await
+            }
+            MemoryRequest::ArchiveStatuses { workspace_id, ids } => {
+                self.memory_op(&ctx, true, move |engine, _| {
+                    engine.memory_archive_statuses(&workspace_id, &ids)
                 })
                 .await
             }

@@ -94,6 +94,29 @@ impl Engine {
         archive_state(&self.db.begin_read()?, workspace_id, id)?.ok_or(FoundryError::NotFound)
     }
 
+    /// The request parser validates the distinct IDs before either host opens the store.
+    pub(crate) fn memory_archive_statuses(
+        &self,
+        workspace_id: &str,
+        ids: &[String],
+    ) -> FResult<Value> {
+        check_workspace(self, workspace_id)?;
+        let tx = self.db.begin_read()?;
+        let mut copies = Vec::with_capacity(ids.len());
+        for id in ids {
+            let row = archive_state(&tx, workspace_id, id)?
+                .unwrap_or_else(|| json!({"id": id, "status": "not_found"}));
+            copies.push(row);
+        }
+        let reply = json!({"copies": copies});
+        if crate::json_len(&reply)? > 16 * 1024 {
+            return Err(invalid(
+                "archive_status exceeds 16 KiB; request fewer copies",
+            ));
+        }
+        Ok(reply)
+    }
+
     pub fn memory_approve_archive(
         &self,
         workspace_id: &str,

@@ -41,6 +41,7 @@ pub(crate) const MAX_PROVENANCE_BYTES: usize = 1024;
 pub(crate) const MAX_LINKS: usize = 8;
 /// Record id bound and charset `[A-Za-z0-9_-]{1,128}`.
 pub(crate) const MAX_ID_BYTES: usize = 128;
+const MAX_ARCHIVE_STATUS_IDS: usize = 8;
 /// Per-field bounds sum to well under this, so every parsed request is too:
 /// 8 handles (33 600) + text (16 384) + provenance (1024) + author (256).
 pub(crate) const MAX_REQUEST_BYTES: usize = 64 * 1024;
@@ -131,6 +132,10 @@ pub enum MemoryRequest {
         workspace_id: String,
         id: String,
     },
+    ArchiveStatuses {
+        workspace_id: String,
+        ids: Vec<String>,
+    },
     Put(PutInput),
     Update(UpdateInput),
     Get {
@@ -148,7 +153,10 @@ impl MemoryRequest {
     pub fn writes(&self) -> bool {
         match self {
             Self::Put(_) | Self::Update(_) | Self::Forget(_) | Self::ApproveArchive { .. } => true,
-            Self::Get { .. } | Self::Search(_) | Self::ArchiveStatus { .. } => false,
+            Self::Get { .. }
+            | Self::Search(_)
+            | Self::ArchiveStatus { .. }
+            | Self::ArchiveStatuses { .. } => false,
         }
     }
 }
@@ -335,15 +343,29 @@ fn reject_fields(map: &Map<String, Value>, allowed: &[&str]) -> FResult<()> {
 
 fn parse_id(map: &Map<String, Value>) -> FResult<String> {
     let id = require_str(map, "id")?;
-    let valid = !id.is_empty()
-        && id.len() <= MAX_ID_BYTES
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    if !valid {
-        return Err(invalid("id must match [A-Za-z0-9_-]{1,128}"));
-    }
+    Engine::validate_id(&id)?;
     Ok(id)
+}
+
+fn parse_archive_ids(value: &Value) -> FResult<Vec<String>> {
+    let values = value
+        .as_array()
+        .ok_or_else(|| invalid("ids must be an array of copy IDs"))?;
+    if !(1..=MAX_ARCHIVE_STATUS_IDS).contains(&values.len()) {
+        return Err(invalid("archive_status accepts 1 to 8 distinct copy IDs"));
+    }
+    let mut ids = Vec::with_capacity(values.len());
+    for value in values {
+        let id = value
+            .as_str()
+            .ok_or_else(|| invalid("each copy ID must be a string"))?;
+        Engine::validate_id(id)?;
+        if ids.iter().any(|previous| previous == id) {
+            return Err(invalid("archive_status requires distinct copy IDs"));
+        }
+        ids.push(id.to_owned());
+    }
+    Ok(ids)
 }
 
 fn parse_workspace_id(map: &Map<String, Value>) -> FResult<String> {
@@ -447,6 +469,13 @@ pub fn parse_request(map: &Map<String, Value>) -> FResult<MemoryRequest> {
             })
         }
         "archive_status" => {
+            if let Some(ids) = map.get("ids") {
+                reject_fields(map, &["op", "ids", "workspace_id"])?;
+                return Ok(MemoryRequest::ArchiveStatuses {
+                    workspace_id,
+                    ids: parse_archive_ids(ids)?,
+                });
+            }
             reject_fields(map, &["op", "id", "workspace_id"])?;
             Ok(MemoryRequest::ArchiveStatus {
                 workspace_id,
