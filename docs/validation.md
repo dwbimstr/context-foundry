@@ -1,5 +1,92 @@
 # Validation
 
+## Needle lookups in the million-file checkout — 2026-12-09
+
+Asked by name, Foundry finds one function among 52,407 sources first time in under
+a tenth of a second. Asked by the function's own doc sentence with the name removed,
+`search` puts it first for 5 of 60 and `context` for 27 of 60. Nothing was changed;
+two changes are proposed ([find-described-code](../openspec/changes/find-described-code/proposal.md),
+[decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/proposal.md)).
+
+**What was asked.** A script sampled 60 Go functions from the checkout of
+`runs/million-file-2026-12-09`: each has a doc comment, a name of six letters or more
+that no other Go function in the checkout has, a doc sentence no other sampled function
+has, and its own file. Each was asked for three ways: by name in backticks through
+`search` and `context`, and by the first doc sentence with the name removed (at most
+14 words, all of them in the indexed comment) through both. A hit counts when the
+returned span covers the function's first line. Ten hits and 1,024 tokens for `search`,
+2,048 tokens for `context`.
+
+**Stores.** A copy of that run's scoped store (3,364 Go, HCL and Terraform sources) and
+a new store over the same checkout that adds Python and Rust: 52,407 sources indexed in
+135 seconds, 1.7 GB, no parse failures. The binary is that run's candidate (SHA-256
+`18186740…`, built at `a282baf`), whose ranking code is the same as `main` at `2186e18`.
+
+| Lookup | 3,364 sources | 52,407 sources |
+|---|---:|---:|
+| `search` by name: first hit | 59 of 60 | 56 of 60 |
+| `search` by doc sentence: first hit | 7 | 5 |
+| `search` by doc sentence: in the ten hits | 31 | 10 |
+| `context` by name: first item | 59 | 56 |
+| `context` by doc sentence: first item | 18 | 27 |
+| `context` by doc sentence: first three items | 45 | 41 |
+| `context` by doc sentence: anywhere in the reply | 50 | 42 |
+| Median seconds, `search` / `context` by sentence | 0.075 / 0.119 | 0.085 / 0.152 |
+
+The four names that missed on the wider store (`prepare`, `Version`, `Operation`,
+`identifier`) each have 64 or more definitions there once Python and Rust are in; the
+other 56 were first. The slowest call of all was 0.244 seconds.
+
+**Why a described function is missed.**
+
+- `search` lists every definition named after a query word before any text match. For
+  "returns the hash to be signed for TLS Channel ID" the ten hits are a constant `tls`,
+  methods `hash` and `Id` and a type `ID`.
+- `context` ranks a plain sentence by the words a unit holds (prose selection), but only
+  39 of the 60 sentences took that route on the scoped store; all 39 were found. Of the
+  other 21, 14 held a capitalized ordinary word that some definition is named after, 4
+  held a character that is not a letter and 3 a routing word; 11 of the 21 were found.
+- The same 60 sentences in lower case: 59 found instead of 50, 52 in the first three
+  instead of 45, 16 first instead of 18.
+- `` `Pos.Before` `` on the wider store lists two Rust `PseudoElement::Before` variants
+  ahead of the Go method on `Pos`. A Go method is labelled `method Before`, with no
+  receiver type for the qualifier to match.
+
+**The task's own lookups, replayed.** The files the formatter edit needed are
+`hcl/token/position.go` and `hcl/printer/nodes.go`.
+
+| Lookup | 3,364 sources | 52,407 sources |
+|---|---|---|
+| The agent's three reworded queries | neither file, all three | neither file, all three |
+| The operator's request, verbatim, `context` | `position.go` first, `nodes.go` eleventh | `position.go` third, `nodes.go` absent |
+| The rule's text, `context` | neither file | neither file |
+| `` `Pos.Before` `Pos.After` ``, `search` | first and eighth | third and absent |
+
+The verbatim request finds `position.go` only because one of its sentences starts with
+the word "Before", which is the method's name: with that word replaced, the file is not
+returned on either store. The rule's text shares almost no words with the comparator,
+and the lookup's candidate for that rule carries no source link.
+
+**The million-file report, checked.** Each figure quoted from that run matches its
+evidence file: both arms 7 of 7 and 2 of 2; 309,679 and 746,061 input tokens; 15 and 26
+requests; the stale handle rejected after 3.963 seconds; 3,364 sources ready in 19.7
+seconds; 405,630 sources when the 20 GB disk reserve stopped the unfiltered index after
+961.59 seconds. The branch `codex/million-file-workflow` (`f5bd16c`, seven commits ahead
+of `main`, not on the remote) changes the watcher so that one source step in eight can
+refresh an edited file the walk already visited. Its three changed tests pass at
+`f5bd16c`: `watch::tests::known_edits_and_the_restart_walk_make_progress_together`,
+`read_only_owner_renders_and_refuses_every_write` and
+`read_only_owner_reads_memory_and_refuses_every_write`.
+
+**Limits.** One sample of 60 functions from one checkout, Go only, with needles and
+sentences picked by a script written in this session; no grep baseline was timed. The
+lower-case probe also removes identifier-shaped names, so it is an estimate of the
+capitalized-word effect, not a build. The watcher test was not run against the code
+without the fix, the gates were not run on that branch, and its token and timing
+figures were read from its files, not measured again. The full 1,136,313-file index is
+still unverified. Review was in-session self-review. Scripts, results and logs are under
+`runs/needle-2026-12-09`, outside Git.
+
 ## Finding the governing rules on the first lookup — 2026-12-09
 
 The final local candidate, `9853f2a`, found both current rules on the first

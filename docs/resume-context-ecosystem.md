@@ -5,6 +5,14 @@
 
 ## Current status
 
+**Needle lookups, December 9.** In a 52,407-source store over the million-file
+checkout, a function asked for by name is the first hit for 56 of 60 in under a tenth of
+a second; asked for by its own doc sentence it is first for 5 of 60 through `search` and
+27 of 60 through `context`. The rule text of the same day's formatter task finds neither
+file the edit needed. Nothing is built: two changes are proposed and wait for the
+owner, and `codex/million-file-workflow` is still a local branch.
+[Receipt](validation.md#needle-lookups-in-the-million-file-checkout--2026-12-09)
+
 **Everyday installation, December 9.** The project listener and project-local
 Claude hook use the merged `f488f5f` build. All 20 comparison reads matched.
 A disposable read-only connection verified the smaller catalog and write refusal.
