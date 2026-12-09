@@ -1,15 +1,22 @@
 ## ADDED Requirements
 
 ### Requirement: The memory-read-only flag keeps the read tools and names no write
-With `--memory-read-only`, the owner SHALL list the same tools as without it, and the descriptions of `memory` and `task_context` MUST name no write operation and MUST say that memory is read-only on this owner.
-
-Evidence: src/mcp/tools.rs `FoundryMcp::for_session`, `READ_ONLY_MEMORY` and `READ_ONLY_TASK_CONTEXT`; src/adapter_cli.rs `--memory-read-only` · tests/memory.rs::read_only_owner_reads_memory_and_refuses_every_write
+With `--memory-read-only`, the owner SHALL keep the tool list, advertise only supported memory and notebook reads, and name the access mode on both tools.
 
 #### Scenario: Listing tools on a read-only owner
 - **WHEN** a client calls `tools/list` on a server launched with `--experimental-task-context --memory-read-only`
 - **THEN** the list contains `memory` and `task_context`
 - **AND** neither description contains `put`, `update`, `forget`, `approve_archive`, `handoff` or `capture`
 - **AND** both tools carry the read-only annotation, which an ordinary owner does not set on them
+- **AND** their input schemas describe each read's scope, required arguments, allowed combinations and byte bounds
+- **AND** initialization omits instructions for writing memory or notebooks
+- **AND** other tool definitions match the ordinary owner exactly
+
+#### Scenario: A client reuses a write from its cached catalog
+- **WHEN** the client sends a valid memory or notebook write to the read-only owner
+- **THEN** the normal request handler returns `unsupported_mode` without consuming a revision
+
+Evidence: [read-only schema](../../../../../src/mcp/read_only.rs), [MCP router](../../../../../src/mcp/tools.rs), [memory checks](../../../../../tests/memory.rs) and [notebook checks](../../../../../tests/task_context.rs).
 
 ### Requirement: Status reports read-only memory access
 `status` SHALL include `memory_access: "read_only"` on an owner launched with `--memory-read-only`, and SHALL omit `memory_access` otherwise.

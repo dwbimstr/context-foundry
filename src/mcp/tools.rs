@@ -131,17 +131,12 @@ impl Clone for FoundryMcp {
 const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-read-only)";
 
 /// `memory` on a read-only owner: the three reading operations and no write.
-const READ_ONLY_MEMORY: &str = "Explicit project memory records, read-only on this owner. get (id, workspace_id) returns one record, search (query, workspace_id) finds records, and archive_status takes workspace_id and either id or ids (up to 8 distinct copies). It returns each full approval receipt, including older revisions. Every write is refused.";
+const READ_ONLY_MEMORY: &str = "Project memory is read-only. Use get for a known id, search with query to locate one, and archive_status for current guard facts and full receipts, including earlier revisions. Check all relevant ids together (up to eight distinct copies) before acting. Eligibility or an earlier receipt grants no new approval.";
 
-/// `task_context` on a read-only owner: the reading commands and no write.
-const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks, read-only on this owner: every reading command answers and every write is refused. Supply workspace_id and task_id at the top level, alongside command. Get the workspace ID from status.
-Notebook reader view: {"workspace_id":"WORKSPACE","task_id":"NOTEBOOK","command":{"op":"change_brief","reader_view":true}}
-Workspace catch-up: {"workspace_id":"WORKSPACE","command":{"op":"list","recent":true}}
-Other examples below show the inner command only.
-Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority.
-Single meeting/spec brief (what changed, what can proceed or needs approval, why): find the notebook with find_decisions in the operator's words (more_matches names it), then on it send {"op":"change_brief","reader_view":true}; add memory_id for a copy the operator names (find it with memory op search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support; cite originals (supports use zero-based indices). Actions are derived labels. copy gives guard status, approval revision and reviewer as facts, never permission (the full approval receipt, with provenance, is in memory archive_status). Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists (a conflict means restart without after_id); otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review). Reopen a quoted original by task_id and entry_id with peek. include_code adds handles for retrieval.
-Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. An entry whose relies_on_status is not current is unsettled: name it and quote relies_on_now (the decision that stands now) before acting on it; show each disagreements row to the operator; other entries can proceed. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
-On its notebook, {"op":"decision_uses","entry_id":"<decision>","expected_revision":7} uses the current notebook revision. For a question across notebooks, workspace {"op":"source_review","text":"<question>"} quotes changed and surviving support; follow next_after_id. connections finds earlier promises for an entry. Reopen a saved proposal by its task_id with proposal_impact."#;
+/// Reader guidance lives on its owning tool so clients can discover it once.
+const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every write is refused. Supply workspace_id (from status) and, for a notebook, task_id alongside command. Use a known ID directly. For an unknown decision use {"op":"find_decisions","text":"<operator's words>"}. Cite the current decision and author; check action, object and changed_support. Ask if only wording matches. A preview, withheld rule or stale link is not authority.
+For a meeting or spec use {"op":"change_brief","reader_view":true}; memory_id adds a named copy. Answer from a complete brief with attributed sources. If next_after_id is present pass it as after_id; otherwise follow next. A page conflict requires a fresh brief. For review_brief use next_offset as offset with if_sha256=sha256. Use list with recent:true for general catch-up.
+Resume the active notebook with {"op":"render","max_bytes":8192}. For an unsettled entry quote relies_on_now and wait for the operator before acting on it. Show each disagreement without choosing a side; unrelated entries can proceed. For missing evidence use {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset. Use decision_uses for dependencies and source_review for changed support."#;
 
 #[tool_router]
 impl FoundryMcp {
@@ -274,6 +269,12 @@ impl FoundryMcp {
             ] {
                 if let Some(route) = tool_router.map.get_mut(name) {
                     route.attr.description = Some(description.into());
+                    let schema = Arc::make_mut(&mut route.attr.input_schema);
+                    if name == "task_context" {
+                        read_only::task_schema(schema);
+                    } else {
+                        read_only::memory_schema(schema);
+                    }
                     if let Some(annotations) = &mut route.attr.annotations {
                         annotations.read_only_hint = Some(true);
                     }
@@ -2667,8 +2668,15 @@ impl ServerHandler for FoundryMcp {
     fn get_info(&self) -> ServerConfig {
         let instructions = crate::bootstrap::task_aware_instructions(
             INIT_INSTRUCTIONS.to_owned(),
-            self.state.experimental_task_context,
+            self.state.experimental_task_context && !self.state.memory_read_only,
         );
+        let instructions = if self.state.memory_read_only && self.state.experimental_task_context {
+            format!(
+                "{instructions} On this owner, use task_context and memory for read-only project evidence. For a specific job, use its known notebook or rule. On resume, including after chat compaction, reopen the current notebook before acting; say which decisions you could not verify if it is unavailable. Before changing product behavior, check its governing decision; if open or conflicting, quote the rule, cite the guard and ask the operator. Reuse current evidence and refresh mutable receipts before acting."
+            )
+        } else {
+            instructions
+        };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_instructions(instructions)
     }

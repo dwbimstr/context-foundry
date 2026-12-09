@@ -103,6 +103,7 @@ use crate::{
 mod desktop;
 pub(crate) use desktop::verified_manifest;
 mod owners;
+mod read_only;
 mod semantic;
 mod startup;
 mod tools;

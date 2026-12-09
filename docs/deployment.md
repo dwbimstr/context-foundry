@@ -123,6 +123,17 @@ bearer/API key, transplant subscription credentials or silently change existing
 provider/model settings. Refer to the gateway's exact
 [protocol and accounting contract](../specs/003-agent-retrieval-context/contracts/adapter-economics.md).
 
+### Tool discovery in Claude Code
+
+When restricting built-in tools with `claude --tools`, include `ToolSearch`
+to keep on-demand MCP discovery available. Omitting it causes Claude Code to
+load MCP definitions up front. For example, a coding session restricted to
+local file tools can use `--tools Read,Edit,Write,Glob,Grep,ToolSearch`.
+The ordinary interactive client already manages discovery. This setting is
+relevant to scripts that supply their own tool list. On the measured Editorial
+task Claude still consulted Foundry for the decision and signed receipts.
+[Claude Code MCP tool search](https://code.claude.com/docs/en/mcp#configure-tool-search)
+
 ### Session-start hook for Claude Code
 
 Claude Code can run a command when a session starts after a compaction or a resume.
