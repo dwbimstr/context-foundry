@@ -9717,7 +9717,7 @@ async fn read_only_owner_renders_and_refuses_every_write() {
     let server_info = client.peer_info().unwrap();
     let instructions = server_info.instructions.as_deref().unwrap();
     assert!(
-        instructions.contains("first notebook call is workspace find_decisions"),
+        instructions.contains("workspace find_decisions"),
         "a new action should go straight to its governing rules"
     );
     assert!(
@@ -9726,6 +9726,16 @@ async fn read_only_owner_renders_and_refuses_every_write() {
         "a host should use the target's vocabulary when finding applicable rules"
     );
     for (surface, guidance) in [("initialize", instructions), ("task_context", description)] {
+        for step in [
+            "only notebook call",
+            "returned quotes",
+            "receipts in parallel",
+        ] {
+            assert!(
+                guidance.contains(step),
+                "{surface} lacks the first-lookup sequence: {step}"
+            );
+        }
         assert!(
             guidance.contains("field names")
                 && guidance.contains("destination value")
