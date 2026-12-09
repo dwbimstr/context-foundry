@@ -5,6 +5,13 @@
 
 ## Current status
 
+**Everyday installation, December 8.** The project listener and project-local
+Claude hook use the merged `a9dc0fe` build. A fresh connection verified grouped
+receipts and the single-copy reads matched the previous installation. The next
+goal is to reduce actual whole-task input on the same Editorial closeout while
+preserving the correction, signed receipts and ten executable checks.
+[Installation and rollback record](validation.md#grouped-approval-reads-on-the-everyday-project--2026-12-08)
+
 **Editorial closeout and offline catalog work, December 8.** The project owner
 used for this exercise ran `2123383`. A fresh desktop chat followed the reviewer
 receipts. Both CLI arms followed a new appeal and kept historical approvals.

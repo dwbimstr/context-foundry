@@ -1,5 +1,34 @@
 # Validation
 
+## Grouped approval reads on the everyday project — 2026-12-08
+
+[PR 88](https://github.com/dwbimstr/context-foundry/pull/88) merged
+`33588d7` into `main` at `a9dc0fe`. Both GitHub events passed on Ubuntu
+and macOS. The eight official local gates also passed. The default suite
+had 1,452 top-level passes and 35 ignored tests. Two nested child results
+bring the summed log count to 1,454. The pilot library had 133 passes and
+one ignored test.
+
+The merged tree was identical to the tested PR head. Its locked offline
+debug build replaced `2123383` on the project listener and its embed worker.
+The project launcher and pinned Claude hook now use that same binary.
+The binary SHA-256 is
+`ee5fa2b22cdbead05c7b165183e057747ee822041b5e54df87a88ecc480697cb`.
+A first build selected an incompatible SDK. The successful build used the
+Xcode 26.5 SDK from the green gates. The first attempt occurred before the
+running owner was stopped.
+
+The closed-store backup matched all 97 files. All 20 comparison reads,
+including the pinned hook output, were byte-identical before and after.
+The original workspace, store location and source revision 750 matched.
+A freshly initialized authenticated MCP connection read three approval
+statuses together. It preserved an earlier approval at revision 9 for a copy
+now at revision 12, returned no approval for a different copy at revision 7,
+and reported the previously archived copy missing. The ten existing demo
+processes retained their PIDs. The previous launcher, hook and backup are in
+`runs/publish-33588d7-2026-12-08/install/`. Rollback was prepared and was
+not exercised.
+
 ## Closing Editorial work after a correction — 2026-12-08
 
 A fresh ChatGPT desktop project chat used the normal project MCP connection to
