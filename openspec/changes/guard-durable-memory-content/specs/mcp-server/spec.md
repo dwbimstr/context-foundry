@@ -14,8 +14,15 @@ With `--memory-read-only`, the owner SHALL keep the tool list, advertise only su
 
 #### Scenario: Finding the rules for a new action
 - **WHEN** a read-only client opens a specific work request whose governing rules are unknown
-- **THEN** initialization directs its first notebook call to workspace `find_decisions` using the operator's actions, affected objects and any destination
+- **THEN** when a native artifact is involved, the reader checks its instructions and supported actions before querying
+- **AND** initialization directs its first notebook call to workspace `find_decisions` using the operator's intent and the workspace terms for the actions, affected objects and any destination
 - **AND** the reader checks the attributed quotes for each action before relying on them
+- **AND** when applying a corrected plan, the reader refreshes the current decision and relevant signed receipts before writing an action the artifact accepts
+
+#### Scenario: A reader discovers the receipt tool first
+- **WHEN** the read-only owner serves notebooks and the client loads the memory tool to decide an action
+- **THEN** its description gives a complete workspace policy query without a notebook ID and explains how the governing decision and receipt support the action
+- **AND** when the decision depends on edits to a promoted copy, the reader can compare its source notebook promotion revision to the current memory revision
 
 #### Scenario: A client reuses a write from its cached catalog
 - **WHEN** the client sends a valid memory or notebook write to the read-only owner
