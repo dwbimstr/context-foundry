@@ -1,5 +1,28 @@
 # Validation
 
+## Everyday rollout of the read-only token fix — 2026-12-09
+
+[PR 89](https://github.com/dwbimstr/context-foundry/pull/89) merged `cff2eb7`
+into `main` at `f488f5f` with an identical tree. All four branch and pull request
+checks passed on Ubuntu and macOS. All eight local merge gates passed. The
+default suite passed 1,452 top-level tests with 35 ignored. The pilot suite
+passed 133 with one ignored.
+
+The project launcher and pinned Claude hook use the locked, offline build of
+that tree, SHA-256 `bc747479500a17209213519ce85b76ff76bd6f5457921e5b973bdbbd15afe802`.
+The closed backup matched all 97 files. A fresh connection to the original
+store reported source revision 750. All 20 before-and-after reads matched
+byte for byte, including the hook. The writable owner's catalog, initialization
+and grouped approval receipts also matched. On disposable stores all eight
+protocol captures across four owner modes matched the qualified candidate.
+A cached write on a read-only connection was refused and its readback matched.
+
+The installer signaled only the project listener and its embedding worker.
+Eleven of twelve pre-existing demo processes were visible afterward. One
+demo process and its parent exited during the observation window. The cause
+was unobserved. The saved launcher, hook and closed backup provide a rollback
+path. Private evidence is in `runs/publish-cff2eb7-2026-12-08/install/`.
+
 ## Whole-task inputs for the Editorial closeout — 2026-12-08
 
 The earlier ordinary Claude CLI used 68,920 input tokens on the appeal.
