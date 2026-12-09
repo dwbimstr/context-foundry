@@ -5,6 +5,22 @@
 
 ## Current status
 
+**Coding in a million-file checkout, December 9.** Local commits `9fce817`
+and `a282baf` refresh edited source during watcher reconciliation and direct
+resuming code clients to check the current callers. On a verified checkout
+of 1,136,313 files, the Foundry client recovered the governing decision during
+planning. The ordinary client recovered it from Git after the correction.
+Both edits passed the seven code checks and the two downstream codec tests.
+Foundry used 746,061 whole-task inputs and the ordinary CLI used 309,679.
+The assisted client read the corrected notebook before writing and confirmed
+the changed caller after its first edit. Its store admitted 3,364 sources with
+a language and package scope. The unfiltered index reached the local disk
+reserve at 405,630 sources. The next improvement to try is to carry a complete
+decision lookup directly into a precise code and caller read, then check the
+current caller before writing. Preserve the ordinary Git comparison, original
+formatter behavior and ten Editorial checks. [Coverage, edits and native
+token receipts](validation.md#a-formatter-edit-in-a-million-file-checkout--2026-12-09)
+
 **Everyday installation, December 9.** The project listener and project-local
 Claude hook use merge `2186e18` from PR 90, including the first-lookup fix
 through `397ffa5`. All 20 comparison reads matched. A disposable read-only
