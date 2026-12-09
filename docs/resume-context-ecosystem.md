@@ -6,9 +6,10 @@
 ## Current status
 
 **Everyday installation, December 9.** The project listener and project-local
-Claude hook use the merged `f488f5f` build. All 20 comparison reads matched.
-A disposable read-only connection verified the smaller catalog and write refusal.
-[Installation and rollback record](validation.md#everyday-rollout-of-the-read-only-token-fix--2026-12-09)
+Claude hook use merge `2186e18` from PR 90, including the first-lookup fix
+through `397ffa5`. All 20 comparison reads matched. A disposable read-only
+connection verified the first lookup and the write refusal.
+[Installation and rollback record](validation.md#everyday-rollout-of-the-first-lookup-fix--2026-12-09)
 
 **First lookup, December 9.** On a local candidate (`9853f2a`), all four fresh
 Editorial sessions returned the two governing decisions on their first notebook

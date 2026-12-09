@@ -1,5 +1,35 @@
 # Validation
 
+## Everyday rollout of the first-lookup fix — 2026-12-09
+
+[PR 90](https://github.com/dwbimstr/context-foundry/pull/90) merged the five
+commits through `397ffa5` into `main` as `2186e18`. Its tree matches the
+qualified branch exactly. All four branch and pull request checks passed on
+Ubuntu and macOS. All eight local merge gates passed on `397ffa5`. The default
+suite passed 1,452 tests with 35 ignored. The pilot suite passed 133 with one
+ignored. Neither suite had a failure.
+
+The everyday project launcher and the project-local Claude hook now select the
+locked, offline default-feature build, SHA-256
+`d2021ac6e1d3c90ced12d5210d1519c0bd976d510918b33b1abf27f721b2942f`.
+Only the project listener and its embed worker were signaled. The store was
+backed up while closed and all 97 files were verified. After restart, the
+workspace, store location, 441 sources and source revision 750 matched. All
+20 comparison reads, including the Claude hook's pinned view, matched byte for
+byte. The authenticated group read still reported the historical clearance at
+revision 9 for a copy now at revision 12. Sixteen of the 17 other demo
+processes observed before rollout were still visible afterward.
+
+The installed executable reproduced all eight qualified protocol captures
+across the four owner modes on a disposable fixture. On its read-only notebook
+connection, the first lookup example worked, a workspace lookup with a task ID
+was rejected, and a refused write left its target intact. The live everyday
+owner serves the writable catalog. The receipt and rollback launcher, previous
+hook and verified closed-store copy are in
+`runs/publish-397ffa5-2026-12-09/install/` in the everyday checkout.
+Rollback was prepared and was not exercised.
+
+
 ## Finding the governing rules on the first lookup — 2026-12-09
 
 The final local candidate, `9853f2a`, found both current rules on the first
