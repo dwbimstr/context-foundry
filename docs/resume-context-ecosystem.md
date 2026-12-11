@@ -10,8 +10,18 @@
 its doc sentence is in the ten hits for 57 and 49 of 60, up from 31 and 10; lookups by
 name are byte-identical. It has been on `main` since December 11 (merge `6d3b030`,
 [pull request 91](https://github.com/dwbimstr/context-foundry/pull/91)), gated, and is
-not installed on the everyday owner. Parts 2 and 3 of the change wait for the owner.
+not installed on the everyday owner.
 [Receipt](validation.md#plain-sentence-search--2026-12-11)
+
+**Capitalized words and Go receivers, December 11.** Parts 2 and 3 of the same change
+are built and gated on `experimental/find-described-code` (`c236a15`), and are not
+pushed or merged. In a sentence `search` a capitalized ordinary word is read as a word:
+on the wider needle store the described function is in the ten hits for 56 of 60, up
+from 49. `context` is unchanged, because no frozen G2 question holds such a word and the
+G2 rule therefore cannot enable it there; that is an owner decision. A Go method carries
+its receiver type (`method Pos.Before`), which raises the search index format to 10: an
+existing store needs `foundry repair-index` once.
+[Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
 **Needle lookups, December 9.** In a 52,407-source store over the million-file
 checkout, a function asked for by name is the first hit for 56 of 60 in under a tenth of
