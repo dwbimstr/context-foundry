@@ -1,5 +1,85 @@
 # Validation
 
+## Foundry beside plain tools on a 60,739-source repository — 2026-12-11
+
+M0 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md)
+(owner goal, 2026-12-11). On ten questions about rust-lang/rust, Claude Code with the
+Foundry server answered all ten correctly, as did Claude Code with plain tools, and
+cost **1.20 times** as much: $1.1213 against $0.9365. It made 52 model requests
+against 38. Seven of the eight pass checks fail today, as they should before any work.
+
+**Setup.** A copy of rust-lang/rust at `b940084d` (1.99.0; 62,035 tracked files, 38,321
+of them `.rs`). The `main` build (`9caf988`, release, SHA-256 `d50c86f6…`) indexed it in
+120 seconds: 60,739 sources admitted, 75 excluded, no failures, a 544 MB store. Each task
+ran as one fresh `claude -p` chat per arm in that copy, Claude Code 2.1.340, model
+`claude-sonnet-5-5`, the same prompt and settings. The plain arm had Read, Grep, Glob
+and Bash. The Foundry arm had the same four plus the server as `foundry mcp` starts it
+by default (seven tools). Edit, Write, web and sub-agent tools were off in both. The
+arms alternated which ran first. The tasks, runner and checks were committed as
+`1bbe636` before the first run (`tasks.json` SHA-256 `9d13a819…`, `check.py`
+`4266f4e7…`, `run.py` `f1e1537c…`); an answer is correct when it contains every pattern
+its task names.
+
+Each cell is plain / Foundry.
+
+| Task | Ran first | Correct | Model requests | Input tokens, all kinds | Of which cache writes | Output tokens | Cost, $ | Foundry ÷ plain |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `r01` described code and its callers | plain | yes / yes | 5 / 6 | 167,952 / 206,705 | 21,784 / 15,189 | 1,748 / 1,972 | 0.1193 / 0.0997 | 0.84 |
+| `r02` named code, its callers and its test | Foundry | yes / yes | 4 / 4 | 133,782 / 135,287 | 13,098 / 21,903 | 1,059 / 860 | 0.0751 / 0.1076 | 1.43 |
+| `r03` governing rule: owners | plain | yes / yes | 2 / 5 | 66,233 / 172,080 | 22,634 / 24,931 | 657 / 1,191 | 0.1015 / 0.1264 | 1.25 |
+| `r04` named lint and its code | Foundry | yes / yes | 3 / 4 | 99,848 / 137,441 | 13,076 / 23,300 | 956 / 1,099 | 0.0706 / 0.1156 | 1.64 |
+| `r05` governing rule: style check | plain | yes / yes | 8 / 12 | 273,871 / 450,484 | 23,901 / 20,991 | 2,204 / 3,981 | 0.1427 / 0.1668 | 1.17 |
+| `r06` described code and its test | Foundry | yes / yes | 3 / 4 | 99,721 / 136,513 | 12,829 / 22,554 | 1,106 / 710 | 0.0711 / 0.1087 | 1.53 |
+| `r07` described code on one platform | plain | yes / yes | 3 / 5 | 99,584 / 172,105 | 21,249 / 14,911 | 954 / 972 | 0.1024 / 0.0851 | 0.83 |
+| `r08` named lint, its code and its test | Foundry | yes / yes | 3 / 4 | 101,964 / 136,465 | 13,919 / 22,722 | 1,350 / 1,018 | 0.0780 / 0.1125 | 1.44 |
+| `r09` described code, its entry point and its governing rule | plain | yes / yes | 3 / 4 | 99,244 / 137,995 | 20,604 / 14,597 | 1,189 / 1,398 | 0.1022 / 0.0847 | 0.83 |
+| `r10` named code and its dispatcher | Foundry | yes / yes | 4 / 4 | 132,403 / 137,172 | 12,966 / 23,134 | 1,004 / 1,030 | 0.0739 / 0.1143 | 1.55 |
+| **All ten** | 5 / 5 | 10 / 10 | 38 / 52 | 1,274,602 / 1,822,247 | 176,060 / 204,232 | 12,227 / 14,231 | 0.9365 / 1.1213 | 1.20 |
+
+**What the Foundry arm did.** In every task it made one tool-loading call (the host
+defers the server's tool schemas), then one Foundry `search`, then went on with plain
+tools: 17 Grep, 11 Read and 3 Bash calls across the ten tasks, against 21 Grep, 2 Glob,
+9 Bash and 5 Read in the plain arm. It never called `context`, `references` or
+`retrieve`. One search therefore replaced about six plain calls and added twenty
+(the ten tool-loading calls and the ten searches), which is the 14 extra model
+requests. Each extra request re-reads the conversation: cache reads were 1,617,891
+tokens against 1,098,466. The first request is about 32,750 tokens with the server
+and about 32,460 without, so the catalog itself adds about 290 tokens.
+
+**The checks today.**
+
+```text
+PASS complete: every task ran in both arms
+PASS accuracy: Foundry correct >= plain tools correct
+FAIL M5 cost: Foundry total cost <= 0.7x plain tools
+FAIL M2 stop check: Foundry total cost < 1.0x plain tools
+FAIL M1 fewer tools: the Foundry server offers at most 2 tools (offers 7)
+FAIL M2 one call answers: median model requests per Foundry task <= 3 (is 4.0)
+FAIL M3 replaces grep: no Grep, Glob or Bash call in the Foundry arm (made 20)
+FAIL M4 no context fatigue: late-session and post-compaction accuracy >= fresh-session accuracy (fatigue.json)
+     (M4 was not measured: no fatigue.json)
+```
+
+**What this does not show.**
+
+- Accuracy is at the ceiling in both arms, so these ten tasks cannot show an accuracy
+  difference in either direction. They are read-only questions; no task edits code.
+- One run per task and arm; run-to-run variation was not measured.
+- The arm that ran first in a pair wrote about 8,300 more tokens to the cache than the
+  arm that ran second (about $0.03). Each arm ran first five times, so the totals are
+  balanced, but a single task's cost ratio mostly shows the order: Foundry is cheaper in
+  exactly the five tasks where it ran second.
+- Cost is the figure the host reports for each chat at the model's list prices, on a
+  subscription login. It is not an invoice.
+- Indexing (120 seconds, 544 MB) is not in any task's cost.
+- Late-session and post-compaction quality (M4) was not measured; no protocol exists
+  yet, and its check fails for that reason.
+- One repository. The owner's earlier figure of about 2.5 times came from a different
+  task and is not reproduced or contradicted here.
+
+Results, transcripts and the store are outside Git under `runs/cheaper-2026-12-11` on
+the owner's Mac. Review is in-session self-review.
+
 ## Everyday rollout of capitalized words and Go receivers — 2026-12-11
 
 The everyday project owner runs the build of `main` at `9502e8a` (owner, 2026-12-11:

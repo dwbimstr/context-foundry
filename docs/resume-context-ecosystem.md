@@ -5,6 +5,16 @@
 
 ## Current status
 
+**Cheaper than plain tools, December 11.** Owner goal: beat grep and file reads on
+repositories of 50,000 or more files at no more than 0.7 times the cost, in six
+milestones that each stop for a report
+([plan](../openspec/changes/cheaper-than-plain-tools/proposal.md)). M0 is measured: on
+ten questions about rust-lang/rust (60,739 sources) both arms answered all ten, and the
+Foundry arm cost 1.20 times plain tools with 52 model requests against 38, because it
+ran one Foundry search and then carried on with grep. M1 waits for the owner. Push,
+merge, deletion and new tools need the owner's word.
+[Receipt](validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)
+
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
 its doc sentence is in the ten hits for 57 and 49 of 60, up from 31 and 10; lookups by
