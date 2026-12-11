@@ -5,6 +5,13 @@
 
 ## Current status
 
+**Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
+`context` does (owner, "Build part 1"). On the two needle stores a function asked for by
+its doc sentence is in the ten hits for 57 and 49 of 60, up from 31 and 10; lookups by
+name are byte-identical. It is on `experimental/find-described-code`, gated, with no
+pull request and not installed. Parts 2 and 3 of the change wait for the owner.
+[Receipt](validation.md#plain-sentence-search--2026-12-11)
+
 **Needle lookups, December 9.** In a 52,407-source store over the million-file
 checkout, a function asked for by name is the first hit for 56 of 60 in under a tenth of
 a second; asked for by its own doc sentence it is first for 5 of 60 through `search` and
