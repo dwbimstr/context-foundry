@@ -30,6 +30,8 @@ An eleventh change, [render-dependency-status](render-dependency-status/proposal
 
 A twelfth change, [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md), was added on 2026-12-06. It is not ranked: it comes last, because it installs what the batch's changes build.
 
+Two more were added on 2026-12-09 after the million-file run: [find-described-code](find-described-code/proposal.md) and [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md). Neither is ranked or built; the [section below](#milestone-2026-12-09-find-it-in-a-million-file-checkout) places them.
+
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
   touch every host's read path or the measurement every later claim needs.
@@ -143,6 +145,27 @@ to do were already done in the working tree:
   it changed the plan: every terminal read through that server fails with the operating
   system's "No such file or directory". The hook now names the cause, and
   install-rule-continuity-batch makes every shared read do the same.
+
+## Milestone, 2026-12-09: find it in a million-file checkout
+
+The owner sent the report of the million-file formatter run on 2026-12-09 and asked for
+the work to be checked, for what is left, and for a needle-in-the-haystack test. The
+check and the test are in one
+[receipt](../../docs/validation.md#needle-lookups-in-the-million-file-checkout--2026-12-09).
+Every evolution in the report, and each one the test added, has a place here:
+
+| Evolution | Planned in | State |
+|---|---|---|
+| The watcher refreshes an edited file the walk already visited, one source step in eight | [spec 001](../../specs/001-source-state-recovery/spec.md), edited in place on `codex/million-file-workflow` | Built on that local branch (`f5bd16c`, not on the remote, no pull request). Its three changed tests pass. A second file edited at the same moment waits for its own turn; the run's record shows the maintenance note still at its old revision when the watcher was stopped. |
+| Read-only guidance tells the agent to re-read changed code and callers before resuming an edit | The `guard-durable-memory-content` delta on the same branch | Built there. In the matched pair the agent still saw the changed caller after its first write. |
+| Once the rule is found, go straight to the guard and its callers before the first write, for fewer whole-task tokens | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Proposed. Step 1 is a rerun with the decision linked to its code and needs no product code. |
+| A function described in words is found as reliably as one asked for by name | [find-described-code](find-described-code/proposal.md) | Proposed. It changes a saved ranking requirement, so it waits for the owner's choice; part 2 needs the frozen G2 run. |
+| The whole 1,136,313-file checkout indexed and searched | No change | Unverified. The unfiltered index stopped at 405,630 sources and 9.5 GB when 20 GB of disk was left. At the two measured sizes per source (23 KB and 32 KB) the whole checkout needs about 27 to 36 GB for the store alone. |
+
+Order: decision-lookup-leads-to-code step 1 first, because it costs one rerun and tells
+whether a saved link alone fixes the task that prompted this. find-described-code part 1
+next: it is the largest measured gap and touches `search` only. Parts 2 and 3 and the
+caller list follow their gates.
 
 ## Conflicts and dependencies found
 

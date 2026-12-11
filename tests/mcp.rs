@@ -251,8 +251,23 @@ async fn lexical_behavior_defaults_on_with_an_explicit_cli_and_mcp_opt_out() {
         "pub struct Session;\nimpl Session { pub fn retry(&self) { exponential_delay(); } }\n",
     )
     .unwrap();
+    // A plain sentence for `search`: twelve functions named after one of
+    // its words, and one function whose comment holds the whole sentence.
+    for i in 0..12 {
+        std::fs::write(
+            root.join(format!("reader_{i:02}.rs")),
+            "pub fn read() { unrelated(); }\n",
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        root.join("catalog.rs"),
+        "/// Read retained records safely after checking their checksum.\npub fn restore_catalog() { verify_checksum(); }\n",
+    )
+    .unwrap();
     bootstrap_apply(&store, &root);
     let query = "How does `Session` retry requests?";
+    let sentence = "read retained records safely";
     let mut default_text = None;
     for (flag, enabled) in [
         (None, true),
@@ -274,6 +289,21 @@ async fn lexical_behavior_defaults_on_with_an_explicit_cli_and_mcp_opt_out() {
             String::from_utf8_lossy(&cli.stderr)
         );
         let cli_text = String::from_utf8(cli.stdout).unwrap();
+        // The command line reads the store before an owner holds it.
+        let cli = std::process::Command::new(BIN)
+            .arg("--store")
+            .arg(&store)
+            .arg("search")
+            .args(&extra)
+            .arg(sentence)
+            .output()
+            .unwrap();
+        assert!(
+            cli.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cli.stderr)
+        );
+        let cli_search_text = String::from_utf8(cli.stdout).unwrap();
         let client = stdio_client_with(&store, &root, &extra).await;
         let result = client
             .call_tool(
@@ -304,6 +334,24 @@ async fn lexical_behavior_defaults_on_with_an_explicit_cli_and_mcp_opt_out() {
                 default_text = Some(text);
             }
         }
+        // `search` takes the same flag on both surfaces: the described
+        // function is the first hit only while prose selection is on.
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("search").with_arguments(
+                    serde_json::json!({"query":sentence})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                ),
+            )
+            .await
+            .unwrap();
+        let text = assert_single_text_success(&result);
+        assert_eq!(text, cli_search_text);
+        let first = text.lines().nth(1).unwrap_or_default();
+        assert_eq!(first.starts_with("catalog.rs#"), enabled, "{text}");
+        assert_eq!(text.contains("catalog.rs#"), enabled, "{text}");
         client.cancel().await.unwrap();
     }
 }

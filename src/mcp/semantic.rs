@@ -64,7 +64,9 @@ fn plan_semantic(
 }
 
 /// The primary root's search candidates with the semantic path applied;
-/// `anchors` as in [`Engine::search_candidates_with`].
+/// `anchors` and `behavior` as in [`Engine::search_candidates_for_search`].
+/// A dense window keeps ordinary selection, as it does for `context`.
+#[allow(clippy::too_many_arguments)]
 pub fn search_primary(
     slot: &SemanticSlot,
     engine: &Engine,
@@ -73,6 +75,7 @@ pub fn search_primary(
     limit: usize,
     control: &Control,
     anchors: Option<&[crate::store::AnchorCandidate]>,
+    behavior: bool,
 ) -> FResult<crate::store::CandidateBatch> {
     #[cfg(feature = "semantic")]
     match plan_semantic(slot, engine, query, path, control, anchors) {
@@ -82,14 +85,15 @@ pub fn search_primary(
                 .search_candidates_semantic(query, path, limit, control, &window, anchors);
         }
         SemanticPlan::Fallback(word) => {
-            let mut batch = engine.search_candidates_with(query, path, limit, control, anchors)?;
+            let mut batch = engine
+                .search_candidates_for_search(query, path, limit, control, anchors, behavior)?;
             batch.semantic = Some(word);
             return Ok(batch);
         }
     }
     #[cfg(not(feature = "semantic"))]
     let _ = slot;
-    engine.search_candidates_with(query, path, limit, control, anchors)
+    engine.search_candidates_for_search(query, path, limit, control, anchors, behavior)
 }
 
 /// The primary root's context candidates (and 008 memory hits when asked)
