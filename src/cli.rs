@@ -102,6 +102,11 @@ enum Command {
         /// Restrict both search tiers to one file or directory subtree.
         #[arg(long)]
         path: Option<String>,
+        /// Rank a plain sentence by the words a unit holds; disable with =false.
+        #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1,
+              require_equals = true, default_missing_value = "true",
+              default_value_t = crate::store::DEFAULT_BEHAVIOR_CONTEXT)]
+        experimental_behavior_context: bool,
         /// 009 T002: fuse dense evidence from this semantic profile into
         /// the lexical candidates. Only eligible queries load the worker.
         #[arg(long = "semantic-profile", value_name = "FILE")]
@@ -861,9 +866,19 @@ fn shared_read(cli: &Cli, matches: &clap::ArgMatches, store_explicit: bool) -> A
             limit,
             tokens,
             path,
+            experimental_behavior_context: _,
             semantic_profile: None,
             development_isolation: false,
         } => {
+            // The owner's own launch flag decides prose selection.
+            if sub.value_source("experimental_behavior_context")
+                == Some(clap::parser::ValueSource::CommandLine)
+            {
+                return Err(FoundryError::InvalidArgument(
+                    "shared search does not accept experimental_behavior_context".into(),
+                )
+                .into());
+            }
             let mut a = serde_json::json!({"query":query,"limit":limit,"tokens":tokens});
             if let Some(p) = path {
                 a["path"] = serde_json::json!(p)
@@ -1298,6 +1313,7 @@ fn run() -> AResult<()> {
             limit,
             tokens,
             path,
+            experimental_behavior_context,
             semantic_profile,
             development_isolation,
         } => {
@@ -1321,9 +1337,15 @@ fn run() -> AResult<()> {
                     limit,
                     &control,
                     None,
+                    experimental_behavior_context,
                 )?)
             } else {
-                engine.search_in(&query, path.as_deref(), limit)?
+                engine.search_in_with(
+                    &query,
+                    path.as_deref(),
+                    limit,
+                    experimental_behavior_context,
+                )?
             };
             let packed =
                 response::pack_search(&outcome, Budget::request(tokens), &response::stdout_bytes)?;

@@ -358,8 +358,9 @@ Short pointers; each links to its contract.
   the question, instead of the type body, when the candidates include such a method;
   otherwise the ordinary anchored result is kept. An eligible plain-language question
   that names no identifier uses prose selection. Pass
-  `--experimental-behavior-context=false` to `context` or `mcp` for the ordinary
-  lexical path. The flag changes lexical delivery only, and no real-agent benefit is
+  `--experimental-behavior-context=false` to `context`, `search` or `mcp` for the ordinary
+  lexical path. Since 2026-12-11 `search` uses the same prose selection for a plain
+  sentence. The flag changes lexical delivery only, and no real-agent benefit is
   claimed
   ([contract](specs/001-source-state-recovery/contracts/context-v2.md#experimental-behavioral-support--001-t010-2026-10-09),
   [evidence](docs/validation.md#t010-singleton-qualification--2026-11-11)).

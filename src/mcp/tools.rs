@@ -415,6 +415,7 @@ impl FoundryMcp {
                 .await);
         }
         let semantic = self.state.semantic.clone();
+        let behavior = self.state.experimental_behavior_context;
         Ok(self
             .deliver(
                 &ctx,
@@ -424,7 +425,7 @@ impl FoundryMcp {
                 move |engines, control, _budget| {
                     let engine = engines[0].as_ref().expect("the primary engine is open");
                     if !semantic_on(&semantic) {
-                        return engine.search_in(&query, path.as_deref(), limit);
+                        return engine.search_in_with(&query, path.as_deref(), limit, behavior);
                     }
                     Ok(Engine::search_outcome(search_primary(
                         &semantic,
@@ -434,6 +435,7 @@ impl FoundryMcp {
                         limit,
                         control,
                         None,
+                        behavior,
                     )?))
                 },
                 response::pack_search,
@@ -2280,6 +2282,7 @@ impl FoundryMcp {
         let run_meta = Arc::clone(&meta);
         let pack_meta = Arc::clone(&meta);
         let semantic = self.state.semantic.clone();
+        let behavior = self.state.experimental_behavior_context;
         self.deliver(
             ctx,
             tokens,
@@ -2308,14 +2311,16 @@ impl FoundryMcp {
                                 limit,
                                 control,
                                 Some(anchors),
+                                behavior,
                             )
                         } else {
-                            engine.search_candidates_with(
+                            engine.search_candidates_for_search(
                                 &query,
                                 path.as_deref(),
                                 limit,
                                 control,
                                 Some(anchors),
+                                behavior,
                             )
                         }
                     },

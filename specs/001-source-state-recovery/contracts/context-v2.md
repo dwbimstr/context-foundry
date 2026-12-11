@@ -1219,6 +1219,13 @@ followed measurement. Bare `--experimental-behavior-context` remains compatible,
 and `--experimental-behavior-context=false` selects the ordinary lexical path.
 The MCP tool schema and ordinary response wire do not change.
 
+Owner decision, 2026-12-11 ("Build part 1"): `search` applies the same prose
+selection to a query that has no anchor, has at least three words of letters only
+and does not begin with a locating word. `foundry search` takes the flag, and the
+`mcp` flag covers both tools. A supplied dense window still bypasses it. Every other
+`search` query is byte-identical to before
+([evidence](../../../docs/validation.md#plain-sentence-search--2026-12-11)).
+
 The first candidate repairs packing only. It does not expand candidate windows,
 change the four-per-file cap, invoke an embedding model for anchors, or change
 anchorless retrieval. It recognizes the ASCII-insensitive prefixes `how does`,

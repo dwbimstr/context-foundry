@@ -401,20 +401,34 @@ impl Engine {
         self.search_in(query, None, limit)
     }
 
-    /// Search hits for the CLI and MCP: the materialized ranking of
-    /// [`Self::search_candidates`], restricted by `path` to one file or
-    /// directory subtree when given.
+    /// Search hits for the CLI and MCP with the default behavior:
+    /// [`Self::search_in_with`], prose selection on.
     pub fn search_in(
         &self,
         query: &str,
         path: Option<&str>,
         limit: usize,
     ) -> FResult<SearchOutcome> {
-        Ok(Self::search_outcome(self.search_candidates(
+        self.search_in_with(query, path, limit, DEFAULT_BEHAVIOR_CONTEXT)
+    }
+
+    /// Search hits for the CLI and MCP: the materialized ranking of
+    /// [`Self::search_candidates_for_search`], restricted by `path` to one
+    /// file or directory subtree when given.
+    pub fn search_in_with(
+        &self,
+        query: &str,
+        path: Option<&str>,
+        limit: usize,
+        behavior: bool,
+    ) -> FResult<SearchOutcome> {
+        Ok(Self::search_outcome(self.search_candidates_for_search(
             query,
             path,
             limit,
             &crate::Control::unbounded(),
+            None,
+            behavior,
         )?))
     }
 
@@ -602,6 +616,25 @@ impl Engine {
         control: &crate::Control,
         anchors: Option<&[AnchorCandidate]>,
     ) -> FResult<CandidateBatch> {
+        self.search_candidates_for_search(query, path, limit, control, anchors, false)
+    }
+
+    /// [`Self::search_candidates_with`] for the `search` operation. With
+    /// `behavior`, a plain sentence without an anchor uses the prose
+    /// selection `context` uses (cited-retrieval, "A plain-language question
+    /// without an identifier uses prose selection"): units rank by the
+    /// distinct query words they hold, and only a name with exactly one
+    /// definition is placed first. Every other query, and `behavior: false`,
+    /// gets the ordinary answer.
+    pub fn search_candidates_for_search(
+        &self,
+        query: &str,
+        path: Option<&str>,
+        limit: usize,
+        control: &crate::Control,
+        anchors: Option<&[AnchorCandidate]>,
+        behavior: bool,
+    ) -> FResult<CandidateBatch> {
         self.search_candidates_selected(
             query,
             path,
@@ -609,7 +642,7 @@ impl Engine {
             control,
             SearchSelection {
                 anchors,
-                prose: false,
+                prose: behavior,
             },
         )
     }

@@ -1,13 +1,13 @@
 # Tasks
 
-Before 1.1: the owner picks which parts to build (proposal.md, "Owner decision or guard"). Nothing below is built until then.
+Owner decision, 2026-12-11: "Build part 1". Part 1 is built; parts 2 and 3 wait for the owner's word (proposal.md, "Owner decision or guard").
 
 ## 1. `search` uses prose selection for a plain sentence
 
-- [ ] 1.1 Add a failing test to `tests/core.rs`: many functions are named after one word of a plain sentence, and one documented function's comment holds the whole sentence; `search` must list that function first, and with `--experimental-behavior-context=false` must give today's answer.
-- [ ] 1.2 Pass prose selection from `search` under the conditions `context` uses, without the strategy condition. Add the flag to `foundry search`; the MCP flag already covers both tools.
-- [ ] 1.3 Check that a marked name, an identifier-shaped name and a query starting with `find` give byte-identical `search` output before and after.
-- [ ] 1.4 Rerun `needle.py` on both stores under `runs/needle-2026-12-09` with the new binary. Report first-hit and ten-hit counts for the by-name and by-sentence lookups beside the 2026-12-09 figures. By-name counts must not fall.
+- [x] 1.1 Add a failing test to `tests/core.rs`: many functions are named after one word of a plain sentence, and one documented function's comment holds the whole sentence; `search` must list that function first, and with `--experimental-behavior-context=false` must give today's answer. Done: `tests/core.rs::a_plain_sentence_search_lists_the_described_function_before_same_named_definitions`; it fails with the selection forced off.
+- [x] 1.2 Pass prose selection from `search` under the conditions `context` uses, without the strategy condition. Add the flag to `foundry search`; the MCP flag already covers both tools. Done: `Engine::search_candidates_for_search`; `--shared-owner search` refuses the flag, because the owner's launch flag decides.
+- [x] 1.3 Check that a marked name, an identifier-shaped name and a query starting with `find` give byte-identical `search` output before and after. Done: the core test, and 600 named lookups on the two needle stores with the old and new binaries, none different.
+- [x] 1.4 Rerun `needle.py` on both stores under `runs/needle-2026-12-09` with the new binary. Report first-hit and ten-hit counts for the by-name and by-sentence lookups beside the 2026-12-09 figures. By-name counts must not fall. Done: [receipt](../../../docs/validation.md#plain-sentence-search--2026-12-11).
 
 ## 2. A capitalized ordinary word does not turn prose selection off
 
@@ -24,4 +24,4 @@ Before 1.1: the owner picks which parts to build (proposal.md, "Owner decision o
 
 ## 4. Receipt
 
-- [ ] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md` with the needle and G2 figures. Review is in-session self-review.
+- [x] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md` with the needle and G2 figures. Review is in-session self-review. Done for part 1 (no G2 run: part 1 changes `search` only, and G2 calls `context`); parts 2 and 3 need their own receipt.

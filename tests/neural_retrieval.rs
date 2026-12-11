@@ -588,6 +588,7 @@ impl Corpus {
             limit,
             &Self::control(),
             None,
+            true,
         )
         .expect("search candidates");
         SearchAnswer::of(batch)
@@ -1030,6 +1031,7 @@ fn dense_units_come_first_in_similarity_order_then_the_lexical_ones_in_todays_or
         64,
         &Corpus::control(),
         None,
+        true,
     )
     .unwrap();
     let unit = |item: &context_foundry::store::RankedItem| {
@@ -1196,6 +1198,7 @@ fn capped_dense_units_are_followed_by_a_known_lexical_only_candidate_in_exact_or
         64,
         &Corpus::control().with_trace(Some(trace.clone())),
         None,
+        true,
     )
     .unwrap();
     assert_eq!(
@@ -5144,9 +5147,15 @@ fn plain_roots(
     let mut headers = Vec::new();
     for (root, engine) in roots {
         let batch = match op {
-            Op::Search => {
-                engine.search_candidates_with(query, None, 10, &unbounded, Some(&anchors))
-            }
+            // The `search` tool's default: prose selection for a plain sentence.
+            Op::Search => engine.search_candidates_for_search(
+                query,
+                None,
+                10,
+                &unbounded,
+                Some(&anchors),
+                true,
+            ),
             Op::Context => engine
                 .context_candidates_with(query, Strategy::Auto, &unbounded, &options)
                 .map(|context| context.batch),

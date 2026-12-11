@@ -1037,6 +1037,71 @@ fn prose_keeps_the_late_body_of_a_unique_named_long_callable() {
 }
 
 #[test]
+fn a_plain_sentence_search_lists_the_described_function_before_same_named_definitions() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    std::fs::create_dir(&root).unwrap();
+    let mut engine = Engine::initialize(&dir.path().join("store"), &root).unwrap();
+    for i in 0..48 {
+        engine
+            .replace_source(
+                &format!("distractor{i:02}.rs"),
+                "pub fn read() { unrelated(); }\n",
+            )
+            .unwrap();
+    }
+    engine.replace_source("catalog.rs", "/// Read retained records safely after checking their checksum.\npub fn restore_catalog() { verify_checksum(); return_retained_records(); }\n").unwrap();
+    engine.refresh(&Control::unbounded()).unwrap();
+    let search = |query: &str, behavior: bool| {
+        let outcome = engine.search_in_with(query, None, 10, behavior).unwrap();
+        let text = response::pack_search(&outcome, Budget::request(1024), &response::stdout_bytes)
+            .unwrap()
+            .text;
+        (outcome, text)
+    };
+    let query = "read retained records safely";
+    // Today's answer: ten of the 48 definitions named after one query word.
+    let (ordinary, ordinary_text) = search(query, false);
+    assert_eq!(ordinary.hits.len(), 10);
+    assert!(
+        ordinary.hits.iter().all(|hit| hit.path != "catalog.rs"),
+        "{ordinary_text}"
+    );
+    // Prose selection: the function whose comment holds the sentence is first.
+    let (described, described_text) = search(query, true);
+    assert_eq!(described.hits[0].path, "catalog.rs", "{described_text}");
+    assert_eq!(described.hits[0].label, "fn restore_catalog");
+    assert!(parse_v2(&described_text).is_ok());
+    // The library default is the tool default.
+    let default = engine.search_in(query, None, 10).unwrap();
+    assert_eq!(default.hits[0].path, "catalog.rs");
+    // A name, a marked name, a locating request and an identifier-shaped
+    // word keep the ordinary answer byte for byte.
+    for query in [
+        "read",
+        "`read`",
+        "find read",
+        "where is read",
+        "read retained_records safely",
+        "restore_catalog",
+        "How does `read` work?",
+        "read records",
+    ] {
+        assert_eq!(search(query, false).1, search(query, true).1, "{query}");
+    }
+    // Other callers of the candidate search keep exact-definition precedence.
+    let batch = engine
+        .search_candidates(query, None, 10, &Control::unbounded())
+        .unwrap();
+    assert!(
+        batch
+            .items
+            .iter()
+            .all(|item| item.handle.as_ref().unwrap().path != "catalog.rs")
+    );
+}
+
+#[test]
 fn anchorless_prose_does_not_promote_incidental_common_word_definitions() {
     use context_foundry::store::ContextOptions;
     let dir = tempfile::tempdir().unwrap();

@@ -29,7 +29,7 @@ Not in this change: a description in words the code does not use. The task's rul
 
 ## Owner decision or guard
 
-This changes a saved requirement, so it waits for the owner's choice. The rule as saved in `openspec/specs/cited-retrieval/spec.md`:
+Owner decision, 2026-12-11: "Build part 1". Part 1 is built ([receipt](../../../docs/validation.md#plain-sentence-search--2026-12-11)); parts 2 and 3 still wait. The rule as saved in `openspec/specs/cited-retrieval/spec.md`:
 
 > `search`, and `context` which uses the same ranking, SHALL list definitions whose name equals an identifier in the query before all other matches, and then text matches by score.
 

@@ -5,7 +5,7 @@
 ### Requirement: Exact definitions rank before other matches
 `search`, and `context` which uses the same ranking, SHALL list definitions whose name equals an identifier in the query before all other matches, and then text matches by score. Under prose selection only a name with exactly one definition is placed first.
 
-Evidence: src/store/lexical.rs `Engine::collect_two_tier` · tests/core.rs::search_candidates_rank_the_exact_definition_first, tests/economics.rs::identifier_definitions_are_search_hit1_and_retrieve_whole_units
+Evidence: src/store/lexical.rs `Engine::collect_two_tier` · tests/core.rs (exact-definition and plain-sentence search tests), tests/economics.rs (search hit-1 test)
 
 #### Scenario: A definition outranks its call sites
 - **WHEN** a caller searches for a function name that is defined once and called in several other places
@@ -18,7 +18,7 @@ Evidence: src/store/lexical.rs `Engine::collect_two_tier` · tests/core.rs::sear
 ### Requirement: A plain-language question without an identifier uses prose selection
 With `--experimental-behavior-context` on (the default), a `context` or `search` query SHALL use prose selection when it has no anchor, has at least three words of letters only (hyphens and a trailing `?.,:` allowed) and does not begin with `where`, `find`, `locate`, `show` or `who`. For `context`, the strategy and policy conditions still apply.
 
-Evidence: src/store.rs `prose_context_query` · tests/core.rs (anchorless prose tests)
+Evidence: src/store.rs `prose_query` · tests/core.rs (prose and plain-sentence search tests)
 
 #### Scenario: A question that starts with find
 - **WHEN** a caller asks `find read` with the flag on and then with the flag off
@@ -39,7 +39,7 @@ Evidence: src/store.rs `prose_context_query` · tests/core.rs (anchorless prose 
 ### Requirement: Behavioral support and prose selection can be turned off
 `--experimental-behavior-context=false` on `foundry context`, `foundry search` or `foundry mcp` SHALL turn off behavioral support and prose selection, so the query gets the ordinary answer. Both are also off for a read that uses a semantic candidate window (see semantic-retrieval).
 
-Evidence: src/cli.rs `Command::Context`; src/adapter_cli.rs `AdapterCommand::Mcp` · tests/mcp.rs (lexical behavior opt-out test)
+Evidence: src/cli.rs `Command::Context`, `Command::Search`; src/adapter_cli.rs `AdapterCommand::Mcp` · tests/mcp.rs (lexical behavior opt-out test, which covers `search` on the command line and over MCP)
 
 #### Scenario: Opting out of behavioral support
 - **WHEN** a caller runs `foundry context --experimental-behavior-context=false "How does Session retry requests?"` on a store where `Session` has a `retry` method

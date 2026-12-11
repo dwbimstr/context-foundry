@@ -2528,7 +2528,9 @@ struct WindowSlice {
     range: std::ops::Range<usize>,
 }
 
-/// Context-only intent. Ordinary search retains exact-definition precedence.
+/// Prose intent for `context` and, since 2026-12-11, for the `search`
+/// operation. Other callers of the candidate search keep exact-definition
+/// precedence.
 #[derive(Clone, Copy, Default)]
 struct SearchSelection<'a> {
     anchors: Option<&'a [AnchorCandidate]>,
