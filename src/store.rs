@@ -153,7 +153,10 @@ pub(crate) const TIE_GROUP: usize = 4;
 pub(crate) const GROUP_FILES: usize = DOOR_FILES / TIE_GROUP;
 /// Approximate doors examine at most this many delivery units.
 const DOOR_WINDOW: usize = 256;
-/// The META value naming the current search index format. `"9"` (2026-11-11)
+/// The META value naming the current search index format. `"10"`
+/// (2026-12-11) qualifies a Go method by its receiver's type (`Pos.Before`),
+/// which changes its label and address postings and no unit range, so
+/// SOURCE_UNIT_SCHEMA stays. `"9"` (2026-11-11)
 /// takes Scala 0.26.4, PowerShell 0.26.6 and pulldown-cmark 0.13.6 together
 /// with source-unit schema 7. `"8"` (2026-10-26)
 /// re-indexes Markdown under pulldown-cmark 0.13.5, whose fixed
@@ -169,7 +172,7 @@ const DOOR_WINDOW: usize = 256;
 /// (its head) and the leading-run unit ranges (§ Unit forest).
 /// Semantic partitions independently name SOURCE_UNIT_SCHEMA; search-only
 /// posting changes do not refit or re-embed model inputs.
-pub(crate) const SEARCH_SCHEMA: &str = "9";
+pub(crate) const SEARCH_SCHEMA: &str = "10";
 /// The source-unit grammar version the semantic partition recipes pin
 /// (001's index version gate, applied to units). `"7"` (2026-11-11) is the
 /// combined Scala/PowerShell/Markdown parser bundle; `"6"` (2026-10-26) is the
@@ -2535,6 +2538,11 @@ struct WindowSlice {
 struct SearchSelection<'a> {
     anchors: Option<&'a [AnchorCandidate]>,
     prose: bool,
+    /// Under prose, read a capitalized ordinary word as a word
+    /// ([`ordinary_capitalized_word`]). Only `search` sets it: the frozen G2
+    /// set holds no such question, so the `context` half is not enabled
+    /// (docs/validation.md, 2026-12-11).
+    capitalized_words: bool,
 }
 
 /// Deliberately narrow: explicit code, paths and locator requests retain the
@@ -2562,6 +2570,44 @@ pub(crate) fn prose_context_query(query: &str, strategy: Strategy, has_policy: b
             }
             Strategy::Graph => false,
         }
+}
+
+/// The openings of a behavior question. Such a question about one resolved
+/// type keeps its anchor, which behavioral support needs.
+pub(crate) const BEHAVIOR_PREFIXES: [&str; 6] = [
+    "how does ",
+    "how do ",
+    "how is ",
+    "why does ",
+    "explain how ",
+    "describe how ",
+];
+
+/// In a plain sentence, a capitalized word that is neither marked nor
+/// identifier-shaped is read as a word, not as a name: "registers a Decoder
+/// for a format" describes one function and should not list every type named
+/// `Decoder`. A behavior question and an explicit call/name request keep the
+/// anchor. Prose selection still places a name with exactly one definition
+/// first. Uses query text only (find-described-code, part 2).
+pub(crate) fn ordinary_capitalized_word(query: &str, anchor: &AnchorCandidate) -> bool {
+    if anchor.group != 3 {
+        return false;
+    }
+    let lower = query.trim_start().to_ascii_lowercase();
+    if BEHAVIOR_PREFIXES
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
+    {
+        return false;
+    }
+    !query
+        .get(..anchor.position)
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|word| {
+            ["call", "invoke", "named", "symbol", "function", "method"]
+                .contains(&word.to_ascii_lowercase().as_str())
+        })
 }
 
 /// Unmarked prose compounds and language qualifiers (e.g. "a Go string")

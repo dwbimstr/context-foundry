@@ -1827,9 +1827,10 @@ Dynamic dispatch, indirect aliases, wrappers and unsupported languages can still
 relevant evidence. At most 32 candidate spans, 32 KiB per span and the existing exact
 delivery allowance apply; each alias candidate charges both import and call spans.
 
-A search index recorded under schema 8 or earlier needs
-`foundry --store STORE repair-index` to reach the current search schema 9
-(2026-11-11), which pairs the Scala 0.26.4, PowerShell 0.26.6 and pulldown-cmark
+A search index recorded under schema 9 or earlier needs
+`foundry --store STORE repair-index` to reach the current search schema 10
+(2026-12-11), in which a Go method carries its receiver's type (`method Pos.Before`).
+Schema 9 (2026-11-11) pairs the Scala 0.26.4, PowerShell 0.26.6 and pulldown-cmark
 0.13.6 parser bundle with source-unit schema 7. Schema 8 (2026-10-26) re-indexed
 Markdown under pulldown-cmark 0.13.5; schema 7 has the same fields but predates
 that Markdown grammar, and schema 6 additionally lacks canonical import-alias

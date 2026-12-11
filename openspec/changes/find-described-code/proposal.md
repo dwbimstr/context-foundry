@@ -21,7 +21,7 @@ Every call took under a quarter of a second, so speed is not the problem. Three 
 ## What Changes
 
 - `search` uses prose selection for a plain sentence, under the conditions `context` already applies: no anchor, at least three words of letters only, and not starting with `where`, `find`, `locate`, `show` or `who`. A query with a marked or identifier-shaped name keeps today's order.
-- In a query that otherwise qualifies for prose selection, a capitalized word that is neither marked nor identifier-shaped is read as a word. A name with exactly one definition is still placed first, as prose selection already does.
+- In a query that otherwise qualifies for prose selection, a capitalized word that is neither marked nor identifier-shaped is read as a word. Built for `search` only (see "Owner decision or guard"). A name with exactly one definition is still placed first, as prose selection already does.
 - A Go method's definition carries its receiver's type name as its qualifier, as a Rust method and a Kotlin extension function already do.
 - `--experimental-behavior-context=false` turns the first two off for `search` as it does for `context`.
 
@@ -29,7 +29,7 @@ Not in this change: a description in words the code does not use. The task's rul
 
 ## Owner decision or guard
 
-Owner decision, 2026-12-11: "Build part 1". Part 1 is built ([receipt](../../../docs/validation.md#plain-sentence-search--2026-12-11)); parts 2 and 3 still wait. The rule as saved in `openspec/specs/cited-retrieval/spec.md`:
+Owner decision, 2026-12-11: "Build part 1". Part 1 is built ([receipt](../../../docs/validation.md#plain-sentence-search--2026-12-11)); parts 2 and 3 were built the same day on the owner's "work through these pending ones then" ([receipt](../../../docs/validation.md#capitalized-words-and-go-receivers--2026-12-11)). Part 2 is on for `search` only: the frozen G2 set cannot measure it, so `context` keeps the anchor until the owner decides otherwise. The rule as saved in `openspec/specs/cited-retrieval/spec.md`:
 
 > `search`, and `context` which uses the same ranking, SHALL list definitions whose name equals an identifier in the query before all other matches, and then text matches by score.
 
