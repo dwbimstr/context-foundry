@@ -141,6 +141,65 @@ const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every w
 For a named meeting or spec add its task_id and use {"op":"change_brief","reader_view":true}; memory_id adds a named copy. Answer from a complete brief with attributed sources. If next_after_id is present pass it as after_id; otherwise follow next. A page conflict requires a fresh brief. For review_brief use next_offset as offset with if_sha256=sha256. Use list with recent:true for general catch-up.
 Resume the active notebook with {"op":"render","max_bytes":8192}. For an unsettled entry quote relies_on_now and wait for the operator before acting on it. Show each disagreement without choosing a side; unrelated entries can proceed. For missing evidence use {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset. Use decision_uses for dependencies and source_review for changed support."#;
 
+/// The tool `_meta` key that asks a host which defers tool schemas (Claude
+/// Code since 2.1.285) to load this tool at session start.
+const ALWAYS_LOAD: &str = "anthropic/alwaysLoad";
+/// A `--tools` catalog holds at most this many tools: few enough that
+/// loading them up front costs less than the request that would fetch them.
+const SMALL_CATALOG: usize = 2;
+
+impl FoundryMcp {
+    /// `--tools NAME[,NAME]`: the tools of a small catalog, checked against
+    /// what the other launch flags offer, before any store is opened.
+    pub fn small_catalog(
+        raw: Option<&str>,
+        no_memory: bool,
+        task_context: bool,
+        desktop: bool,
+    ) -> Result<Option<Vec<String>>, FoundryError> {
+        let Some(raw) = raw else {
+            return Ok(None);
+        };
+        let invalid = |reason: String| FoundryError::InvalidArgument(format!("--tools {reason}"));
+        let names: Vec<String> = raw
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if names.is_empty() {
+            return Err(invalid("needs at least one tool name".into()));
+        }
+        if names.len() > SMALL_CATALOG {
+            return Err(invalid("names at most two tools".into()));
+        }
+        let mut offered: Vec<String> = Self::tool_router()
+            .map
+            .keys()
+            .map(|name| name.to_string())
+            .filter(|name| match name.as_str() {
+                "desktop_store" => desktop,
+                "task_context" | "diff_impact" => task_context,
+                "memory" => !no_memory,
+                _ => true,
+            })
+            .collect();
+        offered.sort();
+        for (index, name) in names.iter().enumerate() {
+            if names[..index].contains(name) {
+                return Err(invalid(format!("names `{name}` twice")));
+            }
+            if !offered.contains(name) {
+                return Err(invalid(format!(
+                    "names `{name}`, which this launch does not offer ({})",
+                    offered.join(", ")
+                )));
+            }
+        }
+        Ok(Some(names))
+    }
+}
+
 #[tool_router]
 impl FoundryMcp {
     pub(crate) fn new(state: Arc<Shared>) -> Self {
@@ -287,6 +346,35 @@ impl FoundryMcp {
                         annotations.read_only_hint = Some(true);
                     }
                 }
+            }
+        }
+        if let Some(tools) = &state.tools {
+            let listed = |name: &str| tools.iter().any(|tool| tool == name);
+            let unlisted: Vec<String> = tool_router
+                .map
+                .keys()
+                .filter(|name| !listed(name))
+                .map(|name| name.to_string())
+                .collect();
+            for name in &unlisted {
+                tool_router.remove_route(name);
+            }
+            // The search entry points at `retrieve` only when it is offered.
+            if !listed("retrieve")
+                && let Some(route) = tool_router.map.get_mut("search")
+                && let Some(description) = &route.attr.description
+            {
+                route.attr.description = Some(
+                    description
+                        .replace(" Follow handles with retrieve.", "")
+                        .into(),
+                );
+            }
+            for route in tool_router.map.values_mut() {
+                route.attr.meta = Some(rmcp::model::MetaObject(serde_json::Map::from_iter([(
+                    ALWAYS_LOAD.to_owned(),
+                    serde_json::Value::Bool(true),
+                )])));
             }
         }
         Self {
@@ -2679,11 +2767,23 @@ impl ServerHandler for FoundryMcp {
     }
 
     fn get_info(&self) -> ServerConfig {
+        // A small catalog names only its own tools; the notebook guidance
+        // goes with the notebook tool.
+        let notebook = self.state.experimental_task_context
+            && self
+                .state
+                .tools
+                .as_ref()
+                .is_none_or(|tools| tools.iter().any(|tool| tool == "task_context"));
+        let base = match &self.state.tools {
+            Some(tools) => small_catalog_instructions(tools),
+            None => INIT_INSTRUCTIONS.to_owned(),
+        };
         let instructions = crate::bootstrap::task_aware_instructions(
-            INIT_INSTRUCTIONS.to_owned(),
-            self.state.experimental_task_context && !self.state.memory_read_only,
+            base,
+            notebook && !self.state.memory_read_only,
         );
-        let instructions = if self.state.memory_read_only && self.state.experimental_task_context {
+        let instructions = if self.state.memory_read_only && notebook {
             format!(
                 "{instructions} For work on a native artifact, read the artifact's own instructions (README or schema) and referenced records first. Use its supported actions and workspace terms for the affected objects and destination to express the operator's intent. For a new action, the first notebook call is workspace find_decisions: use workspace_id from status and omit task_id. Verify the current rules there and read relevant receipts in parallel. Local notes alone cannot establish authority. On resume or after compaction, reuse the workspace_id, task_id and copy ids to reopen the current notebook. List or search only when resuming unidentified work. When applying a corrected plan, even on a bare ‘continue’, render the current notebook and refresh relevant signed receipts in parallel with grouped archive_status in that turn before the first write. Check the correction against the returned rule and use only action values the artifact accepts. If the decision is unavailable, say what you could not verify. For an open or conflicting rule, quote it, cite the guard and ask the operator."
             )

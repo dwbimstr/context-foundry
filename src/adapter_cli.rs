@@ -65,6 +65,11 @@ pub enum AdapterCommand {
         /// never touched by disabling.
         #[arg(long = "no-memory")]
         no_memory: bool,
+        /// Serve a small catalog of one or two named tools, for example
+        /// `search,context`, marked for the host to load up front. Every
+        /// other tool is absent.
+        #[arg(long = "tools", value_name = "NAME[,NAME]")]
+        tools: Option<String>,
         /// Serve project memory and notebooks read-only: reads answer and
         /// every memory or notebook write is refused; nothing stored is
         /// touched. Source indexing is unaffected.
@@ -417,6 +422,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             budget,
             reference,
             no_memory,
+            tools,
             memory_read_only,
             semantic_profile,
             policy_config,
@@ -427,6 +433,12 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             knowledge_maintain,
             model_resources,
         } => {
+            let tools = crate::mcp::FoundryMcp::small_catalog(
+                tools.as_deref(),
+                no_memory,
+                experimental_task_context,
+                desktop_restore.is_some(),
+            )?;
             let budget = read_budget(budget.as_deref())?;
             let mut references = Vec::with_capacity(reference.len());
             for raw in &reference {
@@ -444,6 +456,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 references,
                 budget,
                 no_memory,
+                tools,
                 memory_read_only,
                 semantic: semantic_profile
                     .or(decision_semantic_profile)

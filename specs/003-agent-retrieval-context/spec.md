@@ -161,7 +161,9 @@ steps in the connection. See the [desktop quickstart](../../README.md#chatgpt-de
 
 The current default catalog includes `search`, `context`, `retrieve`, `references`,
 `status`, `index` and `memory`. The task flag adds `task_context` and the
-task-aware schema fields. `--no-memory` removes the `memory` tool. The token counts
+task-aware schema fields. `--no-memory` removes the `memory` tool. `--tools` (2026-12-11)
+serves only one or two named tools, marked for the host to load up front, with
+instructions that name only those ([deployment](../../docs/deployment.md#a-small-catalog-at-launch)). The token counts
 and descriptions below record earlier catalog revisions. [Tool definitions](../../src/mcp/tools.rs).
 
 Approved 2026-10-03 for T005; it landed with 001 T004 (committed in `5edf32c`) because
