@@ -93,7 +93,9 @@ Cargo reported 1,455 passed, zero failed and 35 ignored. The pilot gate's runs p
 | `msrv-pilot-check.log` | `195c1c5518e50f16a5a1adfa5ce67babefd7ec6c2446d04d30091d439d763062` |
 
 Native macOS acceptance was not run on this build. The build is not installed on the
-everyday owner, and no pull request is open for it.
+everyday owner. It was merged to `main` on 2026-12-11 as `6d3b030`
+([pull request 91](https://github.com/dwbimstr/context-foundry/pull/91)), whose tree
+is the gated tree plus this receipt.
 
 Review is in-session self-review. The scripts, both binaries and the result files are
 outside Git under `runs/needle-2026-12-09` on the owner's Mac.

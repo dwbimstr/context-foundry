@@ -8,8 +8,9 @@
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
 its doc sentence is in the ten hits for 57 and 49 of 60, up from 31 and 10; lookups by
-name are byte-identical. It is on `experimental/find-described-code`, gated, with no
-pull request and not installed. Parts 2 and 3 of the change wait for the owner.
+name are byte-identical. It has been on `main` since December 11 (merge `6d3b030`,
+[pull request 91](https://github.com/dwbimstr/context-foundry/pull/91)), gated, and is
+not installed on the everyday owner. Parts 2 and 3 of the change wait for the owner.
 [Receipt](validation.md#plain-sentence-search--2026-12-11)
 
 **Needle lookups, December 9.** In a 52,407-source store over the million-file
