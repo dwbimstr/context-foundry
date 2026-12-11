@@ -4,10 +4,10 @@ Owner goal and rules, 2026-12-11 (proposal.md). Each milestone ends with a repor
 
 ## M0. Measure
 
-- [ ] 0.1 Write ten tasks on rust-lang/rust `b940084d` (62,035 tracked files) with answer patterns checked against the checkout, the runner and the checks, and commit them before any run.
-- [ ] 0.2 Index a copy of the checkout with the `main` build and record the time, source count and store size.
-- [ ] 0.3 Run the 20 paired chats (Sonnet, same prompt and settings) and record per-task accuracy, requests, tokens and cost.
-- [ ] 0.4 Run `check.py`; record which checks fail today and what could not be measured. Report M0 and stop.
+- [x] 0.1 Write ten tasks on rust-lang/rust `b940084d` (62,035 tracked files) with answer patterns checked against the checkout, the runner and the checks, and commit them before any run.
+- [x] 0.2 Index a copy of the checkout with the `main` build and record the time, source count and store size.
+- [x] 0.3 Run the 20 paired chats (Sonnet, same prompt and settings) and record per-task accuracy, requests, tokens and cost.
+- [x] 0.4 Run `check.py`; record which checks fail today and what could not be measured. Report M0 and stop. Done: 10 of 10 correct in both arms, cost 1.20 times plain tools, seven of eight checks fail ([receipt](../../../docs/validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)).
 
 ## M1. Fewer tools
 
