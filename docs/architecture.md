@@ -244,6 +244,8 @@ flowchart TD
   changes that catalog. The October v1/v2 size comparisons and their original
   targets are recorded in the [measurement contract](../specs/003-agent-retrieval-context/contracts/adapter-economics.md)
   and [catalog spec](../specs/003-agent-retrieval-context/spec.md#catalog-and-instruction-text).
+  `mcp --tools` serves one or two tools marked for the host to load up front
+  ([deployment](deployment.md#a-small-catalog-at-launch)).
 
 ## Workspace scope and outside references
 

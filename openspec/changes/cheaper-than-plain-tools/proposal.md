@@ -43,4 +43,5 @@ A retrieval change inside a milestone still needs the frozen G2 run and its enab
 
 - New: `scripts/cheaper/tasks.json`, `run.py` and `check.py`. Results, transcripts and stores stay outside Git under `runs/cheaper-2026-12-11`.
 - New capability `plain-tools-comparison`.
-- M1 to M4 will modify `mcp-server` and `cited-retrieval`; those deltas are written when each milestone is planned.
+- M1 modifies `mcp-server`: `foundry mcp --tools NAME[,NAME]` serves a catalog of one or two tools that the host is asked to load up front. The default catalog does not change.
+- M2 to M4 will modify `mcp-server` and `cited-retrieval`; those deltas are written when each milestone is planned.

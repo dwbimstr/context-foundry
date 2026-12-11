@@ -394,6 +394,24 @@ on an eligible title-blind miss. The client checks their meaning and current
 support. A busy or unavailable worker leaves the ordinary clarification path
 available. [Contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision) · [Desktop receipt](validation.md#native-title-blind-decision-recovery-in-chatgpt--2026-11-26).
 
+### A small catalog at launch
+
+`foundry mcp --tools NAME[,NAME]` serves only the one or two tools it names, for
+example `--tools search,context`. Every other tool is absent, and a call to one is
+refused as unknown. The launch exits with status 2, before the store is opened, when
+the list is empty, names more than two tools, names one twice, or names a tool the
+other launch flags do not offer.
+
+Each tool of a small catalog carries `_meta` `anthropic/alwaysLoad: true`. Claude Code
+defers every MCP tool's schema by default and spends one model request loading it
+before the first call; with the mark (Claude Code 2.1.285 or later) it loads the tool
+at session start. The `search,context` catalog is 357 `o200k_base` tokens against 996
+for the default seven tools. The instructions name only the offered tools, and the
+`search` description points at `retrieve` only when `retrieve` is offered. Other
+descriptions are unchanged: `task_context` and `desktop_store` still refer to `status`,
+and `diff_impact` to `index`. The default catalog is unchanged and unmarked.
+`foundry connect` does not write this option.
+
 ### Memory options at launch
 
 `foundry mcp` takes one of two options that limit what its clients can do with
