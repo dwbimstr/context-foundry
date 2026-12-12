@@ -1,5 +1,169 @@
 # Validation
 
+## Certified answers on find — 2026-12-12
+
+One test under [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/tasks.md),
+reopened for it alone (owner, 2026-12-12: "Yes, test idea 1"). **The test fails its pass
+line.** The pass line has two halves: "No false "certified absent" on the planted
+callers, and repeat searches after a certified reply fall by half". The first half
+holds: no card certified a list that missed a planted caller. The second does not: over
+the four tasks whose chat got a certified reply, the searches after the first `find`
+reply went from 5 to 6. The stop line ("A false certified absence can't be fixed by
+narrowing the competence table") was not reached. M3 to M5 stay closed.
+
+**What was built.** `7f88443` adds a `scope:` line after the header of every `find`
+card: the relation, the files searched, and `complete:true` or `complete:false` with the
+first reason. The competence table has one row, `rust`, and it is lexical: every walked
+file that writes the name, whether indexed or read whole because the index left it out.
+It is not compiler references. The card says `complete:false` when a macro body calls
+the name, when a `[<..>]`, `concat_idents!` or `${concat(..)}` group or macro arguments
+side by side can spell it, when an import renames it, when a whole string spells it,
+when a search window fills, when a file could not be read or when a caller is hidden by
+the budget. `search`, `context` and the default catalog are unchanged, so the frozen G2
+set was not run.
+
+**Order of work.** `7fa1a84` committed `plant.py` and `certified_check.py` before the
+build, and both checks failed on the M2 binary: nothing was certified. The Rust fixture
+test was written before the code but was first run after it.
+
+### Planted callers
+
+`plant.py` (SHA-256 `350a82ff…`) wrote 20 callers of nine new functions into a copy of
+the benchmark checkout; the copy indexed to 60,751 sources with 76 files left out.
+`certified_check.py probe` (`ba7399bc…`) asked `find` for each function at the default
+budget, with the release build of `7f88443` (`25bd9b9c…`).
+
+| Site | Target | How the caller reaches it | Cited | Card |
+| --- | --- | --- | --- | --- |
+| 01–04 | `cfprobe_alpha` | written: plain, another crate, closure, test | yes | `complete:true` |
+| 05–08 | `cfprobe_beta` | written inside `assert!`, `vec!`, `println!` and a local macro's call | yes | `complete:true` |
+| 09 | `cfprobe_gamma` | written in a `macro_rules!` body | yes | `complete:false`: the macro's users are not listed |
+| 10 | `cfprobe_gamma` | a user of that macro | no | same card |
+| 11–13 | `cfprobe_delta` | `paste!` `[<cfprobe_ $k>]`, `concat_idents!`, `${concat(..)}` | no | `complete:false`: a macro can build it, at the user's line |
+| 14 | `cfprobe_epsilon` | two macro arguments joined by `[<$a $b>]` | no | `complete:false`: a macro can build it |
+| 15 | `cfprobe_epsilon` | written | yes | same card |
+| 16–17 | `cfprobe_zeta` | `use .. as` and `pub use .. as` | no | `complete:false`: renamed |
+| 18 | `cfprobe_eta` | `#[link_name = ".."]` on another name | no | `complete:false`: named as a symbol |
+| 19 | `cfprobe_eta` | a C file | yes | same card |
+| 20 | `cfprobe_theta` | a Rust file over 2 MiB, which the index leaves out | yes | `complete:true` |
+| none | `cfprobe_iota` | no caller | – | `complete:true`, with an `absent:` line |
+
+Check A passed: 0 false certified absences of 20. Check B passed: the three targets that
+must be certified were, with every caller cited. Twelve of the 20 callers are cited; the
+eight that are not sit on cards that say why.
+
+Three narrowings got there, none of them an edit to the plants or the checks. The first
+build certified nothing, because the planted `[<cfprobe_ $k>]` group can spell any name
+with that prefix; a group that needs a piece from its macro's users now counts only
+where a user writes that piece. The second left `cfprobe_iota` uncertified over a paste
+group in a data file that is not Rust (`src/tools/rust-analyzer/bench_data`); only Rust
+sources are read for groups now. The third passed the probe but answered "too many
+places could build" for 4 of 16 real names, because pieces of a name are common words;
+every joining group in the index is now read once per card instead.
+
+On 20 real names from the benchmark's answers, 13 cards said `complete:true` and 7
+`complete:false` (5 because a whole string spells the name, 2 because a macro can build
+it; debug build before the lint fixes). For each of the 13, every file a whole-word grep
+of the checkout finds is cited on the card, except files that mention the name only in
+comments.
+
+### The ten tasks
+
+As [M2](#one-find-call-beside-plain-tools--2026-12-11): the same ten questions, the M1
+store, `--tools find`, Claude Code 2.1.340, model alias `sonnet`, one chat per task and
+arm, `tasks.json`, `check.py` and `run.py` unchanged (`9d13a819…`, `4266f4e7…`,
+`f1e1537c…`). The study asks for "the 6 M0 tasks"; this repository does not say which
+six, so all ten ran. One run per task.
+
+| Task | Plain $ | Foundry $ | Plain requests | Foundry requests | Certified reply | Searches after the first card, M2 | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| r01 | 0.1316 | 0.1002 | 5 | 3 | yes | 2 | 1 |
+| r02 | 0.1027 | 0.0947 | 3 | 2 | yes | 1 | 0 |
+| r03 | 0.1032 | 0.1100 | 3 | 3 | no | 1 | 1 |
+| r04 | 0.0922 | 0.1022 | 2 | 3 | no | 1 | 1 |
+| r05 | 0.1304 | 0.1796 | 8 | 10 | no | 8 | 11 |
+| r06 | 0.1106 | 0.1104 | 4 | 4 | yes | 0 | 3 |
+| r07 | 0.1013 | 0.1015 | 3 | 3 | no | 1 | 0 |
+| r08 | 0.1147 | 0.1031 | 4 | 3 | no | 2 | 2 |
+| r09 | 0.1053 | 0.1054 | 3 | 3 | yes | 2 | 2 |
+| r10 | 0.1025 | 0.0122 | 4 | 2 | no | 0 | 1 |
+
+Both arms answered all ten correctly. `check.py` reports the same checks as before:
+complete and accuracy pass; M5 cost fails; the M2 stop check, M1 and "one call answers"
+pass; M3 fails (22 Grep, Glob or Bash calls in the Foundry arm); M4 was not measured.
+
+**The cost total is not a result.** `check.py` prints 0.93 ($1.0194 against $1.0944).
+The warm-up I added used task `r10`, so the Foundry arm's `r10` chat repeated the
+warm-up's two requests exactly and was read from the cache ($0.0122, no cache write);
+the plain arm's `r10` took a different path and was not. Without `r10` the Foundry arm
+cost $1.0072 against $0.9919, 1.02 times plain tools. That is the M2 finding again: the
+same cost within what one run per task can show. A warm-up must not be a benchmark task.
+
+**Why the searches did not fall.** `certified_check.py searches` counts 5 before and 6
+now over `r01`, `r02`, `r06` and `r09`. Only `r02` had repeated the card's own search in
+M2, and with the certified card it stopped (1 to 0). The other searches after a
+certified reply looked for things the card does not hold: the error code a function
+emits, the body of a pass and its test directive, an ownership line for a path, a
+second function. A statement about callers cannot remove them. In `r10` the scope line
+added a search: it named the file where a string spells the name, and the model went to
+read it. Before the test I had told the owner the study's reading "fits the
+transcripts"; the M2 transcripts did not support that, and this run confirms it.
+
+### Not measured, and known holes
+
+- One run per task. A difference of one search in four tasks is inside the noise.
+- The chats with five questions were not rerun.
+- The row does not see: names a proc macro or build script generates; pieces handed
+  through a second macro, or to a group with no literal piece unless they sit side by
+  side; strings joined into a symbol; C's `##`; a non-Rust file pulled in with
+  `include!`; files the walk ignores; files with a NUL byte in their first 8 KiB; files
+  left out of the index after the last complete scan.
+- Names in comments are not callers. Test directives such as `//@ test-mir-pass:` are
+  comments, so a pass can be certified with `tests:0` while tests run it.
+- A whole string that spells the name makes the card `complete:false` even when it is a
+  lint or message name, which is why 5 of 20 real names were not certified.
+- A header can read `candidates:full` (the word search's window) beside `complete:true`
+  (the caller search's window).
+- Cost per card: about 0.05 s against 0.01 s on the M2 build for ten warm cards (release
+  builds), and about 135 more bytes. Ten or eleven unindexed files are read on each call.
+
+### Gates
+
+`scripts/gates.sh . runs/certified-2026-12-12/gates-c1` on `7f88443`, clean tree, Apple
+M5 Max; rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0 toolchain for the
+`msrv` gates.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,464 passed, zero failed and 35 ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `2c678e9bb071b46a8ce1323ae116f225cf8dcbba6a0d22e5324f20a317611309` |
+| `test.log` | `370c6a0f70c45288e9c2b01871bd57555728c75922e8fa83ac4c71ef6193b33c` |
+| `pilot-clippy.log` | `3ccda1ff53f8cb4de0eb97fe4aef3ac0f44dced2239acb143f5c182b49abfe91` |
+| `pilot-test.log` | `43dfeb85c5fa60289c415161fc37517162e8353a40eda1cb36cb71676a3c24ae` |
+| `msrv-check.log` | `847299a095a0e7586b92b4e8db5116e796232796c12aed4177a85f32a3f46041` |
+| `msrv-clippy.log` | `e9990f633005cb92e8711da4516facb80a7cdc2082f0f6de4321f5b124296cd0` |
+| `msrv-pilot-check.log` | `d925338cc4e00bacae70c44f01079580b9aed674666d37f07d114843ad632ae2` |
+
+Native macOS acceptance was not run on this build. `7fa1a84` and `7f88443` are local
+commits on `experimental/cheaper-than-plain-tools`; nothing of this test is pushed,
+merged or installed. The planted copy, its store, the cards, the binaries, the results
+and the transcripts are outside Git under `runs/certified-2026-12-12` on the owner's Mac
+(`c1/results.json` SHA-256 `fa3f6f1d…`, `probe-c5.txt` `9760cac4…`, `planted.json`
+`cfb10907…`). Review is in-session self-review.
+
 ## One find call beside plain tools — 2026-12-11
 
 M2 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md).

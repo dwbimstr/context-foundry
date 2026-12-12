@@ -32,8 +32,17 @@ closed the cost program on 2026-12-11 ("Yes, close it").** M3 to M5 and the repo
 the cached prefix will not be built under it. `--tools` and `find` stay on the local
 branch `experimental/cheaper-than-plain-tools`, unmerged; `find` has three open faults
 listed in the receipt and no measured saving, so do not merge it on a cost claim.
-Nothing of this program is pushed, merged or installed. Push, merge, deletion and new
-tools need the owner's word.
+Push, merge, deletion and new tools need the owner's word. **Reopened for one test on
+2026-12-12 (owner, "Yes, test idea 1"): certified answers.** Every `find` card now says
+whether its caller list is complete, from one lexical competence row for Rust. On 20
+callers planted in rust-lang/rust no card certified a list that missed one, and the
+three plain targets were certified. The second half of the pass line failed: the
+searches after a certified reply went from 5 to 6 over four tasks, because those
+searches look for things a caller list does not hold. The Foundry arm again cost about
+the same as plain tools (1.02 times without the one task a warm-up had cached). M3 to M5
+stay closed, and the study's other two ideas are not started
+([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch is pushed
+up to `a847cd3`; the test's commits are local.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by

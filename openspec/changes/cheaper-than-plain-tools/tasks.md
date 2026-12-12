@@ -61,12 +61,14 @@ Choices I made without an owner answer: the first competence row is lexical (eve
 
 Found before the build, from the M2 transcripts: of the 16 searches that followed a `find` card in the ten single-question chats, one repeated the card's own search (`r02`). The others looked for something the card did not hold: a described function's link to its error code, a rule asked for in words, a second name after a `busy` refusal.
 
-- [ ] C.1 Write `plant.py` (20 planted callers of nine planted functions, and where each is) and `certified_check.py`; commit both before the build.
-- [ ] C.2 Plant a copy of the checkout, index it with the M2 build and run the checks: they fail today.
-- [ ] C.3 Failing test, then the build: the scope line on every card, `complete:true` only where the Rust row says Foundry would have seen a caller, and the reason otherwise.
-- [ ] C.4 Run the probe on the planted copy. Narrow the table for each false certified absence, or stop on the stop line.
-- [ ] C.5 Run the ten tasks in both arms with the new build and apply `check.py` unchanged and `certified_check.py`.
-- [ ] C.6 Gates, receipt with per-task and per-caller rows, report and stop.
+- [x] C.1 Write `plant.py` (20 planted callers of nine planted functions, and where each is) and `certified_check.py`; commit both before the build.
+- [x] C.2 Plant a copy of the checkout, index it with the M2 build and run the checks: they fail today.
+- [x] C.3 Failing test, then the build: the scope line on every card, `complete:true` only where the Rust row says Foundry would have seen a caller, and the reason otherwise.
+- [x] C.4 Run the probe on the planted copy. Narrow the table for each false certified absence, or stop on the stop line.
+- [x] C.5 Run the ten tasks in both arms with the new build and apply `check.py` unchanged and `certified_check.py`.
+- [x] C.6 Gates, receipt with per-task and per-caller rows, report and stop.
+
+Result, 2026-12-12: **the pass line is not met.** No planted caller was falsely certified absent (0 of 20), and the three targets that had to be certified were. Repeat searches after a certified reply did not fall by half: 5 before and 6 now over the four tasks with a certified reply. The stop line was not reached. Both arms answered all ten tasks; without the task the warm-up had cached, the Foundry arm cost 1.02 times plain tools ([receipt](../../../docs/validation.md#certified-answers-on-find--2026-12-12)). The scope line is committed locally in `7f88443` and is not pushed, merged or installed.
 
 ## M3. Replace grep
 
