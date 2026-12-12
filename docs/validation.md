@@ -1,5 +1,161 @@
 # Validation
 
+## A small catalog loaded up front — 2026-12-11
+
+M1 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md).
+With `foundry mcp --tools search,context`, Claude Code with the Foundry server answered
+the same ten rust-lang/rust questions correctly, as did Claude Code with plain tools, and
+cost **0.99 times** as much: $1.0589 against $1.0712. It made 32 model requests against
+38; in [M0](#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11) it made
+52. A 1% difference is not a result: single tasks range from 0.90 to 1.05 and each cell is
+one run. M1 removed the Foundry arm's extra cost. It did not make Foundry cheaper.
+
+**What was built.** `05a64da` adds `--tools NAME[,NAME]`
+([deployment](deployment.md#a-small-catalog-at-launch)). Claude Code defers every MCP
+tool's schema by default, however few a server offers, so in M0 each chat spent one model
+request loading Foundry's tools. A tool marked `anthropic/alwaysLoad` is loaded at session
+start instead. `tools/list` for `search,context` is 357 `o200k_base` tokens against 996
+for the default seven. A chat's first request is about 33,220 tokens with the two tools
+and about 32,460 without, so they add about 770 tokens. Deferred, the seven added about
+290; a probe that loaded all seven up front added about 1,960.
+
+**Setup.** As M0, with these differences. The binary is the release build of `05a64da`
+(SHA-256 `91c932d5…`). That commit also holds the capitalized-word rule and the Go
+receiver qualifier ([receipt](#capitalized-words-and-go-receivers--2026-12-11)), whose
+search index format is 10, so the run used a copy of the M0 store repaired once with
+`repair-index` (45 seconds). The runner passed `--tools search,context` to the server.
+The tasks, checks and runner are the files committed in `1bbe636`, unchanged
+(`tasks.json` SHA-256 `9d13a819…`, `check.py` `4266f4e7…`, `run.py` `f1e1537c…`).
+Claude Code 2.1.340, model `claude-sonnet-5-5`.
+
+Each cell is plain / Foundry.
+
+| Task | Ran first | Correct | Model requests | Input tokens, all kinds | Of which cache writes | Output tokens | Cost, $ | Foundry ÷ plain | Cost after the first request, $ |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `r01` described code and its callers | plain | yes / yes | 4 / 3 | 133,172 / 102,269 | 22,950 / 23,111 | 1,307 / 1,031 | 0.1159 / 0.1107 | 0.95 | 0.0293 / 0.0233 |
+| `r02` named code, its callers and its test | Foundry | yes / yes | 4 / 2 | 133,887 / 67,973 | 21,502 / 21,237 | 1,169 / 831 | 0.1090 / 0.0979 | 0.90 | 0.0296 / 0.0178 |
+| `r03` governing rule: owners | plain | yes / yes | 5 / 3 | 166,050 / 103,108 | 20,954 / 22,662 | 1,278 / 908 | 0.1111 / 0.1078 | 0.97 | 0.0317 / 0.0276 |
+| `r04` named lint and its code | Foundry | yes / yes | 3 / 3 | 99,220 / 103,723 | 20,755 / 21,995 | 933 / 705 | 0.1002 / 0.1032 | 1.03 | 0.0209 / 0.0231 |
+| `r05` governing rule: style check | plain | yes / yes | 5 / 4 | 166,253 / 139,119 | 21,662 / 22,507 | 1,224 / 1,304 | 0.1134 / 0.1147 | 1.01 | 0.0340 / 0.0346 |
+| `r06` described code and its test | Foundry | yes / yes | 3 / 3 | 99,010 / 102,253 | 20,591 / 21,968 | 977 / 698 | 0.1000 / 0.1029 | 1.03 | 0.0206 / 0.0227 |
+| `r07` described code on one platform | plain | yes / yes | 3 / 4 | 100,350 / 137,247 | 22,015 / 21,924 | 777 / 919 | 0.1037 / 0.1084 | 1.05 | 0.0243 / 0.0283 |
+| `r08` named lint, its code and its test | Foundry | yes / yes | 4 / 4 | 136,429 / 139,459 | 22,606 / 22,404 | 940 / 645 | 0.1112 / 0.1078 | 0.97 | 0.0319 / 0.0276 |
+| `r09` described code, its entry point and its governing rule | plain | yes / yes | 3 / 3 | 100,067 / 103,952 | 21,374 / 22,377 | 1,167 / 1,084 | 0.1050 / 0.1085 | 1.03 | 0.0257 / 0.0283 |
+| `r10` named code and its dispatcher | Foundry | yes / yes | 4 / 3 | 131,605 / 100,554 | 20,450 / 20,299 | 876 / 772 | 0.1017 / 0.0970 | 0.95 | 0.0224 / 0.0168 |
+| **All ten** | 5 / 5 | 10 / 10 | 38 / 32 | 1,266,043 / 1,099,657 | 214,859 / 220,484 | 10,648 / 8,897 | 1.0712 / 1.0589 | 0.99 | 0.2705 / 0.2501 |
+
+**What the Foundry arm did.** No chat made a tool-loading call (all ten did in M0), and
+the host listed exactly two Foundry tools in every chat. Seven chats called `search`
+first, eight searches in all; `r03`, `r06` and `r10` never called Foundry. No chat called
+`context`. Beside the searches the arm made 17 Grep, 5 Bash, 1 Glob and 1 Read call,
+against 19 Grep, 10 Bash, 2 Glob and 4 Read in the plain arm. Foundry still runs beside
+grep, not in place of it (M3), and an answer still takes several calls (M2).
+
+**Where the cost is.** The cost the host reports equals list prices applied to its token
+counts in all 40 chats of M0 and M1: $2 per million input tokens, $4 per million written
+to the one-hour cache, $0.10 per million read from it and $10 per million output. Cache
+writes are 80% of the plain arm's cost and 83% of the Foundry arm's. Nearly all of them
+happen in a chat's first request, before any tool runs: about 32,500 tokens of host
+prompt, of which about 20,000 are written. That request costs $0.080 per chat in the
+plain arm and $0.081 in the Foundry arm, 75% and 76% of all cost. After it the Foundry
+arm cost $0.2501 against $0.2705 (0.92); in M0, $0.4379 against $0.2969 (1.47).
+
+**Two consequences.**
+
+- The M5 cost check cannot pass on single-question chats. A Foundry arm that spent
+  nothing after its first request would cost $0.8088, which is 0.755 times the plain
+  arm's $1.0712. The first request is the host's; Foundry adds about 770 tokens to it.
+  The check is unchanged. Whether the benchmark should put several questions in one
+  chat, where the first request is paid once, is the owner's decision. M4 needs long
+  chats in any case.
+- Dollar totals of M0 and M1 are not directly comparable. In M0 the chat that ran second
+  in a pair read about 10,100 tokens that its partner had just written, worth about
+  $0.04 a pair: the two had the same prompt and, because the Foundry catalog was
+  deferred, the same tools up front. In M1 the arms' up-front tools differ, and no chat
+  shared more than the host's static prompt with its partner. A probe confirmed the
+  mechanism. The plain `r02` chat cost $0.1314. An identical repeat cost $0.0266, with
+  its whole first request read from the cache. The deferred seven-tool catalog, run
+  right after them, wrote 11,534 tokens in its first request where a cold chat writes
+  about 21,400. This is why the unchanged plain arm cost $1.0712 here and $0.9365 in M0.
+  Each M0 arm got the discount five times; without it M0's ratio would have been about
+  1.15 (an estimate from its first requests, not a run).
+
+**The checks.**
+
+```text
+PASS complete: every task ran in both arms
+PASS accuracy: Foundry correct >= plain tools correct
+FAIL M5 cost: Foundry total cost <= 0.7x plain tools
+PASS M2 stop check: Foundry total cost < 1.0x plain tools
+PASS M1 fewer tools: the Foundry server offers at most 2 tools (offers 2)
+PASS M2 one call answers: median model requests per Foundry task <= 3 (is 3.0)
+FAIL M3 replaces grep: no Grep, Glob or Bash call in the Foundry arm (made 23)
+FAIL M4 no context fatigue: late-session and post-compaction accuracy >= fresh-session accuracy (fatigue.json)
+     (M4 was not measured: no fatigue.json)
+```
+
+The stop check passes by 1%, which one run per cell cannot tell from 1.0. The
+request-count check passes before M2's work: it counts requests, and no chat answered
+from a single Foundry call.
+
+**What this does not show.**
+
+- Accuracy is at the ceiling in both arms, as in M0. The tasks are read-only questions.
+- One run per task and arm. Run-to-run variation was not measured.
+- The change is not isolated from the capitalized-word rule and the Go receiver
+  qualifier in the same binary. No task is about Go code, and the capitalized-word rule
+  only changes sentence searches. The ten tasks were not rerun with this binary and the
+  default catalog.
+- Only Claude Code 2.1.340 was measured. Whether another host honors the mark, or
+  defers tool schemas at all, was not tested.
+- No installed owner uses `--tools`, and `foundry connect` does not write it. The
+  everyday owner still runs `9caf988` with the default catalog.
+- Cost is the host's figure at list prices on a subscription login, not an invoice.
+  Indexing (120 seconds) and the repair (45 seconds) are not in any task's cost.
+- Late-session and post-compaction quality (M4) was not measured. One repository.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `05a64da`, which holds the change, its
+test and its documents without this receipt; Rust 1.97.1 (Homebrew) and actual Rust
+1.90.0 for the MSRV gates. An earlier run on the same commit was cut off in its test
+stage when the session ended and is not counted; this run was started detached and ran
+to the end.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,458 passed, zero failed and 35 ignored. The pilot gate's main run
+passed 133 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `3bb679965f0a12982e07be2b1c71ba457c15ceb768859fabb10911106022ba16` |
+| `test.log` | `5706676f00e2e4ea62ee177bac44a481026913c4c58550ac7c4148f0f9bbbc56` |
+| `pilot-clippy.log` | `a01d39cae3e7b688d2fffa117d6be9f5799aef341490f6b185933c737bb743cb` |
+| `pilot-test.log` | `f59d9526819c182ac86a7b5d351f54fee454dca6d25ba3235a047affece5c847` |
+| `msrv-check.log` | `ffdfcb188c90ebff87c23a7e318489b08a578ea02a410b32a3d72cc7bdcca873` |
+| `msrv-clippy.log` | `39b6e8888bdab5b3d765d722ce736ed28e882157dfa82e05f0250087d68fc558` |
+| `msrv-pilot-check.log` | `108c63d93ff114a9df71f08310ab25b7cb849b4669f9d4956f951b2aec4a11b9` |
+
+Native macOS acceptance was not run on this build. The change is committed on
+`experimental/cheaper-than-plain-tools` and is not pushed, merged or installed.
+
+The Mac restarted during the work. The everyday owner was started again with its
+unchanged launcher at `9caf988`, and its 20 comparison reads matched those recorded at
+the [install](#everyday-rollout-of-plain-sentence-search--2026-12-11).
+
+Results, transcripts, probes and the store copy are outside Git under
+`runs/cheaper-2026-12-11` on the owner's Mac (`m1/results.json` SHA-256 `11586b64…`).
+Review is in-session self-review.
+
 ## Foundry beside plain tools on a 60,739-source repository — 2026-12-11
 
 M0 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md)

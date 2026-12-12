@@ -26,7 +26,7 @@ Evidence: src/mcp/tools.rs `FoundryMcp::small_catalog` · tests/mcp.rs::a_small_
 ### Requirement: A small catalog asks the host to load it up front
 Each tool of a `--tools` catalog SHALL carry `_meta` with `anthropic/alwaysLoad` set to `true`. No tool of a catalog launched without `--tools` SHALL carry `_meta`.
 
-Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::a_small_catalog_offers_only_the_named_tools_loaded_up_front
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::a_small_catalog_offers_only_the_named_tools_loaded_up_front · docs/validation.md `A small catalog loaded up front` (ten chats, no tool-loading call)
 
 #### Scenario: A host that defers tool schemas
 - **WHEN** Claude Code 2.1.340 starts a chat against a server launched with `--tools search,context`

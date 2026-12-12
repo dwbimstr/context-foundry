@@ -15,10 +15,12 @@ Owner, 2026-12-11: "Yes, start M1".
 
 Finding before the design: Claude Code defers every MCP tool's schema by default, however few the server offers, so each chat spends one model request loading Foundry's tools before its first call. A probe with the host's own always-load option removed that request (3 requests instead of 4 on `r02`) and put all seven schemas, about 1,700 tokens, into every request. A catalog of one or two tools can be loaded up front for a fraction of that.
 
-- [ ] 1.1 Failing test: `--tools search,context` lists exactly those two tools, each marked to load up front, with instructions that name no other tool; the default catalog carries no mark; three names, a repeated name and a name another flag removed refuse startup.
-- [ ] 1.2 Add `--tools` to `foundry mcp`: validate before the store opens, remove every other route, mark the rest, and build the instructions from the offered tools.
-- [ ] 1.3 Rerun the ten paired tasks with `--tools search,context` and run `check.py`. The M1 check (at most 2 tools) should pass; report every other check as it falls.
-- [ ] 1.4 Gates, receipt with per-task numbers, report M1 and stop.
+- [x] 1.1 Failing test: `--tools search,context` lists exactly those two tools, each marked to load up front, with instructions that name no other tool; the default catalog carries no mark; three names, a repeated name and a name another flag removed refuse startup.
+- [x] 1.2 Add `--tools` to `foundry mcp`: validate before the store opens, remove every other route, mark the rest, and build the instructions from the offered tools.
+- [x] 1.3 Rerun the ten paired tasks with `--tools search,context` and run `check.py`. The M1 check (at most 2 tools) should pass; report every other check as it falls. Done: 10 of 10 correct in both arms, cost 0.99 times plain tools, 32 requests against 38; five checks pass and the M5 cost, M3 and M4 checks fail.
+- [x] 1.4 Gates, receipt with per-task numbers, report M1 and stop ([receipt](../../../docs/validation.md#a-small-catalog-loaded-up-front--2026-12-11)).
+
+Found in M1, for the owner: the host's first request is 75% of a single-question chat's cost, so the M5 cost check (0.7 times) cannot pass on single-question chats whatever M2 to M4 do. The check is unchanged.
 
 Not in M1: `foundry connect` does not write the flag into a host configuration, and no installed owner uses it.
 

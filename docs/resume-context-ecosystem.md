@@ -11,9 +11,18 @@ milestones that each stop for a report
 ([plan](../openspec/changes/cheaper-than-plain-tools/proposal.md)). M0 is measured: on
 ten questions about rust-lang/rust (60,739 sources) both arms answered all ten, and the
 Foundry arm cost 1.20 times plain tools with 52 model requests against 38, because it
-ran one Foundry search and then carried on with grep. M1 waits for the owner. Push,
-merge, deletion and new tools need the owner's word.
-[Receipt](validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)
+ran one Foundry search and then carried on with grep
+([receipt](validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)).
+M1 is built and measured (owner, "Yes, start M1"): `foundry mcp --tools search,context`
+serves two tools that the host loads up front, which removed the tool-loading request
+from every chat. Both arms again answered all ten; the Foundry arm cost 0.99 times plain
+tools with 32 requests against 38, a difference one run per task cannot tell from 1.0.
+Three quarters of each chat's cost is the host's first request, so the 0.7 target cannot
+be met on single-question chats; whether the benchmark should hold several questions per
+chat is open with the owner
+([receipt](validation.md#a-small-catalog-loaded-up-front--2026-12-11)). M2 waits for the
+owner. Nothing of this program is pushed, merged or installed. Push, merge, deletion
+and new tools need the owner's word.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
