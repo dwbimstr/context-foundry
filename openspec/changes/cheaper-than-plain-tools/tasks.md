@@ -70,6 +70,8 @@ Found before the build, from the M2 transcripts: of the 16 searches that followe
 
 Result, 2026-12-12: **the pass line is not met.** No planted caller was falsely certified absent (0 of 20), and the three targets that had to be certified were. Repeat searches after a certified reply did not fall by half: 5 before and 6 now over the four tasks with a certified reply. The stop line was not reached. Both arms answered all ten tasks; without the task the warm-up had cached, the Foundry arm cost 1.02 times plain tools ([receipt](../../../docs/validation.md#certified-answers-on-find--2026-12-12)). The scope line is in `7f88443`, pushed on the branch (owner, 2026-12-12, "Yes, push") and not merged or installed.
 
+Parts of the study's idea 1 that this test did not build, and that are not planned: a third answer that names the grep to run when the table has no row; the five-line reply shape; up to 8 questions in one `find` call; a competence row from compiler references in place of the lexical one.
+
 ## M3. Replace grep
 
 Closed, not built. It was: plan and build Foundry as the search path; rerun; report and stop.

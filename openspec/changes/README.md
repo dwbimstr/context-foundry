@@ -32,6 +32,8 @@ A twelfth change, [install-rule-continuity-batch](install-rule-continuity-batch/
 
 Two more were added on 2026-12-09 after the million-file run: [find-described-code](find-described-code/proposal.md) and [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md). Neither is ranked or built; the [section below](#milestone-2026-12-09-find-it-in-a-million-file-checkout) places them.
 
+Three more exist on the branch `experimental/cheaper-than-plain-tools` only: [cheaper-than-plain-tools](cheaper-than-plain-tools/proposal.md) (2026-12-11; measured to its stop check, then closed), and [rules-check-themselves](rules-check-themselves/proposal.md) and [priced-place-map](priced-place-map/proposal.md) (2026-12-12; proposed, not built, each waiting for the owner's go). The [section below](#milestone-2026-12-12-the-endpoint-study-and-the-novelty-study) places them.
+
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
   touch every host's read path or the measurement every later claim needs.
@@ -166,6 +168,76 @@ Order: decision-lookup-leads-to-code step 1 first, because it costs one rerun an
 whether a saved link alone fixes the task that prompted this. find-described-code part 1
 next: it is the largest measured gap and touches `search` only. Parts 2 and 3 and the
 caller list follow their gates.
+
+## Milestone, 2026-12-12: the endpoint study and the novelty study
+
+The owner pasted two documents on 2026-12-12: the endpoint study ("where it stands and
+where to stop", 2026-12-11, read from `main` at `9caf988`) and the full record of the
+novelty study ("three ideas that would make it new", 2026-12-11). Both were written
+before the cost program was measured and closed. Every evolution in them has a place
+below. Nothing in this section is a go: the novelty study's own rule is that none of its
+ideas starts, no place-map test runs and nothing on its cut list is removed until the
+owner says so.
+
+### The endpoint study
+
+| Evolution | Owning change | State on 2026-12-12 | Left to do |
+|---|---|---|---|
+| M0: freeze the benchmark and measure the cost ratio on a store of 50,000 or more files | [cheaper-than-plain-tools](cheaper-than-plain-tools/tasks.md) M0 | Measured 2026-12-11 on rust-lang/rust (60,739 sources), ten tasks, one run each: 1.20 times plain tools ([receipt](../../docs/validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)). The study asked for 6 tasks on the 52,407-source store | Nothing |
+| M0: a per-request cost ledger | The same change | Not built. The runner records tokens and cost per chat, and the receipts price a chat's first request apart | Unplanned |
+| M1: one or two tools, a small catalog that stays byte-stable | The same change, M1 | Built on the branch as `--tools`; 0.99 times ([receipt](../../docs/validation.md#a-small-catalog-loaded-up-front--2026-12-11)). Not merged | Owner choice 5 |
+| M2: one call returns the code, its callers, its tests and its rule; unsure results come back as a short list | The same change, M2 | Built on the branch as `find`; 1.05 times on single-question chats ([receipt](../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)). Not merged | Owner choice 5 |
+| M2: rules carry links to their code | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Proposed, 0 of 7 tasks done. `find` shows a `gov:` line only for a rule that is already linked | Its step 1 is one rerun with no product code |
+| M2: plain-sentence search parts 2 and 3 | [find-described-code](find-described-code/proposal.md) | Merged ([receipt](../../docs/validation.md#capitalized-words-and-go-receivers--2026-12-11)) and running on the everyday owner | Nothing |
+| The stop-or-continue point after M2 | cheaper-than-plain-tools | Reached and failed. Owner, 2026-12-11: "Yes, close it" | Nothing |
+| On a failed stop check, "position Foundry as the decision-memory layer, sold on correctness after corrections, not on price" | No change: wording in `README.md` and `docs/roadmap.md` | Not done | Owner choice 3 |
+| M3 replace grep, M4 no context fatigue, M5 the full benchmark (three repositories, 30 tasks, 60 pairs, late-session probes) | cheaper-than-plain-tools M3 to M5 | Closed, not built. One repository and ten tasks are frozen | Only if the owner reopens the program |
+| The paused list (gateway, owned learning, generated briefs, local judges, decision cards, outcome recording, the full million-file index) | No change | No decision recorded. Nothing on the list has been worked on since | Owner choice 4 covers the same items |
+| The accuracy and fatigue margins | cheaper-than-plain-tools | Not confirmed. They only matter if M5 runs | With a reopening |
+| Stable release after signed semantic search, or after M5 | No change | The 2026-11-06 decision stands | Owner choice 7 |
+
+### The novelty study
+
+| Evolution | Owning change | State on 2026-12-12 | Left to do |
+|---|---|---|---|
+| Idea 1: a scope line on every reply, a competence table, certified absence only where planted probes pass | cheaper-than-plain-tools [section C](cheaper-than-plain-tools/tasks.md) | Built on the branch and tested once (owner, 2026-12-12: "Yes, test idea 1"). No false certified absence on 20 planted callers. Searches after a certified reply did not fall, so the pass line failed ([receipt](../../docs/validation.md#certified-answers-on-find--2026-12-12)) | Owner choice 5 |
+| Idea 1: a third answer, "outside competence", that names the grep to run | The same section | Partly: an unsupported language reads `complete:false` with the reason. No grep is named | Unplanned; follows choice 5 |
+| Idea 1: a five-line reply shape; up to 8 questions in one `find` call; a competence row from compiler references | No change | Not built. The one row is lexical | Unplanned |
+| Idea 2: a rule is one line with anchors, a check and a separate rationale; it is served without a recheck until an anchor changes | [rules-check-themselves](rules-check-themselves/proposal.md), over the installed [rule-code-links](../specs/rule-code-links/spec.md) | Anchors, fresh and stale links, no advice from a stale rule and explicit re-confirmation are installed. A stored check and the study's test are proposed, not built | Owner choice 1 |
+| Idea 2: a rule with no anchor is not served | rules-check-themselves, as an owner choice | Today an unlinked decision is quoted | Owner choice 1 |
+| Idea 2: promotion only after the check passes and independent sources agree; never automatic | rules-check-themselves, and the installed guard "Nothing re-confirms a link automatically" | The guard holds. Promotion by check is not built | With the change |
+| Idea 2: one record shared with Gapline | rules-check-themselves, as an owner choice | Not decidable here: it waits for the Gapline study | Owner choice 8 |
+| Idea 3: a byte-stable map of 20 to 40 places in the cached prefix, built from git co-change and finished tasks, each place priced | [priced-place-map](priced-place-map/proposal.md) | Proposed, not built. Nothing reads git history today. The preregistration is unsigned | Owner choice 2 |
+| Foundry advises and never decides; two model-visible tools; capabilities earned by probes | Installed guards, and `--tools` on the branch | Holds for rules. The two-tool surface exists only on the branch. The planted-caller probe is the one capability probe | Nothing new |
+| The cut list: owned learning, generated knowledge, the model gateway, local judges and decision cards, all tools but two, rule rationale in replies, notebook rereads, the full million-file index, leftover Laya references | No change | Nothing removed. Of these, `src/learning` is about 9,400 lines, `src/gateway` 4,200 and `src/knowledge` 3,500 | Owner choice 4 |
+| What other projects can share (a cache-priced cost ledger, prefix-stability rules, a small search worker, a place-predicting model, a factory's task trails) | The ledger: cheaper-than-plain-tools M0. The stability rules: priced-place-map. The rest: no change | Not built | Unplanned |
+| First-week tests | Days 1 and 2: section C, run. Days 3 and 4: rules-check-themselves group 1. Day 5 on: priced-place-map group 1 | One run, two waiting | Owner choices 1 and 2 |
+
+### Where the documents were behind
+
+Checked against the repository on 2026-12-12.
+
+- Plain-sentence search and its parts 2 and 3 are merged and run on the everyday owner. Both documents say they are not installed.
+- M0 to M2 are measured and the program is closed. Both documents plan them.
+- The endpoint study says the hook that brings a pinned task back after a compaction is in nobody's settings, and the handoff's 2026-12-08 paragraph still says so. A project-local Claude hook has been installed since 2026-12-09, and on 2026-12-12 the desktop-app session that wrote this section received a pinned task from it after a compaction and again after a resume. That is one session's observation, not a receipt.
+- The novelty study expects a certified reply to halve repeat searches. In the M2 chats one search in sixteen repeated a card's own search; the rest looked for something a caller list does not hold.
+- Still true: `codex/million-file-workflow` is a local branch with no pull request, and nothing mines git co-change.
+
+### Choices that are the owner's
+
+| # | Choice | Recommended here | Why |
+|---|---|---|---|
+| 1 | Start the test of idea 2 ([rules-check-themselves](rules-check-themselves/tasks.md) group 1)? | Yes | No product code, no paid model runs, and it measures what is already installed. It is also the half of the product the endpoint study says to lead with after a failed stop check |
+| 2 | Start the map experiment of idea 3 ([priced-place-map](priced-place-map/tasks.md) group 1)? | Not now | It reopens closed cost work after three measurements near 1.0 and one failed test, and its preregistration is unsigned |
+| 3 | Reword `README.md` and `docs/roadmap.md` to lead with decision memory, not price? | Yes | The endpoint study's own rule for a failed stop check. Documents only |
+| 4 | Remove the cut list's code, or keep it switched off? | Keep it switched off | Removal is one-way and touches active specs 010 and 013; take one item at a time, each on the owner's word |
+| 5 | Merge `--tools`, `find` and the scope line to `main` as opt-in, or leave them on the branch? | Leave them | No measured saving, three open faults in `find`, and the scope line's known holes |
+| 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? | Yes, with choice 1 | One rerun, no product code, and it answers whether a link alone leads to the code |
+| 7 | Stable release after signed semantic search, or on another gate? | No change | The 2026-11-06 decision stands; M5 will not run |
+| 8 | One expected-behavior record shared with Gapline, and who owns its format? | Wait | It needs the Gapline study |
+
+Order, if the owner says go: choice 1 and choice 6 first, each a measurement on what is
+installed; choice 3 beside them; choice 2 last and only with a signed preregistration.
 
 ## Conflicts and dependencies found
 
