@@ -42,6 +42,32 @@ Design: a new tool, `find`, offered only when `--tools` names it. One call retur
 
 Stopped after M2: the stop check failed, so the report says that "cheaper" is not reachable with this design. Owner, 2026-12-11: "Yes, close it". The cost program is closed; M3 to M5 below were not started and will not be built under this change. `--tools` and `find` stay on the local branch, unmerged. Three faults in the cards are open and listed in the receipt: a query of several words gets the definition of whichever word names one, a second `find` in the same request is refused as `busy`, and a rule asked for in words gets hits only.
 
+## C. Certified answers (one test)
+
+Owner, 2026-12-12: "Yes, test idea 1". The program is reopened for this test only; M3 to M5 stay closed. The test is the first row of the novelty study's first week: add a scope line and a Rust competence table to the existing `find`, plant 20 callers in rust-lang/rust with some behind macros, then run the tasks in both arms.
+
+Pass and stop lines, fixed before any change (study, 2026-12-11):
+
+- Pass: no false "certified absent" on the planted callers, and repeat searches after a certified reply fall by half.
+- Stop: a false certified absence that narrowing the competence table cannot fix.
+
+How each line is measured (`scripts/cheaper/certified_check.py`, committed before the build):
+
+- A planted caller is a false certified absence when its target's card says `complete:true` and does not cite the caller's line.
+- A second probe check keeps the first from passing by never certifying: the two targets whose callers all write the name, and the target with no caller, must be certified with every caller cited.
+- Repeat searches are the Grep, Glob, Bash and `find` calls a Foundry chat makes after its first `find` reply. They are summed over the tasks whose new chat got a certified reply and compared with the same tasks in the M2 single-question run.
+
+Choices I made without an owner answer: the first competence row is lexical (every walked file is searched for the name as written), not compiler references; the study's "6 M0 tasks" are not identified in this repository, so all ten run; both arms get one warm-up chat first so that neither starts with a cold cache.
+
+Found before the build, from the M2 transcripts: of the 16 searches that followed a `find` card in the ten single-question chats, one repeated the card's own search (`r02`). The others looked for something the card did not hold: a described function's link to its error code, a rule asked for in words, a second name after a `busy` refusal.
+
+- [ ] C.1 Write `plant.py` (20 planted callers of nine planted functions, and where each is) and `certified_check.py`; commit both before the build.
+- [ ] C.2 Plant a copy of the checkout, index it with the M2 build and run the checks: they fail today.
+- [ ] C.3 Failing test, then the build: the scope line on every card, `complete:true` only where the Rust row says Foundry would have seen a caller, and the reason otherwise.
+- [ ] C.4 Run the probe on the planted copy. Narrow the table for each false certified absence, or stop on the stop line.
+- [ ] C.5 Run the ten tasks in both arms with the new build and apply `check.py` unchanged and `certified_check.py`.
+- [ ] C.6 Gates, receipt with per-task and per-caller rows, report and stop.
+
 ## M3. Replace grep
 
 Closed, not built. It was: plan and build Foundry as the search path; rerun; report and stop.

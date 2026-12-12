@@ -105,3 +105,24 @@ Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::one_find_c
 - **WHEN** a client calls `tools/list` on a server launched without `--tools`
 - **THEN** no tool is named `find`
 
+
+### Requirement: A card states its scope and whether its caller list is complete
+Every `find` card SHALL carry a `scope:` line naming the relation, the files searched and the revision, ending in `complete:true` or `complete:false` with the reason. It SHALL say `complete:true` only where the competence table says Foundry would have seen a caller.
+
+Evidence: src/store/find.rs `Scope` · tests/mcp.rs::a_find_card_certifies_only_what_it_would_have_seen · scripts/cheaper/certified_check.py
+
+#### Scenario: Every caller writes the name
+- **WHEN** a Rust function's callers all write its name in walked files and each is listed
+- **THEN** the scope line ends in `complete:true`
+
+#### Scenario: No caller
+- **WHEN** no walked file writes a Rust function's name outside its definition
+- **THEN** the card says so and its scope line ends in `complete:true`
+
+#### Scenario: A macro can build the name
+- **WHEN** a macro in the index joins pieces that can spell the name
+- **THEN** the scope line ends in `complete:false` and names that place
+
+#### Scenario: A language without a row
+- **WHEN** the definition's language has no row in the competence table
+- **THEN** the scope line ends in `complete:false`
