@@ -18,8 +18,7 @@ serves two tools that the host loads up front, which removed the tool-loading re
 from every chat. Both arms again answered all ten; the Foundry arm cost 0.99 times plain
 tools with 32 requests against 38, a difference one run per task cannot tell from 1.0.
 Three quarters of each chat's cost is the host's first request, so the 0.7 target cannot
-be met on single-question chats; whether the benchmark should hold several questions per
-chat is open with the owner
+be met on single-question chats, so M2 added a run with several questions per chat
 ([receipt](validation.md#a-small-catalog-loaded-up-front--2026-12-11)). M2 is built and
 measured (owner, "Yes, add it"): `foundry mcp --tools find` answers one call with a
 definition's code, its callers, its tests and the ownership lines for its path. Both
@@ -28,9 +27,13 @@ tools on single-question chats, and 1.19 and 1.56 times in two runs of five ques
 per chat, where the plain arm's first requests came from the cache; after each chat's
 first request it cost 0.99, 0.84 and 0.97 times. **The stop check fails**: "cheaper" is
 not reachable with this design, and M3 to M5 are not started
-([receipt](validation.md#one-find-call-beside-plain-tools--2026-12-11)). What happens to the
-program and to `find` is open with the owner. Nothing of this program is pushed, merged
-or installed. Push, merge, deletion and new tools need the owner's word.
+([receipt](validation.md#one-find-call-beside-plain-tools--2026-12-11)). **The owner
+closed the cost program on 2026-12-11 ("Yes, close it").** M3 to M5 and the repo map in
+the cached prefix will not be built under it. `--tools` and `find` stay on the local
+branch `experimental/cheaper-than-plain-tools`, unmerged; `find` has three open faults
+listed in the receipt and no measured saving, so do not merge it on a cost claim.
+Nothing of this program is pushed, merged or installed. Push, merge, deletion and new
+tools need the owner's word.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
