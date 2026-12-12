@@ -1,5 +1,40 @@
 # Validation
 
+## Everyday rollout of capitalized words and Go receivers — 2026-12-11
+
+The everyday project owner runs the build of `main` at `9502e8a` (owner, 2026-12-11:
+"install the new main build on the everyday owner"). The earlier build was `9caf988`.
+The two differ by the capitalized-word rule in a sentence `search`, the Go receiver
+qualifier and search index format 10, so this install ran `repair-index` once.
+
+The project launcher and the pinned Claude hook use the locked, offline debug build of
+that tree, SHA-256 `96943201494b616b170a826dd15f8d086adf3704d49ba667d742681e760e6185`.
+The installer stopped the project listener and its embedding worker, copied the closed
+store (the copy matched all 102 entries), ran `repair-index` with the new build (5.5
+seconds; 441 sources and 247 memory rows re-indexed; the earlier index is kept in the
+store as a quarantine directory), pointed the launcher and hook at the new build and
+started it. A fresh connection reported source revision 750, as before. All 20
+before-and-after reads matched byte for byte, including the hook's delivery, and so did
+the initialization, the catalog and the grouped approval reads.
+
+Three plain-sentence searches were kept outside that set. Two did not change. The
+third, which holds a capitalized word (`Session`), kept its first four hits and changed
+its fifth; its first two hits are still the `Session` type and an enum variant of that
+name, so on this question the rule did not bring a described function forward. That is
+one question, not a measurement.
+
+`repair-index` reported that the source semantic partition was not rebuilt, because its
+recorded recipe uses an obsolete source-unit grammar, and that it is kept until
+`semantic prepare` refits it. The same report came from a rehearsal on a copy of the
+earlier closed backup. When the partition fell behind was not established; `status`
+reports the decision semantic as ready before and after.
+
+A rehearsal on a scratch copy showed that the earlier build answers `repair_required`
+on a repaired store, so the installer's rollback would have put the closed backup back
+before restarting the earlier build. It was not needed. The saved launcher, hook and
+closed backup remain as a rollback path. Private evidence is in
+`runs/install-9502e8a-2026-12-11/`.
+
 ## Everyday rollout of plain-sentence search — 2026-12-11
 
 The everyday project owner runs the build of `main` at `9caf988` (owner, 2026-12-11:
@@ -137,7 +172,8 @@ Cargo reported 1,457 passed, zero failed and 35 ignored. The pilot gate's runs p
 Native macOS acceptance was not run on this build. The change was merged to `main` on
 2026-12-12 UTC as `ff846cd`
 ([pull request 93](https://github.com/dwbimstr/context-foundry/pull/93)), whose tree is
-the gated tree plus this receipt. It is not installed.
+the gated tree plus this receipt. It has run on the everyday owner since 2026-12-11
+([rollout](#everyday-rollout-of-capitalized-words-and-go-receivers--2026-12-11)).
 
 Review is in-session self-review. The binaries, store copies and result files are
 outside Git under `runs/needle-2026-12-09` on the owner's Mac.
