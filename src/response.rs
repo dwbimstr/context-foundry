@@ -2279,7 +2279,11 @@ const FIND_BODY_SHORT: usize = 6;
 /// in place of `caller` for an identifier no definition carries),
 /// `rule <file>:<line>: <text>` for each ownership line and `also
 /// <path>:<line> <label>: <line text>` for the other hits. The header counts
-/// every caller and test found, listed or not. A definition longer than
+/// every caller and test found, listed or not. The second line is the scope:
+/// `scope: <relation>[ · <row>] · <n> indexed files[, <m> unindexed read] ·
+/// complete:true`, or `complete:false - <reason>` with the count of further
+/// reasons; `absent:` follows when a certified card found no caller. A
+/// definition longer than
 /// [`FIND_BODY_WHOLE`] lines shows its first lines, then `(+<n> more lines)`.
 /// Under a small budget the code gives way first, then the other hits, then
 /// the lists are shortened; the header alone must fit.
@@ -2340,6 +2344,35 @@ pub fn pack_find(
             text.push_str(" · candidates:full");
         }
         text.push('\n');
+        // The scope line: complete only when nothing found is left off this
+        // shape of the card.
+        let scope = &outcome.scope;
+        let hidden = (outcome.callers.len() - callers)
+            + outcome.more_callers
+            + (outcome.tests.len() - tests)
+            + outcome.more_tests;
+        let mut gaps: Vec<String> = scope.gaps.clone();
+        if hidden > 0 && scope.name.is_some() {
+            gaps.push(format!("{hidden} more are not shown"));
+        }
+        let _ = write!(text, "scope: {}", scope.relation);
+        if let Some(row) = scope.row {
+            let _ = write!(text, " · {row}");
+        }
+        let _ = write!(text, " · {} indexed files", scope.indexed);
+        if let Some(unindexed) = scope.unindexed {
+            let _ = write!(text, ", {unindexed} unindexed read");
+        }
+        match gaps.split_first() {
+            None => text.push_str(" · complete:true\n"),
+            Some((first, rest)) => {
+                let _ = write!(text, " · complete:false - {}", single_line(first));
+                if !rest.is_empty() {
+                    let _ = write!(text, " (+{} more reasons)", rest.len());
+                }
+                text.push('\n');
+            }
+        }
         let mut span = None;
         if let Some(def) = &outcome.def {
             let _ = writeln!(
@@ -2380,6 +2413,18 @@ pub fn pack_find(
                 let _ = writeln!(text, "(+{rest} more {kind}s)");
             }
         };
+        if gaps.is_empty()
+            && outcome.sites == crate::store::FindSites::Callers
+            && outcome.callers.is_empty()
+            && outcome.tests.is_empty()
+            && let Some(name) = &scope.name
+        {
+            let _ = writeln!(
+                text,
+                "absent: no walked file writes `{}` outside its definition",
+                single_line(name)
+            );
+        }
         list(
             &mut text,
             kind.unwrap_or("caller"),

@@ -149,7 +149,7 @@ fn small_catalog_instructions(tools: &[String]) -> String {
     let uses: Vec<&str> = [
         (
             "find",
-            "`find` before grep/rg and file reads: one call returns a definition's code, its callers, its tests and the ownership rules for its path",
+            "`find` before grep/rg and file reads: one call returns a definition's code, its callers, its tests and the ownership rules for its path, and a `scope:` line ending in `complete:true` means those lists are all there is",
         ),
         ("search", "`search` before grep/rg to locate code"),
         ("context", "`context` instead of exploratory file reads"),

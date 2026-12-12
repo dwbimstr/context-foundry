@@ -21,6 +21,74 @@ const FIND_ALSO: usize = 5;
 const FIND_ALSO_ALONE: usize = 8;
 /// Bytes of one quoted line.
 const FIND_LINE_BYTES: usize = 200;
+/// Walked files the index left out that one card reads whole, and the
+/// largest of them it reads.
+const UNINDEXED_FILES: usize = 256;
+const UNINDEXED_BYTES: u64 = 64 * 1024 * 1024;
+/// The longest name checked against the places a macro could build it, and
+/// the ways one group is followed to its macro's users before it counts as
+/// building the name outright.
+const BUILT_NAME_BYTES: usize = 64;
+const BINDINGS: usize = 64;
+
+/// The competence table (certified answers): per file extension, the row
+/// under which a card may say its lists are complete. A row promises what a
+/// search for the name as written would have seen.
+///
+/// `rust` sees every walked text file that writes the name: in code, inside
+/// a macro call, in a file the index left out (read whole). It reports, and
+/// then does not certify: a macro body that writes the name (the macro's
+/// users call it too); a `[<..>]`, `concat_idents!` or `${concat(..)}` group
+/// whose pieces spell the name, when it writes them all or a user of its
+/// macro writes the missing ones; adjacent macro arguments that spell the
+/// name; a rename on import; the name as a whole string (a link or symbol
+/// name). It does not see: names a proc macro or build script generates,
+/// pieces handed through a second macro or to a group with no literal piece
+/// unless they sit side by side, strings joined into a symbol, C's `##`,
+/// files the walk ignores and binary files.
+const COMPETENCE: [(&str, &str); 1] = [("rs", "rust")];
+
+/// The row for `path`, by its extension.
+fn competence(path: &str) -> Option<&'static str> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let (_, extension) = name.rsplit_once('.')?;
+    COMPETENCE
+        .iter()
+        .find(|(known, _)| *known == extension)
+        .map(|(_, row)| *row)
+}
+
+/// What a card's lists cover and whether they are all there is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scope {
+    /// The relation the lists hold, in words.
+    pub relation: &'static str,
+    /// The competence row applied, when one covers the card.
+    pub row: Option<&'static str>,
+    /// The name followed, when the card follows one.
+    pub name: Option<String>,
+    /// Indexed sources, and the walked files outside the index read whole.
+    pub indexed: u64,
+    pub unindexed: Option<u64>,
+    /// Why the lists may be short, the first shown; empty when the card may
+    /// say `complete:true`.
+    pub gaps: Vec<String>,
+}
+
+/// What the read of a name's sites met that a list cannot show.
+#[derive(Default)]
+struct Notes {
+    /// More units wrote the name than the window holds.
+    window_full: bool,
+    /// `<macro name>`, path and line of a macro body that writes the name.
+    in_macro: Option<(String, String, u64)>,
+    /// A rename on import, and the name as a whole string.
+    renamed: Option<(String, u64)>,
+    symbol: Option<(String, u64)>,
+    /// Unindexed files read, and those that could not be.
+    unindexed_read: u64,
+    unindexed_unread: u64,
+}
 
 /// The definition a card opens with: its verified bytes and lines.
 #[derive(Clone, Debug)]
@@ -68,6 +136,7 @@ pub struct FindOutcome {
     pub more_tests: usize,
     pub rules: Vec<FindRule>,
     pub also: Vec<FindSite>,
+    pub scope: Scope,
 }
 
 /// The name a `<kind> <qualified name>` label ends with: the identifier
@@ -234,6 +303,154 @@ pub enum FindSites {
     Uses,
 }
 
+/// Whether the text after a name gives it another one: `as <identifier>`.
+fn renames(after: &str) -> bool {
+    after.trim_start().strip_prefix("as ").is_some_and(|rest| {
+        rest.trim_start()
+            .starts_with(|c: char| c.is_alphabetic() || c == '_')
+    })
+}
+
+/// Whether the name at `column` of `line` is a whole string: a link or
+/// symbol name.
+fn symbol(line: &str, column: usize, len: usize) -> bool {
+    let end = (column + len).min(line.len());
+    line[..column.min(line.len())].ends_with('"')
+        && (line[end..].starts_with('"') || line[end..].starts_with("\\0\""))
+}
+
+/// One piece of a name-joining group.
+enum Piece {
+    Literal(String),
+    Any,
+}
+
+/// The texts the [`Piece::Any`]s of `pieces` must supply, in order, for the
+/// pieces to spell `target`: one list per way, into `out`, until it holds
+/// more than [`BINDINGS`]. Every supplied text has at least one character.
+fn bind(pieces: &[Piece], target: &str, bound: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+    if out.len() > BINDINGS {
+        return;
+    }
+    match pieces.split_first() {
+        None => {
+            if target.is_empty() {
+                out.push(bound.clone());
+            }
+        }
+        Some((Piece::Literal(text), rest)) => {
+            if let Some(left) = target.strip_prefix(text.as_str()) {
+                bind(rest, left, bound, out);
+            }
+        }
+        Some((Piece::Any, rest)) => {
+            for cut in 1..=target.len() {
+                bound.push(target[..cut].to_owned());
+                bind(rest, &target[cut..], bound, out);
+                bound.pop();
+            }
+        }
+    }
+}
+
+/// The name-joining groups `text` writes (competence row `rust`): for each
+/// `[<..>]`, `concat_idents!(..)` and `${concat(..)}` with a literal piece,
+/// its byte offset, its pieces - a metavariable is [`Piece::Any`] - and
+/// whether it changes underscores (`:camel`, `:snake`).
+fn groups(text: &str) -> Vec<(usize, Vec<Piece>, bool)> {
+    let mut out = Vec::new();
+    for (open, close) in [("[<", ">]"), ("concat_idents!", ")"), ("${concat(", ")")] {
+        for (at, _) in text.match_indices(open) {
+            let inside = &text[at + open.len()..];
+            let Some(end) = inside.find(close) else {
+                continue;
+            };
+            let inside = &inside[..end];
+            let pieces: Vec<Piece> = inside
+                .split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | '[' | '{'))
+                .filter(|piece| !piece.is_empty())
+                .map(|piece| {
+                    let word = piece.trim_matches('"');
+                    let word = word.split(':').next().unwrap_or("");
+                    let plain = !word.is_empty()
+                        && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                    if plain && !piece.starts_with('$') {
+                        Piece::Literal(word.to_ascii_lowercase())
+                    } else {
+                        Piece::Any
+                    }
+                })
+                .collect();
+            if pieces
+                .iter()
+                .any(|piece| matches!(piece, Piece::Literal(_)))
+            {
+                out.push((
+                    at,
+                    pieces,
+                    inside.contains(":camel") || inside.contains(":snake"),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The name of the `macro_rules!` definition last opened before `at`.
+fn enclosing_macro(text: &str, at: usize) -> Option<&str> {
+    let opened = text[..at].rfind("macro_rules!")? + "macro_rules!".len();
+    let name = text[opened..].trim_start();
+    let end = name
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(name.len());
+    (end > 0).then(|| &name[..end])
+}
+
+/// The byte offset in `text` where two or more identifiers, separated only
+/// by blanks and commas and outside a comment and a string, spell the name
+/// whose lowercase is `lower` between them, an underscore of the name left
+/// out between two or not: the arguments of a joining macro.
+fn adjacent(text: &str, lower: &str) -> Option<usize> {
+    let runs = crate::syntax::identifier_runs(text);
+    'first: for first in 0..runs.len() {
+        let mut spelled = 0;
+        for next in first..runs.len() {
+            let (start, end) = runs[next];
+            if next > first
+                && !text[runs[next - 1].1..start]
+                    .chars()
+                    .all(|c| c.is_whitespace() || c == ',')
+            {
+                break;
+            }
+            let word = text[start..end].to_ascii_lowercase();
+            let rest = &lower[spelled..];
+            let rest = match rest.strip_prefix('_') {
+                Some(after) if next > first && !word.starts_with('_') => after,
+                _ => rest,
+            };
+            if !rest.starts_with(&word) {
+                break;
+            }
+            spelled = lower.len() - rest.len() + word.len();
+            if spelled == lower.len() {
+                if next > first {
+                    let at = runs[first].0;
+                    let line_start = text[..at].rfind('\n').map_or(0, |nl| nl + 1);
+                    let line_end = text[at..].find('\n').map_or(text.len(), |nl| at + nl);
+                    let (line, column) = (&text[line_start..line_end], at - line_start);
+                    if in_comment(line, column, false) || in_string(line, column) {
+                        continue 'first;
+                    }
+                    return Some(at);
+                }
+                break;
+            }
+        }
+    }
+    None
+}
+
 /// Whether a line only brings a name into scope.
 fn import_line(line: &str) -> bool {
     let line = line.trim_start();
@@ -305,7 +522,10 @@ impl Engine {
             more_tests: 0,
             rules: Vec::new(),
             also: Vec::new(),
+            scope: Scope::default(),
         };
+        let mut notes = Notes::default();
+        let mut followed: Option<String> = None;
 
         // A query that is an indexed file or directory asks for that path's
         // rules; a bare word does so only when no definition carries it.
@@ -345,9 +565,12 @@ impl Engine {
             && let Some(word) = identifier
             && !exact.is_some_and(as_written)
         {
-            self.find_sites(&mut read, word, &[], false, &mut outcome, control)?;
+            self.find_sites(&mut read, word, &[], &mut outcome, &mut notes, control)?;
             if !outcome.callers.is_empty() || !outcome.tests.is_empty() {
                 outcome.sites = FindSites::Uses;
+                followed = Some(word.to_owned());
+            } else {
+                notes = Notes::default();
             }
         }
 
@@ -384,10 +607,11 @@ impl Engine {
                             &mut read,
                             &name,
                             std::slice::from_ref(&handle),
-                            true,
                             &mut outcome,
+                            &mut notes,
                             control,
                         )?;
+                        followed = Some(name);
                     }
                 }
                 None => outcome.stale += 1,
@@ -438,13 +662,369 @@ impl Engine {
                 outcome.also.push(site);
             }
         }
+
+        // The scope line: what the lists cover, and every reason they may
+        // be short.
+        let indexed = sources.len()?;
+        outcome.scope = match followed {
+            None => Scope {
+                relation: if path_query {
+                    "ownership lines for this path"
+                } else {
+                    "best hits for these words"
+                },
+                indexed,
+                gaps: vec![
+                    if path_query {
+                        "glob patterns are not evaluated"
+                    } else {
+                        "name a function to get all its callers"
+                    }
+                    .to_owned(),
+                ],
+                ..Scope::default()
+            },
+            Some(name) => {
+                let calls = outcome.sites == FindSites::Callers;
+                self.read_unindexed(
+                    &tx,
+                    &sources,
+                    &name,
+                    calls,
+                    &mut outcome,
+                    &mut notes,
+                    control,
+                )?;
+                let mut gaps = Vec::new();
+                let row = match &outcome.def {
+                    Some(def) => {
+                        let row = competence(&def.handle.path);
+                        if row.is_none() {
+                            let file = def.handle.path.rsplit('/').next().unwrap_or("");
+                            gaps.push(match file.rsplit_once('.') {
+                                Some((_, extension)) => {
+                                    format!("no competence row for .{extension} files")
+                                }
+                                None => "no competence row for this file".to_owned(),
+                            });
+                        }
+                        row
+                    }
+                    None => {
+                        let mut rows = outcome
+                            .callers
+                            .iter()
+                            .chain(&outcome.tests)
+                            .map(|site| competence(&site.path));
+                        let row = rows
+                            .next()
+                            .flatten()
+                            .filter(|row| rows.all(|next| next == Some(*row)));
+                        if row.is_none() {
+                            gaps.push(
+                                "no competence row covers every file that uses it".to_owned(),
+                            );
+                        }
+                        row
+                    }
+                };
+                let plain = name.is_ascii() && name.len() <= BUILT_NAME_BYTES;
+                if !plain {
+                    gaps.push(format!(
+                        "`{name}` is not an ASCII name of at most {BUILT_NAME_BYTES} bytes"
+                    ));
+                }
+                if outcome.freshness.scan_state != "complete" {
+                    gaps.push("the last index scan did not finish".to_owned());
+                }
+                if outcome.freshness.pending_sources > 0 {
+                    gaps.push(format!(
+                        "{} files changed since they were indexed",
+                        outcome.freshness.pending_sources
+                    ));
+                }
+                if notes.window_full {
+                    gaps.push(format!(
+                        "more than {DOOR_WINDOW} units write `{name}`; not all were read"
+                    ));
+                }
+                if row.is_some() && plain {
+                    let (place, full) = self.built_at(&mut read, &name, &mut outcome, control)?;
+                    if let Some((path, line)) = place {
+                        gaps.push(format!(
+                            "a macro can build `{name}` at {path}:{line}; callers through it are not listed"
+                        ));
+                    } else if full {
+                        gaps.push(format!(
+                            "too many places could build `{name}` to read them all"
+                        ));
+                    }
+                }
+                if let Some((name, path, line)) = &notes.in_macro {
+                    gaps.push(format!(
+                        "`{name}!` ({path}:{line}) calls it; the macro's users are not listed"
+                    ));
+                }
+                if let Some((path, line)) = &notes.renamed {
+                    gaps.push(format!(
+                        "renamed at {path}:{line}; callers under the new name are not listed"
+                    ));
+                }
+                if let Some((path, line)) = &notes.symbol {
+                    gaps.push(format!(
+                        "named as a symbol at {path}:{line}; callers through it are not listed"
+                    ));
+                }
+                if notes.unindexed_unread > 0 {
+                    gaps.push(format!(
+                        "{} files outside the index could not be read",
+                        notes.unindexed_unread
+                    ));
+                }
+                if outcome.stale > 0 {
+                    gaps.push(format!("{} files changed during the read", outcome.stale));
+                }
+                Scope {
+                    relation: if calls {
+                        "callers by written name"
+                    } else {
+                        "uses by written name"
+                    },
+                    row,
+                    name: Some(name),
+                    indexed,
+                    unindexed: Some(notes.unindexed_read),
+                    gaps,
+                }
+            }
+        };
         Ok(outcome)
+    }
+
+    /// The first place a macro can build `name`, and whether more places
+    /// held its pieces than were read. Every joining group ([`groups`]) of
+    /// the index is tried: one that writes all the pieces counts itself;
+    /// one that needs texts from its macro's users counts where a user
+    /// writes them all, at that user's line - or itself outside a
+    /// `macro_rules!`, when a needed text has one character (not indexed),
+    /// when it changes underscores, or past [`BINDINGS`] ways. Then the
+    /// documents whose identifiers spell the name side by side
+    /// ([`adjacent`]). A source that changed is counted stale.
+    fn built_at(
+        &self,
+        read: &mut CardRead<'_>,
+        name: &str,
+        outcome: &mut FindOutcome,
+        control: &crate::Control,
+    ) -> FResult<(Option<(String, u64)>, bool)> {
+        let lower = name.to_ascii_lowercase();
+        let loose = |word: &str| word.replace('_', "");
+        let (files, mut full) = self.joining_files(control)?;
+        for (path, hash) in files {
+            control.check()?;
+            // What this file's groups need from their macros' users.
+            let mut needed: Vec<(u64, String, Vec<Vec<String>>)> = Vec::new();
+            {
+                let Some(file) = read.file(&path, &hash)? else {
+                    outcome.stale += 1;
+                    continue;
+                };
+                for (at, pieces, underscores) in groups(&file.body) {
+                    let mut ways = Vec::new();
+                    if underscores {
+                        let loosened: Vec<Piece> = pieces
+                            .iter()
+                            .map(|piece| match piece {
+                                Piece::Literal(word) => Piece::Literal(loose(word)),
+                                Piece::Any => Piece::Any,
+                            })
+                            .collect();
+                        bind(&loosened, &loose(&lower), &mut Vec::new(), &mut ways);
+                    } else {
+                        bind(&pieces, &lower, &mut Vec::new(), &mut ways);
+                    }
+                    if ways.is_empty() {
+                        continue;
+                    }
+                    let line = file.line_of(at);
+                    let in_macro = enclosing_macro(&file.body, at);
+                    let itself = underscores
+                        || ways.len() > BINDINGS
+                        || ways.iter().flatten().any(|text| text.len() < 2)
+                        || ways.iter().any(Vec::is_empty);
+                    match in_macro {
+                        Some(in_macro) if !itself => needed.push((line, in_macro.to_owned(), ways)),
+                        _ => return Ok((Some((path, line)), full)),
+                    }
+                }
+            }
+            for (_, in_macro, ways) in needed {
+                let (call, macro_lower) = (format!("{in_macro}!"), in_macro.to_lowercase());
+                for texts in ways {
+                    let mut words: Vec<&str> = texts.iter().map(String::as_str).collect();
+                    words.push(&macro_lower);
+                    let (users, more) = self.documents_with_all(&words, control)?;
+                    full |= more;
+                    for user in users {
+                        control.check()?;
+                        let Some(file) = read.file(&user.path, &user.hash)? else {
+                            outcome.stale += 1;
+                            continue;
+                        };
+                        let from = user.start as usize;
+                        let Some(text) = file.body.get(from..user.end as usize) else {
+                            continue;
+                        };
+                        if let Some(at) = text.find(&call) {
+                            let line = file.line_of(from + at);
+                            return Ok((Some((user.path, line)), full));
+                        }
+                    }
+                }
+            }
+        }
+        let (candidates, more) = self.assembly_candidates(name, control)?;
+        full |= more;
+        for candidate in candidates {
+            control.check()?;
+            let Some(file) = read.file(&candidate.path, &candidate.hash)? else {
+                outcome.stale += 1;
+                continue;
+            };
+            let start = candidate.start as usize;
+            let Some(text) = file.body.get(start..candidate.end as usize) else {
+                continue;
+            };
+            if let Some(at) = adjacent(text, &lower) {
+                let line = file.line_of(start + at);
+                return Ok((Some((candidate.path, line)), full));
+            }
+        }
+        Ok((None, full))
+    }
+
+    /// Reads whole the walked files the index holds no source for (over
+    /// 2 MiB, not UTF-8) and adds the lines that write `name` to `outcome`'s
+    /// callers and tests, labelled `unindexed file`. Binary files are passed
+    /// over. A file that cannot be read, is not a regular file or is over
+    /// [`UNINDEXED_BYTES`], and every file past [`UNINDEXED_FILES`], is
+    /// counted unread. The files are read as they are on disk now.
+    #[allow(clippy::too_many_arguments)]
+    fn read_unindexed(
+        &self,
+        tx: &redb::ReadTransaction,
+        sources: &redb::ReadOnlyTable<&'static str, &'static str>,
+        name: &str,
+        calls: bool,
+        outcome: &mut FindOutcome,
+        notes: &mut Notes,
+        control: &crate::Control,
+    ) -> FResult<()> {
+        // Seen by the last scan, with no source row: both tables are in
+        // path order.
+        let seen = tx.open_table(SEEN)?;
+        let mut indexed = sources.iter()?;
+        let mut next_indexed = indexed
+            .next()
+            .transpose()?
+            .map(|(key, _)| key.value().to_owned());
+        let mut paths: Vec<String> = Vec::new();
+        for row in seen.iter()? {
+            let (path, _) = row?;
+            let path = path.value();
+            while next_indexed.as_deref().is_some_and(|key| key < path) {
+                next_indexed = indexed
+                    .next()
+                    .transpose()?
+                    .map(|(key, _)| key.value().to_owned());
+            }
+            if next_indexed.as_deref() != Some(path) {
+                paths.push(path.to_owned());
+            }
+        }
+        let Some(root) = self.workspace_root() else {
+            notes.unindexed_unread = paths.len() as u64;
+            return Ok(());
+        };
+        notes.unindexed_unread = paths.len().saturating_sub(UNINDEXED_FILES) as u64;
+        for path in paths.into_iter().take(UNINDEXED_FILES) {
+            control.check()?;
+            let full = Path::new(root).join(&path);
+            let bytes = match std::fs::symlink_metadata(&full) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Ok(meta) if meta.is_file() && meta.len() <= UNINDEXED_BYTES => {
+                    std::fs::read(&full).ok()
+                }
+                _ => None,
+            };
+            let Some(bytes) = bytes else {
+                notes.unindexed_unread += 1;
+                continue;
+            };
+            if bytes[..bytes.len().min(8192)].contains(&0) {
+                continue;
+            }
+            notes.unindexed_read += 1;
+            let text = String::from_utf8_lossy(&bytes);
+            let hash = hash_comments(&path);
+            let test = path_role(&path) == role::TEST;
+            let (mut line, mut counted) = (1u64, 0usize);
+            for at in word_sites(&text, name) {
+                line += text[counted..at].matches('\n').count() as u64;
+                counted = at;
+                let line_start = text[..at].rfind('\n').map_or(0, |nl| nl + 1);
+                let line_end = text[at..].find('\n').map_or(text.len(), |nl| at + nl);
+                let (whole, column) = (&text[line_start..line_end], at - line_start);
+                if in_comment(whole, column, hash) {
+                    continue;
+                }
+                if competence(&path).is_some() && renames(&whole[column + name.len()..]) {
+                    notes.renamed.get_or_insert((path.clone(), line));
+                }
+                if import_line(whole) {
+                    continue;
+                }
+                if calls && in_string(whole, column) {
+                    if symbol(whole, column, name.len()) {
+                        notes.symbol.get_or_insert((path.clone(), line));
+                    }
+                    continue;
+                }
+                let site = FindSite {
+                    path: path.clone(),
+                    line,
+                    label: "unindexed file".to_owned(),
+                    text: quoted(whole),
+                };
+                let (list, cap, more) = if test {
+                    (&mut outcome.tests, FIND_TESTS, &mut outcome.more_tests)
+                } else {
+                    (
+                        &mut outcome.callers,
+                        FIND_CALLERS,
+                        &mut outcome.more_callers,
+                    )
+                };
+                if list
+                    .iter()
+                    .any(|other| other.path == site.path && other.line == site.line)
+                {
+                    continue;
+                }
+                if list.len() < cap {
+                    list.push(site);
+                } else {
+                    *more += 1;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The code units that hold `name` exactly as written, other than `own`,
     /// in door order (context-v2 § Doors), into `outcome`'s callers and
     /// tests: one site per unit, its first mention outside a comment and a
-    /// line that only imports the name - and, for `calls`, outside a string
+    /// line that only imports the name - and, for the callers of `own`, outside a string
     /// and after the unit's own name when it is a namesake. Nested units
     /// share a site; the innermost keeps it.
     fn find_sites(
@@ -452,12 +1032,15 @@ impl Engine {
         read: &mut CardRead<'_>,
         name: &str,
         own: &[SourceHandle],
-        calls: bool,
         outcome: &mut FindOutcome,
+        notes: &mut Notes,
         control: &crate::Control,
     ) -> FResult<()> {
+        // A definition's callers; with no definition, every use of a word.
+        let calls = !own.is_empty();
         let (candidates, full) = self.door_candidates(name, own, control)?;
         outcome.candidates_full |= full;
+        notes.window_full |= full;
         let mut sites: Vec<(FindSite, bool, u64)> = Vec::new();
         let mut at_line: std::collections::HashMap<(String, u64), usize> =
             std::collections::HashMap::new();
@@ -478,22 +1061,47 @@ impl Engine {
                 )));
             };
             let hash = hash_comments(&candidate.path);
-            let mut mentions = word_sites(text, name).filter_map(|at| {
+            // Every mention is read: one that renames the name or holds it
+            // as a whole string is noted even where it is not a site.
+            let mut namesake = calls && label_name(&candidate.label) == Some(name);
+            let mut first = None;
+            for at in word_sites(text, name) {
                 let offset = start + at;
                 let line = file.line_of(offset);
                 let line_start = file.body[..offset].rfind('\n').map_or(0, |nl| nl + 1);
                 let (whole, column) = (file.line_text(line), offset - line_start);
-                let skipped = in_comment(whole, column, hash)
-                    || import_line(whole)
-                    || (calls && in_string(whole, column));
-                (!skipped).then_some(line)
-            });
-            if calls && label_name(&candidate.label) == Some(name) {
-                mentions.next();
+                if in_comment(whole, column, hash) {
+                    continue;
+                }
+                // Only a file of a row's language can rename the name.
+                if competence(&candidate.path).is_some()
+                    && renames(&whole[(column + name.len()).min(whole.len())..])
+                {
+                    notes.renamed.get_or_insert((candidate.path.clone(), line));
+                }
+                if import_line(whole) {
+                    continue;
+                }
+                if calls && in_string(whole, column) {
+                    if symbol(whole, column, name.len()) {
+                        notes.symbol.get_or_insert((candidate.path.clone(), line));
+                    }
+                    continue;
+                }
+                if std::mem::take(&mut namesake) {
+                    continue;
+                }
+                first.get_or_insert(line);
             }
-            let Some(line) = mentions.next() else {
+            let Some(line) = first else {
                 continue;
             };
+            if let Some(("macro", qname)) = candidate.label.split_once(' ') {
+                let name = qname.rsplit("::").next().unwrap_or(qname);
+                notes
+                    .in_macro
+                    .get_or_insert((name.to_owned(), candidate.path.clone(), line));
+            }
             let site = FindSite {
                 path: candidate.path.clone(),
                 line,
