@@ -426,10 +426,10 @@ rule triagebot.toml:1130: cc = ["@Nadrieril"]
 also compiler/rustc_pattern_analysis/src/pat_column.rs:9 struct PatternColumn: /// the depth of patterns, whereas …
 ```
 
-- **`def`** is the exact definition of a name in the query, or else the best hit
-  outside test paths when that is a named unit.
-- **`caller`** and **`test`** lines are read only for a definition the query names:
-  one line per code unit that holds the name exactly as written, at its first mention
+- **`def`** is the exact definition of a name in the query. Words that name no
+  definition get no `def`: the best hit for them is a guess and stays an `also` line.
+- **`caller`** and **`test`** lines follow a `def`: one line per code unit that holds
+  the name exactly as written, at its first mention
   that is not on a comment line, in a string that opens on the same line, or on an
   import line. A unit in a test path or under a `tests` module is a `test`. They are
   matched by name, not by a compiler, so a namesake's callers are among them; the

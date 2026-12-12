@@ -1,5 +1,5 @@
 //! `find` (cheaper-than-plain-tools M2): one card for one question - the
-//! best-matching definition with its code, the units that use its name, the
+//! definition of a name in the query with its code, the units that use its name, the
 //! tests among them and the ownership lines that name its path. Everything is
 //! read in one transaction from search's ranking, the approximate-door
 //! candidates and verified source bytes; nothing new is indexed.
@@ -273,9 +273,8 @@ impl CardRead<'_> {
 impl Engine {
     /// The card for `query` from its search `batch` (context-v2 § Candidate
     /// seam), read in one transaction. The definition is the first exact
-    /// definition of a name the query holds, or else the best hit outside
-    /// test paths when that is a named unit; only a definition the query
-    /// names gets callers, because they are matched by that name. A query
+    /// definition of a name the query holds; its callers are matched by that
+    /// name. Words that name no definition get the hits alone. A query
     /// that is one identifier which no definition carries as written lists
     /// the units that mention it instead. A hit whose source changed since
     /// the batch's read is dropped and counted stale.
@@ -355,19 +354,9 @@ impl Engine {
         let chosen = if path_query || outcome.sites == FindSites::Uses {
             None
         } else {
-            // Without an exact definition, the best hit outside test paths
-            // stands in when it is a named unit; a block or an excerpt there
-            // (imports, configuration, prose) means no definition answers
-            // the words.
-            exact.or_else(|| {
-                let first = batch.items.iter().position(|item| {
-                    item.handle
-                        .as_ref()
-                        .is_some_and(|handle| path_role(&handle.path) == role::SOURCE)
-                })?;
-                let label = &batch.items[first].label;
-                (label_name(label).is_some() && !label.starts_with("excerpt ")).then_some(first)
-            })
+            // Only an exact definition is one: the best hit for words that
+            // name nothing is a guess, and stays among the other hits.
+            exact
         };
         if let Some(index) = chosen {
             let item = &batch.items[index];
@@ -388,9 +377,7 @@ impl Engine {
                         body: body.to_owned(),
                         handle: handle.clone(),
                     });
-                    if Some(index) == exact
-                        && let Some(name) = label_name(&item.label)
-                    {
+                    if let Some(name) = label_name(&item.label) {
                         outcome.sites = FindSites::Callers;
                         let name = name.to_owned();
                         self.find_sites(
