@@ -1,5 +1,27 @@
 # Validation
 
+## Everyday rollout of plain-sentence search — 2026-12-11
+
+The everyday project owner runs the build of `main` at `9caf988` (owner, 2026-12-11:
+"work through these pending ones then"). The earlier build was `2186e18`; the two differ
+only by plain-sentence search, and neither store nor index format changes.
+
+The project launcher and the pinned Claude hook use the locked, offline debug build of
+that tree, SHA-256 `7802be1b87ce6d4497df676b914bed1a3dac68471f295ad9a4545458ac9f424c`.
+The closed backup matched all 102 entries of the store. A fresh connection to the
+original store reported source revision 750, as before. All 20 before-and-after reads
+matched byte for byte, including the hook's delivery, and so did the initialization, the
+catalog and the grouped approval reads. Two plain-sentence searches were kept outside
+that set because the change is meant to alter them: for one the first hit moved from an
+enum variant named `A` to the function the sentence describes; the other, which holds a
+capitalized word, did not change.
+
+The installer signaled only the project listener and its embedding worker, and would
+have restored the launcher and hook and restarted the earlier build on any mismatch.
+The saved launcher, hook and closed backup remain as a rollback path. The capitalized
+word and Go receiver change below is not installed; installing it will need one
+`repair-index`. Private evidence is in `runs/install-9caf988-2026-12-11/`.
+
 ## Capitalized words and Go receivers — 2026-12-11
 
 Parts 2 and 3 of [find-described-code](../openspec/changes/find-described-code/proposal.md)
@@ -212,8 +234,9 @@ Cargo reported 1,455 passed, zero failed and 35 ignored. The pilot gate's runs p
 | `msrv-clippy.log` | `a4b9080a5c4de9e55e680f6651f2995a9cd9f1a7b95c16c8d4ce9866640eddb8` |
 | `msrv-pilot-check.log` | `195c1c5518e50f16a5a1adfa5ce67babefd7ec6c2446d04d30091d439d763062` |
 
-Native macOS acceptance was not run on this build. The build is not installed on the
-everyday owner. It was merged to `main` on 2026-12-11 as `6d3b030`
+Native macOS acceptance was not run on this build. It has run on the everyday owner
+since 2026-12-11 ([rollout](#everyday-rollout-of-plain-sentence-search--2026-12-11)).
+It was merged to `main` on 2026-12-11 as `6d3b030`
 ([pull request 91](https://github.com/dwbimstr/context-foundry/pull/91)), whose tree
 is the gated tree plus this receipt.
 

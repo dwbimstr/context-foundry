@@ -9,8 +9,9 @@
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
 its doc sentence is in the ten hits for 57 and 49 of 60, up from 31 and 10; lookups by
 name are byte-identical. It has been on `main` since December 11 (merge `6d3b030`,
-[pull request 91](https://github.com/dwbimstr/context-foundry/pull/91)), gated, and is
-not installed on the everyday owner.
+[pull request 91](https://github.com/dwbimstr/context-foundry/pull/91)), gated, and
+the everyday owner has run that build since December 11 with all 20 comparison reads
+unchanged ([rollout](validation.md#everyday-rollout-of-plain-sentence-search--2026-12-11)).
 [Receipt](validation.md#plain-sentence-search--2026-12-11)
 
 **Capitalized words and Go receivers, December 11.** Parts 2 and 3 of the same change
