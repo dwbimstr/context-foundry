@@ -112,8 +112,10 @@ Cargo reported 1,457 passed, zero failed and 35 ignored. The pilot gate's runs p
 | `msrv-clippy.log` | `b99e6d65b18140198507f39d2b879c69577e744436598115a496899fce1826da` |
 | `msrv-pilot-check.log` | `faa2fd8c7dd6f0e2da8f3af8e697292ee90ef260592fe1a5af8f71259e3b86e0` |
 
-Native macOS acceptance was not run on this build. The change is committed on
-`experimental/find-described-code` and is not pushed, merged or installed.
+Native macOS acceptance was not run on this build. The change was merged to `main` on
+2026-12-12 UTC as `ff846cd`
+([pull request 93](https://github.com/dwbimstr/context-foundry/pull/93)), whose tree is
+the gated tree plus this receipt. It is not installed.
 
 Review is in-session self-review. The binaries, store copies and result files are
 outside Git under `runs/needle-2026-12-09` on the owner's Mac.
