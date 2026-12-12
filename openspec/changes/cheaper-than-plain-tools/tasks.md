@@ -26,6 +26,9 @@ Not in M1: `foundry connect` does not write the flag into a host configuration, 
 
 ## M2. One call answers
 
+Owner, 2026-12-11: "Yes, add it" (start M2, with a several-questions-per-chat run beside the existing checks).
+
+- [ ] 2.0 Add `session_run.py`: the ten tasks asked five to a chat, one turn each, with rows in `run.py`'s shape so that `check.py` applies unchanged. Commit it before any run, then measure today's baseline with the M1 build.
 - [ ] 2.1 Plan the single call that returns code, callers, tests and the governing rule; rerun; apply the stop check (cost under 1.0 times plain tools, or report that "cheaper" is not reachable with this design and stop).
 
 ## M3. Replace grep
