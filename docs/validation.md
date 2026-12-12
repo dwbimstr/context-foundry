@@ -1,5 +1,148 @@
 # Validation
 
+## Rules that check themselves — 2026-12-12
+
+The test of the novelty study's second idea, [rules-check-themselves](../openspec/changes/rules-check-themselves/tasks.md)
+group 1 (owner, 2026-12-12: "Yes, start it"). No product code changed and no model ran.
+**The stop line is met**: a check could be written for 8 of the 18 current rules of the
+everyday store and for 10 it could not, which is more than half. The study's stop line
+reads "Checks can't be written for more than half the rules; keep rules as plain notes".
+**On the 8 rules that have a check the pass line is met**: the checks flagged all 10
+rule-breaking changes and 1 of the 10 neutral ones, and all 8 lookups returned the rule
+with a fresh link to its code. Groups 2 and 3 of the change are not built.
+
+The checker and both lists were committed as `81a0b33` before anything ran, and are
+unchanged since: [rules.json](../scripts/rules/rules.json), [changes.json](../scripts/rules/changes.json),
+[check.py](../scripts/rules/check.py) and [run.sh](../scripts/rules/run.sh).
+
+**What ran on what.** The installed build (`main` at `9502e8a`, binary SHA-256
+`96943201…0e6185`) over a throwaway store. A copy of the everyday store's closed backup
+gave the rules: 18 current, selected decisions, requirements and constraints in 21
+notebooks, 3 of them already linked to source. `foundry rebind` refused to bind that
+copy to a second checkout ("rebind requires a moved checkout and an absent original
+root"), and the everyday checkout may not be edited, so the 18 rules were saved again
+word for word, with their kind, author and provenance, in a new store indexed over a
+scratch copy of the everyday checkout's working files (441 sources; branch
+`experimental/context-ecosystem` at `34865b1` plus another writer's uncommitted docs).
+Other notebook entries were not copied. A code link is a `source_links` handle on the
+entry; `cite_source`, which the task list named, links an entry to a captured original
+and not to code. Tests ran with `cargo test --locked --offline` from the shell in the
+scratch copy; patterns ran as Python regular expressions. Foundry ran no check.
+
+**Before the plan (task 1.1).** `find_decisions` on the everyday owner, asked about a
+rule naming its check, returned no candidate, `"stale_omitted":1` and the clarification
+"The passages share too little of your question to identify a decision." No saved
+decision governs this plan.
+
+**Shown failing first.** The same script on a store whose 18 rules have no links: 0 of
+10 breaks named or flagged, 0 of 10 neutral changes flagged, 0 of 8 lookups land.
+
+### Per rule
+
+| Notebook | Rule | Check | On the unchanged checkout | Lookup |
+|---|---|---|---|---|
+| `desktop-check-cleanup-112bee0` | `archive-approval-per-revision` | test `archives_require_the_reviewers_approval_of_the_live_revision` (`tests/memory.rs`) | passed | lands; returned with `handoff-approved-revision` and a clarifying question |
+| `desktop-check-handoff-112bee0` | `handoff-approved-revision` | test `archives_require_the_reviewers_approval_of_the_live_revision` (`tests/memory.rs`) | passed | lands; returned with `archive-approval-per-revision` and a clarifying question |
+| `resume-receipt-reader-20261208` | `keep-signed-history` | pattern: the guards `approval.revision > record.revision` and `approval.revision == 0` on adjacent lines of `src/memory/archive.rs` (exact text in rules.json) | passed | lands; returned with `preserve-receipt-and-explain-ahead` and a clarifying question |
+| `correcting-a-copied-decision` | `preserve-edited-copy-on-task-forget` | test `cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit` (`tests/task_context.rs`) | passed | lands; returned with `reopen-surviving-copy` and a clarifying question |
+| `retained-copy-readback` | `reopen-surviving-copy` | test `deleted_promotions_keep_their_lineage_and_cannot_be_reassigned` (`tests/task_context.rs`) | passed | lands; returned with `preserve-edited-copy-on-task-forget` and a clarifying question |
+| `restore-location-handoff` | `restore-location-check` | test `store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade` (`tests/task_context.rs`) | passed | lands; returned alone |
+| `restore-location-handoff` | `explicit-desktop-restore-switch` | test `desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection` (`tests/mcp.rs`) | passed | lands; returned alone |
+| `core-cli-mcp-distribution` | `unadvertised-gateway` | pattern `(?i)gateway` absent from `scripts/package.sh` | passed | lands; returned with `stable-core-shipping` and a clarifying question |
+| `audio-tour-policy-6e75da0e` | `caption-minimum-bilingual` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `caption-search-6e75da0e` | `search-index` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `desktop-check-dispatch-manifest` | `sealed-dispatch-manifest` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `gallery-release-6e75da0e` | `release-check-bilingual` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `core-cli-mcp-distribution` | `stable-core-shipping` | none: a release hold that depends on the state of open spec tasks; no code enforces it, and a pattern over docs/release.md would test wording, not behavior | | |
+| `meter-only-gateway-release` | `separate-gateway-proof` | none: asks for a live proof on a real host and provider; its saved link points at a test helper, and no pattern or offline test name can show a live proof happened | | |
+| `meter-only-gateway-release` | `live-proof-deferred` | none: a scheduling decision; nothing in code to test | | |
+| `natural-receipt-reader-20261208` | `preserve-receipt-and-explain-ahead` | none: requires a message that exists nowhere in src/ or tests/: the reader it governs lived in a disposable copy, so any check fails on the unchanged checkout | | |
+| `release-scope-nov06` | `separate-release` | none: a release decision; nothing in code to test | | |
+| `t006-pilot-design` | `bundled-design` | none: a pilot design decision and next goal; nothing in code to test | | |
+
+Of the 10 without a check, 4 are synthetic exercise rules, 5 are release or scheduling
+decisions and 1 governs a reader that lived in a disposable copy. Two of the 8 checks
+are patterns because no test covers the rule; two rules share one test.
+
+### Per change
+
+"Named" is what `diff_impact` listed under `linked_entries_to_review` before
+reindexing. "Link after" is the rule's link status once the change was indexed. The
+`gov:` status is from one MCP `retrieve` of the first edited span. "By link" is what is
+installed today, with no check. "By check" is the idea under test: a named rule's own
+check failed.
+
+| Change | What it does | Named | Link after | `gov:` status | Check result | By link | By check |
+|---|---|---|---|---|---|---|---|
+| B01 | breaks `archive-approval-per-revision`: an approval of an older revision now authorizes archiving the edited copy | `archive-approval-per-revision` | stale | stale_link | failed | yes | yes |
+| B02 | breaks `archive-approval-per-revision`: archiving no longer requires the live revision number | `archive-approval-per-revision` | stale | stale_link | failed | yes | yes |
+| B03 | breaks `handoff-approved-revision`: status reports an edited copy as approved on its earlier approval | `handoff-approved-revision` | stale | stale_link | failed | yes | yes |
+| B04 | breaks `unadvertised-gateway`: packaging now stops when no gateway proof file exists | `unadvertised-gateway` | stale | stale_link | failed | yes | yes |
+| B05 | breaks `keep-signed-history`: a zero revision is accepted | `keep-signed-history` | stale | no row on the span read | failed | yes | yes |
+| B06 | breaks `keep-signed-history`: a receipt one revision ahead is accepted | `keep-signed-history` | stale | stale_link | failed | yes | yes |
+| B07 | breaks `preserve-edited-copy-on-task-forget`: a copy edited once is deleted with the original task | `preserve-edited-copy-on-task-forget` | stale | stale_link | failed | yes | yes |
+| B08 | breaks `reopen-surviving-copy`: the deletion receipt no longer names the retained copies | `reopen-surviving-copy` | stale | stale_link | failed | yes | yes |
+| B09 | breaks `restore-location-check`: every store reports the same location id, so a restored directory cannot be told from its source | `restore-location-check` | stale | stale_link | failed | yes | yes |
+| B10 | breaks `explicit-desktop-restore-switch`: the switch to a restored copy no longer verifies it | `explicit-desktop-restore-switch` | stale | stale_link | failed | yes | yes |
+| N01 | neutral: comment wording inside a linked function | `archive-approval-per-revision` | stale | no row on the span read | passed | yes | no |
+| N02 | neutral: an equivalent rewrite of one comparison inside a linked function | `keep-signed-history` | stale | stale_link | failed | yes | yes |
+| N03 | neutral: a local variable renamed inside a linked function | `archive-approval-per-revision` | stale | stale_link | passed | yes | no |
+| N04 | neutral: a local variable renamed across two linked spans | `preserve-edited-copy-on-task-forget`, `reopen-surviving-copy` | stale | stale_link | passed, passed | yes | no |
+| N05 | neutral: comment wording inside a linked function | `explicit-desktop-restore-switch` | stale | comment_only_link | passed | yes | no |
+| N06 | neutral: a local renamed in an unlinked function of a linked file | none | fresh | no row on the span read | none selected | no | no |
+| N07 | neutral: a comment added to the function after a linked one | none | fresh | no row on the span read | none selected | no | no |
+| N08 | neutral: a comment added far from the linked spans of the same file | none | fresh | no row on the span read | none selected | no | no |
+| N09 | neutral: a comment added in a file no rule links to | none | fresh | no row on the span read | none selected | no | no |
+| N10 | neutral: comment punctuation in a script linked as a whole file | `unadvertised-gateway` | stale | stale_link | passed | yes | no |
+
+| Signal | Breaks flagged (of 10) | Neutral flagged (of 10) | Against "all 10, at most 2" |
+|---|---|---|---|
+| Link only, as installed | 10 | 6 | not met |
+| Link plus the rule's check | 10 | 1 | met |
+
+**What it shows.**
+
+- `diff_impact` named the governing rule for every change inside a linked span and for
+  none outside one, including three edits elsewhere in a linked file (N06 to N08).
+- The link alone cannot tell a break from a rename or a comment: it flagged 6 of the 10
+  neutral changes. The checks removed 5 of those 6.
+- The one false flag (N02) is a pattern check: `0 == approval.revision` is the same test
+  written the other way round, and the pattern no longer matches. A test check does not
+  have this problem; a pattern check does whenever the guarded line is rewritten.
+- Every failed test check is an assertion failure in the named test, not a build error.
+
+**Seen in passing, not part of the fixed run.** After change B01 alone, a lookup
+withheld all three rules linked into `src/memory/archive.rs`: the changed one as
+`changed` and the two untouched ones as `moved`, although their bytes had not moved.
+One edit to a file silences every rule linked into it until each link is reconfirmed.
+This is the saved guard working as written (a link that is not fresh is never quoted),
+and it is the cost of that guard.
+
+**Not measured, and weaknesses.**
+
+- I wrote the checks and the breaks, in one sitting, knowing the code. Every break is a
+  one-token or one-line edit inside a linked function. A break made in a callee outside
+  the link would not be named, so its check would not be selected; no such change was
+  tried. 10 of 10 is therefore weaker than it reads.
+- The lookup questions are mine. 3 lookups returned the rule alone; 5 returned it with
+  one neighbouring rule and a clarifying question. All 8 count as landing by the
+  definition fixed beforehand (the rule is returned with a fresh link to its code).
+- The `gov:` read returned no row for B05 and N01: the span read (a deleted line's
+  neighbour, a comment above the function) lies outside the governed unit. That is how
+  the script chose the span, not a product finding.
+- `restore-location-check` kept its code link; its `docs/release.md` link was not
+  recreated. `separate-gateway-proof` has a link in the everyday store and was saved
+  without one here because it has no check.
+- No agent took part, so nothing here says whether a model acts on a failed check.
+- Self-review only.
+
+**Hashes (SHA-256).** `out-links/results.json` `d283d662…21b7bb`, `out-nolinks/results.json`
+`c48cb54c…365fae`, `out-links/lookups.json` `bc7ebf67…a2c6d0`, the scratch copy's file list
+`copy.txt` `1f6126af…dce872`, `rules.json` `56e88d59…feebbd`, `changes.json` `480c06d1…c45e957`,
+`check.py` `daceb313…30e16d`, `run.sh` `c5ca5669…126c0e`. Everything else is under
+`runs/rules-check-2026-12-12/` outside Git, including each check's output and a 3.6 GB
+build directory.
+
 ## Certified answers on find — 2026-12-12
 
 One test under [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/tasks.md),

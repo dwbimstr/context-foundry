@@ -32,7 +32,7 @@ A twelfth change, [install-rule-continuity-batch](install-rule-continuity-batch/
 
 Two more were added on 2026-12-09 after the million-file run: [find-described-code](find-described-code/proposal.md) and [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md). Neither is ranked or built; the [section below](#milestone-2026-12-09-find-it-in-a-million-file-checkout) places them.
 
-Three more exist on the branch `experimental/cheaper-than-plain-tools` only: [cheaper-than-plain-tools](cheaper-than-plain-tools/proposal.md) (2026-12-11; measured to its stop check, then closed), and [rules-check-themselves](rules-check-themselves/proposal.md) and [priced-place-map](priced-place-map/proposal.md) (2026-12-12; proposed, not built, each waiting for the owner's go). The [section below](#milestone-2026-12-12-the-endpoint-study-and-the-novelty-study) places them.
+Three more exist on the branch `experimental/cheaper-than-plain-tools` only: [cheaper-than-plain-tools](cheaper-than-plain-tools/proposal.md) (2026-12-11; measured to its stop check, then closed), [rules-check-themselves](rules-check-themselves/proposal.md) (2026-12-12; its test ran and met its stop line, nothing built) and [priced-place-map](priced-place-map/proposal.md) (2026-12-12; proposed, not built, waiting for the owner's go). The [section below](#milestone-2026-12-12-the-endpoint-study-and-the-novelty-study) places them.
 
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
@@ -203,7 +203,7 @@ owner says so.
 | Idea 1: a scope line on every reply, a competence table, certified absence only where planted probes pass | cheaper-than-plain-tools [section C](cheaper-than-plain-tools/tasks.md) | Built on the branch and tested once (owner, 2026-12-12: "Yes, test idea 1"). No false certified absence on 20 planted callers. Searches after a certified reply did not fall, so the pass line failed ([receipt](../../docs/validation.md#certified-answers-on-find--2026-12-12)) | Owner choice 5 |
 | Idea 1: a third answer, "outside competence", that names the grep to run | The same section | Partly: an unsupported language reads `complete:false` with the reason. No grep is named | Unplanned; follows choice 5 |
 | Idea 1: a five-line reply shape; up to 8 questions in one `find` call; a competence row from compiler references | No change | Not built. The one row is lexical | Unplanned |
-| Idea 2: a rule is one line with anchors, a check and a separate rationale; it is served without a recheck until an anchor changes | [rules-check-themselves](rules-check-themselves/proposal.md), over the installed [rule-code-links](../specs/rule-code-links/spec.md) | Anchors, fresh and stale links, no advice from a stale rule and explicit re-confirmation are installed. A stored check and the study's test are proposed, not built | Owner choice 1 |
+| Idea 2: a rule is one line with anchors, a check and a separate rationale; it is served without a recheck until an anchor changes | [rules-check-themselves](rules-check-themselves/proposal.md), over the installed [rule-code-links](../specs/rule-code-links/spec.md) | Anchors, fresh and stale links, no advice from a stale rule and explicit re-confirmation are installed. The study's test ran on 2026-12-12 and met its stop line ([receipt](../../docs/validation.md#rules-that-check-themselves--2026-12-12)). A stored check is not built | Owner choice 1, answered |
 | Idea 2: a rule with no anchor is not served | rules-check-themselves, as an owner choice | Today an unlinked decision is quoted | Owner choice 1 |
 | Idea 2: promotion only after the check passes and independent sources agree; never automatic | rules-check-themselves, and the installed guard "Nothing re-confirms a link automatically" | The guard holds. Promotion by check is not built | With the change |
 | Idea 2: one record shared with Gapline | rules-check-themselves, as an owner choice | Not decidable here: it waits for the Gapline study | Owner choice 8 |
@@ -211,7 +211,7 @@ owner says so.
 | Foundry advises and never decides; two model-visible tools; capabilities earned by probes | Installed guards, and `--tools` on the branch | Holds for rules. The two-tool surface exists only on the branch. The planted-caller probe is the one capability probe | Nothing new |
 | The cut list: owned learning, generated knowledge, the model gateway, local judges and decision cards, all tools but two, rule rationale in replies, notebook rereads, the full million-file index, leftover Laya references | No change | Nothing removed. Of these, `src/learning` is about 9,400 lines, `src/gateway` 4,200 and `src/knowledge` 3,500 | Owner choice 4 |
 | What other projects can share (a cache-priced cost ledger, prefix-stability rules, a small search worker, a place-predicting model, a factory's task trails) | The ledger: cheaper-than-plain-tools M0. The stability rules: priced-place-map. The rest: no change | Not built | Unplanned |
-| First-week tests | Days 1 and 2: section C, run. Days 3 and 4: rules-check-themselves group 1. Day 5 on: priced-place-map group 1 | One run, two waiting | Owner choices 1 and 2 |
+| First-week tests | Days 1 and 2: section C, run. Days 3 and 4: rules-check-themselves group 1. Day 5 on: priced-place-map group 1 | Two run (days 1 and 2 failed the pass line; days 3 and 4 met the stop line), one waiting | Owner choice 2 |
 
 ### Where the documents were behind
 
@@ -227,7 +227,7 @@ Checked against the repository on 2026-12-12.
 
 | # | Choice | Recommended here | Why |
 |---|---|---|---|
-| 1 | Start the test of idea 2 ([rules-check-themselves](rules-check-themselves/tasks.md) group 1)? | Yes | No product code, no paid model runs, and it measures what is already installed. It is also the half of the product the endpoint study says to lead with after a failed stop check |
+| 1 | Start the test of idea 2 ([rules-check-themselves](rules-check-themselves/tasks.md) group 1)? **Answered 2026-12-12: "Yes, start it". It ran: stop line met (no check for 10 of 18 rules); on the 8 with a check, 10 of 10 breaks and 1 of 10 neutral changes flagged** | Yes | No product code, no paid model runs, and it measures what is already installed. It is also the half of the product the endpoint study says to lead with after a failed stop check |
 | 2 | Start the map experiment of idea 3 ([priced-place-map](priced-place-map/tasks.md) group 1)? | Not now | It reopens closed cost work after three measurements near 1.0 and one failed test, and its preregistration is unsigned |
 | 3 | Reword `README.md` and `docs/roadmap.md` to lead with decision memory, not price? | Yes | The endpoint study's own rule for a failed stop check. Documents only |
 | 4 | Remove the cut list's code, or keep it switched off? | Keep it switched off | Removal is one-way and touches active specs 010 and 013; take one item at a time, each on the owner's word |

@@ -40,10 +40,21 @@ three plain targets were certified. The second half of the pass line failed: the
 searches after a certified reply went from 5 to 6 over four tasks, because those
 searches look for things a caller list does not hold. The Foundry arm again cost about
 the same as plain tools (1.02 times without the one task a warm-up had cached). M3 to M5
-stay closed, and the study's other two ideas are not started
+stay closed
 ([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch, with
 the test's commits, is pushed (owner, 2026-12-12, "Yes, push") and is not merged or
 installed.
+
+**Rules that check themselves, December 12.** The novelty study's second idea was tested
+on what is installed (owner, "Yes, start it"); no product code changed. Its stop line is
+met: a check (a test name or a pattern) could be written for 8 of the 18 current rules of
+the everyday store and not for the other 10, which are synthetic exercise rules, release
+decisions and one rule about a disposable reader. On the 8, the rule's check flagged all
+10 rule-breaking changes and 1 of 10 neutral ones, and all 8 lookups led to the governed
+code; the installed link alone flagged 6 of the 10 neutral changes. A stored check on a
+rule is not built, and the study's third idea is not started
+([receipt](validation.md#rules-that-check-themselves--2026-12-12)). These commits are
+local until the owner says to push.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
