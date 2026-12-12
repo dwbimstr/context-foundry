@@ -26,7 +26,7 @@ The work is six milestones. Each ends with a report to the owner and waits for t
 
 **Stop check after M2.** If Foundry's total cost is still 1.0 times plain tools or more, the report says that "cheaper" is not reachable with this design, and the work stops.
 
-Outcome, 2026-12-11: the check failed. With `find` the Foundry arm cost 1.05 times plain tools on single-question chats, and the same as plain tools after each chat's first request. The work stopped after M2 ([receipt](../../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)).
+Outcome, 2026-12-11: the check failed. With `find` the Foundry arm cost 1.05 times plain tools on single-question chats, and the same as plain tools after each chat's first request. The work stopped after M2 ([receipt](../../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)). The owner closed the cost program the same day ("Yes, close it"): M3 to M5 will not be built under this change, and `--tools` and `find` stay unmerged.
 
 M0 changes no product behavior. It adds the tasks, the runner and the checks, and records the baseline. Each later milestone adds its own requirements to this change before it is built.
 

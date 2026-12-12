@@ -40,16 +40,16 @@ Design: a new tool, `find`, offered only when `--tools` names it. One call retur
 - [x] 2.3 Rerun both shapes with `--tools find` and apply `check.py` to each. Apply the stop check: cost under 1.0 times plain tools, or report that "cheaper" is not reachable with this design and stop. Done: both arms 10 of 10 in every run. Cost 1.05 times plain tools on single-question chats and 1.56 times with five questions per chat (1.19 with the first `find` build); after each chat's first request 0.99, 0.97 and 0.84. The stop check fails in every run.
 - [x] 2.4 Gates, receipt with per-task numbers for both shapes, report M2 and stop ([receipt](../../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)).
 
-Stopped after M2, for the owner: the stop check failed, so the report says that "cheaper" is not reachable with this design. M3 to M5 below are not started and wait for the owner's decision. Three faults in the cards are open and listed in the receipt: a query of several words gets the definition of whichever word names one, a second `find` in the same request is refused as `busy`, and a rule asked for in words gets hits only.
+Stopped after M2: the stop check failed, so the report says that "cheaper" is not reachable with this design. Owner, 2026-12-11: "Yes, close it". The cost program is closed; M3 to M5 below were not started and will not be built under this change. `--tools` and `find` stay on the local branch, unmerged. Three faults in the cards are open and listed in the receipt: a query of several words gets the definition of whichever word names one, a second `find` in the same request is refused as `busy`, and a rule asked for in words gets hits only.
 
 ## M3. Replace grep
 
-- [ ] 3.1 Plan and build Foundry as the search path; rerun; report and stop.
+Closed, not built. It was: plan and build Foundry as the search path; rerun; report and stop.
 
 ## M4. No context fatigue
 
-- [ ] 4.1 Define the late-session and post-compaction protocol and write `fatigue.json` from it; plan and build the stable map in the cached prefix; report and stop.
+Closed, not built or measured. It was: define the late-session and post-compaction protocol and write `fatigue.json` from it; plan and build the stable map in the cached prefix; report and stop.
 
 ## M5. Full benchmark
 
-- [ ] 5.1 Add two more repositories and 20 more tasks; run the 60 paired chats; apply the pass rule; report.
+Closed, not run. It was: add two more repositories and 20 more tasks; run the 60 paired chats; apply the pass rule; report.

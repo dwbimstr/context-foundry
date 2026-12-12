@@ -9,7 +9,8 @@ Claude Code with plain tools, and it did not cost less. It cost **1.05 times** p
 tools on single-question chats ($1.1342 against $1.0786), and 1.19 and 1.56 times in two
 runs with five questions per chat. The owner's rule for M2: "if cost is still >= 1.0x
 plain tools after M2, report that "cheaper" isn't reachable with this design and stop."
-This receipt is that report. M3 to M5 are not started.
+This receipt is that report. M3 to M5 are not started. The owner closed the cost
+program on reading it (2026-12-11, "Yes, close it").
 
 The two five-question totals overstate the gap, because the plain arm's first requests
 were read from the cache and the Foundry arm's were not (The first request, below).
