@@ -543,7 +543,7 @@ impl FoundryMcp {
 
     #[tool(
         name = "find",
-        description = "One call instead of grep plus file reads: the best-matching definition with its code, each caller, its tests, the ownership rules for its path and other hits, as `path:line`. `query` is a name, a few words or a path. Read from the indexed snapshot the header names; `pending:` there means files changed since.",
+        description = "One call instead of grep plus file reads: the definition of a name in `query` with its code, each caller, its tests and the ownership rules for its path, then other hits, as `path:line`. `query` is a name, a few words or a path. Read from the indexed snapshot the header names; `pending:` there means files changed since.",
         input_schema = schema(r#"{"type":"object","additionalProperties":false,"required":["query"],"properties":{"query":{"type":"string","minLength":1,"maxLength":4096},"tokens":{"type":"integer","minimum":1,"maximum":32768,"default":2048},"path":{"type":"string","minLength":1}}}"#),
         annotations(read_only_hint = true, open_world_hint = false)
     )]

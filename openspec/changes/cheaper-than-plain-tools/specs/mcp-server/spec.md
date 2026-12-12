@@ -50,7 +50,7 @@ Evidence: src/mcp.rs `small_catalog_instructions` · tests/mcp.rs::a_small_catal
 - **THEN** the instructions name `search` and name neither `context` nor `retrieve`
 
 ### Requirement: One find call returns a definition's card
-When `--tools` names it, `find` SHALL answer a query with one card: the best-matching definition with its code, then `caller`, `test`, `rule` and `also` lines, each with `path:line`. A comment, a same-line string or an import line SHALL NOT make a unit a caller.
+When `--tools` names it, `find` SHALL answer a query with one card: the exact definition of a name in the query with its code, then `caller`, `test`, `rule` and `also` lines, each with `path:line`. A comment, a same-line string or an import line SHALL NOT make a unit a caller.
 
 Evidence: src/store/find.rs `Engine::find` · src/response.rs `pack_find` · tests/mcp.rs::one_find_call_returns_the_definition_its_callers_tests_and_rules
 
