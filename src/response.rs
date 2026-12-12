@@ -2266,6 +2266,193 @@ fn pack_search_impl(
     )
 }
 
+/// A definition of at most this many lines is shown whole.
+const FIND_BODY_WHOLE: usize = 40;
+/// The first lines shown of a longer definition, and the fewer a small
+/// budget leaves before the card gives up callers.
+const FIND_BODY_HEAD: usize = 12;
+const FIND_BODY_SHORT: usize = 6;
+
+/// `find`'s card (cheaper-than-plain-tools M2): the header, then `def
+/// <path>:<first>-<last> <label>` with its fenced code, one `caller` and one
+/// `test` line per using unit (`<path>:<line> in <label>: <line text>`; `use`
+/// in place of `caller` for an identifier no definition carries),
+/// `rule <file>:<line>: <text>` for each ownership line and `also
+/// <path>:<line> <label>: <line text>` for the other hits. The header counts
+/// every caller and test found, listed or not. A definition longer than
+/// [`FIND_BODY_WHOLE`] lines shows its first lines, then `(+<n> more lines)`.
+/// Under a small budget the code gives way first, then the other hits, then
+/// the lists are shortened; the header alone must fit.
+pub fn pack_find(
+    outcome: &crate::store::FindOutcome,
+    budget: Budget,
+    boundary: ByteMeasure,
+) -> FResult<PackedText> {
+    let f = &outcome.freshness;
+    let site = |kind: &str, site: &crate::store::FindSite, inside: bool| {
+        format!(
+            "{kind} {}:{} {}{}: {}\n",
+            single_line(&site.path),
+            site.line,
+            if inside { "in " } else { "" },
+            single_line(&site.label),
+            single_line(&site.text)
+        )
+    };
+    // The word for a non-test site: a caller of the named definition, or a
+    // use of an identifier no definition carries.
+    let kind = match outcome.sites {
+        crate::store::FindSites::None => None,
+        crate::store::FindSites::Callers => Some("caller"),
+        crate::store::FindSites::Uses => Some("use"),
+    };
+    let body_lines = outcome
+        .def
+        .as_ref()
+        .map_or(0, |def| def.body.split_inclusive('\n').count());
+    // (body lines, callers, tests, rules, other hits) of one trial.
+    let render = |shape: (usize, usize, usize, usize, usize),
+                  at_budget: usize,
+                  limited_by: BudgetLimiter|
+     -> (String, Option<SourceHandle>) {
+        let (body, callers, tests, rules, also) = shape;
+        let mut text = header_prefix(
+            "find",
+            None,
+            f.source_revision,
+            &f.scan_state,
+            f.pending_sources,
+            at_budget,
+            limited_by,
+        );
+        if let Some(kind) = kind {
+            let _ = write!(
+                text,
+                " · {kind}s:{} · tests:{}",
+                outcome.callers.len() + outcome.more_callers,
+                outcome.tests.len() + outcome.more_tests
+            );
+        }
+        if outcome.stale > 0 {
+            let _ = write!(text, " · stale:{}", outcome.stale);
+        }
+        if outcome.candidates_full {
+            text.push_str(" · candidates:full");
+        }
+        text.push('\n');
+        let mut span = None;
+        if let Some(def) = &outcome.def {
+            let _ = writeln!(
+                text,
+                "def {}:{}-{} {}",
+                single_line(&def.handle.path),
+                def.start_line,
+                def.end_line,
+                single_line(&def.label)
+            );
+            if body > 0 {
+                let shown: usize = def
+                    .body
+                    .split_inclusive('\n')
+                    .take(body)
+                    .map(str::len)
+                    .sum();
+                text.push_str(&fenced(&def.body[..shown], None));
+                if body < body_lines {
+                    let _ = writeln!(text, "(+{} more lines)", body_lines - body);
+                }
+                span = Some(SourceHandle {
+                    end: def.handle.start + shown as u64,
+                    ..def.handle.clone()
+                });
+            }
+        }
+        let list = |text: &mut String,
+                    kind: &str,
+                    sites: &[crate::store::FindSite],
+                    shown: usize,
+                    more: usize| {
+            for entry in sites.iter().take(shown) {
+                text.push_str(&site(kind, entry, true));
+            }
+            let rest = sites.len().saturating_sub(shown) + more;
+            if rest > 0 {
+                let _ = writeln!(text, "(+{rest} more {kind}s)");
+            }
+        };
+        list(
+            &mut text,
+            kind.unwrap_or("caller"),
+            &outcome.callers,
+            callers,
+            outcome.more_callers,
+        );
+        list(&mut text, "test", &outcome.tests, tests, outcome.more_tests);
+        for rule in outcome.rules.iter().take(rules) {
+            let _ = writeln!(
+                text,
+                "rule {}:{}: {}",
+                single_line(&rule.path),
+                rule.line,
+                single_line(&rule.text)
+            );
+        }
+        for entry in outcome.also.iter().take(also) {
+            text.push_str(&site("also", entry, false));
+        }
+        (text, span)
+    };
+    let (callers, tests, rules, also) = (
+        outcome.callers.len(),
+        outcome.tests.len(),
+        outcome.rules.len(),
+        outcome.also.len(),
+    );
+    let whole = if body_lines <= FIND_BODY_WHOLE {
+        body_lines
+    } else {
+        FIND_BODY_HEAD
+    };
+    let short = FIND_BODY_SHORT.min(body_lines);
+    let mut shapes = vec![
+        (whole, callers, tests, rules, also),
+        (FIND_BODY_HEAD.min(body_lines), callers, tests, rules, also),
+        (short, callers, tests, rules, also),
+        (short, callers, tests, rules, 0),
+        (short, callers.min(6), tests.min(2), rules.min(4), 0),
+        (
+            3.min(body_lines),
+            callers.min(3),
+            tests.min(1),
+            rules.min(2),
+            0,
+        ),
+        (
+            1.min(body_lines),
+            callers.min(1),
+            tests.min(1),
+            rules.min(1),
+            0,
+        ),
+        (0, 0, 0, 0, 0),
+    ];
+    shapes.dedup();
+    let mut packed = BudgetedText::new(budget, boundary);
+    for shape in shapes {
+        let (text, span) = render(shape, budget.tokens, budget.limited_by);
+        if packed.try_accept(text) {
+            let (body, c, t, r, a) = shape;
+            let omitted = (callers - c) + (tests - t) + (rules - r) + (also - a);
+            let mut result = packed.finish(omitted, omitted > 0 || body < body_lines);
+            result.source_spans = span.into_iter().collect();
+            return Ok(result);
+        }
+    }
+    Err(too_small(budget.tokens, &|shown, limited_by| {
+        render((0, 0, 0, 0, 0), shown, limited_by).0
+    }))
+}
+
 /// 008 memory search: the v2 header exactly as `search` builds it (from the
 /// same final read) except segment 1 names `foundry memory`, then one
 /// compact `mem:` line per validated hit, ladder-packed like search's

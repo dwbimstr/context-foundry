@@ -48,3 +48,60 @@ Evidence: src/mcp.rs `small_catalog_instructions` · tests/mcp.rs::a_small_catal
 #### Scenario: Search alone
 - **WHEN** a client initializes against a server launched with `--tools search`
 - **THEN** the instructions name `search` and name neither `context` nor `retrieve`
+
+### Requirement: One find call returns a definition's card
+When `--tools` names it, `find` SHALL answer a query with one card: the best-matching definition with its code, then `caller`, `test`, `rule` and `also` lines, each with `path:line`. A comment, a same-line string or an import line SHALL NOT make a unit a caller.
+
+Evidence: src/store/find.rs `Engine::find` · src/response.rs `pack_find` · tests/mcp.rs::one_find_call_returns_the_definition_its_callers_tests_and_rules
+
+#### Scenario: A named function
+- **WHEN** a client calls `find` with the name of a function that two functions and one test call and one comment mentions
+- **THEN** the card has the `def` line with its path and lines, its body, two `caller` lines and one `test` line, and the comment is an `also` line, not a `caller`
+
+#### Scenario: A definition larger than the budget
+- **WHEN** the body does not fit the request's token budget
+- **THEN** the card shows the body's first lines with the count of the rest and keeps the caller lines
+
+#### Scenario: An identifier no definition carries as written
+- **WHEN** the query is one identifier that only a macro declares
+- **THEN** the card lists the units that mention it as `use` lines and has no `def` line
+
+#### Scenario: Nothing defines the words
+- **WHEN** no definition matches the query
+- **THEN** the card has no `def` line and lists the hits as `also` lines
+
+### Requirement: The card lists ownership lines that name the path
+`rule` lines SHALL be the lines of `CODEOWNERS` and `triagebot.toml` that name the definition's path or an ancestor directory literally, most specific first, then the nearest ancestor `OWNERS` file's lines. A query that is an indexed path SHALL return that path's `rule` lines.
+
+Evidence: src/store/find.rs `path_rules` · tests/mcp.rs::one_find_call_returns_the_definition_its_callers_tests_and_rules
+
+#### Scenario: A code owners line
+- **WHEN** `CODEOWNERS` has a line for the definition's directory
+- **THEN** the card has a `rule` line with that file, its line number and its text
+
+#### Scenario: A glob pattern
+- **WHEN** an ownership line reaches the path only through a glob such as `*.rs`
+- **THEN** the card has no `rule` line for it
+
+#### Scenario: A directory query
+- **WHEN** a client calls `find` with an indexed directory path
+- **THEN** the card holds the `rule` lines that name that directory or an ancestor and no `def` line
+
+### Requirement: A linked notebook rule follows the card
+With `--experimental-task-context`, a notebook rule linked to the code a card delivers SHALL follow the card as a `gov:` line, as on a source read.
+
+Evidence: src/mcp/tools.rs `find` · tests/task_context.rs::a_find_card_carries_the_rule_linked_to_its_definition
+
+#### Scenario: A rule linked to the definition
+- **WHEN** a notebook rule is linked to the definition's bytes and the server runs with `--experimental-task-context`
+- **THEN** a `gov:` line with that rule follows the card, and none does without the flag
+
+### Requirement: find is offered only when named
+The default catalog SHALL NOT list `find`. A server launched with `--tools find` SHALL list it alone, marked to load up front, with instructions that name `find` and no other tool.
+
+Evidence: src/mcp/tools.rs `FoundryMcp::for_session` · tests/mcp.rs::one_find_call_returns_the_definition_its_callers_tests_and_rules
+
+#### Scenario: The default catalog
+- **WHEN** a client calls `tools/list` on a server launched without `--tools`
+- **THEN** no tool is named `find`
+

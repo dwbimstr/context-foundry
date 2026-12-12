@@ -5,22 +5,22 @@ use super::*;
 
 /// One approximate-door candidate (context-v2 § Doors): a delivery unit
 /// whose `ident` holds the definition's name, with its door-order keys.
-struct DoorCandidate {
+pub(super) struct DoorCandidate {
     /// Its file's import keys hold the name or the definition's module.
-    importing: bool,
-    role: u64,
-    path: String,
-    hash: String,
-    unit_start: u64,
-    unit_end: u64,
+    pub(super) importing: bool,
+    pub(super) role: u64,
+    pub(super) path: String,
+    pub(super) hash: String,
+    pub(super) unit_start: u64,
+    pub(super) unit_end: u64,
     /// `<kind> <qualified name>`, or the kind alone.
-    label: String,
+    pub(super) label: String,
 }
 
 /// `path`'s verified bytes, loaded into `files` once in the caller's read
 /// transaction; `None` when the source is absent or no longer carries
 /// `hash`.
-fn door_file<'f>(
+pub(super) fn door_file<'f>(
     files: &'f mut std::collections::HashMap<String, Option<graph::FileView>>,
     sources: &redb::ReadOnlyTable<&'static str, &'static str>,
     stored: &redb::ReadOnlyTable<&'static str, &'static str>,
@@ -61,8 +61,14 @@ fn module_key(path: &str) -> Option<&str> {
 /// written and as a whole identifier: no identifier character (alphanumeric,
 /// `_` or `$`) touches it on either side.
 fn find_word(text: &str, name: &str) -> Option<usize> {
+    word_sites(text, name).next()
+}
+
+/// Every byte offset where `name` occurs in `text` as [`find_word`] reads
+/// it, in order.
+pub(super) fn word_sites<'t>(text: &'t str, name: &'t str) -> impl Iterator<Item = usize> + 't {
     let identifier = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-    text.match_indices(name).find_map(|(at, _)| {
+    text.match_indices(name).filter_map(move |(at, _)| {
         let before = text[..at].chars().next_back().is_some_and(identifier);
         let after = text[at + name.len()..]
             .chars()
@@ -291,7 +297,7 @@ impl Engine {
     /// [`DOOR_WINDOW`]; and whether more existed. The request's cancellation
     /// is checked as each search document is read. Nothing is resolved, read
     /// from configuration or executed: the keys were computed at indexing.
-    fn door_candidates(
+    pub(super) fn door_candidates(
         &self,
         name: &str,
         own: &[SourceHandle],

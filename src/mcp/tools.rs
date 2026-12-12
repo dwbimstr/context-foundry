@@ -144,6 +144,8 @@ Resume the active notebook with {"op":"render","max_bytes":8192}. For an unsettl
 /// The tool `_meta` key that asks a host which defers tool schemas (Claude
 /// Code since 2.1.285) to load this tool at session start.
 const ALWAYS_LOAD: &str = "anthropic/alwaysLoad";
+/// Search hits a `find` card is built from.
+const FIND_HITS: usize = 12;
 /// A `--tools` catalog holds at most this many tools: few enough that
 /// loading them up front costs less than the request that would fetch them.
 const SMALL_CATALOG: usize = 2;
@@ -348,6 +350,14 @@ impl FoundryMcp {
                 }
             }
         }
+        // `find` exists only in a small catalog that names it.
+        if !state
+            .tools
+            .as_ref()
+            .is_some_and(|tools| tools.iter().any(|tool| tool == "find"))
+        {
+            tool_router.remove_route("find");
+        }
         if let Some(tools) = &state.tools {
             let listed = |name: &str| tools.iter().any(|tool| tool == name);
             let unlisted: Vec<String> = tool_router
@@ -527,6 +537,92 @@ impl FoundryMcp {
                     )?))
                 },
                 response::pack_search,
+            )
+            .await)
+    }
+
+    #[tool(
+        name = "find",
+        description = "One call instead of grep plus file reads: the best-matching definition with its code, each caller, its tests, the ownership rules for its path and other hits, as `path:line`. `query` is a name, a few words or a path. Read from the indexed snapshot the header names; `pending:` there means files changed since.",
+        input_schema = schema(r#"{"type":"object","additionalProperties":false,"required":["query"],"properties":{"query":{"type":"string","minLength":1,"maxLength":4096},"tokens":{"type":"integer","minimum":1,"maximum":32768,"default":2048},"path":{"type":"string","minLength":1}}}"#),
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn find(
+        &self,
+        ctx: RequestContext<RoleServer>,
+        arguments: JsonObject,
+    ) -> Result<CallToolResult, ErrorData> {
+        if let Err(e) = unknown_fields(&arguments, &["query", "tokens", "path"]) {
+            return Ok(foundry_error_result(&e));
+        }
+        let query = match required_str(&arguments, "query") {
+            Ok(query) => query,
+            Err(e) => return Ok(foundry_error_result(&e)),
+        };
+        if query.trim().is_empty() || query.len() > 4096 {
+            return Ok(error_result(
+                "invalid_argument",
+                "query must contain 1..4096 bytes and be nonblank",
+                false,
+            ));
+        }
+        let tokens = match optional_u64(&arguments, "tokens", 2048, 1, 32768) {
+            Ok(tokens) => tokens,
+            Err(e) => return Ok(foundry_error_result(&e)),
+        };
+        let path = match optional_str(&arguments, "path") {
+            Ok(path) => match path.map(crate::store::path_filter).transpose() {
+                Ok(path) => path,
+                Err(e) => return Ok(foundry_error_result(&e)),
+            },
+            Err(e) => return Ok(foundry_error_result(&e)),
+        };
+        // The card reads one root: its callers and rules are that root's.
+        if self.state.meta.len() > 1 {
+            return Ok(error_result(
+                "unsupported_mode",
+                "find serves an owner with one root",
+                false,
+            ));
+        }
+        let query = query.to_owned();
+        let semantic = self.state.semantic.clone();
+        let behavior = self.state.experimental_behavior_context;
+        // Notebook rules linked to the delivered code follow it as `gov:`
+        // lines, as on a source read.
+        let governance = self.state.experimental_task_context && !self.state.no_memory;
+        Ok(self
+            .deliver(
+                &ctx,
+                tokens,
+                ("find", governance),
+                || response::refusal_floor("find", None),
+                move |engines, control, _budget| {
+                    let engine = engines[0].as_ref().expect("the primary engine is open");
+                    let batch = if semantic_on(&semantic) {
+                        search_primary(
+                            &semantic,
+                            engine,
+                            &query,
+                            path.as_deref(),
+                            FIND_HITS,
+                            control,
+                            None,
+                            behavior,
+                        )?
+                    } else {
+                        engine.search_candidates_for_search(
+                            &query,
+                            path.as_deref(),
+                            FIND_HITS,
+                            control,
+                            None,
+                            behavior,
+                        )?
+                    };
+                    engine.find(batch, &query, control)
+                },
+                response::pack_find,
             )
             .await)
     }

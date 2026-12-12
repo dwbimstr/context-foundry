@@ -28,8 +28,16 @@ Not in M1: `foundry connect` does not write the flag into a host configuration, 
 
 Owner, 2026-12-11: "Yes, add it" (start M2, with a several-questions-per-chat run beside the existing checks).
 
-- [ ] 2.0 Add `session_run.py`: the ten tasks asked five to a chat, one turn each, with rows in `run.py`'s shape so that `check.py` applies unchanged. Commit it before any run, then measure today's baseline with the M1 build.
-- [ ] 2.1 Plan the single call that returns code, callers, tests and the governing rule; rerun; apply the stop check (cost under 1.0 times plain tools, or report that "cheaper" is not reachable with this design and stop).
+- [x] 2.0 Add `session_run.py`: the ten tasks asked five to a chat, one turn each, with rows in `run.py`'s shape so that `check.py` applies unchanged. Commit it before any run, then measure today's baseline with the M1 build. Done (`f89dc2e`): both arms 10 of 10; Foundry 1.07 times plain tools, so the stop check fails today in this shape. After its first turn the Foundry arm never called Foundry again.
+
+Finding before the design (M1 transcripts): `search` gives one line per hit, so the model follows it with grep for the call sites, the test and the owner; `context` folds callers to one line per file and the model never calls it. Saved decisions: `find_decisions` returned no decision that governs this (one wording-only account, two unrelated leads).
+
+Design: a new tool, `find`, offered only when `--tools` names it. One call returns a card: the definition with its code, each caller, each test, the ownership lines that name its path, and the other hits. It reuses `search` ranking, the approximate-door candidates and verified source reads; `search`, `context` and the default catalog do not change, so the frozen G2 set is unaffected.
+
+- [x] 2.1 Failing test: one `find` call on a fixture returns the definition with its body, a line per caller, the test, the `CODEOWNERS` and `triagebot.toml` lines, and no `caller` line for a comment or string mention; the default catalog does not list `find`. It failed before the build (the server refused `--tools find`).
+- [x] 2.2 Build `find`: `Engine::find`, `pack_find`, the tool, its place in `--tools` and its instructions. No CLI subcommand: nothing needs one yet. Real cards on the benchmark store added four rules before any model run: an identifier no definition carries as written lists its uses; import lines and same-line strings are not callers; a table header brings its entries; other hits are one per file.
+- [ ] 2.3 Rerun both shapes with `--tools find` and apply `check.py` to each. Apply the stop check: cost under 1.0 times plain tools, or report that "cheaper" is not reachable with this design and stop.
+- [ ] 2.4 Gates, receipt with per-task numbers for both shapes, report M2 and stop.
 
 ## M3. Replace grep
 
