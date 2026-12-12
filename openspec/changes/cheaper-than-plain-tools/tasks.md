@@ -37,8 +37,10 @@ Design: a new tool, `find`, offered only when `--tools` names it. One call retur
 - [x] 2.1 Failing test: one `find` call on a fixture returns the definition with its body, a line per caller, the test, the `CODEOWNERS` and `triagebot.toml` lines, and no `caller` line for a comment or string mention; the default catalog does not list `find`. It failed before the build (the server refused `--tools find`).
 - [x] 2.2 Build `find`: `Engine::find`, `pack_find`, the tool, its place in `--tools` and its instructions. No CLI subcommand: nothing needs one yet. Real cards on the benchmark store added four rules before any model run: an identifier no definition carries as written lists its uses; import lines and same-line strings are not callers; a table header brings its entries; other hits are one per file.
 - [x] 2.2a After the first several-questions run with `find`: a prose query got the top hit's code under `def`, and it was the wrong code. A `def` is now only the exact definition of a name in the query; words that name nothing get the hits alone. That run is kept and reported; both shapes were then run with the corrected build.
-- [ ] 2.3 Rerun both shapes with `--tools find` and apply `check.py` to each. Apply the stop check: cost under 1.0 times plain tools, or report that "cheaper" is not reachable with this design and stop.
-- [ ] 2.4 Gates, receipt with per-task numbers for both shapes, report M2 and stop.
+- [x] 2.3 Rerun both shapes with `--tools find` and apply `check.py` to each. Apply the stop check: cost under 1.0 times plain tools, or report that "cheaper" is not reachable with this design and stop. Done: both arms 10 of 10 in every run. Cost 1.05 times plain tools on single-question chats and 1.56 times with five questions per chat (1.19 with the first `find` build); after each chat's first request 0.99, 0.97 and 0.84. The stop check fails in every run.
+- [x] 2.4 Gates, receipt with per-task numbers for both shapes, report M2 and stop ([receipt](../../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)).
+
+Stopped after M2, for the owner: the stop check failed, so the report says that "cheaper" is not reachable with this design. M3 to M5 below are not started and wait for the owner's decision. Three faults in the cards are open and listed in the receipt: a query of several words gets the definition of whichever word names one, a second `find` in the same request is refused as `busy`, and a rule asked for in words gets hits only.
 
 ## M3. Replace grep
 

@@ -20,9 +20,17 @@ tools with 32 requests against 38, a difference one run per task cannot tell fro
 Three quarters of each chat's cost is the host's first request, so the 0.7 target cannot
 be met on single-question chats; whether the benchmark should hold several questions per
 chat is open with the owner
-([receipt](validation.md#a-small-catalog-loaded-up-front--2026-12-11)). M2 waits for the
-owner. Nothing of this program is pushed, merged or installed. Push, merge, deletion
-and new tools need the owner's word.
+([receipt](validation.md#a-small-catalog-loaded-up-front--2026-12-11)). M2 is built and
+measured (owner, "Yes, add it"): `foundry mcp --tools find` answers one call with a
+definition's code, its callers, its tests and the ownership lines for its path. Both
+arms answered all ten questions in every run. The Foundry arm cost 1.05 times plain
+tools on single-question chats, and 1.19 and 1.56 times in two runs of five questions
+per chat, where the plain arm's first requests came from the cache; after each chat's
+first request it cost 0.99, 0.84 and 0.97 times. **The stop check fails**: "cheaper" is
+not reachable with this design, and M3 to M5 are not started
+([receipt](validation.md#one-find-call-beside-plain-tools--2026-12-11)). What happens to the
+program and to `find` is open with the owner. Nothing of this program is pushed, merged
+or installed. Push, merge, deletion and new tools need the owner's word.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
