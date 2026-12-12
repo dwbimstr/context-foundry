@@ -147,6 +147,10 @@ const INIT_INSTRUCTIONS: &str = r#"Context Foundry indexes the admitted repo(s).
 fn small_catalog_instructions(tools: &[String]) -> String {
     let has = |name: &str| tools.iter().any(|tool| tool == name);
     let uses: Vec<&str> = [
+        (
+            "find",
+            "`find` before grep/rg and file reads: one call returns a definition's code, its callers, its tests and the ownership rules for its path",
+        ),
         ("search", "`search` before grep/rg to locate code"),
         ("context", "`context` instead of exploratory file reads"),
         (
@@ -162,7 +166,11 @@ fn small_catalog_instructions(tools: &[String]) -> String {
     if !uses.is_empty() {
         text.push_str(&format!(" Use {}.", uses.join(" and ")));
     }
-    text.push_str(" Exact regex/byte patterns, unsaved buffers and exhaustive live-disk scans use host tools; name the fallback reason. Put the identifier in backticks (`Foo::bar`)");
+    text.push_str(" Exact regex/byte patterns, unsaved buffers and exhaustive live-disk scans use host tools; name the fallback reason");
+    // `find` takes a bare name; the other tools read a marked one better.
+    if tools.iter().any(|tool| tool != "find") {
+        text.push_str(". Put the identifier in backticks (`Foo::bar`)");
+    }
     if has("context") {
         text.push_str("; ask `context` who uses or calls it to get its callers");
     }

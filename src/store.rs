@@ -30,6 +30,8 @@ use tantivy::{
 
 mod context;
 mod doors;
+mod find;
+pub use find::{FindDef, FindOutcome, FindRule, FindSite, FindSites};
 mod lexical;
 mod lifecycle;
 mod placement;

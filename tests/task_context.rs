@@ -6618,6 +6618,87 @@ fn identical_clarify_proposal_retry_returns_existing() {
     );
 }
 
+/// Cheaper-than-plain-tools M2: a `find` card carries the notebook rule
+/// linked to the code it delivers, as a source read does.
+#[tokio::test]
+async fn a_find_card_carries_the_rule_linked_to_its_definition() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let original = "fn archive_guard() -> bool { true }\nfn submit() -> bool { archive_guard() }\n";
+    std::fs::write(e.root.join("archive.rs"), original).unwrap();
+    assert!(
+        Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .arg("index")
+            .arg(&e.root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let link = context_foundry::SourceHandle {
+        workspace_id: e.wid.clone(),
+        path: "archive.rs".into(),
+        sha256: engine.source("archive.rs").unwrap().unwrap().hash,
+        start: 0,
+        end: original.find('\n').unwrap() as u64,
+    };
+    let mut decision = add("retain", "decision", "Keep the signed receipt for review.");
+    decision["entry"]["source_links"] = json!([link.to_v2()]);
+    let revision = create(&engine);
+    apply(&engine, revision, json!([decision])).unwrap();
+    drop(engine);
+    for notebooks in [true, false] {
+        let mut process = tokio::process::Command::new(BIN);
+        process
+            .arg("--store")
+            .arg(&e.store)
+            .arg("mcp")
+            .arg("--root")
+            .arg(&e.root)
+            .args(["--tools", "find"]);
+        if notebooks {
+            process.arg("--experimental-task-context");
+        }
+        let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("find").with_arguments(
+                    json!({"query":"archive_guard"})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let text = &result.content[0].as_text().unwrap().text;
+        assert!(
+            text.contains("\ndef archive.rs:1-1 fn archive_guard\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\ncaller archive.rs:2 in fn submit: "),
+            "{text}"
+        );
+        assert_eq!(text.contains("\ngov: "), notebooks, "{text}");
+        if notebooks {
+            let row: Value = serde_json::from_str(
+                text.lines()
+                    .find_map(|line| line.strip_prefix("gov: "))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(row["entry_id"], "retain");
+            assert_eq!(row["source_link"], link.to_v2());
+            assert_eq!(row["status"], "current");
+        }
+        client.cancel().await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
     use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};

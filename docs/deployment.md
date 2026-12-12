@@ -413,6 +413,42 @@ and `diff_impact` to `index`. The default catalog is unchanged and unmarked.
 `foundry connect` does not write this option
 ([measurement](validation.md#a-small-catalog-loaded-up-front--2026-12-11)).
 
+`find` exists only in a small catalog that names it (`--tools find`); the default
+catalog does not list it. One call returns a card for a name, a few words or a path:
+
+```text
+foundry find · r60739 · budget:2048 · callers:1 · tests:0
+def compiler/rustc_pattern_analysis/src/usefulness.rs:1683-1790 fn compute_exhaustiveness_and_usefulness
+(the definition's code, fenced: whole up to 40 lines, else its first 12 and the count of the rest)
+caller compiler/rustc_pattern_analysis/src/usefulness.rs:1846 in fn compute_match_usefulness: let non_exhaustiveness_witnesses = …
+rule triagebot.toml:1128: [mentions."compiler/rustc_pattern_analysis"]
+rule triagebot.toml:1130: cc = ["@Nadrieril"]
+also compiler/rustc_pattern_analysis/src/pat_column.rs:9 struct PatternColumn: /// the depth of patterns, whereas …
+```
+
+- **`def`** is the exact definition of a name in the query, or else the best hit
+  outside test paths when that is a named unit.
+- **`caller`** and **`test`** lines are read only for a definition the query names:
+  one line per code unit that holds the name exactly as written, at its first mention
+  that is not on a comment line, in a string that opens on the same line, or on an
+  import line. A unit in a test path or under a `tests` module is a `test`. They are
+  matched by name, not by a compiler, so a namesake's callers are among them; the
+  header counts all that were found.
+- **`use`** lines replace `caller` lines when the query is one identifier that no
+  definition carries as written, such as a constant declared inside a macro.
+- **`rule`** lines are the lines of `CODEOWNERS` (root, `.github/`, `docs/`) and
+  `triagebot.toml` that name the definition's path or an ancestor directory literally,
+  most specific first, then the nearest ancestor `OWNERS` file's lines. A table header
+  brings its first entries, and an entry its table header. Glob patterns are not
+  evaluated. A query that is an indexed path returns that path's rules.
+- **`gov:`** lines follow when the server runs with `--experimental-task-context` and a
+  notebook rule is linked to the delivered code, as on `retrieve`.
+- **`also`** lines are the other search hits, one per file.
+
+The card is read in one transaction from the indexed snapshot the header names. `find`
+serves an owner with one root. The comment, string and import checks read one line at
+a time, so a block comment's inner lines and a multi-line string are not recognized.
+
 ### Memory options at launch
 
 `foundry mcp` takes one of two options that limit what its clients can do with
