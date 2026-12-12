@@ -423,7 +423,8 @@ runs used the `c61333d` binary and were not repeated. Five cards from a build of
 `a61f833` are byte-identical to that binary's.
 
 Native macOS acceptance was not run on this build. The change is committed on
-`experimental/cheaper-than-plain-tools` and is not pushed, merged or installed.
+`experimental/cheaper-than-plain-tools`, which has since been pushed; it is not merged
+or installed.
 
 Results, transcripts, binaries and the store copy are outside Git under
 `runs/cheaper-2026-12-11` on the owner's Mac (`results.json` SHA-256: `m2` `b59c18de…`,
@@ -576,7 +577,8 @@ passed 133 with one ignored.
 | `msrv-pilot-check.log` | `108c63d93ff114a9df71f08310ab25b7cb849b4669f9d4956f951b2aec4a11b9` |
 
 Native macOS acceptance was not run on this build. The change is committed on
-`experimental/cheaper-than-plain-tools` and is not pushed, merged or installed.
+`experimental/cheaper-than-plain-tools`, which has since been pushed; it is not merged
+or installed.
 
 The Mac restarted during the work. The everyday owner was started again with its
 unchanged launcher at `9caf988`, and its 20 comparison reads matched those recorded at

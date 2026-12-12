@@ -29,7 +29,7 @@ first request it cost 0.99, 0.84 and 0.97 times. **The stop check fails**: "chea
 not reachable with this design, and M3 to M5 are not started
 ([receipt](validation.md#one-find-call-beside-plain-tools--2026-12-11)). **The owner
 closed the cost program on 2026-12-11 ("Yes, close it").** M3 to M5 and the repo map in
-the cached prefix will not be built under it. `--tools` and `find` stay on the local
+the cached prefix will not be built under it. `--tools` and `find` stay on the
 branch `experimental/cheaper-than-plain-tools`, unmerged; `find` has three open faults
 listed in the receipt and no measured saving, so do not merge it on a cost claim.
 Push, merge, deletion and new tools need the owner's word. **Reopened for one test on
