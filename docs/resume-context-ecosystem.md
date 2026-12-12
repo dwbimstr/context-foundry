@@ -14,8 +14,9 @@ not installed on the everyday owner.
 [Receipt](validation.md#plain-sentence-search--2026-12-11)
 
 **Capitalized words and Go receivers, December 11.** Parts 2 and 3 of the same change
-are built and gated on `experimental/find-described-code` (`c236a15`), and are not
-pushed or merged. In a sentence `search` a capitalized ordinary word is read as a word:
+are built and gated (`c236a15`), and have been on `main` since December 12 UTC (merge
+`ff846cd`, [pull request 93](https://github.com/dwbimstr/context-foundry/pull/93)). No
+installed owner runs them. In a sentence `search` a capitalized ordinary word is read as a word:
 on the wider needle store the described function is in the ten hits for 56 of 60, up
 from 49. `context` is unchanged, because no frozen G2 question holds such a word and the
 G2 rule therefore cannot enable it there; that is an owner decision. A Go method carries
