@@ -16,8 +16,11 @@ unchanged ([rollout](validation.md#everyday-rollout-of-plain-sentence-search--20
 
 **Capitalized words and Go receivers, December 11.** Parts 2 and 3 of the same change
 are built and gated (`c236a15`), and have been on `main` since December 12 UTC (merge
-`ff846cd`, [pull request 93](https://github.com/dwbimstr/context-foundry/pull/93)). No
-installed owner runs them. In a sentence `search` a capitalized ordinary word is read as a word:
+`ff846cd`, [pull request 93](https://github.com/dwbimstr/context-foundry/pull/93)). The
+everyday owner has run the build of `main` at `9502e8a` since December 11, after one
+`repair-index`, with all 20 comparison reads unchanged
+([rollout](validation.md#everyday-rollout-of-capitalized-words-and-go-receivers--2026-12-11)).
+In a sentence `search` a capitalized ordinary word is read as a word:
 on the wider needle store the described function is in the ten hits for 56 of 60, up
 from 49. `context` is unchanged, because no frozen G2 question holds such a word and the
 G2 rule therefore cannot enable it there; that is an owner decision. A Go method carries
