@@ -483,10 +483,10 @@ impl Engine {
                 let line = file.line_of(offset);
                 let line_start = file.body[..offset].rfind('\n').map_or(0, |nl| nl + 1);
                 let (whole, column) = (file.line_text(line), offset - line_start);
-                (!in_comment(whole, column, hash)
-                    && !import_line(whole)
-                    && !(calls && in_string(whole, column)))
-                .then_some(line)
+                let skipped = in_comment(whole, column, hash)
+                    || import_line(whole)
+                    || (calls && in_string(whole, column));
+                (!skipped).then_some(line)
             });
             if calls && label_name(&candidate.label) == Some(name) {
                 mentions.next();
