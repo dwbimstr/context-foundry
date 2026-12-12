@@ -157,9 +157,9 @@ Cargo reported 1,464 passed, zero failed and 35 ignored.
 | `msrv-clippy.log` | `e9990f633005cb92e8711da4516facb80a7cdc2082f0f6de4321f5b124296cd0` |
 | `msrv-pilot-check.log` | `d925338cc4e00bacae70c44f01079580b9aed674666d37f07d114843ad632ae2` |
 
-Native macOS acceptance was not run on this build. `7fa1a84` and `7f88443` are local
-commits on `experimental/cheaper-than-plain-tools`; nothing of this test is pushed,
-merged or installed. The planted copy, its store, the cards, the binaries, the results
+Native macOS acceptance was not run on this build. `7fa1a84` and `7f88443` are on
+`experimental/cheaper-than-plain-tools`, pushed on the owner's word (2026-12-12, "Yes,
+push"); nothing of this test is merged or installed. The planted copy, its store, the cards, the binaries, the results
 and the transcripts are outside Git under `runs/certified-2026-12-12` on the owner's Mac
 (`c1/results.json` SHA-256 `fa3f6f1d…`, `probe-c5.txt` `9760cac4…`, `planted.json`
 `cfb10907…`). Review is in-session self-review.

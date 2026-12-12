@@ -68,7 +68,7 @@ Found before the build, from the M2 transcripts: of the 16 searches that followe
 - [x] C.5 Run the ten tasks in both arms with the new build and apply `check.py` unchanged and `certified_check.py`.
 - [x] C.6 Gates, receipt with per-task and per-caller rows, report and stop.
 
-Result, 2026-12-12: **the pass line is not met.** No planted caller was falsely certified absent (0 of 20), and the three targets that had to be certified were. Repeat searches after a certified reply did not fall by half: 5 before and 6 now over the four tasks with a certified reply. The stop line was not reached. Both arms answered all ten tasks; without the task the warm-up had cached, the Foundry arm cost 1.02 times plain tools ([receipt](../../../docs/validation.md#certified-answers-on-find--2026-12-12)). The scope line is committed locally in `7f88443` and is not pushed, merged or installed.
+Result, 2026-12-12: **the pass line is not met.** No planted caller was falsely certified absent (0 of 20), and the three targets that had to be certified were. Repeat searches after a certified reply did not fall by half: 5 before and 6 now over the four tasks with a certified reply. The stop line was not reached. Both arms answered all ten tasks; without the task the warm-up had cached, the Foundry arm cost 1.02 times plain tools ([receipt](../../../docs/validation.md#certified-answers-on-find--2026-12-12)). The scope line is in `7f88443`, pushed on the branch (owner, 2026-12-12, "Yes, push") and not merged or installed.
 
 ## M3. Replace grep
 

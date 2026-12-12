@@ -41,8 +41,9 @@ searches after a certified reply went from 5 to 6 over four tasks, because those
 searches look for things a caller list does not hold. The Foundry arm again cost about
 the same as plain tools (1.02 times without the one task a warm-up had cached). M3 to M5
 stay closed, and the study's other two ideas are not started
-([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch is pushed
-up to `a847cd3`; the test's commits are local.
+([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch, with
+the test's commits, is pushed (owner, 2026-12-12, "Yes, push") and is not merged or
+installed.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
