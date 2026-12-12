@@ -36,12 +36,13 @@ The owner's rules for this work (2026-12-11):
 - "Report per-task numbers, not just averages. Say what you couldn't measure."
 - "Work on a branch. Ask me before you push, merge, delete anything or install new tools."
 - "Stop and report after each" milestone.
+- After M1: "Yes, add it". From M2 on, a run that asks several questions per chat is measured beside the single-question run, because the host's first request is 75% of a single-question chat's cost. The checks are unchanged and both runs are reported.
 
 A retrieval change inside a milestone still needs the frozen G2 run and its enable rule (AGENTS.md). The benchmark's paired chats are paid model runs; M0 is the run the owner asked for, and each later run is named in that milestone's report before it starts.
 
 ## Impact
 
-- New: `scripts/cheaper/tasks.json`, `run.py` and `check.py`. Results, transcripts and stores stay outside Git under `runs/cheaper-2026-12-11`.
+- New: `scripts/cheaper/tasks.json`, `run.py`, `session_run.py` and `check.py`. Results, transcripts and stores stay outside Git under `runs/cheaper-2026-12-11`.
 - New capability `plain-tools-comparison`.
 - M1 modifies `mcp-server`: `foundry mcp --tools NAME[,NAME]` serves a catalog of one or two tools that the host is asked to load up front. The default catalog does not change.
 - M2 to M4 will modify `mcp-server` and `cited-retrieval`; those deltas are written when each milestone is planned.

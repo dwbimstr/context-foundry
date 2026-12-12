@@ -32,3 +32,12 @@ Evidence: scripts/cheaper/check.py
 #### Scenario: A check that was not measured
 - **WHEN** no late-session measurement exists
 - **THEN** that check fails and the output says it was not measured
+
+### Requirement: Several questions per chat are measured beside single-question chats
+The benchmark SHALL also ask the same tasks several to a chat, one turn each, in both arms, and apply the unchanged checker to those rows. Each row's cost and tokens SHALL be those of its own turn.
+
+Evidence: scripts/cheaper/session_run.py · scripts/cheaper/check.py
+
+#### Scenario: Five tasks to a chat
+- **WHEN** the session runner runs with five tasks to a chat
+- **THEN** each arm has two chats, the results hold one row per task and arm, and a chat's rows are kept only when all five turns finished
