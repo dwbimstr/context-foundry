@@ -447,7 +447,12 @@ also compiler/rustc_pattern_analysis/src/pat_column.rs:9 struct PatternColumn: /
 
 The card is read in one transaction from the indexed snapshot the header names. `find`
 serves an owner with one root. The comment, string and import checks read one line at
-a time, so a block comment's inner lines and a multi-line string are not recognized.
+a time, so a block comment's inner lines and a multi-line string are not recognized. A
+query of several words gets the definition of whichever word names one. The server runs
+one engine operation at a time, so a second `find` sent in the same request is refused
+as `busy`. On ten questions about a 60,739-source repository, a chat with `find` cost
+the same as a chat with the host's own tools, not less
+([measurement](validation.md#one-find-call-beside-plain-tools--2026-12-11)).
 
 ### Memory options at launch
 

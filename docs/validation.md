@@ -1,5 +1,270 @@
 # Validation
 
+## One find call beside plain tools — 2026-12-11
+
+M2 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md).
+**The stop check fails.** With `foundry mcp --tools find`, Claude Code with the Foundry
+server answered the same ten rust-lang/rust questions correctly in every run, as did
+Claude Code with plain tools, and it did not cost less. It cost **1.05 times** plain
+tools on single-question chats ($1.1342 against $1.0786), and 1.19 and 1.56 times in two
+runs with five questions per chat. The owner's rule for M2: "if cost is still >= 1.0x
+plain tools after M2, report that "cheaper" isn't reachable with this design and stop."
+This receipt is that report. M3 to M5 are not started.
+
+The two five-question totals overstate the gap, because the plain arm's first requests
+were read from the cache and the Foundry arm's were not (The first request, below).
+After each chat's first request the Foundry arm cost 0.99, 0.84 and 0.97 times plain
+tools in the three runs. That is the same cost within what one run per task can show.
+It is not a saving, and it is far from the 0.7 target.
+
+**What was built.** `33399b3` adds `find`
+([deployment](deployment.md#a-small-catalog-at-launch)), offered only when `--tools`
+names it. One call returns a card: the definition of a name in the query with its code,
+a line for each caller and each test, the lines of `CODEOWNERS`, `OWNERS` or
+`triagebot.toml` that name its path, a `gov:` line for a linked notebook rule, and the
+other hits. `tools/list` for `find` alone is 179 `o200k_base` tokens. `c61333d` corrects
+a fault the first model run showed (Faults in the cards, below), and `a61f833` restates
+one condition for the Rust 1.90 linter after the runs. `search`, `context` and the
+default catalog are unchanged, so the frozen G2 set was not run.
+
+**Setup.** As [M1](#a-small-catalog-loaded-up-front--2026-12-11), with these
+differences. The runner passed `--tools find`. The binaries are release builds of
+`33399b3` (SHA-256 `1313feae…`) for the first five-question run and of `c61333d`
+(`b29da6a3…`) for the two runs after it. The store is the M1 store, unchanged. The
+tasks, the checks and the single-question runner are unchanged (`tasks.json` SHA-256
+`9d13a819…`, `check.py` `4266f4e7…`, `run.py` `f1e1537c…`). The owner added a second
+shape ("Yes, add it"): `session_run.py` (`42c7b567…`, committed in `f89dc2e` before its
+first run) asks the ten questions in two chats of five, one question per turn, in task
+order, and writes rows that `check.py` reads unchanged. Claude Code 2.1.340, model alias
+`sonnet`. A chat's first request is priced at list prices from the token counts of its
+first response.
+
+**The runs.** Each cell is plain / Foundry. Times are local, on 2026-12-11.
+
+| Run | Started | Questions per chat | Foundry tools | Build | Correct | Model requests | Cost, $ | Foundry ÷ plain | First requests, $ | After the first requests, $ | Foundry ÷ plain after them |
+|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|
+| [M1](#a-small-catalog-loaded-up-front--2026-12-11) | 17:38 | 1 | `search`, `context` | `05a64da` | 10 / 10 | 38 / 32 | 1.0712 / 1.0589 | 0.99 | 0.8007 / 0.8088 | 0.2705 / 0.2501 | 0.92 |
+| Five questions, M1 build | 19:53 | 5 | `search`, `context` | `05a64da` | 10 / 10 | 36 / 37 | 0.5101 / 0.5470 | 1.07 | 0.2094 / 0.2134 | 0.3007 / 0.3336 | 1.11 |
+| Five questions, first `find` build | 20:21 | 5 | `find` | `33399b3` | 10 / 10 | 37 / 30 | 0.4158 / 0.4943 | 1.19 | 0.0901 / 0.2195 | 0.3257 / 0.2748 | 0.84 |
+| One question, `find` | 20:28 | 1 | `find` | `c61333d` | 10 / 10 | 36 / 34 | 1.0786 / 1.1342 | 1.05 | 0.8016 / 0.8612 | 0.2770 / 0.2730 | 0.99 |
+| Five questions, `find` | 20:32 | 5 | `find` | `c61333d` | 10 / 10 | 39 / 36 | 0.3469 / 0.5428 | 1.56 | 0.0067 / 0.2118 | 0.3402 / 0.3309 | 0.97 |
+
+The M1 row is from its receipt.
+
+**One question per chat, `find`.**
+
+| Task | Correct | Model requests | Cost, $ | Foundry ÷ plain | First request, $ | Cost after the first request, $ | Foundry arm's tool calls |
+|---|---|---:|---:|---:|---:|---:|---|
+| `r01` described code and its callers | yes / yes | 3 / 3 | 0.1176 / 0.1561 | 1.33 | 0.0868 / 0.1317 | 0.0308 / 0.0244 | 1 `find`, 2 Grep |
+| `r02` named code, its callers and its test | yes / yes | 3 / 3 | 0.1005 / 0.1010 | 1.00 | 0.0793 / 0.0802 | 0.0211 / 0.0207 | 1 `find`, 1 Grep |
+| `r03` governing rule: owners | yes / yes | 3 / 3 | 0.0979 / 0.1190 | 1.22 | 0.0795 / 0.0802 | 0.0184 / 0.0389 | 1 `find`, 1 Grep, 1 Read |
+| `r04` named lint and its code | yes / yes | 2 / 3 | 0.0919 / 0.0979 | 1.07 | 0.0793 / 0.0802 | 0.0126 / 0.0177 | 2 `find`, 1 Grep |
+| `r05` governing rule: style check | yes / yes | 10 / 9 | 0.1556 / 0.1621 | 1.04 | 0.0795 / 0.0803 | 0.0761 / 0.0818 | 1 `find`, 8 Grep, 5 Read |
+| `r06` described code and its test | yes / yes | 3 / 2 | 0.1064 / 0.0990 | 0.93 | 0.0795 / 0.0875 | 0.0269 / 0.0114 | 1 `find` |
+| `r07` described code on one platform | yes / yes | 3 / 3 | 0.1015 / 0.0989 | 0.97 | 0.0795 / 0.0803 | 0.0220 / 0.0187 | 1 `find`, 1 Bash |
+| `r08` named lint, its code and its test | yes / yes | 3 / 3 | 0.1090 / 0.1029 | 0.94 | 0.0794 / 0.0803 | 0.0296 / 0.0227 | 1 `find`, 2 Grep |
+| `r09` described code, its entry point and its governing rule | yes / yes | 3 / 3 | 0.1043 / 0.1022 | 0.98 | 0.0794 / 0.0803 | 0.0249 / 0.0219 | 1 `find`, 2 Grep |
+| `r10` named code and its dispatcher | yes / yes | 3 / 2 | 0.0940 / 0.0951 | 1.01 | 0.0795 / 0.0803 | 0.0145 / 0.0149 | 1 `find` |
+| **All ten** | 10 / 10 | 36 / 34 | 1.0786 / 1.1342 | 1.05 | 0.8016 / 0.8612 | 0.2770 / 0.2730 | |
+
+**Five questions per chat, `find`.** Only a chat's first turn has a first request.
+
+| Task | Correct | Model requests | Cost, $ | Foundry ÷ plain | First request, $ | Cost after the first request, $ | Foundry arm's tool calls |
+|---|---|---:|---:|---:|---:|---:|---|
+| `r01` described code and its callers (chat 1, turn 1) | yes / yes | 4 / 5 | 0.0344 / 0.1702 | 4.95 | 0.0034 / 0.1317 | 0.0310 / 0.0385 | 1 `find`, 3 Grep |
+| `r02` named code, its callers and its test (chat 1, turn 2) | yes / yes | 3 / 2 | 0.0275 / 0.0250 | 0.91 |  | 0.0275 / 0.0250 | 1 `find`, 1 Grep |
+| `r03` governing rule: owners (chat 1, turn 3) | yes / yes | 3 / 3 | 0.0233 / 0.0244 | 1.05 |  | 0.0233 / 0.0244 | 1 Grep, 1 Read |
+| `r04` named lint and its code (chat 1, turn 4) | yes / yes | 5 / 2 | 0.0400 / 0.0182 | 0.46 |  | 0.0400 / 0.0182 | 1 Grep |
+| `r05` governing rule: style check (chat 1, turn 5) | yes / yes | 8 / 11 | 0.0705 / 0.1091 | 1.55 |  | 0.0705 / 0.1091 | 8 Grep, 6 Read |
+| `r06` described code and its test (chat 2, turn 1) | yes / yes | 3 / 2 | 0.0242 / 0.0936 | 3.86 | 0.0033 / 0.0801 | 0.0209 / 0.0135 | 1 `find`, 1 Glob |
+| `r07` described code on one platform (chat 2, turn 2) | yes / yes | 3 / 2 | 0.0307 / 0.0171 | 0.56 |  | 0.0307 / 0.0171 | 1 `find` |
+| `r08` named lint, its code and its test (chat 2, turn 3) | yes / yes | 4 / 3 | 0.0384 / 0.0288 | 0.75 |  | 0.0384 / 0.0288 | 1 `find`, 1 Grep |
+| `r09` described code, its entry point and its governing rule (chat 2, turn 4) | yes / yes | 2 / 2 | 0.0232 / 0.0220 | 0.95 |  | 0.0232 / 0.0220 | 2 Grep |
+| `r10` named code and its dispatcher (chat 2, turn 5) | yes / yes | 4 / 4 | 0.0348 / 0.0343 | 0.99 |  | 0.0348 / 0.0343 | 3 Grep |
+| **All ten** | 10 / 10 | 39 / 36 | 0.3469 / 0.5428 | 1.56 | 0.0067 / 0.2118 | 0.3402 / 0.3309 | |
+
+**The two earlier five-question runs.**
+
+| Task | M1 build: requests | M1 build: cost, $ | M1 build: Foundry arm's tool calls | First `find` build: requests | First `find` build: cost, $ | First `find` build: Foundry arm's tool calls |
+|---|---:|---:|---|---:|---:|---|
+| `r01` (chat 1, turn 1) | 9 / 5 | 0.2051 / 0.1811 | 1 `search`, 3 Grep, 1 Read | 4 / 5 | 0.1201 / 0.1679 | 1 `find`, 3 Grep |
+| `r02` (chat 1, turn 2) | 3 / 3 | 0.0299 / 0.0263 | 1 Grep, 1 Bash | 3 / 2 | 0.0276 / 0.0238 | 1 `find`, 1 Grep |
+| `r03` (chat 1, turn 3) | 3 / 4 | 0.0227 / 0.0342 | 3 Bash | 3 / 2 | 0.0227 / 0.0175 | 1 Grep |
+| `r04` (chat 1, turn 4) | 3 / 2 | 0.0283 / 0.0221 | 1 Bash | 2 / 2 | 0.0182 / 0.0186 | 1 Grep |
+| `r05` (chat 1, turn 5) | 3 / 9 | 0.0289 / 0.0799 | 8 Bash | 11 / 5 | 0.0928 / 0.0513 | 5 Grep, 1 Read |
+| `r06` (chat 2, turn 1) | 3 / 3 | 0.0970 / 0.1027 | 1 `search`, 2 Bash | 3 / 4 | 0.0284 / 0.1211 | 1 `find`, 1 Grep, 2 Bash |
+| `r07` (chat 2, turn 2) | 3 / 3 | 0.0241 / 0.0255 | 2 Bash | 3 / 3 | 0.0266 / 0.0279 | 1 Grep, 1 Bash |
+| `r08` (chat 2, turn 3) | 3 / 2 | 0.0267 / 0.0213 | 1 Bash | 3 / 2 | 0.0303 / 0.0202 | 1 Bash |
+| `r09` (chat 2, turn 4) | 3 / 3 | 0.0245 / 0.0303 | 2 Bash | 2 / 2 | 0.0215 / 0.0203 | 1 Bash |
+| `r10` (chat 2, turn 5) | 3 / 3 | 0.0229 / 0.0236 | 2 Bash | 3 / 3 | 0.0276 / 0.0257 | 2 Bash |
+| **All ten** | 36 / 37 | 0.5101 / 0.5470 |  | 37 / 30 | 0.4158 / 0.4943 |  |
+
+**What the Foundry arm did.**
+
+- One question per chat: every chat called `find` first, 11 calls in ten chats. `r06`
+  and `r10` answered from the card alone, in two requests. The other eight went on with
+  host tools: 17 Grep, 6 Read and 1 Bash call, against 21 Grep, 9 Bash, 2 Read and
+  1 Glob in the plain arm.
+- Five questions per chat: the chats called `find` in five of ten turns (`r01`, `r02`,
+  `r06`, `r07`, `r08`), and `r07` answered from the card alone. In the other five turns
+  the chat went straight to Grep. Beside `find` the arm made 20 Grep, 7 Read and 1 Glob
+  call, against 17 Grep, 15 Bash, 2 Read and 1 Glob in the plain arm.
+- The first `find` build was called in three of ten turns. With the M1 build the chats
+  called `search` only in each chat's first turn.
+
+A card replaced a task's first search. It rarely ended the task: of the 18 turns that
+called `find`, three answered from the card alone. In the others the model went on to
+confirm or fill in with Grep and Read.
+
+**Faults in the cards.**
+
+- Fixed before the two later runs. In the first `find` run the chat asked in words
+  (`r06`), and the card showed the top hit's code under `def`. It was the wrong code,
+  and the chat found the pass with Grep and Bash. Since `c61333d` a `def` is only the
+  exact definition of a name in the query; words that name no definition get the hits
+  alone.
+- Open. A query of several words gets the definition of whichever word names one. In
+  `r03` the chat asked `triagebot.toml windows pal owner` and got `mod triagebot` of the
+  tidy tool with tidy's ownership lines, and two lines of `triagebot.toml` text listed
+  as callers. The chat then used Grep and Read; the task cost 1.22 times plain tools.
+- Open. The server runs one engine operation at a time. In `r04` the chat sent two
+  `find` calls in one request and the second was refused as `busy`.
+- Open. A rule asked for in words gets hits only. In `r05` the file that holds the rule
+  was the sixth of eight hits, and the chat made 13 more calls. After the first
+  request `r05` costs the most in both arms of every `find` run.
+
+The open faults are left as found. Changing the card again after reading these runs,
+and then rerunning, would fit it to the ten tasks.
+
+**The first request.** A chat's first request costs about $0.13 when nothing is cached
+(32,500 to 32,900 tokens written), about $0.080 when the host's static prompt and tools
+are cached (about 19,600 written and 13,000 read), and $0.003 when all of it is read.
+The plain arm's prompt is the same in every run, so it read what an earlier run had
+written within the hour. The Foundry arm's tool text changed with each build, and its
+first chat in each run read nothing.
+
+- Five questions, `find`: both plain chats read their whole first request for $0.0067
+  (32,454 and 32,474 tokens, the sizes of that arm's first requests in the M1-build run
+  38 minutes earlier). The Foundry arm paid $0.2118. Its first chat read nothing,
+  although ten single-question chats with the same build had ended a minute before; the
+  two shapes' first requests differ in size by two tokens. The difference, $0.2051, is
+  more than the whole gap of $0.1959: after the first requests the Foundry arm cost
+  $0.0093 less.
+- Five questions, first `find` build: $0.0901 against $0.2195. The difference is
+  $0.1294 and the gap is $0.0785.
+- One question, `find`: the Foundry arm's first chat (`r01`) started cold at $0.1317,
+  where the nine after it paid about $0.080. That is $0.0515 of the $0.0556 gap.
+
+Priced alike, the single-question run would be 1.00 times plain tools, and the two
+five-question runs 0.91 and 0.99 (with the M1-build run's first requests in both arms).
+These are recomputations, not runs. No run was repeated with the cache in the same
+state for both arms.
+
+**Where the cost is.** After its first request a task costs about $0.027 in either arm
+in single-question chats, and about $0.033 a turn in five-question chats. Each model
+request reads the chat so far from the cache, about 33,000 tokens at the start
+($0.0033), and a task's tool calls and answer are about 1,000 output tokens ($0.010).
+The Foundry arm made fewer requests (34 against 36, and 36 against 39) and read more:
+its tool results were 38,362 bytes against 24,483 in the single-question run, and
+25,335 against 20,944 in the five-question run. A card's median size was 1,512 and
+1,974 bytes; a Grep result's was about 350. The card carries the code. The model's own
+searches ask for a few lines.
+
+**What 0.7 would take.** A turn answered from one card took two requests. `r07` in the
+five-question run cost $0.0171 against $0.0307. After the first request `r06` in the
+single-question run cost $0.0114 against $0.0269, and `r10` $0.0149 against $0.0145.
+If every turn of the five-question run had cost $0.0171, the Foundry arm would have
+cost $0.171 after the first requests against $0.340, and with first requests priced
+alike at about $0.21 the total would be 0.69 times plain tools. On single-question
+chats the same arithmetic gives about 0.87. So 0.7 needs chats of five or more
+questions in which nearly every turn is answered from one card and nothing else. The
+model did that in 3 of 18 turns, and nothing in this design makes it do so more often:
+the host offers Grep, Read and Bash beside `find`, and the model uses them. This is an
+estimate from three turns, not a run.
+
+**The checks.**
+
+| Check | Five questions, M1 build | Five questions, first `find` build | One question, `find` | Five questions, `find` |
+|---|---|---|---|---|
+| complete: every task ran in both arms | PASS | PASS | PASS | PASS |
+| accuracy: Foundry correct >= plain tools correct | PASS | PASS | PASS | PASS |
+| M5 cost: Foundry total cost <= 0.7x plain tools | FAIL | FAIL | FAIL | FAIL |
+| M2 stop check: Foundry total cost < 1.0x plain tools | FAIL | FAIL | FAIL | FAIL |
+| M1 fewer tools: the Foundry server offers at most 2 tools | PASS (offers 2) | PASS (offers 1) | PASS (offers 1) | PASS (offers 1) |
+| M2 one call answers: median model requests per Foundry task <= 3 | PASS (is 3.0) | PASS (is 2.5) | PASS (is 3.0) | PASS (is 2.5) |
+| M3 replaces grep: no Grep, Glob or Bash call in the Foundry arm | FAIL (made 26) | FAIL (made 20) | FAIL (made 18) | FAIL (made 21) |
+| M4 no context fatigue: late-session and post-compaction accuracy >= fresh-session accuracy (fatigue.json) | FAIL | FAIL | FAIL | FAIL |
+
+M4 was not measured in any run (no `fatigue.json`). The request-count check passes, as
+it did before M2; the plain arm's median was 3.0 and 3.5 in the last two runs.
+
+**What this does not show.**
+
+- Accuracy is at the ceiling in both arms, as in M0 and M1. The tasks are read-only
+  questions about one repository.
+- One run per task and arm in each shape. A task's cost varies more between runs of
+  the same arm than between arms: plain `r05` cost $0.0289, $0.0928 and $0.0705 in the
+  three five-question runs.
+- The cache state of the first request was not held equal between arms (above). Its
+  account rests on token counts; the prompts were not compared.
+- Only the tool was tested. The stable repository map in the cached prompt prefix, the
+  owner's design principle, is planned under M4 and was not built.
+- No card carried a `gov:` line, because the benchmark store links no notebook rule.
+  That line is covered only by `tests/task_context.rs`.
+- `find` matches callers by name, not with a compiler, so a namesake's callers are
+  listed too. Comments, strings and imports are recognized one line at a time. Glob
+  patterns in ownership files are not evaluated. `triagebot.toml` is in the list of
+  ownership files because the benchmark repository uses it. `find` serves an owner with
+  one root.
+- Only Claude Code 2.1.340 was measured. Cost is the host's figure at list prices on a
+  subscription login, not an invoice.
+- No installed owner offers `find`. The everyday owner still runs `9caf988` with the
+  default catalog.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `a61f833`, which holds the change, its
+tests and its documents without this receipt; Rust 1.97.1 (Homebrew) and actual Rust
+1.90.0 for the MSRV gates. The run was started detached and ran to the end.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,463 passed, zero failed and 35 ignored. The pilot gate's main run
+passed 133 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `53c788bdc26e7d2ba05213bc44cf000052d06be16129382e8ef2b5a29701c27e` |
+| `test.log` | `29af93076067f043d03d1cccf152fae25603cee5403c6d94fb02dab8f55d4bc0` |
+| `pilot-clippy.log` | `fe04c8330c6f339f9300aae0d6f856acc9fa6eea12e553639c022237f95f90f3` |
+| `pilot-test.log` | `bde4ee62a0fe2aab1b050f8541936ae91dca539be87dcfab8f647ac5e5993f40` |
+| `msrv-check.log` | `4c91762c24aaf55c293bd1192ca951da912bccde7c69ec82dcb7824cab0e3626` |
+| `msrv-clippy.log` | `732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd` |
+| `msrv-pilot-check.log` | `e45ba824484c5c5f7cd71949f6f314d7c79ccadbe47acea71eaf0db1726f09e7` |
+
+An earlier run, on `c61333d`, failed one gate: `msrv-clippy exit=101`. Rust 1.90.0's
+linter rejected a negated condition in `src/store/find.rs` as `nonminimal_bool`
+(`msrv-clippy.log` SHA-256 `1bcf5269120699f2226ed1fc2da24f4db1a106d2ec4be1b7c3ba429ff80a5ac7`); its seven
+other gates passed. `a61f833` names the condition and changes nothing else. The model
+runs used the `c61333d` binary and were not repeated. Five cards from a build of
+`a61f833` are byte-identical to that binary's.
+
+Native macOS acceptance was not run on this build. The change is committed on
+`experimental/cheaper-than-plain-tools` and is not pushed, merged or installed.
+
+Results, transcripts, binaries and the store copy are outside Git under
+`runs/cheaper-2026-12-11` on the owner's Mac (`results.json` SHA-256: `m2` `b59c18de…`,
+`m2b-sessions` `3a4ca602…`, `m2-sessions` `911e38e5…`, `m1-sessions` `7325ba4f…`).
+Review is in-session self-review.
+
 ## A small catalog loaded up front — 2026-12-11
 
 M1 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md).
