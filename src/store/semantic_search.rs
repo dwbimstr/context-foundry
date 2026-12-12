@@ -57,6 +57,7 @@ impl Engine {
             SearchSelection {
                 anchors,
                 prose: false,
+                capitalized_words: false,
             },
         )?;
 

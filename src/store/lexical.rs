@@ -590,6 +590,7 @@ impl Engine {
             SearchSelection {
                 anchors: Some(&[]),
                 prose: true,
+                capitalized_words: false,
             },
         )
         .map(Some)
@@ -624,7 +625,8 @@ impl Engine {
     /// selection `context` uses (cited-retrieval, "A plain-language question
     /// without an identifier uses prose selection"): units rank by the
     /// distinct query words they hold, and only a name with exactly one
-    /// definition is placed first. Every other query, and `behavior: false`,
+    /// definition is placed first. In such a sentence a capitalized ordinary
+    /// word is a word, not an anchor ([`ordinary_capitalized_word`]). Every other query, and `behavior: false`,
     /// gets the ordinary answer.
     pub fn search_candidates_for_search(
         &self,
@@ -643,6 +645,7 @@ impl Engine {
             SearchSelection {
                 anchors,
                 prose: behavior,
+                capitalized_words: behavior,
             },
         )
     }
@@ -779,7 +782,11 @@ impl Engine {
             })?,
         };
         if selection.prose && prose_query(query) {
-            anchors.retain(|anchor| !incidental_prose_anchor(query, anchor));
+            anchors.retain(|anchor| {
+                let ordinary =
+                    selection.capitalized_words && ordinary_capitalized_word(query, anchor);
+                !incidental_prose_anchor(query, anchor) && !ordinary
+            });
         }
         let prose = selection.prose && anchors.is_empty() && prose_query(query);
         if prose && let Some(trace) = control.trace() {

@@ -1102,6 +1102,97 @@ fn a_plain_sentence_search_lists_the_described_function_before_same_named_defini
 }
 
 #[test]
+fn a_capitalized_ordinary_word_in_a_plain_sentence_search_is_read_as_a_word() {
+    use context_foundry::store::ContextOptions;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    std::fs::create_dir(&root).unwrap();
+    let mut engine = Engine::initialize(&dir.path().join("store"), &root).unwrap();
+    for i in 0..48 {
+        engine
+            .replace_source(
+                &format!("codec{i:02}.rs"),
+                "pub struct Decoder;\nimpl Decoder { pub fn step(&self) { unrelated(); } }\n",
+            )
+            .unwrap();
+    }
+    engine
+        .replace_source(
+            "registry.rs",
+            "/// Registers a Decoder for a format.\npub fn add_format() { install_codec(); }\n",
+        )
+        .unwrap();
+    engine.refresh(&Control::unbounded()).unwrap();
+    let context = |query: &str, enabled: bool, strategy| {
+        let c = engine
+            .context_candidates_with(
+                query,
+                strategy,
+                &Control::unbounded(),
+                &ContextOptions {
+                    experimental_behavior: enabled,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        response::pack_enriched_context(&c, None, Budget::request(2048), &response::stdout_bytes)
+            .unwrap()
+            .text
+    };
+    let search = |query: &str, behavior: bool| {
+        let outcome = engine.search_in_with(query, None, 10, behavior).unwrap();
+        let text = response::pack_search(&outcome, Budget::request(1024), &response::stdout_bytes)
+            .unwrap()
+            .text;
+        (outcome, text)
+    };
+    let query = "registers a Decoder for a format";
+    // The earlier `search` answer is the 48 types named `Decoder`.
+    assert!(
+        search(query, false)
+            .0
+            .hits
+            .iter()
+            .all(|hit| hit.path != "registry.rs")
+    );
+    let (described, text) = search(query, true);
+    assert_eq!(described.hits[0].path, "registry.rs", "{text}");
+    // A marked name, an explicit call or name request, an identifier-shaped
+    // word, a behavior question and the graph strategy keep their anchor.
+    for query in [
+        "registers a `Decoder` for a format",
+        "call Decoder for a format",
+        "the method named Decoder for a format",
+        "registers a Decoder for a wire_format",
+        "Decoder",
+        "find the Decoder for a format",
+    ] {
+        assert_eq!(search(query, false).1, search(query, true).1, "{query}");
+        assert_eq!(
+            context(query, false, Strategy::Auto),
+            context(query, true, Strategy::Auto),
+            "{query}"
+        );
+    }
+    for query in [
+        "How does Decoder step through input?",
+        "explain how Decoder handles a format",
+    ] {
+        let anchored = context(query, true, Strategy::Auto);
+        assert!(!anchored.contains("install_codec"), "{query}: {anchored}");
+        assert_eq!(search(query, false).1, search(query, true).1, "{query}");
+    }
+    // `context` keeps its anchored answer: the frozen G2 set cannot measure
+    // this rule, so it is not enabled there (docs/validation.md, 2026-12-11).
+    for strategy in [Strategy::Search, Strategy::Auto, Strategy::Graph] {
+        assert_eq!(
+            context(query, false, strategy),
+            context(query, true, strategy)
+        );
+    }
+}
+
+#[test]
 fn anchorless_prose_does_not_promote_incidental_common_word_definitions() {
     use context_foundry::store::ContextOptions;
     let dir = tempfile::tempdir().unwrap();

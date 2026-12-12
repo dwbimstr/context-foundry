@@ -1,5 +1,123 @@
 # Validation
 
+## Capitalized words and Go receivers — 2026-12-11
+
+Parts 2 and 3 of [find-described-code](../openspec/changes/find-described-code/proposal.md)
+are built (owner, 2026-12-11: "work through these pending ones then"). A sentence
+`search` on the wider needle store now lists the described function in the ten hits for
+56 of 60 (49 after part 1, 10 before it), and `` `Pos.Before` `` lists the Go method on
+`Pos` first. The capitalized-word rule is on for `search` only: the frozen G2 set cannot
+measure it, so `context` is unchanged.
+
+**Part 2, the rule.** In a `search` query that qualifies for prose selection, a
+capitalized word that is neither marked nor identifier-shaped is read as a word
+(`ordinary_capitalized_word` in `src/store.rs`). The anchor is kept when the query opens
+as a behavior question (`how does`, `how do`, `how is`, `why does`, `explain how`,
+`describe how`), because behavioral support needs it, and when the word follows `call`,
+`invoke`, `named`, `symbol`, `function` or `method`. The proposal did not have the
+behavior-question exception; it was added so that `How does Session retry requests?`
+keeps its answer.
+
+**Part 2, G2.** `scripts/g2.sh` indexed both corpora afresh (60,739 and 8,436 sources)
+and ran the frozen 388 questions once with the `main` build (SHA-256 `d50c86f6…`) and
+once with a build that applied the rule to `search` and `context` (`93a95b51…`), K = 1.
+The work directory is `datasets/context-foundry-g2-work/described-2026-12-11`.
+
+```text
+G2: 388 questions; candidates in the family: K=1
+  bun: n=191 located 6 -> 6; verbatim body 5 -> 5
+  rust: n=197 located 4 -> 4; verbatim body 3 -> 3
+  located: 10 -> 10 (gained 0, lost 0; one-sided exact McNemar p=1, need < 0.05)
+  verbatim body: 8 -> 8 (gained 0, lost 0; need no net loss)
+  mean delivered tokens (reported, not gated): base 2023.0 cand 2023.0
+G2: KEEP OFF
+```
+
+None of the 388 responses differs by a byte. The set cannot show this rule either way:
+104 of its questions are plain sentences and none of them holds a capitalized word after
+its first (272 begin with `where`, 112 with `which`). Under the enable rule a change
+that does not locate significantly more definitions is not enabled, so the shipped build
+keeps the anchor in `context`. `search` is not called by G2; its evidence is the needle
+check, as for part 1. Enabling the rule for `context` is an owner decision.
+
+| By doc sentence, of 60 | 3,364 sources | 52,407 sources |
+|---|---:|---:|
+| `search` first hit: part 1 → this build | 19 → 21 | 28 → 33 |
+| `search` first five hits | 54 → 57 | 47 → 55 |
+| `search` in the ten hits | 57 → 58 | 49 → 56 |
+| `context` first item: this build → with the rule on | 18 → 20 | 27 → 31 |
+| `context` first three items | 45 → 51 | 41 → 49 |
+| `context` anywhere in 2,048 tokens | 50 → 56 | 42 → 50 |
+
+Lookups by name are unchanged on both stores (59 and 56 first through `search` and
+`context`), no needle ranks lower than after part 1, and with this build every `context`
+rank equals part 1's. The slowest `search` call took 0.192 seconds. Of the four
+sentences still outside the ten hits on the wider store, three hold an apostrophe; for
+the fourth the file is listed and the function is not. "With the rule on" is the G2 candidate build above, which is not
+shipped.
+
+**Part 3, Go receivers.** A Go method's definition carries its receiver's type as its
+qualifier, without the pointer mark or type parameters (`go_receiver_type` in
+`src/syntax.rs`): `func (p *Pos) Shift`, `func (s *Set[T]) Add` and `func (Pos) String`
+are `Pos.Shift`, `Set.Add` and `Pos.String`. Unit ranges do not change. On the
+52,407-source store `` `Pos.Before` `` listed two Rust `PseudoElement::Before` variants
+ahead of the Go methods; on a repaired copy the two Go `method Pos.Before` definitions
+are first and the Rust variants follow.
+
+**Existing stores.** The search index format is 10. A store indexed earlier reports
+`repair_required` on `search` and `context` until `foundry --store STORE repair-index`
+has run once; `retrieve` by handle still works meanwhile. Repair took 2.6 seconds for
+the 3,364-source copy and 56 seconds for the 52,407-source copy. The source-unit grammar
+stays 7. A semantic partition's card for a Go method includes its qualified name, so a
+partition prepared earlier keeps the earlier card text until it is refitted; that was
+not exercised.
+
+**Tests.** `tests/core.rs::a_capitalized_ordinary_word_in_a_plain_sentence_search_is_read_as_a_word`
+(the described function is the first `search` hit; a marked name, a call request, an
+identifier-shaped word, a locating word and a behavior question are byte-identical with
+the flag on and off; `context` is identical under all three strategies) and
+`tests/syntax.rs::a_go_method_carries_its_receiver_type`, which fails with the receiver
+rule disabled (one mutation).
+
+**Gates.** `scripts/gates.sh` on the clean tree at `c236a15`, which holds the change, its
+tests and its documents without this receipt; Rust 1.97.1 (Homebrew) and actual Rust
+1.90.0 for the MSRV gates. Two runs: the first, on the same change before a one-line
+rewrite, failed `msrv-clippy` on `clippy::nonminimal_bool` in `src/store/lexical.rs`
+(the other seven passed); this is the second. The release binary rebuilt from `c236a15`
+(SHA-256 `52a1d756…`) gives the same rank for every needle on both stores as the binary
+the tables were measured with (`01ca6edf…`).
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,457 passed, zero failed and 35 ignored. The pilot gate's runs passed
+135 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `f6ed63b9c88947b898e846aadaebdb9cc230de4722786243b7959011c82d2cff` |
+| `test.log` | `131999d8220446c51d320bb5eafbf04f479eb5bfb2b9b97d41506c38e5649c3b` |
+| `pilot-clippy.log` | `22b845769939fdb0954a874056581be402d0eb2a5327f6ddcf9fa94b21b959d5` |
+| `pilot-test.log` | `1e69f8a97f36c6a4849381a7e6676ccdf3c90b2f20f153f23f5816fc75296632` |
+| `msrv-check.log` | `b47542e03102df93cbb6d25e4b4203f8119e49c13a132823c6420809d1002c2b` |
+| `msrv-clippy.log` | `b99e6d65b18140198507f39d2b879c69577e744436598115a496899fce1826da` |
+| `msrv-pilot-check.log` | `faa2fd8c7dd6f0e2da8f3af8e697292ee90ef260592fe1a5af8f71259e3b86e0` |
+
+Native macOS acceptance was not run on this build. The change is committed on
+`experimental/find-described-code` and is not pushed, merged or installed.
+
+Review is in-session self-review. The binaries, store copies and result files are
+outside Git under `runs/needle-2026-12-09` on the owner's Mac.
+
 ## Plain-sentence search — 2026-12-11
 
 `search` now ranks a plain sentence the way `context` already did. On the two needle

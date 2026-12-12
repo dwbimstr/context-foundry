@@ -11,16 +11,9 @@ fn behavior_terms(
     anchors: &[AnchorWindow],
 ) -> Option<std::collections::BTreeSet<String>> {
     let lower = query.trim().to_ascii_lowercase();
-    if ![
-        "how does ",
-        "how do ",
-        "how is ",
-        "why does ",
-        "explain how ",
-        "describe how ",
-    ]
-    .iter()
-    .any(|prefix| lower.starts_with(prefix))
+    if !BEHAVIOR_PREFIXES
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
         || anchors.len() != 1
         || !anchors[0].resolved()
     {
@@ -200,6 +193,7 @@ impl Engine {
         let selection = SearchSelection {
             anchors,
             prose: lexical_behavior && prose_context_query(query, strategy, policy.is_some()),
+            capitalized_words: false,
         };
         #[cfg(feature = "semantic")]
         let search = match options.dense {

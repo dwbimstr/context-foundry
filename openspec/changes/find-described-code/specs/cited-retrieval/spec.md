@@ -47,23 +47,31 @@ Evidence: src/cli.rs `Command::Context`, `Command::Search`; src/adapter_cli.rs `
 
 ## ADDED Requirements
 
-### Requirement: A capitalized ordinary word does not turn prose selection off
-In a query that otherwise qualifies for prose selection, a capitalized word that is not marked with backticks, is not identifier-shaped and does not follow `call`, `invoke`, `named`, `symbol`, `function` or `method` SHALL be read as a word and not as an anchor.
+### Requirement: A capitalized ordinary word does not turn prose selection off in search
+In a `search` query that otherwise qualifies for prose selection, a capitalized word that is not marked with backticks and is not identifier-shaped SHALL be read as a word and not as an anchor. A behavior question and a word after `call`, `invoke`, `named`, `symbol`, `function` or `method` keep the anchor. `context` keeps the anchor.
 
-Evidence: proposed; not built.
+Evidence: src/store.rs `ordinary_capitalized_word` · tests/core.rs (capitalized ordinary word test)
 
 #### Scenario: A sentence that names a common type in passing
-- **WHEN** a caller asks `registers a Decoder for a format`, many types are named `Decoder` and one function's comment holds that sentence
-- **THEN** the response includes that function
+- **WHEN** a caller searches for `registers a Decoder for a format`, many types are named `Decoder` and one function's comment holds that sentence
+- **THEN** the first hit is that function
 
 #### Scenario: A marked name keeps its anchor
-- **WHEN** a caller asks ``registers a `Decoder` for a format``
-- **THEN** the response is today's anchored answer
+- **WHEN** a caller searches for ``registers a `Decoder` for a format``
+- **THEN** the response is the anchored answer
+
+#### Scenario: A behavior question keeps its anchor
+- **WHEN** a caller searches for `How does Decoder step through input?` with the flag on and then off
+- **THEN** the two responses are identical
+
+#### Scenario: Context is not changed
+- **WHEN** a caller asks `context` for `registers a Decoder for a format` with the flag on and then off
+- **THEN** the two responses are identical, because the frozen G2 set holds no such question and cannot pass the rule
 
 ### Requirement: A Go method is qualified by its receiver type
-A Go method's definition SHALL carry its receiver's type name as its qualifier, without the pointer mark or type parameters, and its label SHALL read `method Type.name`.
+A Go method's definition SHALL carry its receiver's type name as its qualifier, without the pointer mark or type parameters, and its label SHALL read `method Type.name`. A store indexed before search schema 10 SHALL need `repair-index` once.
 
-Evidence: proposed; not built.
+Evidence: src/syntax.rs `go_receiver_type` · tests/syntax.rs::a_go_method_carries_its_receiver_type
 
 #### Scenario: Two languages define the same method name
 - **WHEN** a Go method `Before` on `Pos` and two Rust enum variants named `Before` are indexed and a caller searches for `` `Pos.Before` ``

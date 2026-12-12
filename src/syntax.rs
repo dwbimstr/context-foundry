@@ -1847,6 +1847,13 @@ fn unit_name<'t>(lang: Lang, node: tree_sitter::Node<'t>, source: &[u8]) -> Opti
                 form: receiver.map_or(NameForm::Whole, NameForm::Receiver),
             })
         }
+        // A method keeps its receiver's type as a qualifier (`Pos` of
+        // `func (p *Pos) Before()`), without the pointer mark or the type
+        // parameters.
+        (Lang::Go, "method_declaration") => Some(Named {
+            node: field("name")?,
+            form: go_receiver_type(node).map_or(NameForm::Whole, NameForm::Receiver),
+        }),
         (Lang::Swift, "simple_identifier") => Some(whole(node)),
         (Lang::Swift, "deinit_declaration") => children(node)
             .find(|child| child.kind() == "deinit")
@@ -1925,6 +1932,22 @@ fn unit_name<'t>(lang: Lang, node: tree_sitter::Node<'t>, source: &[u8]) -> Opti
         // The type an instance is for: an `impl`'s name.
         (Lang::Haskell, "instance") => field("patterns").map(whole),
         _ => field("name").map(whole),
+    }
+}
+
+/// The type identifier of a Go method's receiver: `Pos` of `(p Pos)`,
+/// `(p *Pos)`, `(Pos)` and `(s *Set[T])`.
+fn go_receiver_type(method: tree_sitter::Node) -> Option<tree_sitter::Node> {
+    let mut ty = named_children(method.child_by_field_name("receiver")?)
+        .find(|child| child.kind() == "parameter_declaration")?
+        .child_by_field_name("type")?;
+    loop {
+        ty = match ty.kind() {
+            "type_identifier" => return Some(ty),
+            "pointer_type" | "parenthesized_type" => ty.named_child(0)?,
+            "generic_type" => ty.child_by_field_name("type")?,
+            _ => return None,
+        };
     }
 }
 

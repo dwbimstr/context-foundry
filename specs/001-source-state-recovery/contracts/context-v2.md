@@ -1226,6 +1226,14 @@ and does not begin with a locating word. `foundry search` takes the flag, and th
 `search` query is byte-identical to before
 ([evidence](../../../docs/validation.md#plain-sentence-search--2026-12-11)).
 
+Owner decision, 2026-12-11 ("work through these pending ones"): in such a `search`
+sentence a capitalized word that is neither marked nor identifier-shaped is read as
+a word, not an anchor, unless the query opens as a behavior question (`how does`,
+`how do`, `how is`, `why does`, `explain how`, `describe how`) or the word follows
+`call`, `invoke`, `named`, `symbol`, `function` or `method`. `context` keeps the
+anchor: no frozen G2 question holds such a word, so the G2 rule cannot enable it
+there ([evidence](../../../docs/validation.md#capitalized-words-and-go-receivers--2026-12-11)).
+
 The first candidate repairs packing only. It does not expand candidate windows,
 change the four-per-file cap, invoke an embedding model for anchors, or change
 anchorless retrieval. It recognizes the ASCII-insensitive prefixes `how does`,
@@ -1504,7 +1512,8 @@ definition gets an address:
   newtype constructor are not units.
 - Qualified names join with `::` for Perl and Ruby and `.` for the rest (PHP `\` and
   Lua `:` normalized to `.`); a Kotlin extension function takes its receiver type as a
-  qualifier.
+  qualifier, and so does a Go method, without the pointer mark or type parameters
+  (`method Pos.Before`; search schema 10, 2026-12-11).
 - Import keys: C# `using` and its alias; F# `open` and `#load`; VB `Imports`; PHP `use`
   (alias, group, function) and literal include/require paths; Perl `use`, `require`,
   `use parent`; shell `source`/`.`; PowerShell `using namespace`/`using module`,

@@ -308,7 +308,7 @@ func Helper() {}
             named("type", "Point", span(source, "type Point", "}")),
             named(
                 "method",
-                "Len",
+                "Point.Len",
                 span(source, "func (p Point)", "return c\n}")
             ),
             named("fn", "Helper", "func Helper() {}"),
@@ -1903,6 +1903,41 @@ fn a_grouped_go_declaration_with_one_spec_is_the_range() {
         let (start, end) = unit.name_range.expect("a definition");
         assert_eq!(Some(&source[start..end]), unit.name.as_deref());
     }
+    assert_tiles(source, Some(Lang::Go));
+}
+
+/// A Go method is qualified by its receiver's type, without the pointer mark
+/// or the type parameters; its name stays the method's own.
+#[test]
+fn a_go_method_carries_its_receiver_type() {
+    let source = "package p\n\nfunc (p Pos) Before(u Pos) bool { return p < u }\n\nfunc (p *Pos) Shift(n int) { *p += Pos(n) }\n\nfunc (s *Set[T]) Add(item T) { s.m[item] = struct{}{} }\n\nfunc (Pos) String() string { return \"\" }\n\nfunc Before() {}\n";
+    let found = syntax::units(source, Lang::Go);
+    let qnames: Vec<_> = found
+        .iter()
+        .map(|unit| {
+            (
+                unit.kind.as_str(),
+                unit.qname.as_deref().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        qnames,
+        [
+            ("method", "Pos.Before"),
+            ("method", "Pos.Shift"),
+            ("method", "Set.Add"),
+            ("method", "Pos.String"),
+            ("fn", "Before"),
+        ]
+    );
+    for unit in &found {
+        let (start, end) = unit.name_range.expect("a definition");
+        assert_eq!(Some(&source[start..end]), unit.name.as_deref());
+    }
+    assert_eq!(qualifiers(source, Lang::Go, "Pos.Before"), ["pos"]);
+    assert_eq!(qualifiers(source, Lang::Go, "Set.Add"), ["set"]);
+    assert!(qualifiers(source, Lang::Go, "Before").is_empty());
     assert_tiles(source, Some(Lang::Go));
 }
 
