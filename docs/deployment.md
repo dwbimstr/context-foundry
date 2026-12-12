@@ -410,7 +410,8 @@ for the default seven tools. The instructions name only the offered tools, and t
 `search` description points at `retrieve` only when `retrieve` is offered. Other
 descriptions are unchanged: `task_context` and `desktop_store` still refer to `status`,
 and `diff_impact` to `index`. The default catalog is unchanged and unmarked.
-`foundry connect` does not write this option.
+`foundry connect` does not write this option
+([measurement](validation.md#a-small-catalog-loaded-up-front--2026-12-11)).
 
 ### Memory options at launch
 
