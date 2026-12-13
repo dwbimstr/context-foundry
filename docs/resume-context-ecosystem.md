@@ -53,8 +53,8 @@ decisions and one rule about a disposable reader. On the 8, the rule's check fla
 10 rule-breaking changes and 1 of 10 neutral ones, and all 8 lookups led to the governed
 code; the installed link alone flagged 6 of the 10 neutral changes. A stored check on a
 rule is not built, and the study's third idea is not started
-([receipt](validation.md#rules-that-check-themselves--2026-12-12)). These commits are
-local until the owner says to push.
+([receipt](validation.md#rules-that-check-themselves--2026-12-12)). The test's commits
+(`81a0b33`, `47f5bc3`) were pushed to this branch on the owner's word on December 12.
 
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
