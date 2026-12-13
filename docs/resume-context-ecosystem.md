@@ -80,13 +80,22 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**Callers on a found rule, December 12.** Group 2 of decision-lookup-leads-to-code is
+built on `experimental/cheaper-than-plain-tools` (owner, "Yes, build it"): a found rule
+names up to four callers of each linked definition, or says `"code": "unlinked"`. One
+rerun of the million-file task did not improve. The reply named the changed caller and
+the agent still read it only after its first write, six of the seven checks passed, and
+whole input was 532,194 tokens against 470,675 for the link alone, on a build that
+differs in more than this change. Local gates on `be70f42`: all eight exit 0. Not merged;
+keeping or reverting it is the owner's call.
+[Receipt](validation.md#callers-on-a-found-rule--2026-12-12)
+
 **A linked decision on the million-file task, December 12.** Step 1 of
 decision-lookup-leads-to-code ran once (owner, "Run choice 6"); no product code changed.
 With the decision linked to its two comparator methods the agent read both links in each
 turn, the seven checks pass, and whole input was 470,675 tokens against 746,061 on
 December 9 (the ordinary arm, not rerun, used 309,679). The changed caller was still read
-only after the first write. Naming a linked rule's callers (group 2) is not built and
-waits for the owner.
+only after the first write.
 [Receipt](validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)
 
 **Needle lookups, December 9.** In a 52,407-source store over the million-file

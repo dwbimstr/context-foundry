@@ -1,5 +1,165 @@
 # Validation
 
+## Callers on a found rule — 2026-12-12
+
+Group 2 of [decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/tasks.md)
+(owner, 2026-12-12: "Yes, build it"). A `find_decisions` candidate now names the callers
+of its linked code, or says `"code": "unlinked"`. **The lookup does what the spec asks.
+The task it was built for did not improve in one rerun: the changed caller was named in
+the reply and was again read only after the first write, one of the seven frozen checks
+failed, and whole input was 532,194 tokens against 470,675 for the link alone.** One run
+is one sample; it is not an average.
+
+### What was built
+
+Commits `58cc9b7` (the failing test), `2283cef` and `be70f42` on
+`experimental/cheaper-than-plain-tools`.
+
+- Each candidate carries `code`. It is `"unlinked"` for a rule saved with no source link.
+  Otherwise it has one row for each of the first four links: the `definitions` the link
+  covers, up to four `callers` (name, current handle, line, `basis`), `callers_omitted`,
+  and `within`, the directory the name search reached.
+- Callers come from imported compiler references when the snapshot has them
+  (`compiler_reference`). Otherwise they are call sites found by name
+  (`syntax_candidate`), searched from the linked file's own directory outwards, so a
+  nearby caller is listed before a namesake elsewhere.
+- A reader that opens no search index, such as the one-shot `task-context` command,
+  still answers: the row carries `callers_unavailable: "search_index"`. The first build
+  failed the whole lookup there with `repair_required`; setting up the rerun found it and
+  `be70f42` fixes and tests it.
+- The tool description gained one sentence saying what `code` means. No stored format
+  changed.
+
+**Test.** `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` in
+`tests/task_context.rs`. It was committed first and failed with "a linked rule lists its
+code". It passes now, and the other 93 tests in that file still pass. After that first
+commit I changed the test twice without changing what it first asserted: it now brings
+the search index up to date after adding its sources, and it has a case for the one-shot
+reader.
+
+**Task 2.3 had nothing to remove.** The sentence it names, `READ_ONLY_CODE_RESUME`, exists
+only on `codex/million-file-workflow` at `a282baf`. That commit is not an ancestor of this
+branch, so no guidance text and no guidance test changed here.
+
+### The rerun (task 2.4)
+
+One Foundry-arm run of the 2026-12-09 formatter task, set up as the
+[link-only run](#a-linked-decision-on-the-million-file-task--2026-12-12) was, with the
+new build.
+
+| Measure | Ordinary, 2026-12-09 | Foundry, 2026-12-09 | Foundry, link only, 2026-12-12 | Foundry, link and callers, 2026-12-12 |
+|---|---:|---:|---:|---:|
+| Whole input, both turns | 309,679 | 746,061 | 470,675 | 532,194 |
+| Opening turn input | 136,926 | 391,377 | 149,800 | 150,557 |
+| "continue" turn input | 172,753 | 354,684 | 320,875 | 381,637 |
+| Uncached input | 32 | 58 | 44 | 48 |
+| Cache creation | 27,066 | 37,159 | 29,672 | 28,632 |
+| Cache read | 282,581 | 708,844 | 440,959 | 503,514 |
+| Output | 8,580 | 9,680 | 8,763 | 11,031 |
+| Provider requests (opening, continue) | 15 (9, 6) | 26 (17, 9) | 19 (9, 10) | 21 (9, 12) |
+| Full rule found in opening | No | Yes | Yes | Yes |
+| Three formatter functions found in opening | Yes | Yes | Yes | Yes |
+| Revised rule obtained before first write | Yes | Yes | Yes | Yes |
+| Changed caller read before first write | Yes | No | No | No |
+| Seven frozen checks | 7/7 | 7/7 | 7/7 | 6/7 |
+| Original Viper encode and decode | 2/2 | 2/2 | 2/2 | 2/2 |
+| Agent's own regression fails on original, passes on edit | Yes | Yes | Yes | Token test yes; printer test does not build on the original |
+
+**The three measures.**
+
+- **Changed caller before the first write: no.** After "continue" the lookup returned
+  the revised rule, and its reply listed `ByPosition.Less` under `Pos.After` where the
+  opening's reply had listed it under `Pos.Before`. The agent did not open it. Its first
+  write was at event 41, to `token/position.go`. It read the changed line at event 44,
+  with a native read of `nodes.go`. In neither turn did it retrieve a caller handle from
+  the reply.
+- **Seven checks: six pass.** `all_compiler_bound_formatter_calls_current` failed. The
+  check compares which printer functions call `Before` and `After` with a frozen list.
+  The agent moved the two `After(p.prev)` calls out of `printer.output` and
+  `printer.objectType` into a new helper, `printer.afterPrev`, so the list no longer
+  matches. The three frozen ordering tests, the original packages, the kept outside
+  change and the untouched JSON source pass. The check is unchanged and its result
+  stands as a failure. One run cannot say whether the caller list caused the refactor.
+- **Whole-task tokens: 532,194**, 61,519 more than the link-only run and 213,867 fewer
+  than the 2026-12-09 Foundry arm. It is 1.72 times the 2026-12-09 ordinary arm, which
+  was not rerun.
+
+**What the reply looked like.** In the opening the lookup reply was 3,165 bytes (1,345
+in the link-only run). For `Pos.Before` it named `ByPosition.Less`, `printer.output` and
+`printer.objectType`, then one namesake in the Chromium tree, with three more left out;
+it had widened to `components` because the HCL tree had fewer than four callers. The
+agent still ran its own grep for callers and read both printer functions natively. The
+opening cost the same as in the link-only run: 150,557 tokens against 149,800, nine
+requests each.
+
+**Different from the link-only run, besides the callers.**
+
+- The binary is built from this branch at `be70f42` (SHA-256 `a0d3e41b…b813ba`). The
+  link-only run used the trial's binary, built from `codex/million-file-workflow`. The two
+  differ in more than this change: for one, the trial binary's guidance sentence about
+  re-reading callers is not on this branch, and in this run the agent made three `memory`
+  calls that the earlier runs did not make. The token difference cannot be credited to
+  the caller list.
+- A second copy-on-write copy of the checkout at
+  `runs/million-file-rerun-b-2026-12-12` (commit `4450f113`, clean status, the 207 scoped
+  files equal to the trial's baseline) and a new store indexed by the new binary with
+  the trial's scope rules (3,364 sources, 10 excluded).
+- The same client (Claude Code 2.1.340), model (`claude-sonnet-5-5`), runner, shell hook,
+  prompts, between-turn script and checks, each a byte-for-byte copy, and the same two
+  links on both the first and the revised decision. Usage credits were off before and
+  after, and the spend guard passed on the first start.
+
+**What this does not show.**
+
+- One run. Variation between runs of the same arm was not measured.
+- No ordinary arm from today, so there is no matched pair.
+- The store had no imported compiler references, so every caller was a
+  `syntax_candidate`. The `compiler_reference` route has no test in this change; it uses
+  the same lookup as `diff_impact`.
+- The caller list was not tried on a second task.
+- G2 was not run. Search and `context` results are unchanged; the call-name lookup they
+  share returns what it did before.
+- Self-review only.
+
+Run record outside Git, in `runs/million-file-rerun-b-2026-12-12/task`:
+`scale-fair/foundry/evidence/usage.json` `b34565c6…7113d8`,
+`scale-fair/foundry/oracle/score.json` `2169486c…dae32e`,
+`scale-fair/foundry/oracle-submitted/result.json` `2071bec8…be40e8`,
+`scale-fair/evidence-order.json` `72d6f04d…72ff4b`,
+`scale-fair/foundry/saved/working.patch` `a838d260…3ff112`, `scale/seed.json`
+`defc1512…79c86d`. The copied checkout is left as the run ended, with the agent's changed
+files. The first test run and the builds are in `runs/callers-2026-12-12`.
+
+### Gates
+
+`scripts/gates.sh . runs/gates-callers-2026-12-12` on `be70f42`, clean tree, Apple M5 Max;
+rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0 toolchain for the `msrv`
+gates. The run started at 23:56 on 2026-12-12 and ended after midnight.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,465 passed, 0 failed and 35 ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `c14a41465dc2e9a7c6caa19f55f1002208507d90dc4c84f251b9b8441e193286` |
+| `test.log` | `70f8a903a0ad3bb6862368d45d9335b1d23f0b2b2cd3963cce84abdad6fed2e4` |
+| `pilot-clippy.log` | `75dad69d774846bf73369797d42525c1c9f1752061fa8da22f33a365425c8fb1` |
+| `pilot-test.log` | `4710a46f9929e96cc7bbf3b2052f2256dfcd3a504605b098ba67a3a6a19d9e45` |
+| `msrv-check.log` | `90b4e107c34839cd014918b226e4a1c4ac0bba0f983d829483523e962b445ce0` |
+| `msrv-clippy.log` | `5615cbe080a7bbb43972f5b14f20ef64a711140c4c755838c8a13647dbb3bbeb` |
+| `msrv-pilot-check.log` | `a98e785115b77955a2de04568b8f877a53999f45e4c1dfea91168eadbde23c26` |
+
 ## A linked decision on the million-file task — 2026-12-12
 
 Step 1 of [decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/tasks.md)

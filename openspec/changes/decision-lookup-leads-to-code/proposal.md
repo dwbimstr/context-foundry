@@ -16,14 +16,14 @@ A candidate whose entry has a link already returns the link's handle and whether
 - **Step 1, no product code:** rerun the matched pair with the decision linked to its comparator by one `cite_source`, same prompts and checks. This shows whether the link alone gets the changed caller checked before the first write and what it does to whole-task tokens.
 - A `find_decisions` candidate with a fresh link lists up to four callers of the linked definition, each a current handle with its line, labelled as a compiler reference when one was imported for this snapshot and as a syntax candidate otherwise (the distinction `diff_impact` already makes).
 - A candidate with no link says so with `"code": "unlinked"`, so a reader knows a search is needed and an operator knows a citation is missing.
-- The read-only guidance stops growing: `READ_ONLY_CODE_RESUME` asked the agent to re-retrieve callers before editing, and in the matched pair the agent still saw the caller after its first write. Where the reply names the callers, that sentence is removed.
+- The read-only guidance stops growing: `READ_ONLY_CODE_RESUME` asked the agent to re-retrieve callers before editing, and in the matched pair the agent still saw the caller after its first write. Where the reply names the callers, that sentence is removed. It exists only on `codex/million-file-workflow`, so this branch had nothing to remove.
 
 Not in this change: what a rule withheld for a stale link shows. `withheld` already names it without its text, and that guard stays.
 
 ## Owner decision or guard
 
-- **Who builds it.** The report that prompted this change names it as the next goal of the Codex session on `codex/million-file-workflow`. This proposal is the contract for whoever builds it; nothing here is built yet.
-- **Where callers come from** when no compiler references were imported: syntax candidates by name can include namesakes (the task had JSON namesakes to exclude). The reply labels them; the owner may prefer no callers to unresolved ones.
+- **Who builds it.** The report that prompted this change names it as the next goal of the Codex session on `codex/million-file-workflow`. It was built on `experimental/cheaper-than-plain-tools` on 2026-12-12 (owner: "Yes, build it"); the [receipt](../../../docs/validation.md#callers-on-a-found-rule--2026-12-12) has the result.
+- **Where callers come from** when no compiler references were imported: syntax candidates by name can include namesakes (the task had JSON namesakes to exclude). The reply labels them and lists the nearest directory first; the owner may prefer no callers to unresolved ones. In the 2026-12-12 rerun the fourth caller listed was a Chromium namesake.
 - **Whether a link saves its callers.** Saying "this caller changed while you were away" needs the caller handles saved with the link, which is a stored-format step. This change does not save them; it lists the callers as they are now.
 
 Guards that stay: a rule whose link is not fresh is never quoted; the candidate list, `matching` and `stale_omitted` do not change; replies stay inside the `task_context` size cap.
