@@ -12,6 +12,8 @@ What is missing:
 - **A rule saved without a link is still quoted.** The million-file task's rule had `"source_links": []`, so finding it did not lead to its code. [decision-lookup-leads-to-code](../decision-lookup-leads-to-code/proposal.md) plans to say `"code": "unlinked"`; the study goes further and would not serve it.
 - **Nobody has measured it.** No run shows whether the installed links and outcomes flag a change that breaks a rule and stay quiet on one that does not.
 
+Outcome, 2026-12-12: step 1 ran (owner: "Yes, start it") and met the study's stop line. A check could be written for 8 of the 18 current rules and not for the other 10. On the 8, the checks flagged 10 of 10 rule-breaking changes and 1 of 10 neutral ones ([receipt](../../../docs/validation.md#rules-that-check-themselves--2026-12-12)). The owner closed the change the same day ("Yes, end it"): the stored check and the rule lint will not be built under it, rules stay plain notes with the installed links, and the owner decisions listed below were not taken.
+
 ## What Changes
 
 - **Step 1, no product code:** the study's test for days 3 and 4. On a disposable copy of the everyday store and a scratch checkout, link each current saved rule that has code and write one check for it (a ripgrep pattern or a test name) in a file outside the store. Make 10 changes that break a rule and 10 that do not. Read `diff_impact` and the `gov:` rows as they are today and run the checks from a script. The pass and stop lines are the study's, fixed before the run.

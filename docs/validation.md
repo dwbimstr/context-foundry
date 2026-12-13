@@ -11,6 +11,12 @@ reads "Checks can't be written for more than half the rules; keep rules as plain
 rule-breaking changes and 1 of the 10 neutral ones, and all 8 lookups returned the rule
 with a fresh link to its code. Groups 2 and 3 of the change are not built.
 
+**Owner decision, 2026-12-12: "Yes, end it".** Asked whether the stop line ends the idea,
+or whether the 4 synthetic exercise rules should be left out of the count (6 of 14 would
+then lack a check, which is not more than half), the owner ended it. The count stays 10
+of 18. Rules stay plain notes with the links that are already installed; a stored check
+and the rule lint will not be built under this change.
+
 The checker and both lists were committed as `81a0b33` before anything ran, and are
 unchanged since: [rules.json](../scripts/rules/rules.json), [changes.json](../scripts/rules/changes.json),
 [check.py](../scripts/rules/check.py) and [run.sh](../scripts/rules/run.sh).

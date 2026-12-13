@@ -32,7 +32,7 @@ A twelfth change, [install-rule-continuity-batch](install-rule-continuity-batch/
 
 Two more were added on 2026-12-09 after the million-file run: [find-described-code](find-described-code/proposal.md) and [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md). Neither is ranked or built; the [section below](#milestone-2026-12-09-find-it-in-a-million-file-checkout) places them.
 
-Three more exist on the branch `experimental/cheaper-than-plain-tools` only: [cheaper-than-plain-tools](cheaper-than-plain-tools/proposal.md) (2026-12-11; measured to its stop check, then closed), [rules-check-themselves](rules-check-themselves/proposal.md) (2026-12-12; its test ran and met its stop line, nothing built) and [priced-place-map](priced-place-map/proposal.md) (2026-12-12; proposed, not built, waiting for the owner's go). The [section below](#milestone-2026-12-12-the-endpoint-study-and-the-novelty-study) places them.
+Three more exist on the branch `experimental/cheaper-than-plain-tools` only: [cheaper-than-plain-tools](cheaper-than-plain-tools/proposal.md) (2026-12-11; measured to its stop check, then closed), [rules-check-themselves](rules-check-themselves/proposal.md) (2026-12-12; its test ran and met its stop line, then closed by the owner, nothing built) and [priced-place-map](priced-place-map/proposal.md) (2026-12-12; proposed, not built, waiting for the owner's go). The [section below](#milestone-2026-12-12-the-endpoint-study-and-the-novelty-study) places them.
 
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
@@ -203,10 +203,10 @@ owner says so.
 | Idea 1: a scope line on every reply, a competence table, certified absence only where planted probes pass | cheaper-than-plain-tools [section C](cheaper-than-plain-tools/tasks.md) | Built on the branch and tested once (owner, 2026-12-12: "Yes, test idea 1"). No false certified absence on 20 planted callers. Searches after a certified reply did not fall, so the pass line failed ([receipt](../../docs/validation.md#certified-answers-on-find--2026-12-12)) | Owner choice 5 |
 | Idea 1: a third answer, "outside competence", that names the grep to run | The same section | Partly: an unsupported language reads `complete:false` with the reason. No grep is named | Unplanned; follows choice 5 |
 | Idea 1: a five-line reply shape; up to 8 questions in one `find` call; a competence row from compiler references | No change | Not built. The one row is lexical | Unplanned |
-| Idea 2: a rule is one line with anchors, a check and a separate rationale; it is served without a recheck until an anchor changes | [rules-check-themselves](rules-check-themselves/proposal.md), over the installed [rule-code-links](../specs/rule-code-links/spec.md) | Anchors, fresh and stale links, no advice from a stale rule and explicit re-confirmation are installed. The study's test ran on 2026-12-12 and met its stop line ([receipt](../../docs/validation.md#rules-that-check-themselves--2026-12-12)). A stored check is not built | Owner choice 1, answered |
-| Idea 2: a rule with no anchor is not served | rules-check-themselves, as an owner choice | Today an unlinked decision is quoted | Owner choice 1 |
-| Idea 2: promotion only after the check passes and independent sources agree; never automatic | rules-check-themselves, and the installed guard "Nothing re-confirms a link automatically" | The guard holds. Promotion by check is not built | With the change |
-| Idea 2: one record shared with Gapline | rules-check-themselves, as an owner choice | Not decidable here: it waits for the Gapline study | Owner choice 8 |
+| Idea 2: a rule is one line with anchors, a check and a separate rationale; it is served without a recheck until an anchor changes | [rules-check-themselves](rules-check-themselves/proposal.md), over the installed [rule-code-links](../specs/rule-code-links/spec.md) | Anchors, fresh and stale links, no advice from a stale rule and explicit re-confirmation are installed. The study's test ran on 2026-12-12 and met its stop line ([receipt](../../docs/validation.md#rules-that-check-themselves--2026-12-12)). The owner closed the change the same day ("Yes, end it"); a stored check will not be built under it | Closed |
+| Idea 2: a rule with no anchor is not served | rules-check-themselves, closed | Today an unlinked decision is quoted, and that stays. [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) still plans to mark it `unlinked` | Closed; marking is owner choice 6 |
+| Idea 2: promotion only after the check passes and independent sources agree; never automatic | rules-check-themselves, and the installed guard "Nothing re-confirms a link automatically" | The guard holds. Promotion by check is not built | Closed with the change |
+| Idea 2: one record shared with Gapline | rules-check-themselves, closed | Not decided: it waits for the Gapline study, and would need a new change | Owner choice 8 |
 | Idea 3: a byte-stable map of 20 to 40 places in the cached prefix, built from git co-change and finished tasks, each place priced | [priced-place-map](priced-place-map/proposal.md) | Proposed, not built. Nothing reads git history today. The preregistration is unsigned | Owner choice 2 |
 | Foundry advises and never decides; two model-visible tools; capabilities earned by probes | Installed guards, and `--tools` on the branch | Holds for rules. The two-tool surface exists only on the branch. The planted-caller probe is the one capability probe | Nothing new |
 | The cut list: owned learning, generated knowledge, the model gateway, local judges and decision cards, all tools but two, rule rationale in replies, notebook rereads, the full million-file index, leftover Laya references | No change | Nothing removed. Of these, `src/learning` is about 9,400 lines, `src/gateway` 4,200 and `src/knowledge` 3,500 | Owner choice 4 |
@@ -227,17 +227,18 @@ Checked against the repository on 2026-12-12.
 
 | # | Choice | Recommended here | Why |
 |---|---|---|---|
-| 1 | Start the test of idea 2 ([rules-check-themselves](rules-check-themselves/tasks.md) group 1)? **Answered 2026-12-12: "Yes, start it". It ran: stop line met (no check for 10 of 18 rules); on the 8 with a check, 10 of 10 breaks and 1 of 10 neutral changes flagged** | Yes | No product code, no paid model runs, and it measures what is already installed. It is also the half of the product the endpoint study says to lead with after a failed stop check |
+| 1 | Start the test of idea 2 ([rules-check-themselves](rules-check-themselves/tasks.md) group 1)? **Answered 2026-12-12: "Yes, start it". It ran: stop line met (no check for 10 of 18 rules); on the 8 with a check, 10 of 10 breaks and 1 of 10 neutral changes flagged. Asked whether the stop line ends the idea, the owner answered "Yes, end it": the change is closed** | Yes | No product code, no paid model runs, and it measures what is already installed. It is also the half of the product the endpoint study says to lead with after a failed stop check |
 | 2 | Start the map experiment of idea 3 ([priced-place-map](priced-place-map/tasks.md) group 1)? | Not now | It reopens closed cost work after three measurements near 1.0 and one failed test, and its preregistration is unsigned |
 | 3 | Reword `README.md` and `docs/roadmap.md` to lead with decision memory, not price? | Yes | The endpoint study's own rule for a failed stop check. Documents only |
 | 4 | Remove the cut list's code, or keep it switched off? | Keep it switched off | Removal is one-way and touches active specs 010 and 013; take one item at a time, each on the owner's word |
 | 5 | Merge `--tools`, `find` and the scope line to `main` as opt-in, or leave them on the branch? | Leave them | No measured saving, three open faults in `find`, and the scope line's known holes |
-| 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? | Yes, with choice 1 | One rerun, no product code, and it answers whether a link alone leads to the code |
+| 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? | Yes | One rerun, no product code, and it answers whether a link alone leads to the code |
 | 7 | Stable release after signed semantic search, or on another gate? | No change | The 2026-11-06 decision stands; M5 will not run |
 | 8 | One expected-behavior record shared with Gapline, and who owns its format? | Wait | It needs the Gapline study |
 
-Order, if the owner says go: choice 1 and choice 6 first, each a measurement on what is
-installed; choice 3 beside them; choice 2 last and only with a signed preregistration.
+Order, if the owner says go: choice 6 first, a measurement on what is installed (choice 1
+is answered and its change closed); choice 3 beside it; choice 2 last and only with a
+signed preregistration.
 
 ## Conflicts and dependencies found
 

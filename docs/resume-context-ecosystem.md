@@ -51,8 +51,9 @@ met: a check (a test name or a pattern) could be written for 8 of the 18 current
 the everyday store and not for the other 10, which are synthetic exercise rules, release
 decisions and one rule about a disposable reader. On the 8, the rule's check flagged all
 10 rule-breaking changes and 1 of 10 neutral ones, and all 8 lookups led to the governed
-code; the installed link alone flagged 6 of the 10 neutral changes. A stored check on a
-rule is not built, and the study's third idea is not started
+code; the installed link alone flagged 6 of the 10 neutral changes. The owner then
+closed the change ("Yes, end it"): rules stay plain notes with the installed links, and
+a stored check on a rule will not be built under it. The study's third idea is not started
 ([receipt](validation.md#rules-that-check-themselves--2026-12-12)). The test's commits
 (`81a0b33`, `47f5bc3`) were pushed to this branch on the owner's word on December 12.
 
