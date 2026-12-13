@@ -195,7 +195,7 @@ owner says so.
 | M3 replace grep, M4 no context fatigue, M5 the full benchmark (three repositories, 30 tasks, 60 pairs, late-session probes) | cheaper-than-plain-tools M3 to M5 | Closed, not built. One repository and ten tasks are frozen | Only if the owner reopens the program |
 | The paused list (gateway, owned learning, generated briefs, local judges, decision cards, outcome recording, the full million-file index) | No change | No decision recorded. Nothing on the list has been worked on since | Owner choice 4 covers the same items |
 | The accuracy and fatigue margins | cheaper-than-plain-tools | Not confirmed. They only matter if M5 runs | With a reopening |
-| Stable release after signed semantic search, or after M5 | No change | The 2026-11-06 decision stands | Owner choice 7 |
+| Stable release after signed semantic search, or after M5 | No change | The 2026-11-06 decision stands (owner, 2026-12-13: "Run choice 7"). [Release checklist](../../docs/release.md) | Nothing here. The release itself still waits on 003 T006 and signing |
 
 ### The novelty study
 
@@ -234,10 +234,10 @@ Checked against the repository on 2026-12-12.
 | 4 | Remove the cut list's code, or keep it switched off? | Keep it switched off | Removal is one-way and touches active specs 010 and 013; take one item at a time, each on the owner's word |
 | 5 | Merge `--tools`, `find` and the scope line to `main` as opt-in, or leave them on the branch? | Leave them | No measured saving, three open faults in `find`, and the scope line's known holes |
 | 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? **Answered 2026-12-12: "Run choice 6". It ran once: the link was used, the changed caller was still read only after the first write, 7 of 7 checks pass, whole input 470,675 against 746,061. Group 2 was then built on the owner's "Yes, build it"; its rerun got 6 of 7 checks and 532,194 tokens, with the caller still read after the first write** | Yes | One rerun, no product code, and it answers whether a link alone leads to the code |
-| 7 | Stable release after signed semantic search, or on another gate? | No change | The 2026-11-06 decision stands; M5 will not run |
+| 7 | Stable release after signed semantic search, or on another gate? **Answered 2026-12-13: "Run choice 7", read as taking the answer recommended here. No document or code changed: the [release checklist](../../docs/release.md) already says it. Read the same day at `e25f25b`: 003 T006 is open and pilot v2 is unfunded; the Mac has no Developer ID signing identity, so no signed candidate, installed-artifact check or signed native acceptance has run; the six format numbers in the draft compatibility statement match the code; `Cargo.toml` is `0.1.0` until the release commit; the only tag is `v0.2.0-alpha.1`** | No change | The 2026-11-06 decision stands; M5 will not run |
 | 8 | One expected-behavior record shared with Gapline, and who owns its format? | Wait | It needs the Gapline study |
 
-Order, if the owner says go: choices 1 and 6 are answered and have run; choice 3 next;
+Order, if the owner says go: choices 1, 6 and 7 are answered; choice 3 next;
 choice 2 last and only with a signed preregistration.
 
 ## Conflicts and dependencies found
