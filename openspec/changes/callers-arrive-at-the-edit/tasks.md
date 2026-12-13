@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Checks first, and the two unknowns
+
+- [x] 1.1 Write the default-surface comparison and show it fails today. Done 2026-12-13: `scripts/default-surface/compare.py`, 12 of 15 replies the same, exit 1 ([receipt](../../../docs/validation.md#the-branch-rebased-and-what-it-changes-by-default--2026-12-13)).
+- [ ] 1.2 Show on the installed Claude Code that a pre-edit hook's added context reaches the model, and where: one throwaway chat with a settings file whose hook prints a fixed marker, then find the marker in the chat's own record by position and count only. If it does not arrive, stop and report.
+- [ ] 1.3 Decide how the hook reaches a search index while an owner holds the store: the shared route of a running owner, or a read-only open of the index. Show the choice working against a stdio owner on a throwaway store before building on it.
+- [ ] 1.4 Add failing tests to `tests/cli.rs`: an `Edit` event whose old text lies inside a linked definition prints the rule's entry ID and both callers within 2,048 bytes; an edit elsewhere in the same file, an edit to an unlinked file, a stale link, a `Bash` event and malformed input each print nothing and exit 0. Add a failing assertion to `tests/task_context.rs` that a `find_decisions` candidate has no `code`.
+
+## 2. Build
+
+Built only on the owner's go, and only if 1.2 and 1.3 hold.
+
+- [ ] 2.1 Take `code` out of the `find_decisions` reply. Move the caller assertions of `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` to the hook's test with their expected values unchanged, and say so in the receipt.
+- [ ] 2.2 Build `foundry edit-hook` on `governing_entries` and the caller rows of `linked_code.rs`. Advice only; no permission decision; exit 0 on every path.
+- [ ] 2.3 `foundry connect --host claude-code` prints the hook's settings block with a matcher for the edit tools only.
+- [ ] 2.4 Rerun the comparison on the new build. It must report 15 of 15.
+- [ ] 2.5 Time the hook on the 3,364-source trial store: a silent edit and a governed edit, median of 20 each.
+
+## 3. One rerun, lines fixed before it runs
+
+The Foundry arm of the million-file formatter task, same prompts, between-turn change and frozen checks, the hook supplied through the trial's own settings file. One run is one sample.
+
+- [ ] 3.1 Before the run, record these lines in the run folder and do not edit them afterwards.
+  - Pass: the changed caller is named in the model's context no later than the result of its first write, with no request added for it; all seven frozen checks pass; whole input is at most 470,675 tokens, the linked-decision run.
+  - Stop: fewer than seven checks pass, or whole input is above 532,194 tokens, the caller-list run. Then the hook is reported as failed and is not merged.
+  - Between the two: reported as neither, with the numbers.
+- [ ] 3.2 Run once. Report each measure beside the 2026-12-09 pair and the two 2026-12-12 runs, the hook's bytes per edit, and how many edits it stayed silent on.
+- [ ] 3.3 Say what was not measured: the ordinary arm is not rerun, and no second host is tried.
+
+## 4. Receipt
+
+- [ ] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md`. Review is in-session self-review.
+- [ ] 4.2 Ask the owner about the merge and, separately, about installing the hook.

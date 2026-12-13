@@ -240,6 +240,28 @@ Checked against the repository on 2026-12-12.
 Order, if the owner says go: choices 1, 6 and 7 are answered; choice 3 next;
 choice 2 last and only with a signed preregistration.
 
+## Milestone, 2026-12-13: the branch revisited
+
+Owner, 2026-12-13: revisit what the commits on `experimental/cheaper-than-plain-tools`
+were for, rebase first, then find a different approach that does not regress behavior.
+The rebase, the purpose of each commit and the comparison with `main`'s build are in the
+[receipt](../../docs/validation.md#the-branch-rebased-and-what-it-changes-by-default--2026-12-13).
+
+| Evolution | Owning change | State on 2026-12-13 | Left to do |
+|---|---|---|---|
+| Rebase the branch onto `main` | No change | Done as `experimental/cheaper-than-plain-tools-rebased`: 26 commits, the same code. Local only | Owner choice 9 |
+| Know what the branch changes for a caller who asks for nothing new | [callers-arrive-at-the-edit](callers-arrive-at-the-edit/tasks.md) task 1.1 | Measured: 12 of 15 replies the same; only `find_decisions` differs, by the caller list | Nothing |
+| A found rule's callers reach the agent without changing any default reply | callers-arrive-at-the-edit groups 1 to 3 | Planned, not built. The caller list leaves the lookup reply and is printed by a host hook when the governed code is edited | Owner choice 10; then tasks 1.2 and 1.3 before any build |
+| `--tools`, `find` and the completeness line | [cheaper-than-plain-tools](cheaper-than-plain-tools/tasks.md) | Unchanged. Measured silent unless a launch asks for them | Owner choice 5, as before |
+
+### Choices that are the owner's
+
+| # | Choice | Recommended here | Why |
+|---|---|---|---|
+| 9 | Push the rebased branch under its new name? | Yes | It needs no force-push and leaves the pushed branch and its cited commit ids alone |
+| 10 | Go ahead with callers-arrive-at-the-edit, starting with its two unknowns (tasks 1.2 and 1.3)? | Yes | It removes the branch's one measured change to a default reply and tests the callers at the step the agent cannot skip. The two unknowns cost one small chat and no product code |
+| 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request |
+
 ## Conflicts and dependencies found
 
 1. **The `task_context` catalog cap blocks five changes.** `tests/task_context.rs`

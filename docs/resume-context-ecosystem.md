@@ -80,6 +80,17 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**The branch revisited, December 13.** On the owner's word the cost branch was rebased
+onto `main` as `experimental/cheaper-than-plain-tools-rebased` (26 commits, the same
+code; the pushed branch is unchanged) and compared with `main`'s build on one store:
+12 of 15 default replies are byte-identical, and the three decision lookups differ only
+by the caller list. A different approach is planned and not built: the lookup reply goes
+back to `main`'s bytes and the callers are handed over by a host hook when the governed
+code is edited, silent otherwise
+([callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/proposal.md)).
+It waits for the owner's go. Not pushed, not merged.
+[Receipt](validation.md#the-branch-rebased-and-what-it-changes-by-default--2026-12-13)
+
 **Callers on a found rule, December 12.** Group 2 of decision-lookup-leads-to-code is
 built on `experimental/cheaper-than-plain-tools` (owner, "Yes, build it"): a found rule
 names up to four callers of each linked definition, or says `"code": "unlinked"`. One

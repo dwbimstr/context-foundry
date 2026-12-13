@@ -1,5 +1,87 @@
 # Validation
 
+## The branch rebased, and what it changes by default — 2026-12-13
+
+Owner, 2026-12-13: "revist the purpose of these 27 commits on the branch start with
+rebasing then work through innovative and different approach all together for it to be
+able to not regress the behavior." This records the rebase, what each commit was for,
+and one measurement of where the branch regresses a caller who asks for nothing new.
+No product code changed. The approach that follows from it is planned, not built, in
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/proposal.md).
+
+**The rebase.** `experimental/cheaper-than-plain-tools` at `e89c04d` was replayed onto
+`main` at `6798d7d` as a new branch, `experimental/cheaper-than-plain-tools-rebased`.
+The pushed branch is unchanged, so the commit ids in earlier receipts still name it; the
+new branch holds the same commits under new ids.
+
+- 26 of the 27 commits replayed. `3aa7f7a`, which said that capitalized words and Go
+  receivers were merged and installed, became empty because `main` already says so.
+- Conflicts were in this file and the handoff only. Sections that both sides added are
+  both kept, the branch's above `main`'s. In two sentences the branch said a rollout
+  record was "not on this branch"; `main`'s wording, which links the record, was kept.
+- `main` changed only documents since the fork. The Git object ids of `src`, `tests`,
+  `scripts`, `Cargo.toml` and `Cargo.lock` are the same before and after, so the
+  [gates receipt](#callers-on-a-found-rule--2026-12-12) on `be70f42` covers the same
+  code. The gates were not run again.
+- `node scripts/check-links.mjs` reports no errors and `openspec validate --all --strict`
+  passes 37 of 37 before this record was added.
+
+**What the commits were for.** Ids are the pushed branch's.
+
+| Commits | Purpose | Result | Changes a reply nobody asked to change? |
+|---|---|---|---|
+| `1bbe636`, `6f1f44f` | Plan the cost program, fix its checks, measure M0 | 1.20 times plain tools | No product code |
+| `05a64da`, `f515bde` | `--tools`: a small catalog loaded up front | 0.99 times | No: needs the launch flag |
+| `f89dc2e`, `33399b3`, `c61333d`, `a61f833`, `b6bfa23`, `a847cd3` | `find`: one call for code, callers, tests and owners | 1.05 times; the owner closed the program | No: served only when `--tools` names it |
+| `7fa1a84`, `7f88443`, `94761e4` | A `find` card says whether its caller list is complete | No false absence; searches did not fall | No: on `find` only |
+| `81a0b33`, `47f5bc3`, `dbffb89` | Test whether a rule can carry its own check | Stop line met; closed | No product code |
+| `9b8e301` | Rerun the million-file task with the decision linked | 7 of 7 checks; caller read after the first write | No product code |
+| `58cc9b7`, `2283cef`, `be70f42`, `e25f25b` | A found rule names its callers | 6 of 7 checks; caller still not opened first | **Yes: every `find_decisions` reply** |
+| `5ec13dd`, `e8bf1f9`, `0fb6b86`, `3aa7f7a`, `f034e01`, `e89c04d` | Plans and records | — | Documents only |
+
+**The measurement.** `scripts/default-surface/compare.py` starts two builds, one after
+the other, as the same MCP server on the same store and sends both the same requests.
+A reply counts as the same only when its JSON is equal.
+
+- Base: the build of `main` at `9502e8a` that the everyday owner runs (binary SHA-256
+  `96943201…`); `main` has changed only documents since. New: the branch build of
+  `be70f42` (`a0d3e41b…`), whose code is the rebased branch's.
+- Store: the 2026-12-12 rerun's throwaway store, which holds one decision linked to two
+  comparator methods. Flags: `--experimental-task-context --memory-read-only`.
+- Requests: `initialize`, `tools/list` and 13 reads: `status`, two `search`, `context`,
+  `retrieve`, `references`, `diff_impact`, `memory` search, task `list`, `render` and
+  three `find_decisions` in the trial's own words.
+
+| Reply | `main` bytes | Branch bytes | Same |
+|---|---:|---:|---|
+| `initialize`, with the instructions | 1,689 | 1,689 | Yes |
+| `tools/list` | 13,519 | 13,519 | Yes |
+| The ten other reads | 14,721 in all | 14,721 in all | Yes, each one |
+| `find_decisions`, opening words | 1,420 | 3,194 | **No** |
+| `find_decisions`, first correction | 1,519 | 3,293 | **No** |
+| `find_decisions`, second correction | 1,535 | 3,309 | **No** |
+
+12 of 15 replies are the same and the check exits 1. In each of the three that differ,
+removing the candidate's `code` field leaves `main`'s reply exactly; `code` is 1,624
+bytes of JSON for this rule. So the caller list is the branch's only change to a default
+reply found here, and `--tools`, `find` and the completeness line are silent unless a
+launch asks for them.
+
+**What this does not show.**
+
+- One store and 13 reads. Writes, the semantic build, other launch flags and the
+  one-shot command line were not compared. A difference outside these requests would
+  not be seen.
+- The comparison is of bytes, not of what an agent then does. The agent-level results
+  are the earlier receipts'.
+- Nothing here says the planned hook works. Its two unknowns are tasks 1.2 and 1.3 of
+  the change.
+
+The run record is outside Git in `runs/default-surface-2026-12-13/` on the owner's Mac:
+`run-1.log` (SHA-256 `009a36b5…`), `run-1/report.json` (`261d45ab…`) and the requests
+`calls.json` (`101b8756…`), which quote the trial's task text. Review is in-session
+self-review.
+
 ## Callers on a found rule — 2026-12-12
 
 Group 2 of [decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/tasks.md)
