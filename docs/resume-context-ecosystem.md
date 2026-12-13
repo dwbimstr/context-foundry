@@ -80,6 +80,14 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**The edit hook's unknowns, December 13.** On the owner's "Yes, start", both unknowns of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md)
+were settled and its tests written: a pre-edit hook's text reaches the model on Claude
+Code 2.1.340 with the first edit's result, the hook must read through an advertised
+owner (7.3 ms a read) and is silent behind a plain stdio server, and five tests fail as
+intended. Nothing is built; the branch's gates would fail on those tests until group 2
+lands ([receipt](validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)).
+
 **The branch revisited, December 13.** On the owner's word the cost branch was rebased
 onto `main` as `experimental/cheaper-than-plain-tools-rebased` (26 commits, the same
 code; the pushed branch is unchanged) and compared with `main`'s build on one store:

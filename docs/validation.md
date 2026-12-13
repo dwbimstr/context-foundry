@@ -1,5 +1,103 @@
 # Validation
 
+## The edit hook's two unknowns, and its failing tests — 2026-12-13
+
+Owner, 2026-12-13: "Yes, start", in answer to "Go ahead with the plan, starting with its
+two unknowns". This records tasks 1.2 to 1.4 of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md).
+No product code changed. Five new tests fail, as intended, until group 2 is built.
+
+**1.2 A pre-edit hook's text reaches the model.** One throwaway chat on Claude Code
+2.1.340 in print mode (`claude-sonnet-5-5`, `acceptEdits`, no MCP server), in a scratch
+folder holding two three-line text files. A settings file given with `--settings` ran a
+`PreToolUse` hook matching `Edit|Write|MultiEdit`. For an edit of one file the hook
+printed a fixed marker as `hookSpecificOutput.additionalContext`; for the other it
+printed nothing. The model was asked to edit both files and then report any codeword it
+had been given.
+
+| Measure | Result |
+|---|---|
+| Hook calls | 2, both `PreToolUse` for `Edit`. The event's `tool_input` held `file_path`, `old_string`, `new_string` and `replace_all` |
+| The model's answer | Quotes the marker exactly and places it "right after the `governed.txt` Edit call, before the `plain.txt` edit" |
+| The chat's own record | 4 of 66 rows hold the marker: two hook attachments after the edit's tool call (row 46) and before its result (row 49), one text block in the request that follows that call (row 51), and the answer (row 61) |
+| The silent edit | No attachment and no marker between its tool call (row 55) and its result (row 56) |
+| Chat size | 5 turns; 8 fresh, 16,553 cache-write and 96,241 cache-read input tokens; 616 output tokens |
+
+So the text arrives with the first edit's result, not ahead of the edit, and a hook that
+prints nothing adds nothing. Limits: one chat, one host version, print mode, a
+one-sentence marker rather than 2,048 bytes of advice. This build lists no `MultiEdit`
+tool, and a subagent's edits were not tried. The driver's own `answer_names_marker` field
+reads `false` because it looked for the result line by the wrong prefix; the stream's
+result row holds the marker.
+
+**1.3 The hook reads through a running owner.** `route.py` on a throwaway store with the
+branch's binary (SHA-256 `a0d3e41b…`). Each read is one new process asking for a
+2,048-byte notebook view, as a hook would.
+
+| Who holds the store | Direct read | `--shared-owner` read |
+|---|---|---|
+| Nobody | Works, 24.4 ms | Not tried |
+| A plain stdio server, as the trial starts one | Refused, `store_busy` | Refused, `owner_unadvertised` |
+| An advertised HTTP owner with its stdio bridge connected, as `connect --http-port` prints | Refused, `store_busy` | Works. 20 reads: median 7.3 ms, 6.8 to 8.7 |
+
+Starting the binary alone takes 6.9 ms (median of 10, `--version`). The choice is the
+shared route `session-hook` already uses. What follows from it:
+
+- `connect` can print the edit hook only with `--http-port` and `--token-env`. Behind a
+  plain stdio server the hook can read nothing and stays silent.
+- The rerun's Foundry arm has to start an advertised owner and hand the host the stdio
+  bridge, where the earlier runs handed it a plain stdio server. The bridge passes
+  replies through, but it is a difference from those runs and the rerun's record must
+  say so. The hook also needs the owner's token variable in the host's environment.
+- The owner needs one read that answers which rule and callers cover an edit. The
+  listed `task_context` schema names every operation and field, so a listed operation
+  would change `tools/list` and fail the 15-of-15 comparison. Planned: a read-only
+  `edit_advice` that the server accepts and the listed schema and description leave out.
+
+The first run (`route-1.log`) ended in an error of the probe's own: it sent the bridge
+SIGTERM with its pipe still open, and the bridge had not exited after 30 seconds. The
+second run closes the pipe first, as a host does. The slow exit was not investigated.
+
+**1.4 The tests, failing today.**
+
+| Test | File | Fails today with |
+|---|---|---|
+| `a_lookup_reply_does_not_carry_linked_code` | `tests/task_context.rs` | The candidate has a `code` field |
+| `an_edit_inside_linked_code_names_the_rule_and_its_callers` | `tests/task_context.rs` | `edit_advice` is refused: "invalid task request fields" |
+| `edit_hook_is_silent_and_exits_zero_without_a_governed_edit` | `tests/cli.rs` | "unrecognized subcommand 'edit-hook'" |
+| `edit_hook_names_the_rule_and_callers_through_the_shared_owner` | `tests/mcp.rs` | "unrecognized subcommand 'edit-hook'" |
+| `connect_prints_the_edit_hook_for_claude_code_with_a_shared_connection` | `tests/mcp.rs` | The output has no `edit_hook` |
+
+Run beside them and passing: `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so`,
+the three `session_hook_*` tests in `tests/cli.rs`, `session_hook_reads_through_the_shared_owner`
+and the three other `connect_prints_*` tests. `cargo fmt --check` passes and
+`cargo clippy --tests -- -D warnings` exits 0. The gates were not run; they would fail
+on these five tests. The second test repeats the caller expectations of
+`a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` unchanged. The plan
+put all hook tests in `tests/cli.rs`; the governed case moved to `tests/mcp.rs` because
+1.3 showed it needs a running owner.
+
+Records are outside Git in `runs/edit-hook-probe-2026-12-13/`.
+
+| File | SHA-256 |
+|---|---|
+| `stream.jsonl` | `7e6c9df36d35d4560b1dd130fb6ef17fdd567307e04cc216e9aed22a0a8c71b2` |
+| `report.json` | `7ccc9fb2b724e906db4eabbd268bb7ac6198ca9de56f230a83d4007ba22f2ccb` |
+| `hook.py` | `72d017301720c1e269f1efd1fcb72bac2529d2c66fa6867142697499ace49f1c` |
+| `driver.py` | `d45c7d5bd788f3cea3b1fd9c74231653795d9db5a4a424096dccfe61c6c5076f` |
+| `route.py` | `3d963cdff21c22587cbe8d38ef494518d06b0f8985ea09f4b636b318eb498f8d` |
+| `route.json` | `7f3ab0ac95c3441ff0710355b0b0363b61898bc6b6748752235a4af73946219b` |
+| `route-1.log` | `0dbe719a64a9a353249a72362fddb6c319375f9b1a24a06166ac0cdb7f49a99b` |
+| `route-2.log` | `8331f3988a72b2ab77ef3c5ce688bb64f4ea68c73023ac8690cedb05526a39de` |
+| `red/task_context.log` | `d03b5443a101de5d9df437798163abf19a2f57c38bad5b218ce5dae6eaf27363` |
+| `red/cli.log` | `777df654f3c1310bd48d2f42e5a7c79ef0c07345153ac4d3b374b2f3272f0436` |
+| `red/mcp.log` | `a15b8652866fbc1e13b1b9a7a515513f2726caaf39162799049081bfadc4d666` |
+| `red/clippy.log` | `6aa0effd5b592e96dc45cab21fe2033b76ecacf6b5b50f6b491095a5c6ffb4d0` |
+
+Not measured: the advice itself in a chat, the hook's time on the 3,364-source trial
+store (task 2.5), an interactive chat, and any host other than Claude Code. Review is
+in-session self-review.
+
 ## The branch rebased, and what it changes by default — 2026-12-13
 
 Owner, 2026-12-13: "revist the purpose of these 27 commits on the branch start with

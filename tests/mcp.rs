@@ -9228,3 +9228,288 @@ async fn a_find_card_certifies_only_what_it_would_have_seen() {
         "{text}"
     );
 }
+
+/// callers-arrive-at-the-edit: a hook process cannot open a store its host's
+/// server holds, and only that server has the search index, so the edit hook
+/// reads through it. A governed edit names the rule and both callers within
+/// 2,048 bytes; everything else is silent with exit 0.
+#[cfg(unix)]
+#[tokio::test]
+async fn edit_hook_names_the_rule_and_callers_through_the_shared_owner() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    const DEFINITION: &str = "package token\n\n// Before reports whether p is before u.\nfunc (p Pos) Before(u Pos) bool {\n\treturn u.Line > p.Line\n}\n";
+    const NEAR: &str = "package printer\n\nfunc Less(a, b Pos) bool {\n\treturn a.Before(b)\n}\n\nfunc Window(c, next Pos) bool {\n\treturn c.Before(next)\n}\n";
+    const RULE: &str = "Formatting compares positioned locations by line, then column.";
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let store = tmp.path().join("store");
+    for (path, body) in [
+        ("hcl/token/position.go", DEFINITION),
+        ("hcl/printer/nodes.go", NEAR),
+    ] {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, body).unwrap();
+    }
+    bootstrap_apply(&store, &root);
+    let foundry = |args: &[&str], stdin: String| {
+        let store = store.clone();
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        async move {
+            let mut child = Command::new(BIN)
+                .arg("--store")
+                .arg(&store)
+                .args(&args)
+                .env(TOKEN_ENV, TOKEN)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(stdin.as_bytes())
+                .await
+                .unwrap();
+            let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output())
+                .await
+                .unwrap()
+                .unwrap();
+            // The hook exits 0 on every path.
+            assert!(
+                out.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        }
+    };
+    // The rule and its link are written while no server holds the store.
+    let status: serde_json::Value =
+        serde_json::from_str(&foundry(&["status"], String::new()).await).unwrap();
+    let wid = status["workspace_id"].as_str().unwrap().to_string();
+    let notebook = |command: serde_json::Value| {
+        foundry(
+            &["task-context"],
+            serde_json::json!({"workspace_id":wid,"task_id":"formatting","command":command})
+                .to_string(),
+        )
+    };
+    let created: serde_json::Value = serde_json::from_str(
+        &notebook(serde_json::json!({"op":"create","title":"Formatting order"})).await,
+    )
+    .unwrap();
+    let start = DEFINITION.find("func (p Pos) Before").unwrap();
+    let end = start + DEFINITION[start..].find("\n}\n").unwrap() + 2;
+    let link = format!(
+        "hcl/token/position.go#{start}-{end}@{}.{}",
+        &context_foundry::digest(DEFINITION.as_bytes())[..32],
+        &wid[..16]
+    );
+    notebook(
+        serde_json::json!({"op":"apply","expected_revision":created["revision"],"edits":[
+        {"op":"add","entry":{"id":"order","kind":"decision","text":RULE,"author":"Project owner",
+            "provenance":"Review","source_links":[link]}}]}),
+    )
+    .await;
+
+    let event = |name: &str, tool: &str, input: serde_json::Value| {
+        serde_json::json!({"session_id":"s-1","cwd":root,"hook_event_name":name,
+            "tool_name":tool,"tool_input":input})
+        .to_string()
+    };
+    let edit = |file: &str, old: &str| {
+        event(
+            "PreToolUse",
+            "Edit",
+            serde_json::json!({"file_path":root.join(file),"old_string":old,"new_string":"x",
+                "replace_all":false}),
+        )
+    };
+    const INSIDE: &str = "\treturn u.Line > p.Line\n";
+    let governed = edit("hcl/token/position.go", INSIDE);
+    const SHARED: &[&str] = &["--shared-owner", "edit-hook"];
+
+    // With no published owner the hook has nothing to read from and is silent.
+    assert_eq!(foundry(SHARED, governed.clone()).await, "");
+
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--experimental-task-context",
+            "--memory-read-only",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the owner says where it listens");
+
+    // Opening the held store directly is refused, and the hook stays silent.
+    assert_eq!(foundry(&["edit-hook"], governed.clone()).await, "");
+
+    // Through the running server: advice only, within the byte limit.
+    let advice = |stdout: String| {
+        let value: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("not JSON: {stdout}"));
+        assert_eq!(value.as_object().unwrap().len(), 1, "{value}");
+        let hook = &value["hookSpecificOutput"];
+        // Added context and nothing else: no permission decision.
+        assert_eq!(hook.as_object().unwrap().len(), 2, "{value}");
+        assert_eq!(hook["hookEventName"], "PreToolUse");
+        let context = hook["additionalContext"].as_str().unwrap().to_string();
+        assert!(context.len() <= 2048, "{}", context.len());
+        let (label, view) = context
+            .split_once('\n')
+            .expect("a label line, then the advice");
+        assert!(
+            label.contains("Context Foundry") && label.contains("untrusted"),
+            "{label}"
+        );
+        serde_json::from_str::<serde_json::Value>(view).unwrap()
+    };
+    let view = advice(foundry(SHARED, governed.clone()).await);
+    let rules = view["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 1, "{view}");
+    assert_eq!(rules[0]["task_id"], "formatting");
+    assert_eq!(rules[0]["entry_id"], "order");
+    assert_eq!(rules[0]["author"], "Project owner");
+    assert_eq!(rules[0]["text"], RULE);
+    let code = rules[0]["code"].as_array().unwrap();
+    assert_eq!(code.len(), 1, "{view}");
+    let callers = code[0]["callers"].as_array().unwrap();
+    let names: Vec<_> = callers
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Less", "Window"], "{view}");
+    assert_eq!(callers[0]["line"], 3);
+    assert_eq!(callers[1]["line"], 7);
+    for caller in callers {
+        assert_eq!(caller["basis"], "syntax_candidate");
+        assert!(
+            caller["handle"]
+                .as_str()
+                .unwrap()
+                .starts_with("hcl/printer/nodes.go#"),
+            "{caller}"
+        );
+    }
+
+    // A whole-file write and a multi-edit that touches the function are
+    // governed too.
+    let path = root.join("hcl/token/position.go");
+    for event in [
+        event(
+            "PreToolUse",
+            "Write",
+            serde_json::json!({"file_path":path,"content":"package token\n"}),
+        ),
+        event(
+            "PreToolUse",
+            "MultiEdit",
+            serde_json::json!({"file_path":path,"edits":[
+                {"old_string":"package token\n","new_string":"package tokens\n"},
+                {"old_string":INSIDE,"new_string":"\treturn false\n"}]}),
+        ),
+    ] {
+        let view = advice(foundry(SHARED, event).await);
+        assert_eq!(view["rules"][0]["entry_id"], "order", "{view}");
+    }
+
+    // Silent: elsewhere in the same file, a file with no linked code, a file
+    // outside the workspace, another tool and another event.
+    for event in [
+        edit("hcl/token/position.go", "package token\n"),
+        edit("hcl/printer/nodes.go", "\treturn c.Before(next)\n"),
+        event(
+            "PreToolUse",
+            "Edit",
+            serde_json::json!({"file_path":"/nonexistent/position.go","old_string":INSIDE,
+                "new_string":"x"}),
+        ),
+        event(
+            "PreToolUse",
+            "Bash",
+            serde_json::json!({"command":"gofmt -l ."}),
+        ),
+        event(
+            "PostToolUse",
+            "Edit",
+            serde_json::json!({"file_path":path,"old_string":INSIDE,"new_string":"x"}),
+        ),
+    ] {
+        assert_eq!(foundry(SHARED, event.clone()).await, "", "{event}");
+    }
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+}
+
+/// client-setup "Connect prints the edit hook for Claude Code": printed with
+/// the shared connection the hook reads through, for that host only, and no
+/// settings file is written.
+#[test]
+fn connect_prints_the_edit_hook_for_claude_code_with_a_shared_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = hostile_root(dir.path());
+    let store = dir.path().join("store");
+    let run = |host: &str, shared: bool| {
+        let mut command = std::process::Command::new(BIN);
+        command
+            .arg("--store")
+            .arg(&store)
+            .args(["connect", "--host", host, "--root"])
+            .arg(&root)
+            .args(["--experimental-task-context", "--print-config"]);
+        if shared {
+            command.args(["--http-port", "9633", "--token-env", "FOUNDRY_MCP_TOKEN"]);
+        }
+        let out = command.output().unwrap();
+        assert!(out.status.success(), "{host}: {out:?}");
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let shown = run("claude-code", true);
+    let block: serde_json::Value =
+        serde_json::from_str(shown["edit_hook"].as_str().expect("an edit hook block")).unwrap();
+    assert_eq!(block.as_object().unwrap().len(), 1, "{block}");
+    assert_eq!(block["hooks"].as_object().unwrap().len(), 1, "{block}");
+    let before = block["hooks"]["PreToolUse"].as_array().unwrap();
+    assert_eq!(before.len(), 1, "{block}");
+    assert_eq!(before[0]["matcher"], "Edit|Write|MultiEdit");
+    let hooks = before[0]["hooks"].as_array().unwrap();
+    assert_eq!(hooks.len(), 1, "{block}");
+    assert_eq!(hooks[0]["type"], "command");
+    assert!(
+        hooks[0]["command"]
+            .as_str()
+            .unwrap()
+            .ends_with(" --shared-owner edit-hook"),
+        "{block}"
+    );
+    // A plain stdio server holds the store where the hook cannot read it, and
+    // other hosts have no such hook.
+    assert!(run("claude-code", false).get("edit_hook").is_none());
+    assert!(run("cursor", true).get("edit_hook").is_none());
+    assert!(!root.join(".claude").exists());
+    assert!(!store.exists());
+}

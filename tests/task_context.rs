@@ -12043,3 +12043,202 @@ fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
     assert_eq!(row["callers"], json!([]), "{found}");
     assert_eq!(row["callers_unavailable"], "search_index");
 }
+
+const POSITION_GO: &str = "package token\n\n// Before reports whether p is before u.\nfunc (p Pos) Before(u Pos) bool {\n\treturn u.Line > p.Line\n}\n\n// After reports whether p is after u.\nfunc (p Pos) After(u Pos) bool {\n\treturn u.Line < p.Line\n}\n";
+const ORDER_RULE: &str = "Formatting compares positioned locations by line, then column.";
+
+/// The sources and the two rules of
+/// `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so`: `order`
+/// is linked to `Before` and to `After`, and `signing` has no link.
+fn order_rule_engine(e: &Env) -> Engine {
+    let mut engine = Engine::open_existing(&e.store).unwrap();
+    let near = "package printer\n\nfunc Less(a, b Pos) bool {\n\treturn a.Before(b)\n}\n\nfunc Window(c, next Pos) bool {\n\treturn c.Before(next)\n}\n";
+    let many: String = std::iter::once("package printer\n".to_owned())
+        .chain(
+            (1..=5).map(|i| format!("\nfunc Late{i}(a, b Pos) bool {{\n\treturn a.After(b)\n}}\n")),
+        )
+        .collect();
+    let far = "package clock\n\nfunc Earlier(a, b Time) bool {\n\treturn a.Before(b)\n}\n";
+    for (path, body) in [
+        ("hcl/token/position.go", POSITION_GO),
+        ("hcl/printer/nodes.go", near),
+        ("hcl/printer/many.go", many.as_str()),
+        ("vendor/clock/clock.go", far),
+    ] {
+        engine.replace_source(path, body).unwrap();
+    }
+    engine.refresh(&Control::unbounded()).unwrap();
+    let link = |head: &str| {
+        let start = POSITION_GO.find(head).unwrap();
+        let end = start + POSITION_GO[start..].find("\n}\n").unwrap() + 2;
+        format!(
+            "hcl/token/position.go#{start}-{end}@{}.{}",
+            &context_foundry::digest(POSITION_GO.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    let mut linked = add("order", "decision", ORDER_RULE);
+    linked["entry"]["source_links"] =
+        json!([link("func (p Pos) Before"), link("func (p Pos) After")]);
+    let unlinked = add(
+        "signing",
+        "decision",
+        "Signed receipts keep the original signer and provenance.",
+    );
+    let r = create(&engine);
+    apply(&engine, r, json!([linked, unlinked])).unwrap();
+    engine
+}
+
+/// callers-arrive-at-the-edit "A lookup reply does not carry linked code":
+/// a found rule lists its `source_links` as on `main` and has no `code`
+/// field, whether or not it is linked.
+#[test]
+fn a_lookup_reply_does_not_carry_linked_code() {
+    let e = env();
+    let engine = order_rule_engine(&e);
+    for (text, id, links) in [
+        (
+            "How does formatting compare positioned locations, by line then column?",
+            "order",
+            2,
+        ),
+        (
+            "Do signed receipts keep the original signer and provenance?",
+            "signing",
+            0,
+        ),
+    ] {
+        let found = engine
+            .task_context(
+                &task_context::parse(
+                    json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+                )
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap();
+        let candidate = &found["candidates"][0];
+        assert_eq!(candidate["entry_id"], id, "{found}");
+        assert_eq!(
+            candidate["source_links"].as_array().unwrap().len(),
+            links,
+            "{candidate}"
+        );
+        assert!(candidate.get("code").is_none(), "{candidate}");
+    }
+}
+
+/// callers-arrive-at-the-edit "An edit hook names the rule and the callers of
+/// linked code being edited", at the engine: the read the hook makes. The
+/// caller expectations are those of
+/// `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so`,
+/// unchanged. Positions are those of the admitted snapshot; no file on disk
+/// is read.
+#[test]
+fn an_edit_inside_linked_code_names_the_rule_and_its_callers() {
+    let e = env();
+    let mut engine = order_rule_engine(&e);
+    let advise = |engine: &Engine, path: &str, old: Option<&[&str]>| -> Value {
+        let mut command = json!({"op":"edit_advice","path":path});
+        if let Some(old) = old {
+            command["old_texts"] = json!(old);
+        }
+        let request = task_context::parse(json!({"workspace_id":e.wid,"command":command}))
+            .expect("edit_advice is a notebook read");
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    const PATH: &str = "hcl/token/position.go";
+    const IN_BEFORE: &str = "\treturn u.Line > p.Line\n";
+    const IN_AFTER: &str = "\treturn u.Line < p.Line\n";
+
+    // Old text inside `Before`: the rule, and that definition's callers only.
+    let advice = advise(&engine, PATH, Some(&[IN_BEFORE]));
+    let rules = advice["rules"].as_array().expect("a list of rules");
+    assert_eq!(rules.len(), 1, "{advice}");
+    let rule = &rules[0];
+    assert_eq!(rule["task_id"], "investigation");
+    assert_eq!(rule["entry_id"], "order");
+    assert_eq!(rule["author"], "sandbox operator");
+    assert_eq!(rule["text"], ORDER_RULE);
+    let code = rule["code"]
+        .as_array()
+        .expect("the linked code being edited");
+    assert_eq!(code.len(), 1, "{rule}");
+    let before = &code[0];
+    assert_eq!(before["link"], 0);
+    assert!(
+        before["definitions"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("Before"),
+        "{before}"
+    );
+    let callers = before["callers"].as_array().unwrap();
+    let names: Vec<_> = callers
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Less", "Window", "Earlier"], "{before}");
+    assert_eq!(callers[0]["line"], 3);
+    assert_eq!(callers[1]["line"], 7);
+    assert_eq!(before["callers_omitted"], 0);
+    assert_eq!(before["within"], ".");
+    for caller in callers {
+        assert_eq!(caller["basis"], "syntax_candidate");
+        let read = engine
+            .retrieve(caller["handle"].as_str().unwrap(), None, 1024)
+            .unwrap();
+        assert!(
+            String::from_utf8(read.span).unwrap().contains(".Before("),
+            "{caller}"
+        );
+    }
+
+    // Old text inside `After`: four callers at most, the rest counted.
+    let advice = advise(&engine, PATH, Some(&[IN_AFTER]));
+    let code = advice["rules"][0]["code"].as_array().unwrap();
+    assert_eq!(code.len(), 1, "{advice}");
+    let after = &code[0];
+    assert_eq!(after["link"], 1);
+    assert_eq!(after["callers"].as_array().unwrap().len(), 4, "{after}");
+    assert_eq!(after["callers_omitted"], 1);
+    assert_eq!(after["within"], "hcl");
+
+    // Several old texts, as a multi-edit sends, and a whole-file write, each
+    // name both definitions under the one rule.
+    for old in [Some(&["package token\n", IN_BEFORE, IN_AFTER][..]), None] {
+        let advice = advise(&engine, PATH, old);
+        let rules = advice["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 1, "{advice}");
+        assert_eq!(rules[0]["code"].as_array().unwrap().len(), 2, "{advice}");
+    }
+
+    // Nothing for an edit outside the linked definitions, a file with no
+    // linked code, old text the admitted file does not hold, or an unknown file.
+    for (path, old) in [
+        (PATH, "package token\n"),
+        (PATH, "// Before reports whether p is before u.\n"),
+        ("hcl/printer/nodes.go", "\treturn a.Before(b)\n"),
+        (PATH, "\treturn u.Column > p.Column\n"),
+        ("hcl/token/absent.go", IN_BEFORE),
+    ] {
+        let advice = advise(&engine, path, Some(&[old]));
+        assert_eq!(advice["rules"], json!([]), "{path} {old:?}");
+    }
+
+    // Once the linked file's bytes change, the link is not fresh and the rule
+    // is no longer quoted for an edit there.
+    let changed = POSITION_GO.replace("u.Line > p.Line", "u.Line >= p.Line");
+    engine.replace_source(PATH, &changed).unwrap();
+    engine.refresh(&Control::unbounded()).unwrap();
+    for old in [
+        Some(&["\treturn u.Line >= p.Line\n"][..]),
+        Some(&[IN_AFTER][..]),
+        None,
+    ] {
+        assert_eq!(advise(&engine, PATH, old)["rules"], json!([]), "{old:?}");
+    }
+}

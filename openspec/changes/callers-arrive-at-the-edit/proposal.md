@@ -42,12 +42,12 @@ Guards that stay: a rule whose link is not fresh is never quoted, by the lookup 
 Known limits, stated before building:
 
 - Only hosts with a pre-edit hook get this. Claude Code documents one. Codex, OMP and the ChatGPT desktop have none known here; there the callers stay reachable through `diff_impact` and `context`, as on `main`.
-- A one-shot command opens no search index, so name-matched callers need a running owner. The hook has to reach one, as `session-hook --shared-owner` does; in the trial the owner is a stdio server with no such route. Task 1.3 settles this before anything is built on it.
-- Whether the installed Claude Code build delivers a pre-edit hook's context as documented is not verified. Task 1.2 checks it first with a marker.
+- A one-shot command opens no search index and cannot open a store a server holds, so the hook reads through a running owner, as `session-hook --shared-owner` does. Task 1.3 showed this on 2026-12-13: behind a plain stdio server the hook can read nothing and stays silent, so `connect` prints it only with `--http-port` and `--token-env`, and the rerun must start an advertised owner where the earlier runs started a plain stdio server.
+- Delivery was observed once, on Claude Code 2.1.340 in print mode (task 1.2, 2026-12-13): the hook's text arrives with the first edit's result, after the edit was issued. Other versions, an interactive chat and a subagent's edits are not observed.
 - The hook runs on every edit and adds a process start to each. Task 2.5 measures it.
 
 ## Impact
 
 - `src/cli.rs` (new `edit-hook`), `src/bootstrap.rs` (`connect` prints the block), `src/task_context/connections.rs` (no `code` on the reply), `src/task_context/linked_code.rs` (called from the hook).
-- `tests/cli.rs`, `tests/task_context.rs`; `scripts/default-surface/compare.py` (already added).
-- No stored format change and no change to the served tool list.
+- `tests/cli.rs`, `tests/mcp.rs`, `tests/task_context.rs`; `scripts/default-surface/compare.py` (already added).
+- No stored format change and no change to the served tool list: the owner's read for the hook, `edit_advice`, is accepted but not listed.
