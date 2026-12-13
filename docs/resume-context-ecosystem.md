@@ -80,6 +80,15 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**A linked decision on the million-file task, December 12.** Step 1 of
+decision-lookup-leads-to-code ran once (owner, "Run choice 6"); no product code changed.
+With the decision linked to its two comparator methods the agent read both links in each
+turn, the seven checks pass, and whole input was 470,675 tokens against 746,061 on
+December 9 (the ordinary arm, not rerun, used 309,679). The changed caller was still read
+only after the first write. Naming a linked rule's callers (group 2) is not built and
+waits for the owner.
+[Receipt](validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)
+
 **Needle lookups, December 9.** In a 52,407-source store over the million-file
 checkout, a function asked for by name is the first hit for 56 of 60 in under a tenth of
 a second; asked for by its own doc sentence it is first for 5 of 60 through `search` and

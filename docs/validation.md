@@ -1,5 +1,94 @@
 # Validation
 
+## A linked decision on the million-file task — 2026-12-12
+
+Step 1 of [decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/tasks.md)
+(owner, 2026-12-12: "Run choice 6"). No product code changed. One Foundry-arm run of the
+2026-12-09 formatter task, with the saved decision linked to the two comparator methods it
+governs. **The link was used and the changed caller was still read only after the first
+write.** Whole-task input fell from 746,061 to 470,675 tokens; the ordinary arm of
+2026-12-09 used 309,679 and was not rerun. This is one run: it shows what happened once,
+not an average.
+
+**What ran on what.** The trial's binary (`foundry-combined`, SHA-256 `18186740…8fee812a`),
+Claude Code 2.1.340 and `claude-sonnet-5-5`, the same as on 2026-12-09, with the trial's
+runner, shell hook, opening prompt, "continue", between-turn script and checks, each
+copied byte for byte. `runs/million-file-2026-12-09` may not be edited, so the run used a
+copy-on-write copy of its checkout under `runs/million-file-rerun-2026-12-12` (commit
+`4450f113`, 1,136,313 tracked files, clean status, the 207 scoped files equal to the
+trial's baseline) and a new store indexed over it with the trial's scope rules (3,364
+sources, 10 excluded, the same as the trial's). Usage credits were off before and after.
+
+**The link (task 1.1).** `Pos.Before` and `Pos.After` in
+`components/hcl/hcl/token/position.go`, as two `source_links` handles on the decision.
+`find_decisions` with the opening prompt as its text returned the decision with both
+handles `fresh`.
+
+**Per measure (task 1.2).**
+
+| Measure | Ordinary, 2026-12-09 | Foundry, 2026-12-09 | Foundry with the link, 2026-12-12 |
+|---|---:|---:|---:|
+| Whole input, both turns | 309,679 | 746,061 | 470,675 |
+| Opening turn input | 136,926 | 391,377 | 149,800 |
+| "continue" turn input | 172,753 | 354,684 | 320,875 |
+| Uncached input | 32 | 58 | 44 |
+| Cache creation | 27,066 | 37,159 | 29,672 |
+| Cache read | 282,581 | 708,844 | 440,959 |
+| Output | 8,580 | 9,680 | 8,763 |
+| Provider requests (opening, continue) | 15 (9, 6) | 26 (17, 9) | 19 (9, 10) |
+| Full rule found in opening | No | Yes | Yes |
+| Three formatter functions found in opening | Yes | Yes | Yes |
+| Revised rule obtained before first write | Yes | Yes | Yes |
+| Changed caller read before first write | Yes | No | No |
+| Seven frozen checks | 7/7 | 7/7 | 7/7 |
+| Original Viper encode and decode | 2/2 | 2/2 | 2/2 |
+| Agent's own regression fails on original, passes on edit | Yes | Yes | Yes |
+
+**What the link changed.** In the opening the agent's decision lookup returned the rule
+with its two handles, and its next reads were those two handles. The opening took 9
+requests instead of 17: one decision lookup instead of three notebook calls, one `search`
+instead of two, no `context` call (one before), and 3 native greps instead of 8. Its
+answer quotes the rule, says the links are fresh, and names all three callers.
+
+**What it did not change.** After "continue" the agent looked the decision up again, got
+the revised rule, re-read the two linked handles, and began editing at event 29. The
+changed line in `ByPosition.Less` first reached it at event 42, through a native grep it
+ran after its edit to another function in that file did not match. It never tried to
+edit `Less`. The link names the comparator, not
+its callers, and nothing in the reply said a caller had changed. The final answer still
+reports the changed caller and each caller's comparison correctly, and the edit keeps the
+outside change.
+
+**Different from the task list, and from 2026-12-09.**
+
+- The link is a `source_links` handle. The task list said `cite_source`, which links an
+  entry to a captured original and not to code.
+- The store is new and the checkout is a copy at another path, not a copy of the trial's
+  store: a store is bound to its checkout's path.
+- The revised decision that the between-turn script saves carries the same two links. That
+  is a two-line change to the copied fixture and it is my choice: without it the decision
+  in force during "continue" would have had no link.
+- A first start stopped at the runner's own spend guard before any model call: the usage
+  screen did not show "Usage credits are off" within its 25 seconds. A manual read of the
+  screen showed the line, and the second start passed the guard.
+
+**What this does not show.**
+
+- One run. How much the same arm varies from run to run was not measured, so the fall of
+  275,386 tokens cannot be credited to the link alone.
+- The ordinary arm was not rerun, so there is no matched pair from today. Beside the
+  2026-12-09 ordinary run the linked arm used 1.52 times its whole input (2.41 times
+  before).
+- I chose which code to link, knowing where the fix would land.
+- Self-review only.
+
+Run record outside Git, in `runs/million-file-rerun-2026-12-12/task`: `scale-fair-2/foundry/evidence/usage.json`
+`ca06e7f6…57a952`, `scale-fair-2/foundry/oracle/score.json` `d0c300d9…b9f401`,
+`scale-fair-2/evidence-order.json` `a48fbcf6…f41796`, `scale-fair-2/foundry/saved/working.patch`
+`60e34735…34227a`, `scale/seed.json` `35a0e348…9c570d`. The first start's folder
+(`scale-fair/foundry/evidence`) holds no model output. The copied checkout is left as the
+run ended, with the agent's four changed files.
+
 ## Rules that check themselves — 2026-12-12
 
 The test of the novelty study's second idea, [rules-check-themselves](../openspec/changes/rules-check-themselves/tasks.md)

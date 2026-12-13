@@ -160,12 +160,13 @@ Every evolution in the report, and each one the test added, has a place here:
 |---|---|---|
 | The watcher refreshes an edited file the walk already visited, one source step in eight | [spec 001](../../specs/001-source-state-recovery/spec.md), edited in place on `codex/million-file-workflow` | Built on that local branch (`f5bd16c`, not on the remote, no pull request). Its three changed tests pass. A second file edited at the same moment waits for its own turn; the run's record shows the maintenance note still at its old revision when the watcher was stopped. |
 | Read-only guidance tells the agent to re-read changed code and callers before resuming an edit | The `guard-durable-memory-content` delta on the same branch | Built there. In the matched pair the agent still saw the changed caller after its first write. |
-| Once the rule is found, go straight to the guard and its callers before the first write, for fewer whole-task tokens | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Proposed. Step 1 is a rerun with the decision linked to its code and needs no product code. |
+| Once the rule is found, go straight to the guard and its callers before the first write, for fewer whole-task tokens | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Step 1 ran on 2026-12-12 ([receipt](../../docs/validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)): the link was used, whole input fell from 746,061 to 470,675 tokens in one run, and the changed caller was still read only after the first write. Naming the callers (group 2) is not built. |
 | A function described in words is found as reliably as one asked for by name | [find-described-code](find-described-code/proposal.md) | Proposed. It changes a saved ranking requirement, so it waits for the owner's choice; part 2 needs the frozen G2 run. |
 | The whole 1,136,313-file checkout indexed and searched | No change | Unverified. The unfiltered index stopped at 405,630 sources and 9.5 GB when 20 GB of disk was left. At the two measured sizes per source (23 KB and 32 KB) the whole checkout needs about 27 to 36 GB for the store alone. |
 
 Order: decision-lookup-leads-to-code step 1 first, because it costs one rerun and tells
-whether a saved link alone fixes the task that prompted this. find-described-code part 1
+whether a saved link alone fixes the task that prompted this (run on 2026-12-12: it does
+not; the caller was still missed). find-described-code part 1
 next: it is the largest measured gap and touches `search` only. Parts 2 and 3 and the
 caller list follow their gates.
 
@@ -187,7 +188,7 @@ owner says so.
 | M0: a per-request cost ledger | The same change | Not built. The runner records tokens and cost per chat, and the receipts price a chat's first request apart | Unplanned |
 | M1: one or two tools, a small catalog that stays byte-stable | The same change, M1 | Built on the branch as `--tools`; 0.99 times ([receipt](../../docs/validation.md#a-small-catalog-loaded-up-front--2026-12-11)). Not merged | Owner choice 5 |
 | M2: one call returns the code, its callers, its tests and its rule; unsure results come back as a short list | The same change, M2 | Built on the branch as `find`; 1.05 times on single-question chats ([receipt](../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)). Not merged | Owner choice 5 |
-| M2: rules carry links to their code | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Proposed, 0 of 7 tasks done. `find` shows a `gov:` line only for a rule that is already linked | Its step 1 is one rerun with no product code |
+| M2: rules carry links to their code | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | 2 of 7 tasks done: step 1 ran on 2026-12-12. `find` shows a `gov:` line only for a rule that is already linked | Group 2 (name the callers) waits for the owner's go |
 | M2: plain-sentence search parts 2 and 3 | [find-described-code](find-described-code/proposal.md) | Merged ([receipt](../../docs/validation.md#capitalized-words-and-go-receivers--2026-12-11)) and running on the everyday owner | Nothing |
 | The stop-or-continue point after M2 | cheaper-than-plain-tools | Reached and failed. Owner, 2026-12-11: "Yes, close it" | Nothing |
 | On a failed stop check, "position Foundry as the decision-memory layer, sold on correctness after corrections, not on price" | No change: wording in `README.md` and `docs/roadmap.md` | Not done | Owner choice 3 |
@@ -232,13 +233,12 @@ Checked against the repository on 2026-12-12.
 | 3 | Reword `README.md` and `docs/roadmap.md` to lead with decision memory, not price? | Yes | The endpoint study's own rule for a failed stop check. Documents only |
 | 4 | Remove the cut list's code, or keep it switched off? | Keep it switched off | Removal is one-way and touches active specs 010 and 013; take one item at a time, each on the owner's word |
 | 5 | Merge `--tools`, `find` and the scope line to `main` as opt-in, or leave them on the branch? | Leave them | No measured saving, three open faults in `find`, and the scope line's known holes |
-| 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? | Yes | One rerun, no product code, and it answers whether a link alone leads to the code |
+| 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? **Answered 2026-12-12: "Run choice 6". It ran once: the link was used, the changed caller was still read only after the first write, 7 of 7 checks pass, whole input 470,675 against 746,061. Building group 2 is a new choice** | Yes | One rerun, no product code, and it answers whether a link alone leads to the code |
 | 7 | Stable release after signed semantic search, or on another gate? | No change | The 2026-11-06 decision stands; M5 will not run |
 | 8 | One expected-behavior record shared with Gapline, and who owns its format? | Wait | It needs the Gapline study |
 
-Order, if the owner says go: choice 6 first, a measurement on what is installed (choice 1
-is answered and its change closed); choice 3 beside it; choice 2 last and only with a
-signed preregistration.
+Order, if the owner says go: choices 1 and 6 are answered and have run; choice 3 next;
+choice 2 last and only with a signed preregistration.
 
 ## Conflicts and dependencies found
 

@@ -2,8 +2,10 @@
 
 ## 1. Show the route that exists, on the real task
 
-- [ ] 1.1 In a fresh copy of the trial's scoped store, link the decision to `Pos.Before` and `Pos.After` with `cite_source`. Confirm `find_decisions` in the operator's words returns the handles as `fresh`.
-- [ ] 1.2 Rerun the matched Foundry arm with the same prompts, external changes and frozen checks. Record whether the changed caller was read before the first write, the seven checks, and whole-task tokens beside the 2026-12-09 pair. One pair is one sample.
+- [x] 1.1 In a fresh copy of the trial's scoped store, link the decision to `Pos.Before` and `Pos.After` with `cite_source`. Confirm `find_decisions` in the operator's words returns the handles as `fresh`. Done 2026-12-12 with two changes: the link is a `source_links` handle (`cite_source` links to a captured original, not to code), and the store is a new one indexed over a copy of the checkout, because the trial's run folder may not be edited. Both handles read `fresh`.
+- [x] 1.2 Rerun the matched Foundry arm with the same prompts, external changes and frozen checks. Record whether the changed caller was read before the first write, the seven checks, and whole-task tokens beside the 2026-12-09 pair. One pair is one sample.
+
+**Result, 2026-12-12 ([receipt](../../../docs/validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)).** The agent read both linked handles in each turn. The changed caller was still read only after the first write (event 42 against event 29). The seven checks pass. Whole input was 470,675 tokens against 746,061 for the Foundry arm and 309,679 for the ordinary arm on 2026-12-09; the ordinary arm was not rerun. The condition for group 2 is met: the link is used and the caller is still missed. Group 2 is not started and waits for the owner's go.
 
 ## 2. Name the callers and the missing link
 
