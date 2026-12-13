@@ -12012,4 +12012,34 @@ fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
     assert_eq!(candidate["entry_id"], "signing", "{found}");
     assert_eq!(candidate["code"], "unlinked");
     assert_eq!(candidate["source_links"], json!([]));
+
+    // The one-shot reader opens no search index: the rule is still found,
+    // and its code says the callers were not looked up.
+    drop(engine);
+    let mut child = Command::new(BIN)
+        .args(["--store", e.store.to_str().unwrap(), "task-context"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = json!({"workspace_id":e.wid,"command":{"op":"find_decisions",
+        "text":"How does formatting compare positioned locations, by line then column?"}});
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let found: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let row = &found["candidates"][0]["code"][0];
+    assert!(row["definitions"][0].as_str().unwrap().ends_with("Before"));
+    assert_eq!(row["callers"], json!([]), "{found}");
+    assert_eq!(row["callers_unavailable"], "search_index");
 }

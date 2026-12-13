@@ -159,6 +159,7 @@ impl Engine {
             }
         }
         let mut within = None;
+        let mut unavailable = false;
         if !compiler {
             let names: BTreeSet<String> =
                 definitions.iter().filter_map(|d| d.name.clone()).collect();
@@ -169,7 +170,16 @@ impl Engine {
             let mut nearer: Option<&str> = None;
             loop {
                 control.check()?;
-                let (sources, limited) = self.call_sources(&wanted, dir, nearer, control)?;
+                // A reader opened without the derived index still answers
+                // from the notebook; it says the callers were not looked up.
+                let (sources, limited) = match self.call_sources(&wanted, dir, nearer, control) {
+                    Ok(found) => found,
+                    Err(FoundryError::RepairRequired(_)) => {
+                        unavailable = true;
+                        break;
+                    }
+                    Err(other) => return Err(other),
+                };
                 partial |= limited;
                 for source in sources {
                     if *budget == 0 {
@@ -245,6 +255,9 @@ impl Engine {
         }
         if let Some(within) = within {
             row["within"] = json!(within);
+        }
+        if unavailable {
+            row["callers_unavailable"] = json!("search_index");
         }
         if partial {
             row["partial"] = json!(true);
