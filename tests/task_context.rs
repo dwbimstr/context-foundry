@@ -11897,3 +11897,101 @@ fn outcome_records_refuse_what_they_cannot_attribute() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("read operations only"));
 }
+/// decision-lookup-leads-to-code: a decision linked to a definition names
+/// that definition's callers, the nearest directory first, and a decision
+/// saved with no link says so.
+#[test]
+fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let definition = "package token\n\n// Before reports whether p is before u.\nfunc (p Pos) Before(u Pos) bool {\n\treturn u.Line > p.Line\n}\n\n// After reports whether p is after u.\nfunc (p Pos) After(u Pos) bool {\n\treturn u.Line < p.Line\n}\n";
+    let near = "package printer\n\nfunc Less(a, b Pos) bool {\n\treturn a.Before(b)\n}\n\nfunc Window(c, next Pos) bool {\n\treturn c.Before(next)\n}\n";
+    let many: String = std::iter::once("package printer\n".to_owned())
+        .chain((1..=5).map(|i| format!("\nfunc Late{i}(a, b Pos) bool {{\n\treturn a.After(b)\n}}\n")))
+        .collect();
+    // A namesake outside the linked code's directory tree.
+    let far = "package clock\n\nfunc Earlier(a, b Time) bool {\n\treturn a.Before(b)\n}\n";
+    for (path, body) in [
+        ("hcl/token/position.go", definition),
+        ("hcl/printer/nodes.go", near),
+        ("hcl/printer/many.go", many.as_str()),
+        ("vendor/clock/clock.go", far),
+    ] {
+        engine.replace_source(path, body).unwrap();
+    }
+    let link = |head: &str| {
+        let start = definition.find(head).unwrap();
+        let end = start + definition[start..].find("\n}\n").unwrap() + 2;
+        format!(
+            "hcl/token/position.go#{start}-{end}@{}.{}",
+            &context_foundry::digest(definition.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    let mut linked = add(
+        "order",
+        "decision",
+        "Formatting compares positioned locations by line, then column.",
+    );
+    linked["entry"]["source_links"] =
+        json!([link("func (p Pos) Before"), link("func (p Pos) After")]);
+    let unlinked = add(
+        "signing",
+        "decision",
+        "Signed receipts keep the original signer and provenance.",
+    );
+    let r = create(&engine);
+    apply(&engine, r, json!([linked, unlinked])).unwrap();
+    let ask = |text: &str| {
+        engine
+            .task_context(
+                &task_context::parse(
+                    json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+                )
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+
+    let found = ask("How does formatting compare positioned locations, by line then column?");
+    let candidate = &found["candidates"][0];
+    assert_eq!(candidate["entry_id"], "order", "{found}");
+    let code = candidate["code"].as_array().expect("a linked rule lists its code");
+    assert_eq!(code.len(), 2, "{candidate}");
+
+    // The nearest callers come first; the namesake in another tree is last.
+    let before = &code[0];
+    assert_eq!(before["link"], 0);
+    assert!(before["definitions"][0].as_str().unwrap().ends_with("Before"), "{before}");
+    let callers = before["callers"].as_array().unwrap();
+    let names: Vec<_> = callers.iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Less", "Window", "Earlier"], "{before}");
+    assert_eq!(callers[0]["line"], 3);
+    assert_eq!(callers[1]["line"], 7);
+    assert_eq!(before["callers_omitted"], 0);
+    assert_eq!(before["within"], ".");
+    for caller in callers {
+        // No compiler references were imported for this snapshot.
+        assert_eq!(caller["basis"], "syntax_candidate");
+        let read = engine
+            .retrieve(caller["handle"].as_str().unwrap(), None, 1024)
+            .unwrap();
+        assert!(String::from_utf8(read.span).unwrap().contains(".Before("), "{caller}");
+    }
+
+    // Four callers at most, the rest counted, and no wider search once the
+    // nearest tree has that many.
+    let after = &code[1];
+    assert_eq!(after["link"], 1);
+    assert_eq!(after["callers"].as_array().unwrap().len(), 4, "{after}");
+    assert_eq!(after["callers_omitted"], 1);
+    assert_eq!(after["within"], "hcl");
+
+    // A rule saved with no link says so and is otherwise as before.
+    let found = ask("Do signed receipts keep the original signer and provenance?");
+    let candidate = &found["candidates"][0];
+    assert_eq!(candidate["entry_id"], "signing", "{found}");
+    assert_eq!(candidate["code"], "unlinked");
+    assert_eq!(candidate["source_links"], json!([]));
+}
