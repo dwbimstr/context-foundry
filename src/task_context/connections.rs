@@ -600,7 +600,10 @@ impl Engine {
         let discovery = DecisionDiscovery::new(note, &mut words);
         if let Some(title) = feature_title {
             text(title, 1024)?;
-            return discovery::in_named_feature(&tx, workspace, title.trim(), &words, control);
+            let mut result =
+                discovery::in_named_feature(&tx, workspace, title.trim(), &words, control)?;
+            self.attach_linked_code(&tx, &mut result, control)?;
+            return Ok(result);
         }
         let mut found = Suggestions {
             discovery: Some(discovery),
@@ -610,6 +613,7 @@ impl Engine {
         .workspace(&tx, workspace, &words, control)?;
         let withheld = withheld_list(&tx, std::mem::take(&mut found.withheld))?;
         let mut result = found.result(withheld);
+        self.attach_linked_code(&tx, &mut result, control)?;
         result["workspace_id"] = json!(workspace);
         Ok(result)
     }

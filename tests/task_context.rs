@@ -11903,11 +11903,13 @@ fn outcome_records_refuse_what_they_cannot_attribute() {
 #[test]
 fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
     let e = env();
-    let engine = Engine::open_existing(&e.store).unwrap();
+    let mut engine = Engine::open_existing(&e.store).unwrap();
     let definition = "package token\n\n// Before reports whether p is before u.\nfunc (p Pos) Before(u Pos) bool {\n\treturn u.Line > p.Line\n}\n\n// After reports whether p is after u.\nfunc (p Pos) After(u Pos) bool {\n\treturn u.Line < p.Line\n}\n";
     let near = "package printer\n\nfunc Less(a, b Pos) bool {\n\treturn a.Before(b)\n}\n\nfunc Window(c, next Pos) bool {\n\treturn c.Before(next)\n}\n";
     let many: String = std::iter::once("package printer\n".to_owned())
-        .chain((1..=5).map(|i| format!("\nfunc Late{i}(a, b Pos) bool {{\n\treturn a.After(b)\n}}\n")))
+        .chain(
+            (1..=5).map(|i| format!("\nfunc Late{i}(a, b Pos) bool {{\n\treturn a.After(b)\n}}\n")),
+        )
         .collect();
     // A namesake outside the linked code's directory tree.
     let far = "package clock\n\nfunc Earlier(a, b Time) bool {\n\treturn a.Before(b)\n}\n";
@@ -11919,6 +11921,8 @@ fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
     ] {
         engine.replace_source(path, body).unwrap();
     }
+    // Callers are found through the search index.
+    engine.refresh(&Control::unbounded()).unwrap();
     let link = |head: &str| {
         let start = definition.find(head).unwrap();
         let end = start + definition[start..].find("\n}\n").unwrap() + 2;
@@ -11957,15 +11961,26 @@ fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
     let found = ask("How does formatting compare positioned locations, by line then column?");
     let candidate = &found["candidates"][0];
     assert_eq!(candidate["entry_id"], "order", "{found}");
-    let code = candidate["code"].as_array().expect("a linked rule lists its code");
+    let code = candidate["code"]
+        .as_array()
+        .expect("a linked rule lists its code");
     assert_eq!(code.len(), 2, "{candidate}");
 
     // The nearest callers come first; the namesake in another tree is last.
     let before = &code[0];
     assert_eq!(before["link"], 0);
-    assert!(before["definitions"][0].as_str().unwrap().ends_with("Before"), "{before}");
+    assert!(
+        before["definitions"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("Before"),
+        "{before}"
+    );
     let callers = before["callers"].as_array().unwrap();
-    let names: Vec<_> = callers.iter().map(|c| c["name"].as_str().unwrap()).collect();
+    let names: Vec<_> = callers
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["Less", "Window", "Earlier"], "{before}");
     assert_eq!(callers[0]["line"], 3);
     assert_eq!(callers[1]["line"], 7);
@@ -11977,7 +11992,10 @@ fn a_linked_decision_names_its_callers_and_an_unlinked_one_says_so() {
         let read = engine
             .retrieve(caller["handle"].as_str().unwrap(), None, 1024)
             .unwrap();
-        assert!(String::from_utf8(read.span).unwrap().contains(".Before("), "{caller}");
+        assert!(
+            String::from_utf8(read.span).unwrap().contains(".Before("),
+            "{caller}"
+        );
     }
 
     // Four callers at most, the rest counted, and no wider search once the

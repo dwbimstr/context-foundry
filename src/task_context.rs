@@ -12,6 +12,7 @@ mod capture;
 mod card;
 mod connections;
 mod governance;
+mod linked_code;
 pub use connections::CitationChoice;
 pub use connections::{ConnectionChoice, DecisionRef, ProposalAnswer};
 use connections::{ConnectionReview, ProposalState, SourceCitation};
