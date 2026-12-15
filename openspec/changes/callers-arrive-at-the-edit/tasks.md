@@ -9,13 +9,13 @@
 
 ## 2. Build
 
-Built only on the owner's go, and only if 1.2 and 1.3 hold.
+Built only on the owner's go, and only if 1.2 and 1.3 hold. Go given 2026-12-15 ("Yes, build", the build only). Done in `851c614` ([receipt](../../../docs/validation.md#the-edit-hook-built--2026-12-15)).
 
-- [ ] 2.1 Take `code` out of the `find_decisions` reply. Move the caller assertions of `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` to the hook's test with their expected values unchanged, and say so in the receipt.
-- [ ] 2.2 Build `foundry edit-hook` on `governing_entries` and the caller rows of `linked_code.rs`. Advice only; no permission decision; exit 0 on every path. The hook asks the owner through one read-only `task_context` operation, `edit_advice`, which the server accepts and the listed schema and description leave out: the listed schema names every operation and field, so listing it would change `tools/list`. Positions are those of the admitted snapshot; the hook reads no file.
-- [ ] 2.3 `foundry connect --host claude-code` prints the hook's settings block with a matcher for the edit tools only, and only with `--http-port` and `--token-env`, because the hook reads through the shared owner.
-- [ ] 2.4 Rerun the comparison on the new build. It must report 15 of 15.
-- [ ] 2.5 Time the hook on the 3,364-source trial store: a silent edit and a governed edit, median of 20 each.
+- [x] 2.1 Take `code` out of the `find_decisions` reply. Move the caller assertions of `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` to the hook's test with their expected values unchanged, and say so in the receipt. Done 2026-12-15.
+- [x] 2.2 Build `foundry edit-hook` on `governing_entries` and the caller rows of `linked_code.rs`. Advice only; no permission decision; exit 0 on every path. The hook asks the owner through one read-only `task_context` operation, `edit_advice`, which the server accepts and the listed schema and description leave out: the listed schema names every operation and field, so listing it would change `tools/list`. Positions are those of the admitted snapshot; the hook reads no file. Done 2026-12-15. `edit_advice` is also refused to a chat, and the hook gives up on an owner after two seconds.
+- [x] 2.3 `foundry connect --host claude-code` prints the hook's settings block with a matcher for the edit tools only, and only with `--http-port` and `--token-env`, because the hook reads through the shared owner. Done 2026-12-15. The command ends in `|| true`, so an older binary cannot refuse an edit.
+- [x] 2.4 Rerun the comparison on the new build. It must report 15 of 15. Done 2026-12-15: 15 of 15, exit 0.
+- [x] 2.5 Time the hook on the 3,364-source trial store: a silent edit and a governed edit, median of 20 each. Done 2026-12-15: 8.7 ms and 35.1 ms.
 
 ## 3. One rerun, lines fixed before it runs
 
@@ -30,5 +30,5 @@ The Foundry arm of the million-file formatter task, same prompts, between-turn c
 
 ## 4. Receipt
 
-- [ ] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md`. Review is in-session self-review.
+- [ ] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md`. Review is in-session self-review. Ran 2026-12-15 on `851c614`: seven of eight gates exit 0. `pilot-test` fails on this Mac's unaccepted Xcode licence, so this stays open until that gate is rerun.
 - [ ] 4.2 Ask the owner about the merge and, separately, about installing the hook.

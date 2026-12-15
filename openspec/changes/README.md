@@ -251,7 +251,7 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 |---|---|---|---|
 | Rebase the branch onto `main` | No change | Done as `experimental/cheaper-than-plain-tools-rebased`: 26 commits, the same code. Local only | Owner choice 9 |
 | Know what the branch changes for a caller who asks for nothing new | [callers-arrive-at-the-edit](callers-arrive-at-the-edit/tasks.md) task 1.1 | Measured: 12 of 15 replies the same; only `find_decisions` differs, by the caller list | Nothing |
-| A found rule's callers reach the agent without changing any default reply | callers-arrive-at-the-edit groups 1 to 3 | Group 1 done 2026-12-13: the hook's text reaches the model on Claude Code 2.1.340, the hook reads through a running owner, and five tests fail as intended ([receipt](../../docs/validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)). Nothing built | Owner choice 12; then group 2 |
+| A found rule's callers reach the agent without changing any default reply | callers-arrive-at-the-edit groups 1 to 3 | Group 1 done 2026-12-13: the hook's text reaches the model on Claude Code 2.1.340, the hook reads through a running owner, and five tests fail as intended ([receipt](../../docs/validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)). Group 2 built 2026-12-15 in `851c614`: 15 of 15 default replies the same; 7 of 8 gates pass ([receipt](../../docs/validation.md#the-edit-hook-built--2026-12-15)) | `pilot-test` again once the Xcode licence is accepted; then group 3, on the owner's go |
 | `--tools`, `find` and the completeness line | [cheaper-than-plain-tools](cheaper-than-plain-tools/tasks.md) | Unchanged. Measured silent unless a launch asks for them | Owner choice 5, as before |
 
 ### Choices that are the owner's
@@ -261,7 +261,7 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 | 9 | Push the rebased branch under its new name? | Yes | It needs no force-push and leaves the pushed branch and its cited commit ids alone |
 | 10 | Go ahead with callers-arrive-at-the-edit, starting with its two unknowns (tasks 1.2 and 1.3)? | **Answered 2026-12-13: "Yes, start".** Both unknowns hold | It removes the branch's one measured change to a default reply and tests the callers at the step the agent cannot skip |
 | 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request. Task 1.2 confirmed that advice arrives after the first edit was issued |
-| 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | Yes | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
+| 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | **Answered 2026-12-15: "Yes, build", for the build only.** The rerun needs its own go | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
 
 ## Conflicts and dependencies found
 

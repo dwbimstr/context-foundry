@@ -1,5 +1,121 @@
 # Validation
 
+## The edit hook, built — 2026-12-15
+
+Owner, 2026-12-15: "Yes, build", covering "building the hook as you planned it and
+nothing more". This records group 2 of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md),
+built in `851c614`. Not pushed, not merged and not installed, and the million-file rerun
+(group 3) has not run, so nothing here shows that an agent does better with the hook.
+
+**What was built.** `foundry edit-hook` reads a Claude Code pre-edit event. When the
+replaced text lies in a definition that a current rule links to, it prints the rule and
+up to four callers in at most 2,048 bytes; otherwise it prints nothing. It always exits 0
+([reference](experimental-context.md#name-the-rule-and-its-callers-beside-an-edit)).
+`find_decisions` no longer carries `code`. `connect --host claude-code` prints the
+settings block.
+
+| Check | Before | Now |
+|---|---|---|
+| The five tests written first on 2026-12-13 | 5 fail | 5 pass, one after the assertion change below |
+| `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0** |
+| Local gates | Not run | **7 of 8 exit 0; `pilot-test` fails** (below) |
+
+**Time added to an edit.** Release build on a copy of the 3,364-source trial store, with
+an advertised owner running; 20 runs each after one discarded:
+
+| Event | Median | Lowest to highest | Output |
+|---|---:|---:|---|
+| Edit inside the linked `Pos.Before` | 35.1 ms | 34.2 to 37.6 | 1,569 bytes of context: entry `order-2`, 4 callers, 2 more counted |
+| Edit elsewhere in the same file | 8.7 ms | 8.2 to 9.8 | None |
+| Edit of another file | 8.5 ms | 7.8 to 9.6 | None |
+| A `Bash` event | 6.1 ms | 5.4 to 6.8 | None |
+
+In that store the callers named are `printer.output`, `printer.objectType`,
+`Span.Compare` and `SpanList.Add`, all `syntax_candidate`. The last two are in Chromium's
+`cov/span.go`, not in the HCL formatter: a caller matched by name can be a namesake.
+
+The first timing run printed nothing for the governed edit. Its old text came from the
+file on disk, which that trial's agent had already rewritten, so the text was not in the
+index. The second run took the text from the index. This is a real limit of the hook,
+not only of the timing: see below.
+
+**Where the build differs from the plan.**
+
+- `edit_advice` is refused to a chat, not only unlisted. It uses the gate that
+  `decision_card` uses.
+- The hook gives up on an owner after two seconds. A test stops the owner and checks it.
+- The printed command ends in `|| true`. Claude Code reads exit code 2 as a refusal, and
+  a `foundry` from before this change exits 2 for an unknown subcommand, so a rollback
+  would otherwise refuse every edit. The connect test written on 2026-12-13 expected the
+  command without it; **that one assertion was changed**.
+- Callers are listed for the definition the edit touches, not for everything a link
+  covers. A link to a method does not govern an edit elsewhere in its class.
+- `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` was removed with the
+  field it tested. Its caller expectations are unchanged in
+  `an_edit_inside_linked_code_names_the_rule_and_its_callers`; its check for
+  `"code": "unlinked"` has no successor, because that mark is gone.
+
+**Limits.**
+
+- Once an edit changes the linked code and it is indexed, the link is no longer fresh,
+  and until it is indexed the new text is not found. Either way the next edits there are
+  silent, so the hook mainly speaks on the first change to governed code.
+- It repeats itself on every edit that still matches.
+- Edits in a Git worktree outside the owner's root are silent, and so is every edit
+  behind a plain stdio server.
+- A file with CRLF line endings may not match a multi-line replacement.
+- The `compiler_reference` route has no test here.
+- No Claude Code chat ran this hook. That added context reaches the model was shown on
+  2026-12-13 with a fixed marker. G2 was not run: the 15 replies include the trial's
+  searches and `context`, unchanged.
+- Self-review only.
+
+Run record outside Git, in `runs/edit-hook-build-2026-12-15`: `compare/report.json`
+`0d867739…0ae4e5`, `time-2.log` `e403c6f3…186de2`, `time-1.log` `f1c1d782…8a8629`. New
+binary `2ed52d0a…f3a865`, base binary `96943201…0e6185`.
+
+### Gates
+
+`scripts/gates.sh . runs/gates-edit-hook-2026-12-15` on `851c614`, clean tree, Apple M5
+Max; rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0 toolchain for the
+`msrv` gates.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=101
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+The full suite (`test`) reported 1,472 passed, 0 failed and 35 ignored. `pilot-test`
+reported 132 passed, 1 failed and 1 ignored in the library.
+
+**The failure.** `privacy_actual_checker_steps_create_private_rlib_and_executable`. Xcode
+was updated on this Mac and its licence is not accepted, so Apple's linker refuses to run.
+Every command here therefore set `DEVELOPER_DIR=/Library/Developer/CommandLineTools`, the
+separately installed tools. This test clears its environment before it calls `rustc`,
+which drops that setting. Reproduced apart from the test: with a cleared environment
+`rustc` fails on a one-line program with Apple's licence message, and with that one
+variable added it links. The files under `src/pilot_capture` are the same as on `main`.
+The test was not changed or skipped. The gate counts as **failed** until it is rerun
+after the owner accepts the licence.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `5f875d220e88dd5e6c70da53ddbb11461df98b230751ae6e3edcc8fd0e51c3b6` |
+| `test.log` | `4ed0e1eebebcb88716e26f9e9e101375e4e267ffc1a06761229e9974f2eb679e` |
+| `pilot-clippy.log` | `eec2bd94f28febfb3a3d383302260d057709678285727d3d8e0146a71daf06d2` |
+| `pilot-test.log` | `82d4320a0f0c2bae21b612a357b4861c00fcf3d86116e8e83a5e059607757283` |
+| `msrv-check.log` | `685a4b169459328516da3b6bfcb261298bf4cdadcd882a8e7ee181cb2707ae3a` |
+| `msrv-clippy.log` | `23b8c00c6ea28e8a978d44d3194624edc474d1e096c0d84b31b8a283b38e66c3` |
+| `msrv-pilot-check.log` | `f4d4a8d16fe3d7045e280a44d18ebe92852839498cb192bf111a7d07c9d3149a` |
+
 ## The edit hook's two unknowns, and its failing tests — 2026-12-13
 
 Owner, 2026-12-13: "Yes, start", in answer to "Go ahead with the plan, starting with its
