@@ -3,9 +3,9 @@
 ## ADDED Requirements
 
 ### Requirement: Connect prints the edit hook for Claude Code
-`foundry connect --host claude-code` with a shared connection SHALL print a settings block that runs `foundry edit-hook` before the host's file-edit tools and no others. It SHALL NOT write the block into any settings file.
+`foundry connect --host claude-code` with a shared connection SHALL print a settings block that runs `foundry edit-hook` before the host's file-edit tools and no others, in a command that exits 0 even when the binary does not know `edit-hook`. It SHALL NOT write the block into any settings file.
 
-Evidence: failing test in `tests/mcp.rs` (task 1.4). Not built.
+Evidence: `tests/mcp.rs`, `connect_prints_the_edit_hook_for_claude_code_with_a_shared_connection`.
 
 #### Scenario: A project connects Claude Code
 - **WHEN** `foundry connect --host claude-code` runs for a store with `--http-port` and `--token-env`

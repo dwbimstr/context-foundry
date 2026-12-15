@@ -16,6 +16,7 @@ mod linked_code;
 pub use connections::CitationChoice;
 pub use connections::{ConnectionChoice, DecisionRef, ProposalAnswer};
 use connections::{ConnectionReview, ProposalState, SourceCitation};
+pub(crate) use linked_code::fit_advice;
 
 pub(crate) const TASKS: TableDefinition<&str, &str> = TableDefinition::new("task_context");
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
@@ -125,6 +126,13 @@ pub enum Command {
         after_id: Option<String>,
     },
     ReviewConnection(ConnectionChoice),
+    /// The current rules and callers a file edit touches. `foundry edit-hook`
+    /// reads this; it is not listed or served to a chat.
+    EditAdvice {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        old_texts: Option<Vec<String>>,
+    },
     Create {
         title: String,
     },
@@ -268,6 +276,7 @@ impl Command {
             Self::List { .. }
             | Self::ReviewBrief { .. }
             | Self::FindDecisions { .. }
+            | Self::EditAdvice { .. }
             | Self::ProposalImpact {}
             | Self::ChangeBrief { .. }
             | Self::SourceReview { .. }
@@ -1734,6 +1743,7 @@ pub fn parse(value: Value) -> FResult<Request> {
                 | "mark_reviewed"
                 | "list"
                 | "find_decisions"
+                | "edit_advice"
                 | "propose_change"
                 | "source_review"
         )
@@ -1766,6 +1776,7 @@ pub fn parse(value: Value) -> FResult<Request> {
             | Command::MarkReviewed { .. }
             | Command::List { .. }
             | Command::FindDecisions { .. }
+            | Command::EditAdvice { .. }
             | Command::ProposeChange { .. }
             | Command::SourceReview { .. }
     ) {
@@ -2372,6 +2383,12 @@ impl Engine {
                 feature_title.as_deref(),
                 control,
             );
+        }
+        if let Command::EditAdvice { path, old_texts } = &request.command {
+            if !request.task_id.is_empty() {
+                return Err(invalid("edit_advice uses workspace scope"));
+            }
+            return self.edit_advice(&request.workspace_id, path, old_texts.as_deref(), control);
         }
         if let Command::List { after_id, recent } = &request.command {
             if !request.task_id.is_empty() {

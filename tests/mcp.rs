@@ -9460,6 +9460,23 @@ async fn edit_hook_names_the_rule_and_callers_through_the_shared_owner() {
     ] {
         assert_eq!(foundry(SHARED, event.clone()).await, "", "{event}");
     }
+
+    // An owner that does not answer delays the edit by a bounded wait only.
+    let pid = server.id().unwrap() as i32;
+    unsafe {
+        libc::kill(pid, libc::SIGSTOP);
+    }
+    let asked = std::time::Instant::now();
+    let silent = foundry(SHARED, governed.clone()).await;
+    unsafe {
+        libc::kill(pid, libc::SIGCONT);
+    }
+    assert_eq!(silent, "");
+    assert!(
+        asked.elapsed() < Duration::from_secs(6),
+        "{:?}",
+        asked.elapsed()
+    );
     unsafe {
         libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
     }
@@ -9503,7 +9520,7 @@ fn connect_prints_the_edit_hook_for_claude_code_with_a_shared_connection() {
         hooks[0]["command"]
             .as_str()
             .unwrap()
-            .ends_with(" --shared-owner edit-hook"),
+            .ends_with(" --shared-owner edit-hook || true"),
         "{block}"
     );
     // A plain stdio server holds the store where the hook cannot read it, and

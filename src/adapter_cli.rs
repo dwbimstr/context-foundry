@@ -640,6 +640,9 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             if let Some(hook) = printed.session_hook {
                 shown["session_hook"] = serde_json::json!(hook);
             }
+            if let Some(hook) = printed.edit_hook {
+                shown["edit_hook"] = serde_json::json!(hook);
+            }
             println!("{}", serde_json::to_string_pretty(&shown)?);
         }
         AdapterCommand::Gateway { config } => {

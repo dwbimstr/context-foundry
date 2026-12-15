@@ -1070,6 +1070,38 @@ recovery and abrupt exits around commits. See [validation](validation.md),
 [008](../specs/008-scoped-durable-memory/spec.md) and
 [003](../specs/003-agent-retrieval-context/spec.md).
 
+### Name the rule and its callers beside an edit
+
+```sh
+foundry --store DIR --shared-owner edit-hook
+```
+
+This is for a host that can run a command before it edits a file. It reads the host's
+hook event (JSON, at most 1 MiB) on standard input and answers only a `PreToolUse` event
+for `Edit`, `Write` or `MultiEdit`. When the replaced text lies in a definition that a
+current rule links to, and that link is fresh, it prints at most 2,048 bytes of added
+context: the rule's notebook, entry ID, author and first 384 bytes, and up to four
+callers of the definition with handle, line and `basis`. A `Write` counts as an edit of
+the whole file. What does not fit is counted in `callers_omitted` or flagged by `more`,
+`more_code` or `more_rules`.
+
+For everything else it prints nothing: an edit elsewhere in the file, a file or rule
+with no link, a link that is not fresh, another tool or event, input it cannot read, or
+an owner that does not answer within two seconds. It always exits 0 and never returns a
+permission decision, so it cannot refuse an edit.
+
+- The text reaches the model with the edit's result, after the edit was issued.
+- Positions are those of the last index. Once the linked code itself has changed, the
+  link is no longer fresh, or the replaced text is no longer in the index, and later
+  edits there are silent until the link is confirmed again.
+- Without `--shared-owner` it opens the store directly. That fails while a server holds
+  the store, and a direct reader has no search index, so the rule comes back with
+  `callers_unavailable`.
+- The owner serves it through `edit_advice`, a notebook read that is not in the listed
+  tool schema and that a chat is refused.
+
+[Deployment](deployment.md#edit-hook-for-claude-code) says how to get the
+settings block from `connect`.
 
 ### Hand one rule to a worker as a card
 

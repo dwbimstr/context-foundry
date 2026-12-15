@@ -1,19 +1,25 @@
-//! Where a found rule's linked code is called from (decision-recall: "A
-//! candidate lists the callers of its freshly linked code", "A candidate
-//! with no linked code says so"). Nothing is stored: the callers are read
-//! from the index as it is now, by the two routes `diff_impact` uses.
+//! What a file edit should know before it lands (rule-code-links: "An edit
+//! hook names the rule and the callers of linked code being edited"): the
+//! current rules linked to the definitions it touches, and where those are
+//! called from. Nothing is stored and no file is read: positions are those of
+//! the admitted snapshot, and the callers come from the index as it is now, by
+//! the two routes `diff_impact` uses.
+use super::governance::{bounded_quote, visit_rules};
 use super::*;
 use crate::graph::{Coverage, ReferencesRequest, ReferencesSeed};
 use crate::store::SourceHandle;
 use crate::syntax;
+use std::ops::{ControlFlow, Range};
 
 /// Callers shown for one link; the rest are counted.
 const CALLERS_SHOWN: usize = 4;
-/// Links of one candidate that get a row.
+/// Links of one rule that get a row.
 const LINKS_SHOWN: usize = 4;
-/// Definitions one link may cover: the call-name query reads four names.
+/// Rules named for one edit.
+const RULES_SHOWN: usize = 4;
+/// Definitions one row may name: the call-name query reads four names.
 const DEFINITIONS: usize = 4;
-/// Candidate sources parsed for one lookup, across its candidates and links.
+/// Candidate sources parsed for one edit, across its rules and links.
 const SOURCE_BUDGET: usize = 16;
 /// Reference lines asked of the compiler graph for one definition.
 const REFERENCE_WINDOW: usize = 16;
@@ -21,60 +27,159 @@ const REFERENCE_WINDOW: usize = 16;
 const SITES_PER_SOURCE: usize = 8;
 const SOURCE_LIMIT: usize = 1024 * 1024;
 
-impl Engine {
-    /// Give each candidate its `code`: `"unlinked"` for an entry saved with
-    /// no source link, otherwise one row for each link that covers a named
-    /// definition. A candidate is offered only when all its links are fresh,
-    /// so every link read here names current bytes.
-    pub(super) fn attach_linked_code(
-        &self,
-        tx: &redb::ReadTransaction,
-        result: &mut Value,
-        control: &Control,
-    ) -> FResult<()> {
-        let Some(candidates) = result.get_mut("candidates").and_then(Value::as_array_mut) else {
-            return Ok(());
-        };
-        let mut budget = SOURCE_BUDGET;
-        for candidate in candidates {
-            let links: Vec<String> = candidate["source_links"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|link| link["handle"].as_str().map(str::to_owned))
-                .collect();
-            if links.is_empty() {
-                candidate["code"] = json!("unlinked");
-                continue;
-            }
-            let mut rows = Vec::new();
-            for (position, handle) in links.iter().enumerate().take(LINKS_SHOWN) {
-                control.check()?;
-                if let Some(mut row) = self.linked_definitions(tx, handle, &mut budget, control)? {
-                    row["link"] = json!(position);
-                    rows.push(row);
-                }
-            }
-            if !rows.is_empty() {
-                candidate["code"] = json!(rows);
-                if links.len() > LINKS_SHOWN {
-                    candidate["code_links_omitted"] = json!(links.len() - LINKS_SHOWN);
-                }
+/// Where `texts` occur in `body`, as sorted ranges that do not touch.
+fn occurrences(body: &str, texts: &[String]) -> Vec<Range<usize>> {
+    let mut found: Vec<_> = texts
+        .iter()
+        .filter(|text| !text.is_empty())
+        .flat_map(|text| body.match_indices(text.as_str()))
+        .map(|(at, text)| at..at + text.len())
+        .collect();
+    found.sort_unstable_by_key(|range| range.start);
+    found.dedup_by(|next, kept| {
+        let joined = next.start <= kept.end;
+        if joined {
+            kept.end = kept.end.max(next.end);
+        }
+        joined
+    });
+    found
+}
+
+/// Trim an `edit_advice` reply until it prints within `max` bytes: callers
+/// first, down to one for each row, then whole rules, then the last callers.
+/// What goes is counted or flagged. False when nothing useful fits.
+pub(crate) fn fit_advice(view: &mut Value, max: usize) -> bool {
+    fn drop_caller(view: &mut Value, keep: usize) -> bool {
+        let rules = view["rules"].as_array_mut().into_iter().flatten();
+        let rows = rules.filter_map(|rule| rule["code"].as_array_mut());
+        for row in rows.flatten().rev() {
+            let omitted = row["callers_omitted"].as_u64().unwrap_or(0);
+            if let Some(callers) = row["callers"].as_array_mut()
+                && callers.len() > keep
+            {
+                callers.pop();
+                row["callers_omitted"] = json!(omitted + 1);
+                return true;
             }
         }
-        Ok(())
+        false
+    }
+    fn drop_rule(view: &mut Value) -> bool {
+        match view["rules"].as_array_mut() {
+            Some(rules) if rules.len() > 1 => {
+                rules.pop();
+                view["more_rules"] = json!(true);
+                true
+            }
+            _ => false,
+        }
+    }
+    while view.to_string().len() > max {
+        if !(drop_caller(view, 1) || drop_rule(view) || drop_caller(view, 0)) {
+            return false;
+        }
+    }
+    true
+}
+
+impl Engine {
+    /// The current rules with a fresh link to a definition this edit touches.
+    /// `path` is the file, relative to the workspace root or under it.
+    /// `old_texts` are the texts being replaced, at every place they occur;
+    /// without them the whole file is. `rules` is empty for any other edit.
+    pub(super) fn edit_advice(
+        &self,
+        workspace: &str,
+        path: &str,
+        old_texts: Option<&[String]>,
+        control: &Control,
+    ) -> FResult<Value> {
+        let path = self
+            .workspace_root()
+            .and_then(|root| std::path::Path::new(path).strip_prefix(root).ok())
+            .and_then(std::path::Path::to_str)
+            .unwrap_or(path);
+        let tx = self.db.begin_read()?;
+        let mut view = json!({"rules":[]});
+        let Some((meta, body)) = crate::boundary::source_in(&tx, path)? else {
+            return Ok(view);
+        };
+        let edits = match old_texts {
+            Some(texts) => occurrences(&body, texts),
+            None => std::iter::once(0..body.len()).collect(),
+        };
+        if edits.is_empty() {
+            return Ok(view);
+        }
+        let mut budget = SOURCE_BUDGET;
+        // Several rules often link to one definition; its callers are read once.
+        let mut rows: BTreeMap<String, Option<Value>> = BTreeMap::new();
+        let mut rules: Vec<Value> = Vec::new();
+        let mut more_rules = false;
+        let complete = visit_rules(&tx, workspace, control, |task, stored| {
+            let mut code = Vec::new();
+            let mut more_code = false;
+            for (position, handle) in stored.link_handles().enumerate() {
+                let link = store::HandleRef::parse(handle)?;
+                if link.path != path || !meta.hash.starts_with(&link.sha32) {
+                    continue;
+                }
+                if !rows.contains_key(handle) {
+                    control.check()?;
+                    let row = self.linked_definitions(&tx, &link, &edits, &mut budget, control)?;
+                    rows.insert(handle.to_owned(), row);
+                }
+                let Some(mut row) = rows[handle].clone() else {
+                    continue;
+                };
+                if code.len() == LINKS_SHOWN {
+                    more_code = true;
+                    break;
+                }
+                row["link"] = json!(position);
+                code.push(row);
+            }
+            if code.is_empty() {
+                return Ok(ControlFlow::Continue(()));
+            }
+            if rules.len() == RULES_SHOWN {
+                more_rules = true;
+                return Ok(ControlFlow::Break(()));
+            }
+            let entry = &stored.entry;
+            let (text, more) = bounded_quote(&entry.text);
+            let mut rule = json!({"task_id":task.task_id,"entry_id":entry.id,
+                "author":entry.author,"text":text,"code":code});
+            if more {
+                rule["more"] = json!(true);
+            }
+            if more_code {
+                rule["more_code"] = json!(true);
+            }
+            rules.push(rule);
+            Ok(ControlFlow::Continue(()))
+        })?;
+        view["rules"] = json!(rules);
+        if more_rules {
+            view["more_rules"] = json!(true);
+        }
+        if !complete {
+            view["partial"] = json!(true);
+        }
+        Ok(view)
     }
 
-    /// The named definitions `handle` covers and their callers, or `None`
-    /// when the link is not to code with a named definition.
+    /// The definitions `link` names that `edits` touch, and their callers, or
+    /// `None` when there is none.
     fn linked_definitions(
         &self,
         tx: &redb::ReadTransaction,
-        handle: &str,
+        link: &store::HandleRef,
+        edits: &[Range<usize>],
         budget: &mut usize,
         control: &Control,
     ) -> FResult<Option<Value>> {
-        let link = store::HandleRef::parse(handle)?;
         let Some(lang) = syntax::Lang::from_path(&link.path) else {
             return Ok(None);
         };
@@ -86,20 +191,37 @@ impl Engine {
         }
         let (start, end) = (link.start as usize, link.end as usize);
         let units = syntax::units(&body, lang);
-        let covered = |u: &syntax::Unit| u.name.is_some() && u.start < end && start < u.end;
-        // The innermost ones: a container is left out when the link also
-        // covers a definition inside it.
-        let all: Vec<&syntax::Unit> = units
+        // A definition's leading comments and attributes count only when the
+        // link holds them. `edits` are sorted and do not touch, so only the
+        // first that ends after the definition starts can decide.
+        let touched = |u: &syntax::Unit| {
+            let from = if start <= u.start { u.start } else { u.decl };
+            let at = edits.partition_point(|edit| edit.end <= from);
+            edits.get(at).is_some_and(|edit| edit.start < u.end)
+        };
+        let overlaps = |u: &syntax::Unit| u.name.is_some() && u.start < end && start < u.end;
+        let within = |inner: &syntax::Unit, u: &syntax::Unit| {
+            u.start <= inner.start
+                && inner.end <= u.end
+                && inner.end - inner.start < u.end - u.start
+        };
+        // A link names the definitions it holds whole, or else the innermost
+        // ones it reaches into: a link to a method is not one to its class.
+        let edited: Vec<&syntax::Unit> = units
             .iter()
+            .filter(|u| overlaps(u) && touched(u))
             .filter(|u| {
-                covered(u)
-                    && !units.iter().any(|inner| {
-                        covered(inner)
-                            && u.start <= inner.start
-                            && inner.end <= u.end
-                            && inner.end - inner.start < u.end - u.start
-                    })
+                (start <= u.start && u.end <= end)
+                    || !units
+                        .iter()
+                        .any(|inner| overlaps(inner) && within(inner, u))
             })
+            .collect();
+        // Of those the edit touches, the innermost again.
+        let all: Vec<&syntax::Unit> = edited
+            .iter()
+            .copied()
+            .filter(|u| !edited.iter().any(|inner| within(inner, u)))
             .collect();
         if all.is_empty() {
             return Ok(None);
@@ -263,5 +385,59 @@ impl Engine {
             row["partial"] = json!(true);
         }
         Ok(Some(row))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn occurrences_are_sorted_and_joined() {
+        let found = |body: &str, texts: &[&str]| -> Vec<(usize, usize)> {
+            let texts: Vec<_> = texts.iter().map(|t| t.to_string()).collect();
+            let ranges = occurrences(body, &texts);
+            ranges.into_iter().map(|r| (r.start, r.end)).collect()
+        };
+        assert_eq!(found("abcabc", &["bc", "ab"]), [(0, 6)]);
+        assert_eq!(found("ab ab", &["ab"]), [(0, 2), (3, 5)]);
+        assert_eq!(found("ab", &["", "x"]), []);
+    }
+
+    #[test]
+    fn advice_is_trimmed_by_callers_then_rules_and_says_so() {
+        let caller = json!({"name":"Less","handle":"h".repeat(100),"line":3});
+        let rule = |id: &str| {
+            json!({"entry_id":id,"text":"t","code":[{"link":0,
+                "callers":[caller, caller, caller],"callers_omitted":1}]})
+        };
+        let whole = json!({"rules":[rule("a"), rule("b")]});
+        let fitted = |max: usize| {
+            let mut view = whole.clone();
+            fit_advice(&mut view, max).then(|| {
+                assert!(view.to_string().len() <= max);
+                view
+            })
+        };
+        let size = whole.to_string().len();
+        assert_eq!(fitted(size).unwrap(), whole);
+        // The last rule gives up callers first, and the count follows.
+        let view = fitted(size - 1).unwrap();
+        assert_eq!(view["rules"][0], whole["rules"][0]);
+        assert_eq!(
+            view["rules"][1]["code"][0]["callers"],
+            json!([caller, caller])
+        );
+        assert_eq!(view["rules"][1]["code"][0]["callers_omitted"], 2);
+        assert!(view.get("more_rules").is_none());
+        // Then a whole rule goes, flagged, before the first loses its last caller.
+        let view = fitted(300).unwrap();
+        assert_eq!(view["rules"].as_array().unwrap().len(), 1);
+        assert_eq!(view["rules"][0]["code"][0]["callers"], json!([caller]));
+        assert_eq!(view["more_rules"], true);
+        let view = fitted(150).unwrap();
+        assert_eq!(view["rules"][0]["code"][0]["callers"], json!([]));
+        assert_eq!(view["rules"][0]["code"][0]["callers_omitted"], 4);
+        assert!(fitted(20).is_none());
     }
 }

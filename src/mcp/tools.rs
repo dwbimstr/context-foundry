@@ -1796,6 +1796,17 @@ For a proposed change use workspace propose_change with verbatim text, author an
                 "task export uses CLI".into(),
             )));
         }
+        // Edit advice is the hook's read, on the same route; a chat has the
+        // listed operations.
+        if matches!(
+            request.command,
+            crate::task_context::Command::EditAdvice { .. }
+        ) && !Self::terminal_route(&ctx)
+        {
+            return Ok(foundry_error_result(&FoundryError::UnsupportedMode(
+                "edit_advice is read by `foundry edit-hook`".into(),
+            )));
+        }
         // One classification (`Command::writes`) decides the engine slot
         // here, the read-only refusal and the content guard.
         let read = !request.command.writes();

@@ -166,6 +166,20 @@ its limit and its failure line
 are described under
 [re-deliver the view after compaction](experimental-context.md#re-deliver-the-view-after-compaction).
 
+### Edit hook for Claude Code
+
+With `--experimental-task-context`, `--http-port` and `--token-env`, `connect --host
+claude-code` also prints an `edit_hook` field: a `hooks.PreToolUse` entry with matcher
+`Edit|Write|MultiEdit`. Before such an edit it names the saved rule linked to the code
+being replaced, and that code's callers
+([what it prints](experimental-context.md#name-the-rule-and-its-callers-beside-an-edit)).
+
+Merge it into Claude Code's settings by hand; Foundry never writes host settings. It
+needs the same token variable and `--advertise-owner` server as the session-start hook,
+and prints nothing without them. The command ends in `|| true` on purpose: Claude Code
+reads exit code 2 as a refusal, and an older `foundry` that does not know `edit-hook`
+exits 2. Keep it. To remove the hook, delete the block.
+
 ### Identify the running desktop owner
 
 In the project chat, ask the Foundry `status` tool for its `workspace_id` and

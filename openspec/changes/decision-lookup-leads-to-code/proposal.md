@@ -1,5 +1,7 @@
 # Proposal: decision-lookup-leads-to-code
 
+**Reply part withdrawn on 2026-12-15** by [callers-arrive-at-the-edit](../callers-arrive-at-the-edit/proposal.md): a lookup reply carries no `code`, and the callers are printed beside an edit instead. Do not archive this change's `decision-recall` delta into the specs.
+
 ## Why
 
 In the million-file formatter task of 2026-12-09 the Foundry arm found the governing rule on its second call, in 1,077 bytes, and then spent the rest of the opening looking for the code the rule governs: a 15,290-byte `context` reply led by an unrelated file, two plain-sentence `search` calls that returned neither needed file, and native grep. It saw the changed caller only after its first write. The pair used 746,061 input tokens against 309,679 for the ordinary arm (run record `runs/million-file-2026-12-09/task/RESULTS.md`, kept outside Git).
