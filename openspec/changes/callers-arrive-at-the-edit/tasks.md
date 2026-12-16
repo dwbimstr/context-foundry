@@ -21,14 +21,14 @@ Built only on the owner's go, and only if 1.2 and 1.3 hold. Go given 2026-12-15 
 
 The Foundry arm of the million-file formatter task, same prompts, between-turn change and frozen checks, the hook supplied through the trial's own settings file. One run is one sample. Task 1.3 showed the hook cannot read behind the plain stdio server the earlier runs used, so this run starts an advertised owner and hands the host its stdio bridge; the run's record says so beside every comparison with those runs.
 
-- [ ] 3.1 Before the run, record these lines in the run folder and do not edit them afterwards.
+- [x] 3.1 (Recorded 2026-12-16 in `runs/million-file-hook-2026-12-16/LINES.md`, SHA-256 `7e6ca11d…6a1905`.) Before the run, record these lines in the run folder and do not edit them afterwards.
   - Pass: the changed caller is named in the model's context no later than the result of its first write, with no request added for it; all seven frozen checks pass; whole input is at most 470,675 tokens, the linked-decision run.
   - Stop: fewer than seven checks pass, or whole input is above 532,194 tokens, the caller-list run. Then the hook is reported as failed and is not merged.
   - Between the two: reported as neither, with the numbers.
-- [ ] 3.2 Run once. Report each measure beside the 2026-12-09 pair and the two 2026-12-12 runs, the hook's bytes per edit, and how many edits it stayed silent on.
+- [ ] 3.2 (Owner, 2026-12-16: "Yes, run it once". Prepared; the first start was refused by the spend guard before any agent ran, because the terminal `claude` had signed out.) Run once. Report each measure beside the 2026-12-09 pair and the two 2026-12-12 runs, the hook's bytes per edit, and how many edits it stayed silent on.
 - [ ] 3.3 Say what was not measured: the ordinary arm is not rerun, and no second host is tried.
 
 ## 4. Receipt
 
-- [ ] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md`. Review is in-session self-review. Ran 2026-12-15 on `851c614`: seven of eight gates exit 0. `pilot-test` fails on this Mac's unaccepted Xcode licence, so this stays open until that gate is rerun.
+- [x] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md`. Review is in-session self-review. Ran 2026-12-15 on `851c614`: seven of eight gates exit 0. `pilot-test` failed on this Mac's unaccepted Xcode licence and passes on its rerun of 2026-12-16 on the same code.
 - [ ] 4.2 Ask the owner about the merge and, separately, about installing the hook.

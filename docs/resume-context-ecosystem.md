@@ -83,11 +83,12 @@ existing store needs `foundry repair-index` once.
 **The edit hook, built, December 15.** On the owner's "Yes, build", `foundry edit-hook`
 names the saved rule and its callers beside an edit of the code it links to, and is silent
 otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 default replies are the
-same. A silent edit costs 8.7 ms and a governed one 35.1 ms. Seven of eight local gates
-pass on `851c614`; `pilot-test` fails because the Mac's updated Xcode licence is not
-accepted, and must be rerun after the owner runs `sudo xcodebuild -license`. Not pushed,
-not merged, not installed. Whether it helps an agent is unmeasured: the rerun waits for the
-owner's go ([receipt](validation.md#the-edit-hook-built--2026-12-15)).
+same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
+passed on this code, `pilot-test` on a rerun of December 16 once the Xcode licence was
+accepted. Not pushed, not merged, not installed. Whether it helps an agent is unmeasured:
+the owner said "Yes, run it once" on December 16, and the prepared run waits for the
+terminal `claude` to be signed in
+([receipt](validation.md#the-edit-hook-built--2026-12-15)).
 
 **The edit hook's unknowns, December 13.** On the owner's "Yes, start", both unknowns of
 [callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md)

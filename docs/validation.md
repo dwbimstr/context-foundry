@@ -19,7 +19,7 @@ settings block.
 |---|---|---|
 | The five tests written first on 2026-12-13 | 5 fail | 5 pass, one after the assertion change below |
 | `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0** |
-| Local gates | Not run | **7 of 8 exit 0; `pilot-test` fails** (below) |
+| Local gates | Not run | 7 of 8 exit 0 on 2026-12-15; `pilot-test` passes on its rerun of 2026-12-16 (below) |
 
 **Time added to an edit.** Release build on a copy of the 3,364-source trial store, with
 an advertised owner running; 20 runs each after one discarded:
@@ -102,8 +102,14 @@ separately installed tools. This test clears its environment before it calls `ru
 which drops that setting. Reproduced apart from the test: with a cleared environment
 `rustc` fails on a one-line program with Apple's licence message, and with that one
 variable added it links. The files under `src/pilot_capture` are the same as on `main`.
-The test was not changed or skipped. The gate counts as **failed** until it is rerun
-after the owner accepts the licence.
+The test was not changed or skipped.
+
+**Rerun, 2026-12-16.** The licence had been accepted by then. With the normal Xcode
+toolchain, on `1b4a259` (the same source, tests and lock file as `851c614`), the same
+command exits 0: 133 passed, 0 failed, 1 ignored in the library, the test above among
+them. Log `runs/gates-edit-hook-2026-12-16/pilot-test.log`, SHA-256
+`1858b6e290be8fa7d453f77b872102cd165723844ad6a028aa214c60930ebc60`. The other seven gates
+were not rerun. All eight have now passed on this code, in two sittings.
 
 | Log | SHA-256 |
 | --- | --- |
