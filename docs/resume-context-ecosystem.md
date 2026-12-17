@@ -85,10 +85,17 @@ names the saved rule and its callers beside an edit of the code it links to, and
 otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 default replies are the
 same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
 passed on this code, `pilot-test` on a rerun of December 16 once the Xcode licence was
-accepted. Not pushed, not merged, not installed. Whether it helps an agent is unmeasured:
-the owner said "Yes, run it once" on December 16, and the prepared run waits for the
-terminal `claude` to be signed in
+accepted. Not pushed, not merged, not installed
 ([receipt](validation.md#the-edit-hook-built--2026-12-15)).
+
+**The edit hook on the million-file task, December 16.** One run, on the owner's "Yes,
+run it once", met the pass line fixed beforehand: the hook named the changed caller with
+the agent's first write, all seven frozen checks pass, and whole input was 393,156
+tokens against 470,675 for the link alone. The agent still did not open that caller
+before its next edits. One sample, with a different server arrangement from the earlier
+runs, so the token drop is not shown to be the hook's doing. Merging and installing are
+the owner's choices
+([receipt](validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)).
 
 **The edit hook's unknowns, December 13.** On the owner's "Yes, start", both unknowns of
 [callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md)

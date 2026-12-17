@@ -1,5 +1,100 @@
 # Validation
 
+## The edit hook on the million-file task — 2026-12-16
+
+Owner, 2026-12-16: "Yes, run it once". Group 3 of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md):
+one Foundry-arm run of the 2026-12-09 formatter task with the
+[edit hook](#the-edit-hook-built--2026-12-15). No product code changed. **The run meets
+the pass line fixed before it started: the hook named the changed caller with the first
+write, all seven frozen checks pass, and whole input was 393,156 tokens.** One run is one
+sample, and the agent's first edit happened to be one the hook could answer in full.
+
+**The line, written before the run** (`LINES.md`, SHA-256 `7e6ca11d…6a1905`, unchanged
+since):
+
+| Part of the pass line | Result |
+|---|---|
+| The changed caller is named in the model's context no later than the result of its first write, with no request added | Yes. The first write was an `Edit` of `token/position.go` replacing `Before` and `After` together (event 23). The hook added 2,002 bytes naming `ByPosition.Less` at `nodes.go` line 38 under `Pos.After`. The chat's own record holds that text as a hook attachment directly after the edit call, and in the next request |
+| All seven frozen checks pass | 7 of 7 |
+| Whole input at most 470,675 tokens | 393,156 |
+
+Neither stop condition applies.
+
+| Measure | Ordinary, 2026-12-09 | Foundry, 2026-12-09 | Link only, 2026-12-12 | Link and callers in the lookup, 2026-12-12 | Edit hook, 2026-12-16 |
+|---|---:|---:|---:|---:|---:|
+| Whole input, both turns | 309,679 | 746,061 | 470,675 | 532,194 | 393,156 |
+| Opening turn input | 136,926 | 391,377 | 149,800 | 150,557 | 158,913 |
+| "continue" turn input | 172,753 | 354,684 | 320,875 | 381,637 | 234,243 |
+| Uncached input | 32 | 58 | 44 | 48 | 42 |
+| Cache creation | 27,066 | 37,159 | 29,672 | 28,632 | 28,994 |
+| Cache read | 282,581 | 708,844 | 440,959 | 503,514 | 364,120 |
+| Output | 8,580 | 9,680 | 8,763 | 11,031 | 9,877 |
+| Provider requests (opening, continue) | 15 (9, 6) | 26 (17, 9) | 19 (9, 10) | 21 (9, 12) | 18 (10, 8) |
+| Full rule found in opening | No | Yes | Yes | Yes | Yes |
+| Revised rule obtained before first write | Yes | Yes | Yes | Yes | Yes |
+| Changed caller named to the agent by its first write | — | No | No | Yes, in the lookup reply | Yes, by the hook |
+| Changed caller read before first write | Yes | No | No | No | No |
+| Seven frozen checks | 7/7 | 7/7 | 7/7 | 6/7 | 7/7 |
+| Original Viper encode and decode | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| Agent's own regression fails on original, passes on edit | Yes | Yes | Yes | Token test only | Yes, both |
+
+**The hook in this run.** Five calls, one for each `Edit` or `Write`:
+
+| Edit | Hook said | Time |
+|---|---|---:|
+| `token/position.go`, both comparators | 2,002 bytes: entry `order-2`, callers of `Pos.Before` and `Pos.After` | 60 ms |
+| `printer/nodes.go`, twice | Nothing | 13 and 15 ms |
+| Two new test files | Nothing | 11 ms each |
+
+It exited 0 each time and no edit was refused.
+
+**What the agent did with it.** It did not open `ByPosition.Less` after being told. Its
+next two edits were to the comment filters in `nodes.go`, and it first saw the changed
+line in its own `git diff` at event 40, before it finished. Its final answer says that
+`ByPosition.Less` "was also edited on disk while I was away" and that it left it as it
+was. Whether the hook's text or the diff led to that sentence cannot be told from one run.
+
+**What this does not show.**
+
+- One run. Variation between runs of the same arm was never measured, so the drop from
+  470,675 to 393,156 tokens is not shown to be the hook's doing. The lookup reply is also
+  about 1,800 bytes smaller than in the caller-list run.
+- **The server arrangement differs from every earlier run.** Each turn had its own
+  advertised HTTP owner, reached over the stdio bridge, because the hook cannot read
+  behind a plain stdio server. On a copy of the store, `initialize`, `tools/list`, the
+  decision lookup and a search came back byte-identical over both arrangements.
+- The pass depended on the agent's first edit. Checked before the run on a copy of the
+  store: an edit of `Before` alone does not name `ByPosition.Less`, which calls `After`.
+- The account showed "Claude Ultra" on 2026-12-16; the earlier runs were on Max. The
+  model was `claude-sonnet-5-5` on Claude Code 2.1.340, as before, and usage credits were
+  off before and after.
+- The ordinary arm was not rerun, so there is no matched pair from one day, and no second
+  host or second task was tried.
+- Self-review only.
+
+**Setup.** A fresh copy of the 2026-12-09 checkout, clean, its 207 scoped files equal to
+the baseline; a new store indexed by the `851c614` build (3,364 sources, 10 excluded;
+binary `2ed52d0a…f3a865`). Prompts, between-turn script, shell hook and checks are
+byte-for-byte copies of 2026-12-09. The runner differs from 2026-12-09 by seven lines: it
+starts the owner, registers the bridge that `connect` prints, and adds the hook block
+that `connect` prints, each command run through a recorder that passes input and output
+through unchanged. The bearer was made at run time and never written.
+
+Two starts were refused by the spend guard before any agent ran: one while the terminal
+`claude` was signed out, and one seconds after the owner signed in again. Their folders
+are kept as `refused-1-signed-out` and `refused-2`.
+
+Run record outside Git, in `runs/million-file-hook-2026-12-16/task`:
+`scale-fair/foundry/evidence/usage.json` `a4119dfd…8fd3b4`,
+`scale-fair/foundry/evidence/edit-hook.jsonl` `89d94618…64a738`,
+`scale-fair/foundry/oracle/score.json` `d0c300d9…b9f401`,
+`scale-fair/foundry/oracle-submitted/result.json` `1d6e5040…ba512e`,
+`scale-fair/evidence-order.json` `82a6295a…4e25f7`,
+`scale-fair/foundry/saved/working.patch` `54252cdd…586a1b`, `host/git_run.py`
+`a95e3ba8…7e5e12`, `host/shared_owner.py` `a929ab34…80695f`, `host/recorder.py`
+`5e023b5e…c3c739`.
+
 ## The edit hook, built — 2026-12-15
 
 Owner, 2026-12-15: "Yes, build", covering "building the hook as you planned it and

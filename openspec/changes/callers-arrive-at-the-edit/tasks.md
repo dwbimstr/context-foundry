@@ -25,8 +25,8 @@ The Foundry arm of the million-file formatter task, same prompts, between-turn c
   - Pass: the changed caller is named in the model's context no later than the result of its first write, with no request added for it; all seven frozen checks pass; whole input is at most 470,675 tokens, the linked-decision run.
   - Stop: fewer than seven checks pass, or whole input is above 532,194 tokens, the caller-list run. Then the hook is reported as failed and is not merged.
   - Between the two: reported as neither, with the numbers.
-- [ ] 3.2 (Owner, 2026-12-16: "Yes, run it once". Prepared; the first start was refused by the spend guard before any agent ran, because the terminal `claude` had signed out.) Run once. Report each measure beside the 2026-12-09 pair and the two 2026-12-12 runs, the hook's bytes per edit, and how many edits it stayed silent on.
-- [ ] 3.3 Say what was not measured: the ordinary arm is not rerun, and no second host is tried.
+- [x] 3.2 (Owner, 2026-12-16: "Yes, run it once". Prepared; the first start was refused by the spend guard before any agent ran, because the terminal `claude` had signed out.) Run once. Report each measure beside the 2026-12-09 pair and the two 2026-12-12 runs, the hook's bytes per edit, and how many edits it stayed silent on. Ran 2026-12-16 on the third start: the pass line is met. The hook named `ByPosition.Less` with the first write, 7 of 7 checks pass, whole input 393,156; the hook spoke on one edit (2,002 bytes) and was silent on four ([receipt](../../../docs/validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)).
+- [x] 3.3 Say what was not measured: the ordinary arm is not rerun, and no second host is tried. Done in the receipt, with the changed server arrangement and the dependence on the agent's first edit.
 
 ## 4. Receipt
 
