@@ -1202,7 +1202,8 @@ T003's, each passing only with that task's verification.
     runtime `ready` after its worker died. The runtime now keeps the last terminal
     failure a model call returned (`provider_exited`, `resource_limit`), cleared by a
     later call that succeeds, and `status` names it as `fallback:<code>` without
-    calling the model.
+    calling the model. Since 2026-12-17 any failed call that left the worker stopped is
+    named the same way, keeps its first cause, and is logged once with its reason.
 
 ### T004 — Address cards on a llama.cpp worker (city map)
 
@@ -1861,6 +1862,8 @@ accounting and per-card fitting:
   worker inherits the verified GGUF descriptor and loads `/dev/fd`, avoiding pathname
   substitution. This is not an immutable filesystem snapshot. Inventory is bounded at
   64 files and tokenizer bytes at 64 MiB. Worker-executable verification remains.
+  Since 2026-12-17 a moved ctime alone is settled by hashing the held file again: the
+  verified bytes keep serving, other bytes are refused for good.
 - Versioned cache row/byte totals update in the vector transaction. Warm begin/finalize
   reads these totals; older writers remove the new accounting marker when rewriting
   state, triggering one reconciliation. Explicit repair can recount. Stale finalizers

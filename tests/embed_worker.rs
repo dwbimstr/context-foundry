@@ -3120,6 +3120,176 @@ fn a_worker_dying_during_a_query_is_named_by_the_owners_status() {
     runtime.shutdown();
 }
 
+/// Move only the change time of `path`: the mode it already has, set again.
+#[cfg(feature = "semantic")]
+fn touch_ctime(path: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    let before = std::fs::metadata(path).expect("metadata");
+    std::thread::sleep(Duration::from_millis(5));
+    std::fs::set_permissions(path, before.permissions()).expect("same mode");
+    let after = std::fs::metadata(path).expect("metadata");
+    assert_ne!(
+        (before.ctime(), before.ctime_nsec()),
+        (after.ctime(), after.ctime_nsec()),
+        "the change time moved"
+    );
+    assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+}
+
+/// A runtime over `provider`, which serves the runtime profile's descriptor.
+#[cfg(feature = "semantic")]
+fn runtime_over(
+    dir: &Path,
+    make: impl FnOnce(
+        context_foundry::neural::provider::FunctionDescriptor,
+    ) -> Result<Box<dyn EmbeddingProvider>, ProviderError>
+    + Send
+    + 'static,
+) -> context_foundry::neural::query::QueryRuntime {
+    let profile = std::sync::Arc::new(
+        SemanticProfile::load(&context_foundry::testkit::write_semantic_profile(
+            &dir.join("runtime"),
+            "runtime",
+            |_| {},
+        ))
+        .expect("the runtime profile"),
+    );
+    let descriptor = profile.descriptor.clone();
+    context_foundry::neural::query::QueryRuntime::start(profile, Box::new(move || make(descriptor)))
+        .expect("the runtime starts")
+}
+
+/// A changed timestamp is not a changed file: the same worker keeps serving
+/// queries and document batches. Changed bytes still stop it, and the status
+/// word then names that failure instead of `ready`.
+#[cfg(feature = "semantic")]
+#[test]
+fn a_touched_model_file_keeps_serving_and_a_changed_one_is_named_in_status() {
+    use context_foundry::neural::provider::FunctionDescriptor;
+    struct Relabeled {
+        worker: WorkerProvider,
+        descriptor: FunctionDescriptor,
+    }
+    impl EmbeddingProvider for Relabeled {
+        fn descriptor(&self) -> &FunctionDescriptor {
+            &self.descriptor
+        }
+        fn embed_documents(
+            &mut self,
+            batch: &[TokenizedInput],
+            control: &context_foundry::Control,
+        ) -> Result<Vec<Vec<f32>>, ProviderError> {
+            self.worker.embed_documents(batch, control)
+        }
+        fn embed_query(
+            &mut self,
+            input: &TokenizedInput,
+            deadline: Instant,
+        ) -> Result<Vec<f32>, ProviderError> {
+            self.worker.embed_query(input, deadline)
+        }
+        fn worker_stopped(&self) -> bool {
+            self.worker.worker_stopped()
+        }
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (bundle, sha) = fake_bundle(dir.path());
+    let worker_profile = fake_profile(dir.path(), &bundle, &sha, 3 << 30, 60);
+    let model = worker_profile
+        .model_dir
+        .join(&worker_profile.descriptor.gguf);
+    let pid_file = dir.path().join("worker.pid");
+    let hooks = vec!["--pid-file".to_owned(), pid_file.display().to_string()];
+    let runtime = runtime_over(dir.path(), move |descriptor| {
+        let worker = WorkerProvider::launch(&worker_profile, hooks)?;
+        Ok(Box::new(Relabeled { worker, descriptor }))
+    });
+    let ask = |text: &str| runtime.embed(text, Instant::now() + Duration::from_secs(30));
+    ask("before").expect("the untouched file serves");
+    let pid = std::fs::read_to_string(&pid_file).expect("worker pid");
+
+    touch_ctime(&model);
+    ask("after a touch").expect("only the change time moved");
+    touch_ctime(&model);
+    let batch = runtime
+        .dispatch_documents(
+            vec![input(&[1, 2, 3])],
+            context_foundry::Control::unbounded(),
+        )
+        .expect("the batch is admitted");
+    batch
+        .wait(Duration::from_secs(30))
+        .expect("the batch ends")
+        .expect("only the change time moved");
+    assert_eq!(std::fs::read_to_string(&pid_file).unwrap(), pid);
+    assert_eq!(runtime.status_word(), "ready");
+
+    std::fs::write(&model, b"other bytes").expect("rewrite");
+    for _ in 0..2 {
+        let error = ask("after a rewrite").expect_err("the file changed");
+        assert_eq!(error.code(), "profile_invalid", "{error}");
+        assert_eq!(runtime.status_word(), "fallback:profile_invalid");
+    }
+    runtime.shutdown();
+}
+
+/// The status word follows the worker, not the kind of failure: a failed
+/// call that leaves it running changes nothing, any call that left it
+/// stopped is named, and the first cause stays named.
+#[cfg(feature = "semantic")]
+#[test]
+fn status_names_whatever_call_left_the_worker_stopped() {
+    use context_foundry::neural::provider::FunctionDescriptor;
+    struct Scripted {
+        descriptor: FunctionDescriptor,
+        calls: usize,
+    }
+    impl EmbeddingProvider for Scripted {
+        fn descriptor(&self) -> &FunctionDescriptor {
+            &self.descriptor
+        }
+        fn embed_documents(
+            &mut self,
+            _: &[TokenizedInput],
+            _: &context_foundry::Control,
+        ) -> Result<Vec<Vec<f32>>, ProviderError> {
+            unreachable!("queries only")
+        }
+        fn embed_query(
+            &mut self,
+            _: &TokenizedInput,
+            _: Instant,
+        ) -> Result<Vec<f32>, ProviderError> {
+            self.calls += 1;
+            Err(match self.calls {
+                1 | 2 => ProviderError::Timeout,
+                _ => ProviderError::WorkerExited("the worker is gone".into()),
+            })
+        }
+        fn worker_stopped(&self) -> bool {
+            self.calls >= 2
+        }
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let runtime = runtime_over(dir.path(), |descriptor| {
+        Ok(Box::new(Scripted {
+            descriptor,
+            calls: 0,
+        }))
+    });
+    for (code, word) in [
+        ("provider_timeout", "ready"),
+        ("provider_timeout", "fallback:provider_timeout"),
+        ("provider_exited", "fallback:provider_timeout"),
+    ] {
+        let error = runtime
+            .embed("query", Instant::now() + Duration::from_secs(30))
+            .expect_err("scripted failure");
+        assert_eq!(error.code(), code);
+        assert_eq!(runtime.status_word(), word);
+    }
+}
+
 /// Serializes tests that widen the readiness receive slice (or assert
 /// launch promptness against it), so the process-wide override cannot land
 /// in another test's launch.

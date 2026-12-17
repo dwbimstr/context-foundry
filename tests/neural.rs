@@ -2963,6 +2963,59 @@ fn artifact_receipt_detects_in_place_changes_and_symlink_replacement() {
     }
 }
 
+/// A moved change time alone is settled by the bytes: the same bytes are
+/// hashed once more and kept, other bytes of the same length are refused
+/// even with the modification time put back.
+#[test]
+fn artifact_receipt_settles_a_moved_change_time_by_the_bytes() {
+    use context_foundry::fault::{self, Action};
+    use context_foundry::neural::fault_names;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let env = Env::new(&[]);
+    let profile = SemanticProfile::load(&env.profile).unwrap();
+    let receipt = profile
+        .verified_artifacts_until(&Control::unbounded())
+        .unwrap();
+    let model = profile.model_dir.join(&profile.descriptor.gguf);
+    let check = || receipt.check(&profile, &Control::unbounded());
+    let hashes = Rc::new(Cell::new(0));
+    let observed = hashes.clone();
+    fault::arm(
+        fault_names::ARTIFACT_HASH,
+        0,
+        Action::Call(Box::new(move |_| observed.set(observed.get() + 1))),
+    );
+    let before = std::fs::metadata(&model).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    std::fs::set_permissions(&model, before.permissions()).unwrap();
+    for _ in 0..3 {
+        check().expect("the bytes are the verified ones");
+    }
+    assert_eq!(hashes.get(), 1, "one touch costs one hash");
+
+    let mut bytes = std::fs::read(&model).unwrap();
+    assert!(!bytes.is_empty(), "the fixture model has bytes to change");
+    bytes[0] ^= 1;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&model)
+        .unwrap();
+    std::os::unix::fs::FileExt::write_all_at(&file, &bytes, 0).unwrap();
+    file.set_modified(before.modified().unwrap()).unwrap();
+    let after = std::fs::metadata(&model).unwrap();
+    assert_eq!(
+        (before.len(), before.modified().unwrap()),
+        (after.len(), after.modified().unwrap())
+    );
+    for _ in 0..3 {
+        let error = check().expect_err("other bytes");
+        assert_eq!(error.code(), "profile_invalid");
+    }
+    assert_eq!(hashes.get(), 2, "a refusal is final and hashed once");
+    fault::disarm_all();
+}
+
 #[test]
 fn acquisition_receives_the_same_verified_artifacts_without_rehashing() {
     use context_foundry::fault::{self, Action};

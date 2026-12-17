@@ -33,6 +33,8 @@ Not in this change: restarting a stopped worker, or a health check that calls th
 
 Saved rules that stay: "If a file changed since verification, the call MUST fail and the worker MUST be stopped" and "nothing restarts the worker behind a query". The first is kept for changed bytes and made precise about what counts as changed. The choices:
 
+Owner decision, 2026-12-17: "Yes, build all three".
+
 - **Build all three parts (recommended in session).** The lookup survives a harmless touch, and a real stop is visible.
 - **Build the status word and the log line only.** The file check stays exactly as strict. A touched file still stops decision leads until a restart, but `status` says so.
 - **Build nothing.** A restart cures it, and `status` keeps saying `ready`.

@@ -267,11 +267,11 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 
 | Evolution | Owning change | State on 2026-12-17 | Left to do |
 |---|---|---|---|
-| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Cause found and reproduced on copies; planned, not built | Choice 13 |
+| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Built on a branch; not pushed or installed | Push, merge and install, each on the owner's go |
 
 | # | Choice | Recommended here | Why |
 |---|---|---|---|
-| 13 | Build all three parts, only the status word and the log line, or nothing? | All three | The first part makes a saved rule precise about what counts as a changed file; changed bytes still stop the worker |
+| 13 | Build all three parts, only the status word and the log line, or nothing? **Answered 2026-12-17: "Yes, build all three"** | All three | The first part makes a saved rule precise about what counts as a changed file; changed bytes still stop the worker |
 
 ## Conflicts and dependencies found
 
