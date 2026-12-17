@@ -263,6 +263,16 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 | 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request. Task 1.2 confirmed that advice arrives after the first edit was issued |
 | 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | **Answered 2026-12-15: "Yes, build", for the build only.** The rerun: "Yes, run it once", 2026-12-16 | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
 
+## The model worker that stopped unnoticed, 2026-12-17
+
+| Evolution | Owning change | State on 2026-12-17 | Left to do |
+|---|---|---|---|
+| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Cause found and reproduced on copies; planned, not built | Choice 13 |
+
+| # | Choice | Recommended here | Why |
+|---|---|---|---|
+| 13 | Build all three parts, only the status word and the log line, or nothing? | All three | The first part makes a saved rule precise about what counts as a changed file; changed bytes still stop the worker |
+
 ## Conflicts and dependencies found
 
 1. **The `task_context` catalog cap blocks five changes.** `tests/task_context.rs`
