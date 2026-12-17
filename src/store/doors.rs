@@ -5,33 +5,22 @@ use super::*;
 
 /// One approximate-door candidate (context-v2 § Doors): a delivery unit
 /// whose `ident` holds the definition's name, with its door-order keys.
-pub(super) struct DoorCandidate {
+struct DoorCandidate {
     /// Its file's import keys hold the name or the definition's module.
-    pub(super) importing: bool,
-    pub(super) role: u64,
-    pub(super) path: String,
-    pub(super) hash: String,
-    pub(super) unit_start: u64,
-    pub(super) unit_end: u64,
+    importing: bool,
+    role: u64,
+    path: String,
+    hash: String,
+    unit_start: u64,
+    unit_end: u64,
     /// `<kind> <qualified name>`, or the kind alone.
-    pub(super) label: String,
+    label: String,
 }
-
-/// One search document read for a name's pieces: its bytes' place.
-pub(super) struct PieceDocument {
-    pub(super) path: String,
-    pub(super) hash: String,
-    pub(super) start: u64,
-    pub(super) end: u64,
-}
-
-/// Sources one card reads for name-joining groups.
-const JOINING_FILES: usize = 1024;
 
 /// `path`'s verified bytes, loaded into `files` once in the caller's read
 /// transaction; `None` when the source is absent or no longer carries
 /// `hash`.
-pub(super) fn door_file<'f>(
+fn door_file<'f>(
     files: &'f mut std::collections::HashMap<String, Option<graph::FileView>>,
     sources: &redb::ReadOnlyTable<&'static str, &'static str>,
     stored: &redb::ReadOnlyTable<&'static str, &'static str>,
@@ -72,14 +61,8 @@ fn module_key(path: &str) -> Option<&str> {
 /// written and as a whole identifier: no identifier character (alphanumeric,
 /// `_` or `$`) touches it on either side.
 fn find_word(text: &str, name: &str) -> Option<usize> {
-    word_sites(text, name).next()
-}
-
-/// Every byte offset where `name` occurs in `text` as [`find_word`] reads
-/// it, in order.
-pub(super) fn word_sites<'t>(text: &'t str, name: &'t str) -> impl Iterator<Item = usize> + 't {
     let identifier = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-    text.match_indices(name).filter_map(move |(at, _)| {
+    text.match_indices(name).find_map(|(at, _)| {
         let before = text[..at].chars().next_back().is_some_and(identifier);
         let after = text[at + name.len()..]
             .chars()
@@ -308,7 +291,7 @@ impl Engine {
     /// [`DOOR_WINDOW`]; and whether more existed. The request's cancellation
     /// is checked as each search document is read. Nothing is resolved, read
     /// from configuration or executed: the keys were computed at indexing.
-    pub(super) fn door_candidates(
+    fn door_candidates(
         &self,
         name: &str,
         own: &[SourceHandle],
@@ -406,198 +389,5 @@ impl Engine {
         let full = candidates.len() > DOOR_WINDOW;
         candidates.truncate(DOOR_WINDOW);
         Ok((candidates, full))
-    }
-
-    /// The search documents in which a macro may build `name` from pieces
-    /// (`find`'s scope line): `(path, hash, start, end)` of those whose
-    /// `ident` holds two or three identifiers that spell `name` between
-    /// them (an underscore of the name may be left out between two) - Rust
-    /// documents in path and start order, cut to the first
-    /// [`DOOR_WINDOW`]; and whether more existed. `name` is ASCII.
-    /// Identifiers of one character are not indexed, so every piece here
-    /// has at least two.
-    pub(super) fn assembly_candidates(
-        &self,
-        name: &str,
-        control: &crate::Control,
-    ) -> FResult<(Vec<PieceDocument>, bool)> {
-        let handles = self.require_search()?;
-        let fields = &handles.fields;
-        let lower = name.to_ascii_lowercase();
-        let n = lower.len();
-        let piece = |from: usize, to: usize| -> Box<dyn Query> {
-            Box::new(TermQuery::new(
-                Term::from_field_text(fields.ident, &lower[from..to]),
-                IndexRecordOption::Basic,
-            ))
-        };
-        // Two or three pieces that spell the name side by side, with or
-        // without an underscore of the name left out between them.
-        let bytes = lower.as_bytes();
-        let mut clauses: Vec<Box<dyn Query>> = Vec::new();
-        for i in 2..n.saturating_sub(1) {
-            // The second piece starts at `i`, or after an underscore there.
-            for second in [i, i + 1] {
-                if second > i && bytes[i] != b'_' {
-                    continue;
-                }
-                if n - second >= 2 {
-                    clauses.push(Box::new(BooleanQuery::intersection(vec![
-                        piece(0, i),
-                        piece(second, n),
-                    ])));
-                }
-                for (j, &at_j) in bytes
-                    .iter()
-                    .enumerate()
-                    .take(n.saturating_sub(1))
-                    .skip(second + 2)
-                {
-                    for third in [j, j + 1] {
-                        if (third > j && at_j != b'_') || n - third < 2 {
-                            continue;
-                        }
-                        clauses.push(Box::new(BooleanQuery::intersection(vec![
-                            piece(0, i),
-                            piece(second, j),
-                            piece(third, n),
-                        ])));
-                    }
-                }
-            }
-        }
-        if clauses.is_empty() {
-            return Ok((Vec::new(), false));
-        }
-        self.piece_documents(Box::new(BooleanQuery::union(clauses)), control)
-    }
-
-    /// The Rust sources that may hold a group joining pieces into a name:
-    /// `(path, hash)` of those with a document that says `paste`, `pastey`
-    /// or `concat_idents`, or a macro definition that says `concat` - in
-    /// path order, cut to the first [`JOINING_FILES`]; and whether more
-    /// existed.
-    pub(super) fn joining_files(
-        &self,
-        control: &crate::Control,
-    ) -> FResult<(Vec<(String, String)>, bool)> {
-        let handles = self.require_search()?;
-        let fields = &handles.fields;
-        let searcher = handles.reader.searcher();
-        let term = |field: Field, text: &str| -> Box<dyn Query> {
-            Box::new(TermQuery::new(
-                Term::from_field_text(field, text),
-                IndexRecordOption::Basic,
-            ))
-        };
-        let query = BooleanQuery::intersection(vec![
-            term(fields.lang, "rust"),
-            Box::new(BooleanQuery::union(vec![
-                term(fields.ident, "paste"),
-                term(fields.ident, "pastey"),
-                term(fields.ident, "concat_idents"),
-                Box::new(BooleanQuery::intersection(vec![
-                    term(fields.kind, "macro"),
-                    term(fields.ident, "concat"),
-                ])),
-            ])),
-        ]);
-        let mut files: std::collections::BTreeMap<String, String> =
-            std::collections::BTreeMap::new();
-        for address in searcher.search(&query, &tantivy::collector::DocSetCollector)? {
-            control.check()?;
-            let doc: TantivyDocument = searcher.doc(address)?;
-            let invalid = || FoundryError::CorruptStore("invalid search document".into());
-            let text = |field| doc.get_first(field).and_then(|v| v.as_str());
-            files.insert(
-                text(fields.path).ok_or_else(invalid)?.to_owned(),
-                text(fields.hash).ok_or_else(invalid)?.to_owned(),
-            );
-        }
-        let full = files.len() > JOINING_FILES;
-        Ok((files.into_iter().take(JOINING_FILES).collect(), full))
-    }
-
-    /// The search documents whose `ident` holds every one of `words`
-    /// (lowercase, at least two characters each), as
-    /// [`Engine::assembly_candidates`] returns them.
-    pub(super) fn documents_with_all(
-        &self,
-        words: &[&str],
-        control: &crate::Control,
-    ) -> FResult<(Vec<PieceDocument>, bool)> {
-        let fields = &self.require_search()?.fields;
-        let all = words
-            .iter()
-            .map(|word| -> Box<dyn Query> {
-                Box::new(TermQuery::new(
-                    Term::from_field_text(fields.ident, word),
-                    IndexRecordOption::Basic,
-                ))
-            })
-            .collect();
-        self.piece_documents(Box::new(BooleanQuery::intersection(all)), control)
-    }
-
-    /// The source documents `query` matches, in path and start order, cut
-    /// to the first [`DOOR_WINDOW`]; and whether more matched.
-    fn piece_documents(
-        &self,
-        query: Box<dyn Query>,
-        control: &crate::Control,
-    ) -> FResult<(Vec<PieceDocument>, bool)> {
-        let handles = self.require_search()?;
-        let fields = &handles.fields;
-        let searcher = handles.reader.searcher();
-        let kind = |text: &str| -> Box<dyn Query> {
-            Box::new(TermQuery::new(
-                Term::from_field_text(fields.kind, text),
-                IndexRecordOption::Basic,
-            ))
-        };
-        // Rust sources only: the one language whose macros are read.
-        let rust: Box<dyn Query> = Box::new(TermQuery::new(
-            Term::from_field_text(fields.lang, "rust"),
-            IndexRecordOption::Basic,
-        ));
-        let query = BooleanQuery::new(vec![
-            (Occur::Must, query),
-            (Occur::Must, rust),
-            (Occur::MustNot, kind("memory")),
-            (Occur::MustNot, kind("brief")),
-        ]);
-        let mut found: std::collections::BTreeSet<(String, u64, u64, String)> =
-            std::collections::BTreeSet::new();
-        for address in searcher.search(&query, &tantivy::collector::DocSetCollector)? {
-            control.check()?;
-            let doc: TantivyDocument = searcher.doc(address)?;
-            let invalid = || FoundryError::CorruptStore("invalid search document".into());
-            let text = |field| doc.get_first(field).and_then(|v| v.as_str());
-            let number = |field| {
-                doc.get_first(field)
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(invalid)
-            };
-            found.insert((
-                text(fields.path).ok_or_else(invalid)?.to_owned(),
-                number(fields.start)?,
-                number(fields.end)?,
-                text(fields.hash).ok_or_else(invalid)?.to_owned(),
-            ));
-        }
-        let full = found.len() > DOOR_WINDOW;
-        Ok((
-            found
-                .into_iter()
-                .take(DOOR_WINDOW)
-                .map(|(path, start, end, hash)| PieceDocument {
-                    path,
-                    hash,
-                    start,
-                    end,
-                })
-                .collect(),
-            full,
-        ))
     }
 }

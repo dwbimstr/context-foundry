@@ -141,67 +141,6 @@ const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every w
 For a named meeting or spec add its task_id and use {"op":"change_brief","reader_view":true}; memory_id adds a named copy. Answer from a complete brief with attributed sources. If next_after_id is present pass it as after_id; otherwise follow next. A page conflict requires a fresh brief. For review_brief use next_offset as offset with if_sha256=sha256. Use list with recent:true for general catch-up.
 Resume the active notebook with {"op":"render","max_bytes":8192}. For an unsettled entry quote relies_on_now and wait for the operator before acting on it. Show each disagreement without choosing a side; unrelated entries can proceed. For missing evidence use {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset. Use decision_uses for dependencies and source_review for changed support."#;
 
-/// The tool `_meta` key that asks a host which defers tool schemas (Claude
-/// Code since 2.1.285) to load this tool at session start.
-const ALWAYS_LOAD: &str = "anthropic/alwaysLoad";
-/// Search hits a `find` card is built from.
-const FIND_HITS: usize = 12;
-/// A `--tools` catalog holds at most this many tools: few enough that
-/// loading them up front costs less than the request that would fetch them.
-const SMALL_CATALOG: usize = 2;
-
-impl FoundryMcp {
-    /// `--tools NAME[,NAME]`: the tools of a small catalog, checked against
-    /// what the other launch flags offer, before any store is opened.
-    pub fn small_catalog(
-        raw: Option<&str>,
-        no_memory: bool,
-        task_context: bool,
-        desktop: bool,
-    ) -> Result<Option<Vec<String>>, FoundryError> {
-        let Some(raw) = raw else {
-            return Ok(None);
-        };
-        let invalid = |reason: String| FoundryError::InvalidArgument(format!("--tools {reason}"));
-        let names: Vec<String> = raw
-            .split(',')
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if names.is_empty() {
-            return Err(invalid("needs at least one tool name".into()));
-        }
-        if names.len() > SMALL_CATALOG {
-            return Err(invalid("names at most two tools".into()));
-        }
-        let mut offered: Vec<String> = Self::tool_router()
-            .map
-            .keys()
-            .map(|name| name.to_string())
-            .filter(|name| match name.as_str() {
-                "desktop_store" => desktop,
-                "task_context" | "diff_impact" => task_context,
-                "memory" => !no_memory,
-                _ => true,
-            })
-            .collect();
-        offered.sort();
-        for (index, name) in names.iter().enumerate() {
-            if names[..index].contains(name) {
-                return Err(invalid(format!("names `{name}` twice")));
-            }
-            if !offered.contains(name) {
-                return Err(invalid(format!(
-                    "names `{name}`, which this launch does not offer ({})",
-                    offered.join(", ")
-                )));
-            }
-        }
-        Ok(Some(names))
-    }
-}
-
 #[tool_router]
 impl FoundryMcp {
     pub(crate) fn new(state: Arc<Shared>) -> Self {
@@ -348,43 +287,6 @@ impl FoundryMcp {
                         annotations.read_only_hint = Some(true);
                     }
                 }
-            }
-        }
-        // `find` exists only in a small catalog that names it.
-        if !state
-            .tools
-            .as_ref()
-            .is_some_and(|tools| tools.iter().any(|tool| tool == "find"))
-        {
-            tool_router.remove_route("find");
-        }
-        if let Some(tools) = &state.tools {
-            let listed = |name: &str| tools.iter().any(|tool| tool == name);
-            let unlisted: Vec<String> = tool_router
-                .map
-                .keys()
-                .filter(|name| !listed(name))
-                .map(|name| name.to_string())
-                .collect();
-            for name in &unlisted {
-                tool_router.remove_route(name);
-            }
-            // The search entry points at `retrieve` only when it is offered.
-            if !listed("retrieve")
-                && let Some(route) = tool_router.map.get_mut("search")
-                && let Some(description) = &route.attr.description
-            {
-                route.attr.description = Some(
-                    description
-                        .replace(" Follow handles with retrieve.", "")
-                        .into(),
-                );
-            }
-            for route in tool_router.map.values_mut() {
-                route.attr.meta = Some(rmcp::model::MetaObject(serde_json::Map::from_iter([(
-                    ALWAYS_LOAD.to_owned(),
-                    serde_json::Value::Bool(true),
-                )])));
             }
         }
         Self {
@@ -537,92 +439,6 @@ impl FoundryMcp {
                     )?))
                 },
                 response::pack_search,
-            )
-            .await)
-    }
-
-    #[tool(
-        name = "find",
-        description = "One call instead of grep plus file reads: the definition of a name in `query` with its code, each caller, its tests and the ownership rules for its path, then other hits, as `path:line`. `query` is a name, a few words or a path. A `scope:` line ending in `complete:true` means the caller and test lists are all there is; otherwise it says what may be missing. Read from the indexed snapshot the header names; `pending:` there means files changed since.",
-        input_schema = schema(r#"{"type":"object","additionalProperties":false,"required":["query"],"properties":{"query":{"type":"string","minLength":1,"maxLength":4096},"tokens":{"type":"integer","minimum":1,"maximum":32768,"default":2048},"path":{"type":"string","minLength":1}}}"#),
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn find(
-        &self,
-        ctx: RequestContext<RoleServer>,
-        arguments: JsonObject,
-    ) -> Result<CallToolResult, ErrorData> {
-        if let Err(e) = unknown_fields(&arguments, &["query", "tokens", "path"]) {
-            return Ok(foundry_error_result(&e));
-        }
-        let query = match required_str(&arguments, "query") {
-            Ok(query) => query,
-            Err(e) => return Ok(foundry_error_result(&e)),
-        };
-        if query.trim().is_empty() || query.len() > 4096 {
-            return Ok(error_result(
-                "invalid_argument",
-                "query must contain 1..4096 bytes and be nonblank",
-                false,
-            ));
-        }
-        let tokens = match optional_u64(&arguments, "tokens", 2048, 1, 32768) {
-            Ok(tokens) => tokens,
-            Err(e) => return Ok(foundry_error_result(&e)),
-        };
-        let path = match optional_str(&arguments, "path") {
-            Ok(path) => match path.map(crate::store::path_filter).transpose() {
-                Ok(path) => path,
-                Err(e) => return Ok(foundry_error_result(&e)),
-            },
-            Err(e) => return Ok(foundry_error_result(&e)),
-        };
-        // The card reads one root: its callers and rules are that root's.
-        if self.state.meta.len() > 1 {
-            return Ok(error_result(
-                "unsupported_mode",
-                "find serves an owner with one root",
-                false,
-            ));
-        }
-        let query = query.to_owned();
-        let semantic = self.state.semantic.clone();
-        let behavior = self.state.experimental_behavior_context;
-        // Notebook rules linked to the delivered code follow it as `gov:`
-        // lines, as on a source read.
-        let governance = self.state.experimental_task_context && !self.state.no_memory;
-        Ok(self
-            .deliver(
-                &ctx,
-                tokens,
-                ("find", governance),
-                || response::refusal_floor("find", None),
-                move |engines, control, _budget| {
-                    let engine = engines[0].as_ref().expect("the primary engine is open");
-                    let batch = if semantic_on(&semantic) {
-                        search_primary(
-                            &semantic,
-                            engine,
-                            &query,
-                            path.as_deref(),
-                            FIND_HITS,
-                            control,
-                            None,
-                            behavior,
-                        )?
-                    } else {
-                        engine.search_candidates_for_search(
-                            &query,
-                            path.as_deref(),
-                            FIND_HITS,
-                            control,
-                            None,
-                            behavior,
-                        )?
-                    };
-                    engine.find(batch, &query, control)
-                },
-                response::pack_find,
             )
             .await)
     }
@@ -1748,7 +1564,7 @@ impl FoundryMcp {
 Notebook reader handoff: {"workspace_id":"WORKSPACE","task_id":"NOTEBOOK","command":{"op":"change_brief","reader_view":true}}
 Workspace catch-up: {"workspace_id":"WORKSPACE","command":{"op":"list","recent":true}}
 Other examples below show the inner command only.
-Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. code names the callers of a rule's linked definitions (a syntax_candidate is an unresolved name match) or says unlinked; retrieve a caller before editing the rule's code. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority; reconfirm_link (expected_revision, entry_id, handle, author; to unless moved) only on operator request. record_outcome (expected_revision, entry_id, handle, check, result passed|failed|not_run, author; output_sha256 of the check's output unless not_run) only for a check that ran or could not run, never from your own account of an edit. check_outcome is a caller report; Foundry runs no check.
+Decision recall: {"op":"find_decisions","text":"<operator's words>"}. Read candidates and semantic_leads. Cite the current decision and attribution; check both action and object. Ask if only wording matches or no decision fits. For truncated quotes peek before acting. Follow via_requirement and changed_support. A position preview is not a verified match. For a feature_title retry use the operator's title; ask them to choose any returned feature_title_options. core_only skips semantic ranking. Withheld rules are not authority; reconfirm_link (expected_revision, entry_id, handle, author; to unless moved) only on operator request. record_outcome (expected_revision, entry_id, handle, check, result passed|failed|not_run, author; output_sha256 of the check's output unless not_run) only for a check that ran or could not run, never from your own account of an edit. check_outcome is a caller report; Foundry runs no check.
 Single meeting/spec handoff (what changed, what can proceed or needs approval, why): find the notebook with find_decisions in the operator's words (more_matches names it), then on it send {"op":"change_brief","reader_view":true}; add memory_id for a copy the operator names (find it with memory op search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support; cite originals (supports use zero-based indices). Actions are derived labels. copy gives guard status, approval revision and reviewer as facts, never permission (the full approval receipt, with provenance, is in the read-only memory archive_status); archive_copy is a separate write the guard checks. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists (a conflict means restart without after_id); otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review). Reopen a quoted original by task_id and entry_id with peek. include_code adds handles for retrieval; include_sha256 then if_sha256 refreshes a saved handoff.
 Since last review: workspace {"op":"review_brief"}. Page with offset=next_offset and if_sha256=sha256. Only mark_reviewed on explicit request using the final review_token. General catch-up: workspace {"op":"list","recent":true}, then reopen recent work and its originals. Resume: {"op":"render","max_bytes":8192}. An entry whose relies_on_status is not current is unsettled: name it and quote relies_on_now (the decision that stands now) before acting on it; put each disagreements row to the operator; other entries can proceed. Cite current entry IDs. supersedes identifies historical words. For missing detail or history: {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset.
 Checkpoint in one call: handoff takes title, expected_revision (0 creates), decision, author, source; optional question, hypothesis (an unverified lead), original and source_links. Reopen with render.
@@ -2874,23 +2690,11 @@ impl ServerHandler for FoundryMcp {
     }
 
     fn get_info(&self) -> ServerConfig {
-        // A small catalog names only its own tools; the notebook guidance
-        // goes with the notebook tool.
-        let notebook = self.state.experimental_task_context
-            && self
-                .state
-                .tools
-                .as_ref()
-                .is_none_or(|tools| tools.iter().any(|tool| tool == "task_context"));
-        let base = match &self.state.tools {
-            Some(tools) => small_catalog_instructions(tools),
-            None => INIT_INSTRUCTIONS.to_owned(),
-        };
         let instructions = crate::bootstrap::task_aware_instructions(
-            base,
-            notebook && !self.state.memory_read_only,
+            INIT_INSTRUCTIONS.to_owned(),
+            self.state.experimental_task_context && !self.state.memory_read_only,
         );
-        let instructions = if self.state.memory_read_only && notebook {
+        let instructions = if self.state.memory_read_only && self.state.experimental_task_context {
             format!(
                 "{instructions} For work on a native artifact, read the artifact's own instructions (README or schema) and referenced records first. Use its supported actions and workspace terms for the affected objects and destination to express the operator's intent. For a new action, the first notebook call is workspace find_decisions: use workspace_id from status and omit task_id. Verify the current rules there and read relevant receipts in parallel. Local notes alone cannot establish authority. On resume or after compaction, reuse the workspace_id, task_id and copy ids to reopen the current notebook. List or search only when resuming unidentified work. When applying a corrected plan, even on a bare ‘continue’, render the current notebook and refresh relevant signed receipts in parallel with grouped archive_status in that turn before the first write. Check the correction against the returned rule and use only action values the artifact accepts. If the decision is unavailable, say what you could not verify. For an open or conflicting rule, quote it, cite the guard and ask the operator."
             )
