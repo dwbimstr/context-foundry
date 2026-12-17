@@ -251,7 +251,7 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 |---|---|---|---|
 | Rebase the branch onto `main` | No change | Done as `experimental/cheaper-than-plain-tools-rebased`: 26 commits, the same code. Merged to `main` 2026-12-16 as pull request 97 | Nothing |
 | Know what the branch changes for a caller who asks for nothing new | [callers-arrive-at-the-edit](callers-arrive-at-the-edit/tasks.md) task 1.1 | Measured: 12 of 15 replies the same; only `find_decisions` differs, by the caller list | Nothing |
-| A found rule's callers reach the agent without changing any default reply | callers-arrive-at-the-edit groups 1 to 3 | Group 1 done 2026-12-13: the hook's text reaches the model on Claude Code 2.1.340, the hook reads through a running owner, and five tests fail as intended ([receipt](../../docs/validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)). Group 2 built 2026-12-15 in `851c614`: 15 of 15 default replies the same; all eight gates have passed ([receipt](../../docs/validation.md#the-edit-hook-built--2026-12-15)) | Group 3 ran once on 2026-12-16 and met its pass line: caller named with the first write, 7 of 7 checks, 393,156 tokens ([receipt](../../docs/validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)). On `main` since 2026-12-16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97)). Left: the owner's choice on installing the hook |
+| A found rule's callers reach the agent without changing any default reply | callers-arrive-at-the-edit groups 1 to 3 | Group 1 done 2026-12-13: the hook's text reaches the model on Claude Code 2.1.340, the hook reads through a running owner, and five tests fail as intended ([receipt](../../docs/validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)). Group 2 built 2026-12-15 in `851c614`: 15 of 15 default replies the same; all eight gates have passed ([receipt](../../docs/validation.md#the-edit-hook-built--2026-12-15)) | Group 3 ran once on 2026-12-16 and met its pass line: caller named with the first write, 7 of 7 checks, 393,156 tokens ([receipt](../../docs/validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)). On `main` since 2026-12-16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97)). Installed on the owner's Mac 2026-12-17 ([receipt](../../docs/validation.md#everyday-install-of-the-edit-hook--2026-12-17)) |
 | `--tools`, `find` and the completeness line | [cheaper-than-plain-tools](cheaper-than-plain-tools/tasks.md) | Removed from `main` 2026-12-16 (owner, "Remove them"); kept on the old branch | Nothing |
 
 ### Choices that are the owner's
@@ -262,6 +262,16 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 | 10 | Go ahead with callers-arrive-at-the-edit, starting with its two unknowns (tasks 1.2 and 1.3)? | **Answered 2026-12-13: "Yes, start".** Both unknowns hold | It removes the branch's one measured change to a default reply and tests the callers at the step the agent cannot skip |
 | 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request. Task 1.2 confirmed that advice arrives after the first edit was issued |
 | 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | **Answered 2026-12-15: "Yes, build", for the build only.** The rerun: "Yes, run it once", 2026-12-16 | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
+
+## The model worker that stopped unnoticed, 2026-12-17
+
+| Evolution | Owning change | State on 2026-12-17 | Left to do |
+|---|---|---|---|
+| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Built on a branch; not pushed or installed | Push, merge and install, each on the owner's go |
+
+| # | Choice | Recommended here | Why |
+|---|---|---|---|
+| 13 | Build all three parts, only the status word and the log line, or nothing? **Answered 2026-12-17: "Yes, build all three"** | All three | The first part makes a saved rule precise about what counts as a changed file; changed bytes still stop the worker |
 
 ## Conflicts and dependencies found
 

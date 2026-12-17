@@ -1634,6 +1634,10 @@ impl EmbeddingProvider for WorkerProvider {
         let shared = Arc::clone(&self.shared);
         Some(Arc::new(move || shared.abandoned()))
     }
+
+    fn worker_stopped(&self) -> bool {
+        self.stopped()
+    }
 }
 
 #[cfg(test)]

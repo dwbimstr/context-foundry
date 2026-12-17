@@ -1,5 +1,109 @@
 # Validation
 
+## A touched model file no longer stops decision leads — 2026-12-17
+
+Owner, 2026-12-17: "Yes, build all three"
+([plan](../openspec/changes/status-tells-when-the-model-stopped/proposal.md)). Built at
+`c49ac4c`; not installed on the everyday owner.
+
+**Cause.** The everyday owner lost its decision model because the model file's `ctime` moved
+on December 12 at 11:17:50 with its bytes unchanged. The supervisor read that as a changed
+file and stopped the worker, nothing restarts a worker, and `status` knew two kinds of
+failure, neither of them this one. What moved the timestamp is not known.
+
+**Replay on copies** of the store and the model, debug builds, the same script
+(SHA-256 `14c19dd6…94d431`) before and after:
+
+| Step | `4af98f6` lookup, `status` | This build: lookup, `status` |
+|---|---|---|
+| Before | leads, `ready` | leads, `ready` |
+| Only `ctime` moved | `profile_invalid`, `ready` | `provider_timeout`, `ready` |
+| Five seconds later | `profile_invalid`, `ready` | leads, `ready` |
+
+The one `provider_timeout` is the debug build hashing the 558 MB file past the lookup's
+1.5 s ceiling. With one byte changed and length and `mtime` put back, this build falls back
+twice while it hashes (`provider_timeout`, `provider_busy`), then refuses with
+`profile_invalid`, stops the worker, shows `fallback:profile_invalid` in `status` and logs
+the reason once. The first replay of that case hashed again on every later lookup; the
+refusal is now remembered. Not measured: the hash in an optimized build of Foundry.
+
+**Tests.** Three new tests failed before the fix and pass after it:
+`artifact_receipt_settles_a_moved_change_time_by_the_bytes`,
+`a_touched_model_file_keeps_serving_and_a_changed_one_is_named_in_status` and
+`status_names_whatever_call_left_the_worker_stopped`. No existing test changed.
+
+**Gates** on `c49ac4c`, clean tree, stable 1.97.1 and 1.90.0: fmt, clippy, test,
+pilot-clippy, pilot-test, msrv-check, msrv-clippy and msrv-pilot-check all exit 0; 1,468
+passed, 0 failed, 35 ignored; pilot-test 135 passed. This is the second run. In the first
+(`test.log` SHA-256 `a191a267…62f04c`) `test` exited 101 on one test,
+`a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`, and the other
+seven gates passed. It needs a worker started within 6.4 s, and earlier receipts name the
+same launch-timing failure on `main`. It also failed once while this was being built. To see whether
+this change causes it, the suite ran 16 times on freshly built helpers, eight on `main`'s
+code and eight on this one: no failure on either. So the change is not shown to cause it,
+and what makes it fail is still open.
+
+| Log | SHA-256 |
+|---|---|
+| `clippy.log` | `4c8d890501e3b9d9a3f65119a81e72d812be3bcfd9bae31b619d90134d0f262c` |
+| `default-versions.log` | `76210e70e5ec24c0f3a03974472fd7522be46b027615cf63e8de8af089b9cdb6` |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `msrv-check.log` | `7ce42700c4fea0ed4aecf94920df8bfd122bbb996b49b607c28af24df6be8593` |
+| `msrv-clippy.log` | `7de5e233de3be63eb53b7f5c99ce1089ec0dada5dd81673d0674e62f0253f280` |
+| `msrv-pilot-check.log` | `ad16e6a34fac02db8cfae15a1ccc267ec8b49ffab7be3f329bb1be0e42922da6` |
+| `msrv-versions.log` | `7a25c0d94f0e611ed1c4a69b30ba4eca73484964cc4019f261d65f45aa7227dc` |
+| `pilot-clippy.log` | `8622c032587acf88dac583f5181ab4c643d32d3e6c2c9b0b10df1b73cc053b5b` |
+| `pilot-test.log` | `c6f58460e38593fa1a185d6f107acc063c23841dca9259cd20ab9f5829ac1770` |
+| `test.log` | `d9db5b099a08c214dd6ed840536fc72816149048cddd9990610e47eeae9736c3` |
+
+Not run: native macOS acceptance, and the frozen G2 set, because ranking is unchanged.
+Self-reviewed in session, not independently.
+
+## Everyday install of the edit hook — 2026-12-17
+
+Owner, 2026-12-17: "Yes, install". The everyday project owner runs the build of `main` at
+`4af98f6` (before: `9502e8a`), and this project's local Claude Code settings run
+[the edit hook](experimental-context.md#name-the-rule-and-its-callers-beside-an-edit)
+before `Edit`, `Write` and `MultiEdit`. No store or index format changed, so nothing was
+rebuilt.
+
+**The owner.** The locked, offline debug build, SHA-256
+`b33c1832138eeef0d34a3c9f5cbbe87ff9607539f8d83ef7509c07fd23d0f6df`. The closed store's
+backup matched all 144 entries. All 20 before-and-after reads, the initialization, the
+catalog and the grouped approval reads match byte for byte; source revision stays 750.
+
+**The first attempt rolled back.** One `find_decisions` reply differed, and the installer
+restored the previous build. The new build's reply was the one recorded on 2026-12-11. The
+old process, running since then, answered that lookup with
+`semantic_fallback: profile_invalid` and no leads, while `status` reported
+`decision_semantic: ready`. After a restart the previous build gave the same 20 replies as
+the new one, so the second attempt ran with every check unchanged. Why the old process lost its
+decision model was not established then; it is
+[now](#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17).
+
+**The hook.** Claude Code runs a small shell script in the project's ignored `.claude`
+folder. It loads the project's token into its own environment, runs
+`foundry --shared-owner edit-hook` and always exits 0. Its one settings block sits beside
+the session-start hook; every earlier setting is unchanged.
+
+| Check | Result |
+|---|---|
+| The settings command, for a `Write` of every tracked file | Speaks for 4: `docs/release.md`, `src/store/lifecycle.rs`, `tests/gateway/host_task.rs`, `tests/install.rs`. Silent with exit 0 for all others |
+| Time for an edit it is silent on | 24.5 ms, median of 20, with the script |
+| Time on linked code, debug build, without the script, on a store copy | 79 to 149 ms, one run for each of three source files |
+| One real chat, Claude Code 2.1.340, with an edit of `store_location_id` that the permission check refuses | The chat's record holds the hook's text; its answer names `restore-location-check` and all four callers. No file changed |
+
+**Limits.** It can speak for 4 files today, because few saved rules have a fresh link to
+code. It is silent in worktrees, where most edits of this project are made. The 8.7 and
+35.1 ms of 2026-12-15 were a release build without the script. Edits that go through were
+not tried here. Whether it changes what an agent does is still one sample. Self-review only.
+
+**For the next install.** The script names the build's folder, so an installer must now
+update the launcher, the session hook and `.claude/foundry-edit-hook.sh`. To remove the
+hook, delete the `PreToolUse` block from `.claude/settings.local.json`. The previous
+launcher, hook, settings and closed stores are kept. Private evidence is in
+`runs/install-4af98f6-2026-12-17/`.
+
 ## `--tools` and `find` removed — 2026-12-16
 
 Owner, 2026-12-16: "Remove them". [Pull request 97](https://github.com/dwbimstr/context-foundry/pull/97)

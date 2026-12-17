@@ -426,8 +426,10 @@ impl SemanticProfile {
                 .map_err(|e| invalid(e.to_string()))?;
             verified.files.push(VerifiedFile {
                 name: file.name.clone(),
+                sha256: file.sha256.clone(),
                 file: opened,
-                version,
+                version: std::sync::Mutex::new(version),
+                changed: Default::default(),
             });
         }
         // Hash independent files with a bounded number of scoped workers. Every
@@ -443,7 +445,11 @@ impl SemanticProfile {
         let verify = |file: &VerifiedFile| -> Result<_, ProviderError> {
             let path = self.model_dir.join(&file.name);
             let result = hash_contents(&file.file, &path, control, file.name == "tokenizer.json")?;
-            check_version(&file.file, &file.version, &path)?;
+            let version = file
+                .version
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            check_version(&file.file, &version, &path)?;
             Ok((file.name.clone(), result))
         };
         let results = if count == 1 {
@@ -532,8 +538,45 @@ impl VerifiedTokenizer {
 
 struct VerifiedFile {
     name: String,
+    sha256: String,
     file: std::fs::File,
-    version: std::fs::Metadata,
+    /// The metadata the bytes were last verified under.
+    version: std::sync::Mutex<std::fs::Metadata>,
+    /// The bytes were found changed: refused from then on, never hashed
+    /// again for a later call.
+    changed: std::sync::atomic::AtomicBool,
+}
+
+impl VerifiedFile {
+    /// Refuse a changed file. A moved change time alone (a mode, attribute
+    /// or link change) says nothing about the bytes, so the held file is
+    /// hashed again and the new metadata kept when they are the verified
+    /// ones. Any other moved field is a change.
+    fn check(&self, path: &Path, control: &Control) -> Result<(), ProviderError> {
+        use std::os::unix::fs::MetadataExt;
+        use std::sync::atomic::Ordering;
+        let mut version = self
+            .version
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.changed.load(Ordering::SeqCst) {
+            return Err(changed(path));
+        }
+        let current = self.file.metadata().map_err(|e| invalid(e.to_string()))?;
+        let touched = (current.ctime(), current.ctime_nsec())
+            != (version.ctime(), version.ctime_nsec())
+            && content_version(&current) == content_version(&version);
+        if touched {
+            let (sha, _, _) = hash_open_file(&self.file, path, control)?;
+            if sha != self.sha256 {
+                self.changed.store(true, Ordering::SeqCst);
+                return Err(changed(path));
+            }
+            *version = current;
+        }
+        check_version(&self.file, &version, path)?;
+        check_version(&open_regular(path)?, &version, path)
+    }
 }
 
 /// Private contents bind a verification receipt to live file descriptors and
@@ -560,8 +603,7 @@ impl VerifiedArtifacts {
         }
         for artifact in &self.files {
             let path = self.model_dir.join(&artifact.name);
-            check_version(&artifact.file, &artifact.version, &path)?;
-            check_version(&open_regular(&path)?, &artifact.version, &path)?;
+            artifact.check(&path, control)?;
         }
         Ok(())
     }
@@ -590,6 +632,25 @@ impl VerifiedArtifacts {
     }
 }
 
+fn changed(path: &Path) -> ProviderError {
+    invalid(format!(
+        "{} changed after artifact verification",
+        path.display()
+    ))
+}
+
+/// The metadata that moves when a file is written or replaced.
+fn content_version(metadata: &std::fs::Metadata) -> (u64, u64, u64, i64, i64) {
+    use std::os::unix::fs::MetadataExt;
+    (
+        metadata.dev(),
+        metadata.ino(),
+        metadata.len(),
+        metadata.mtime(),
+        metadata.mtime_nsec(),
+    )
+}
+
 fn check_version(
     file: &std::fs::File,
     expected: &std::fs::Metadata,
@@ -598,26 +659,15 @@ fn check_version(
     use std::os::unix::fs::MetadataExt;
     let current = file.metadata().map_err(|e| invalid(e.to_string()))?;
     if (
-        current.dev(),
-        current.ino(),
-        current.len(),
-        current.mtime(),
-        current.mtime_nsec(),
+        content_version(&current),
         current.ctime(),
         current.ctime_nsec(),
     ) != (
-        expected.dev(),
-        expected.ino(),
-        expected.len(),
-        expected.mtime(),
-        expected.mtime_nsec(),
+        content_version(expected),
         expected.ctime(),
         expected.ctime_nsec(),
     ) {
-        return Err(invalid(format!(
-            "{} changed after artifact verification",
-            path.display()
-        )));
+        return Err(changed(path));
     }
     Ok(())
 }

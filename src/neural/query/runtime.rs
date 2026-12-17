@@ -53,6 +53,9 @@ struct SlotState {
     /// exited or was stopped at its memory ceiling), cleared by a later
     /// call that succeeded: the status word, read without a model call.
     failure: Option<&'static str>,
+    /// A call left the worker stopped. Nothing restarts it, so `failure`
+    /// keeps that call's code from then on.
+    stopped: bool,
 }
 
 impl Slot {
@@ -61,11 +64,20 @@ impl Slot {
     }
 
     /// Free the slot after a provider call ended with `outcome`, and wake the
-    /// waiting query, if any.
-    fn free_after<T>(&self, outcome: &Result<T, ProviderError>) {
+    /// waiting query, if any. `stopped`: the call left the worker stopped,
+    /// whatever its failure was called. The first such call is logged with
+    /// its reason, because only the code reaches a caller.
+    fn free_after<T>(&self, outcome: &Result<T, ProviderError>, stopped: bool) {
         let mut state = self.lock();
         state.holder = None;
+        let mut reason = None;
         match outcome {
+            _ if state.stopped => {}
+            Err(error) if stopped => {
+                state.stopped = true;
+                state.failure = Some(error.code());
+                reason = Some(error);
+            }
             Ok(_) => state.failure = None,
             Err(error @ (ProviderError::WorkerExited(_) | ProviderError::ResourceLimit(_))) => {
                 state.failure = Some(error.code());
@@ -74,6 +86,21 @@ impl Slot {
         }
         drop(state);
         self.freed.notify_all();
+        if let Some(reason) = reason {
+            use std::io::Write;
+            // One bounded line: a worker's own last words may span many.
+            let line: String = reason
+                .to_string()
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(1000)
+                .collect();
+            // Never a panic on a closed stderr: this is the provider thread.
+            let _ = writeln!(
+                std::io::stderr(),
+                "foundry: the model worker stopped until the next restart: {line}"
+            );
+        }
     }
 
     /// Free the slot claimed for a call that never reached the provider.
@@ -277,7 +304,7 @@ impl QueryRuntime {
                             reply,
                         } => {
                             let result = provider.embed_query(&input, deadline);
-                            thread_slot.free_after(&result);
+                            thread_slot.free_after(&result, provider.worker_stopped());
                             let _ = reply.send(result);
                         }
                         Job::Documents {
@@ -286,7 +313,7 @@ impl QueryRuntime {
                             reply,
                         } => {
                             let result = provider.embed_documents(&inputs, &control);
-                            thread_slot.free_after(&result);
+                            thread_slot.free_after(&result, provider.worker_stopped());
                             let _ = reply.send(result);
                         }
                     }
@@ -667,9 +694,9 @@ impl QueryRuntime {
     }
 
     /// The resident runtime's status word, read without a model call:
-    /// `ready`, or `fallback:<code>` after a provider call returned a
-    /// terminal failure (`provider_exited`, `resource_limit`) and no call has
-    /// succeeded since.
+    /// `ready`, or `fallback:<code>` after a provider call left the worker
+    /// stopped, or returned a terminal failure (`provider_exited`,
+    /// `resource_limit`) and no call has succeeded since.
     pub fn status_word(&self) -> String {
         match self.slot.lock().failure {
             None => "ready".to_owned(),

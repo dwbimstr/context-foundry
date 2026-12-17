@@ -398,6 +398,12 @@ pub trait EmbeddingProvider {
     fn late_call(&self) -> Option<LateCall> {
         None
     }
+    /// True once the process behind this provider was stopped. Nothing
+    /// restarts it, so every later call fails too. Providers without a
+    /// process are never stopped.
+    fn worker_stopped(&self) -> bool {
+        false
+    }
 }
 
 /// The size limits of one document call: at most `inputs` sequences of at
