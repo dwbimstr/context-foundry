@@ -80,14 +80,18 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**A touched model file no longer stops decision leads, December 17.** On the owner's "Yes,
+install", the everyday owner runs `main` at `603f28d`. Its process of December 11 had
+silently lost its decision model while `status` said ready, because the model file's
+timestamp moved. A moved timestamp is now settled by the bytes, and `status` names a model
+worker that stopped. What moved the timestamp is not known
+([fix](validation.md#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17),
+[install](validation.md#everyday-install-of-the-touched-model-file-fix--2026-12-17)).
+
 **The edit hook installed, December 17.** On the owner's "Yes, install", the everyday owner
-runs `main` at `4af98f6` and this project's Claude Code runs the hook before each edit. It
+ran `main` at `4af98f6` and this project's Claude Code runs the hook before each edit. It
 speaks for the 4 files that a saved rule is freshly linked to, and a real chat received its
-text. The old process had silently lost its decision model after six days while `status`
-said ready; the cause, a moved timestamp on the model file, is fixed on a branch and not yet
-installed ([receipt](validation.md#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17)). The next installer must also update
-`.claude/foundry-edit-hook.sh`
-([receipt](validation.md#everyday-install-of-the-edit-hook--2026-12-17)).
+text ([receipt](validation.md#everyday-install-of-the-edit-hook--2026-12-17)).
 
 **The edit hook, built, December 15.** On the owner's "Yes, build", `foundry edit-hook`
 names the saved rule and its callers beside an edit of the code it links to, and is silent

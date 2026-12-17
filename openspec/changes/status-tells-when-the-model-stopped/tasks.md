@@ -21,5 +21,5 @@ Built only on the owner's go. Go given 2026-12-17 ("Yes, build all three").
 
 ## 4. Land it
 
-- [ ] 4.1 Push, pull request and merge, each on the owner's go.
-- [ ] 4.2 Install on the everyday owner, on the owner's go.
+- [x] 4.1 Push, pull request and merge, each on the owner's go. Merged 2026-12-17 as [pull request 99](https://github.com/dwbimstr/context-foundry/pull/99) (`603f28d`).
+- [x] 4.2 Install on the everyday owner, on the owner's go. Done 2026-12-17 ([receipt](../../../docs/validation.md#everyday-install-of-the-touched-model-file-fix--2026-12-17)).

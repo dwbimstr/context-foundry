@@ -1,10 +1,33 @@
 # Validation
 
+## Everyday install of the touched model file fix — 2026-12-17
+
+Owner, 2026-12-17: "Yes, merge", then "Yes, install". The
+[fix](#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17) is on `main` as
+`603f28d` ([pull request 99](https://github.com/dwbimstr/context-foundry/pull/99)), whose
+tree equals the branch's. The everyday project owner runs that commit's build (before:
+`4af98f6`). No store or index format changed, so nothing was rebuilt.
+
+- **Build.** Locked, offline debug build from a clean export, SHA-256
+  `6542c8449224d31403bbe10d52ba6b8d3448341dacea84d4cb4318c58109217f`.
+- **Rehearsal on copies, this binary.** After a `ctime`-only change one lookup gave
+  `provider_timeout` and the next had its leads. With one byte changed, the worker stopped
+  and `status` showed `fallback:profile_invalid`.
+- **Install, first attempt.** The closed store's backup matched all 144 entries. All 20
+  before-and-after reads, the initialization, the catalog and the grouped approval reads
+  match byte for byte; source revision stays 750. The installer now repoints the edit hook
+  script too, and puts it back if the install fails.
+- **Live.** The lookup that had failed returns its leads through a chat's own connection,
+  `status` says `ready`, the hook speaks for the same 4 files and is silent elsewhere, and
+  the log holds no stop line.
+
+Not done live: moving the real model file's timestamp. That case is shown on copies only.
+
 ## A touched model file no longer stops decision leads — 2026-12-17
 
 Owner, 2026-12-17: "Yes, build all three"
 ([plan](../openspec/changes/status-tells-when-the-model-stopped/proposal.md)). Built at
-`c49ac4c`; not installed on the everyday owner.
+`c49ac4c`; [installed](#everyday-install-of-the-touched-model-file-fix--2026-12-17) later that day.
 
 **Cause.** The everyday owner lost its decision model because the model file's `ctime` moved
 on December 12 at 11:17:50 with its bytes unchanged. The supervisor read that as a changed

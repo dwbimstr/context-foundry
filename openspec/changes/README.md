@@ -267,7 +267,7 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 
 | Evolution | Owning change | State on 2026-12-17 | Left to do |
 |---|---|---|---|
-| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Built on a branch; not pushed or installed | Push, merge and install, each on the owner's go |
+| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Merged ([pull request 99](https://github.com/dwbimstr/context-foundry/pull/99)) and [running on the everyday owner](../../docs/validation.md#everyday-install-of-the-touched-model-file-fix--2026-12-17) | Nothing |
 
 | # | Choice | Recommended here | Why |
 |---|---|---|---|
