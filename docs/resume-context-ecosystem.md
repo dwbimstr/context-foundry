@@ -29,8 +29,8 @@ first request it cost 0.99, 0.84 and 0.97 times. **The stop check fails**: "chea
 not reachable with this design, and M3 to M5 are not started
 ([receipt](validation.md#one-find-call-beside-plain-tools--2026-12-11)). **The owner
 closed the cost program on 2026-12-11 ("Yes, close it").** M3 to M5 and the repo map in
-the cached prefix will not be built under it. `--tools` and `find` stay on the
-branch `experimental/cheaper-than-plain-tools`, unmerged; `find` has three open faults
+the cached prefix will not be built under it. `--tools` and `find` are kept only on the
+branch `experimental/cheaper-than-plain-tools`; `find` has three open faults
 listed in the receipt and no measured saving, so do not merge it on a cost claim.
 Push, merge, deletion and new tools need the owner's word. **Reopened for one test on
 2026-12-12 (owner, "Yes, test idea 1"): certified answers.** Every `find` card now says
@@ -42,8 +42,8 @@ searches look for things a caller list does not hold. The Foundry arm again cost
 the same as plain tools (1.02 times without the one task a warm-up had cached). M3 to M5
 stay closed
 ([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch, with
-the test's commits, is pushed (owner, 2026-12-12, "Yes, push"); its rebased copy has been
-on `main` since December 16, with `find` off by default. Not installed.
+the test's commits, is pushed (owner, 2026-12-12, "Yes, push"). Both options were on
+`main` for a short time from December 16 and are removed (below). Never installed.
 
 **Rules that check themselves, December 12.** The novelty study's second idea was tested
 on what is installed (owner, "Yes, start it"); no product code changed. Its stop line is
@@ -89,10 +89,11 @@ accepted. On `main` since December 16 ([pull request 97](https://github.com/dwbi
 merge `b4f9e0f`, whose tree equals the branch's). Not installed anywhere
 ([receipt](validation.md#the-edit-hook-built--2026-12-15)).
 
-That merge also put `--tools` and `find` on `main`, off unless a launch flag names them.
-Choice 5 in the [change list](../openspec/changes/README.md) had recommended leaving them
-out, for no measured saving and three open faults in `find`. Keeping or removing them is
-the owner's choice.
+**`--tools` and `find` removed, December 16.** That merge also put both on `main`, against
+the recommendation of choice 5 in the [change list](../openspec/changes/README.md). On the
+owner's "Remove them" they are taken out again; the hook stays. The same change drops a
+stale sentence that a writable server's `task_context` description still carried
+([receipt](validation.md#--tools-and-find-removed--2026-12-16)).
 
 **The edit hook on the million-file task, December 16.** One run, on the owner's "Yes,
 run it once", met the pass line fixed beforehand: the hook named the changed caller with

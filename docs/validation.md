@@ -1,5 +1,42 @@
 # Validation
 
+## `--tools` and `find` removed — 2026-12-16
+
+Owner, 2026-12-16: "Remove them". [Pull request 97](https://github.com/dwbimstr/context-foundry/pull/97)
+put the edit hook on `main` and with it `foundry mcp --tools` and the `find` tool, off by
+default. Choice 5 of the [change list](../openspec/changes/README.md) had recommended
+leaving those two out: they cost 0.99 and 1.05 times plain tools, and `find` has three
+open faults. That recommendation was put to the owner only after the merge.
+
+**What changed.** `d25c341` removes both options and their four tests (source and tests:
+16 files changed, 15 insertions(+), 2664 deletions(-)). `src/mcp.rs`, `src/response.rs`, `src/store.rs`,
+`src/store/doors.rs`, `src/mcp/desktop.rs` and `src/mcp/startup.rs` equal `main` before
+pull request 97 (`6798d7d`). The edit hook and its tests stay. The code of both options
+stays on the branch `experimental/cheaper-than-plain-tools`, and so do builds that
+`scripts/cheaper` can measure; the scripts are unchanged.
+
+**A fault found while removing them.** The `task_context` description of a writable server
+still said that `find_decisions` names the callers of a rule's linked code. That part of
+the reply was taken out in `851c614`, the sentence was not, and it reached `main` with
+pull request 97. The comparison of 2026-12-15 could not see it:
+`scripts/default-surface/compare.py` starts the server with `--memory-read-only`, which
+lists a different, shorter description. So "15 of 15 default replies are the same" held
+for a read-only server and not for the tool list of a writable one. The sentence is gone,
+and the description is `main`'s from before pull request 97.
+
+| Check, against `main`'s build from before pull request 97 | Result |
+|---|---|
+| `scripts/default-surface/compare.py`, unchanged | 15 of 15 replies the same, exit 0 |
+| `initialize` and `tools/list` with no flag, `--no-memory`, `--memory-read-only`, `--experimental-task-context`, and the last two together | The same bytes in all ten |
+| `foundry mcp --help` | No `--tools` |
+| Tests of the hook, the notebook, the command line and the catalog | Pass |
+
+Not compared: writes, the semantic build, and replies of a writable server other than
+those two. Self-review only.
+
+Run record outside Git, in `runs/remove-find-2026-12-16`: `compare/report.json` `63ea4395…3ba9b `,
+`listing.log` `92d8ffb9…042b3 `. New binary `45645eae…d8499 `, base binary `96943201…0e6185`.
+
 ## The edit hook on the million-file task — 2026-12-16
 
 Owner, 2026-12-16: "Yes, run it once". Group 3 of
@@ -116,7 +153,7 @@ settings block.
 | Check | Before | Now |
 |---|---|---|
 | The five tests written first on 2026-12-13 | 5 fail | 5 pass, one after the assertion change below |
-| `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0** |
+| `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0**, for a read-only server ([correction](#--tools-and-find-removed--2026-12-16)) |
 | Local gates | Not run | 7 of 8 exit 0 on 2026-12-15; `pilot-test` passes on its rerun of 2026-12-16 (below) |
 
 **Time added to an edit.** Release build on a copy of the 3,364-source trial store, with
@@ -981,7 +1018,7 @@ tools in the three runs. That is the same cost within what one run per task can 
 It is not a saving, and it is far from the 0.7 target.
 
 **What was built.** `33399b3` adds `find`
-([deployment](deployment.md#a-small-catalog-at-launch)), offered only when `--tools`
+(documented then in `docs/deployment.md`; [removed 2026-12-16](#--tools-and-find-removed--2026-12-16)), offered only when `--tools`
 names it. One call returns a card: the definition of a name in the query with its code,
 a line for each caller and each test, the lines of `CODEOWNERS`, `OWNERS` or
 `triagebot.toml` that name its path, a `gov:` line for a linked notebook rule, and the
@@ -1240,7 +1277,7 @@ cost **0.99 times** as much: $1.0589 against $1.0712. It made 32 model requests 
 one run. M1 removed the Foundry arm's extra cost. It did not make Foundry cheaper.
 
 **What was built.** `05a64da` adds `--tools NAME[,NAME]`
-([deployment](deployment.md#a-small-catalog-at-launch)). Claude Code defers every MCP
+(documented then in `docs/deployment.md`; [removed 2026-12-16](#--tools-and-find-removed--2026-12-16)). Claude Code defers every MCP
 tool's schema by default, however few a server offers, so in M0 each chat spent one model
 request loading Foundry's tools. A tool marked `anthropic/alwaysLoad` is loaded at session
 start instead. `tools/list` for `search,context` is 357 `o200k_base` tokens against 996

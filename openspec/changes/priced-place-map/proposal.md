@@ -13,7 +13,7 @@ Checked on 2026-12-12: nothing in `src/` or `docs/` reads git history for co-cha
 - **Step 1, no product code:** the missing-principle study's experiment on rust-lang/rust, with cache reads priced. From 2,000 past commits, hold out 200. Three arms predict the places a held-out commit touches: bare, map and lexical. The thresholds are the earlier study's and are fixed before the run.
 - **Built only if step 1 passes:** a command writes the map from co-change counts and Foundry's own finished task records, in a fixed order with stable ids and no timestamps; a launch option serves it in the server instructions; it changes only between sessions; a place that does not earn its bytes leaves the map and stays in the store.
 
-Not in this change: a model that predicts places, compression of replies, any tool beyond the two the small catalog already offers.
+Not in this change: a model that predicts places, compression of replies, any new tool.
 
 ## Owner decision or guard
 
@@ -21,7 +21,7 @@ Not in this change: a model that predicts places, compression of replies, any to
 - **Sign the preregistration.** The experiment's arms, thresholds and kill line are in an unsigned Claude Doc. They are the owner's to confirm before a run.
 - **Reading git history.** Foundry indexes working files today. Counting co-change reads `.git`, which is a new input; the owner decides whether a store may hold it.
 - **Task trails.** Only Foundry's own records of finished tasks count. Host session transcripts stay out.
-- **Instruction size.** The small catalog (M1) exists to make the first request small. A 2 KB map adds to every request; the price test has to cover that.
+- **Instruction size.** The small catalog (M1), removed 2026-12-16, existed to make the first request small. A 2 KB map adds to every request; the price test has to cover that.
 
 ## Impact
 

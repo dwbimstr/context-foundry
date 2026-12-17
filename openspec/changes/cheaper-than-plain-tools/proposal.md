@@ -26,7 +26,7 @@ The work is six milestones. Each ends with a report to the owner and waits for t
 
 **Stop check after M2.** If Foundry's total cost is still 1.0 times plain tools or more, the report says that "cheaper" is not reachable with this design, and the work stops.
 
-Outcome, 2026-12-11: the check failed. With `find` the Foundry arm cost 1.05 times plain tools on single-question chats, and the same as plain tools after each chat's first request. The work stopped after M2 ([receipt](../../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)). The owner closed the cost program the same day ("Yes, close it"): M3 to M5 will not be built under this change, and `--tools` and `find` stay unmerged.
+Outcome, 2026-12-11: the check failed. With `find` the Foundry arm cost 1.05 times plain tools on single-question chats, and the same as plain tools after each chat's first request. The work stopped after M2 ([receipt](../../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)). The owner closed the cost program the same day ("Yes, close it"): M3 to M5 will not be built under this change, and `--tools` and `find` stay unmerged. They reached `main` on 2026-12-16 with [pull request 97](https://github.com/dwbimstr/context-foundry/pull/97) and were removed the same day (owner, "Remove them"); the `mcp-server` requirements of this change went with them, and the code stays on the branch `experimental/cheaper-than-plain-tools`.
 
 Reopened for one test, 2026-12-12 (owner: "Yes, test idea 1"): certified answers on `find`, with the pass and stop lines of the novelty study's first week. M3 to M5 stay closed. The test is planned in tasks.md § C. Outcome, 2026-12-12: no planted caller was falsely certified absent, and the searches after a certified reply did not fall (5 before, 6 now), so the pass line is not met ([receipt](../../../docs/validation.md#certified-answers-on-find--2026-12-12)).
 
@@ -48,5 +48,5 @@ A retrieval change inside a milestone still needs the frozen G2 run and its enab
 
 - New: `scripts/cheaper/tasks.json`, `run.py`, `session_run.py` and `check.py`. Results, transcripts and stores stay outside Git under `runs/cheaper-2026-12-11`.
 - New capability `plain-tools-comparison`.
-- M1 modifies `mcp-server`: `foundry mcp --tools NAME[,NAME]` serves a catalog of one or two tools that the host is asked to load up front. The default catalog does not change.
+- M1 modifies `mcp-server`: `foundry mcp --tools NAME[,NAME]` serves a catalog of one or two tools that the host is asked to load up front. The default catalog does not change. Removed 2026-12-16.
 - M2 to M4 will modify `mcp-server` and `cited-retrieval`; those deltas are written when each milestone is planned.
