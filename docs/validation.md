@@ -1,5 +1,49 @@
 # Validation
 
+## Everyday install of the edit hook — 2026-12-17
+
+Owner, 2026-12-17: "Yes, install". The everyday project owner runs the build of `main` at
+`4af98f6` (before: `9502e8a`), and this project's local Claude Code settings run
+[the edit hook](experimental-context.md#name-the-rule-and-its-callers-beside-an-edit)
+before `Edit`, `Write` and `MultiEdit`. No store or index format changed, so nothing was
+rebuilt.
+
+**The owner.** The locked, offline debug build, SHA-256
+`b33c1832138eeef0d34a3c9f5cbbe87ff9607539f8d83ef7509c07fd23d0f6df`. The closed store's
+backup matched all 144 entries. All 20 before-and-after reads, the initialization, the
+catalog and the grouped approval reads match byte for byte; source revision stays 750.
+
+**The first attempt rolled back.** One `find_decisions` reply differed, and the installer
+restored the previous build. The new build's reply was the one recorded on 2026-12-11. The
+old process, running since then, answered that lookup with
+`semantic_fallback: profile_invalid` and no leads, while `status` reported
+`decision_semantic: ready`. After a restart the previous build gave the same 20 replies as
+the new one, so the second attempt ran with every check unchanged. Why the old process lost its
+decision model was not established, and `status` did not show it.
+
+**The hook.** Claude Code runs a small shell script in the project's ignored `.claude`
+folder. It loads the project's token into its own environment, runs
+`foundry --shared-owner edit-hook` and always exits 0. Its one settings block sits beside
+the session-start hook; every earlier setting is unchanged.
+
+| Check | Result |
+|---|---|
+| The settings command, for a `Write` of every tracked file | Speaks for 4: `docs/release.md`, `src/store/lifecycle.rs`, `tests/gateway/host_task.rs`, `tests/install.rs`. Silent with exit 0 for all others |
+| Time for an edit it is silent on | 24.5 ms, median of 20, with the script |
+| Time on linked code, debug build, without the script, on a store copy | 79 to 149 ms, one run for each of three source files |
+| One real chat, Claude Code 2.1.340, with an edit of `store_location_id` that the permission check refuses | The chat's record holds the hook's text; its answer names `restore-location-check` and all four callers. No file changed |
+
+**Limits.** It can speak for 4 files today, because few saved rules have a fresh link to
+code. It is silent in worktrees, where most edits of this project are made. The 8.7 and
+35.1 ms of 2026-12-15 were a release build without the script. Edits that go through were
+not tried here. Whether it changes what an agent does is still one sample. Self-review only.
+
+**For the next install.** The script names the build's folder, so an installer must now
+update the launcher, the session hook and `.claude/foundry-edit-hook.sh`. To remove the
+hook, delete the `PreToolUse` block from `.claude/settings.local.json`. The previous
+launcher, hook, settings and closed stores are kept. Private evidence is in
+`runs/install-4af98f6-2026-12-17/`.
+
 ## `--tools` and `find` removed — 2026-12-16
 
 Owner, 2026-12-16: "Remove them". [Pull request 97](https://github.com/dwbimstr/context-foundry/pull/97)

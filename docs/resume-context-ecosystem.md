@@ -69,7 +69,7 @@ unchanged ([rollout](validation.md#everyday-rollout-of-plain-sentence-search--20
 **Capitalized words and Go receivers, December 11.** Parts 2 and 3 of the same change
 are built and gated (`c236a15`), and have been on `main` since December 12 UTC (merge
 `ff846cd`, [pull request 93](https://github.com/dwbimstr/context-foundry/pull/93)). The
-everyday owner has run the build of `main` at `9502e8a` since December 11, after one
+everyday owner ran the build of `main` at `9502e8a` from December 11 to 17, after one
 `repair-index`, with all 20 comparison reads unchanged
 ([rollout](validation.md#everyday-rollout-of-capitalized-words-and-go-receivers--2026-12-11)).
 In a sentence `search` a capitalized ordinary word is read as a word:
@@ -80,13 +80,21 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**The edit hook installed, December 17.** On the owner's "Yes, install", the everyday owner
+runs `main` at `4af98f6` and this project's Claude Code runs the hook before each edit. It
+speaks for the 4 files that a saved rule is freshly linked to, and a real chat received its
+text. The old process had silently lost its decision model after six days while `status`
+said ready; the cause is open. The next installer must also update
+`.claude/foundry-edit-hook.sh`
+([receipt](validation.md#everyday-install-of-the-edit-hook--2026-12-17)).
+
 **The edit hook, built, December 15.** On the owner's "Yes, build", `foundry edit-hook`
 names the saved rule and its callers beside an edit of the code it links to, and is silent
 otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 replies of a
 read-only server are the same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
 passed on this code, `pilot-test` on a rerun of December 16 once the Xcode licence was
 accepted. On `main` since December 16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97),
-merge `b4f9e0f`, whose tree equals the branch's). Not installed anywhere
+merge `b4f9e0f`, whose tree equals the branch's). Installed December 17 (below)
 ([receipt](validation.md#the-edit-hook-built--2026-12-15)).
 
 **`--tools` and `find` removed, December 16.** That merge also put both on `main`, against
@@ -100,8 +108,7 @@ run it once", met the pass line fixed beforehand: the hook named the changed cal
 the agent's first write, all seven frozen checks pass, and whole input was 393,156
 tokens against 470,675 for the link alone. The agent still did not open that caller
 before its next edits. One sample, with a different server arrangement from the earlier
-runs, so the token drop is not shown to be the hook's doing. Installing the hook is the
-owner's choice
+runs, so the token drop is not shown to be the hook's doing
 ([receipt](validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)).
 
 **The edit hook's unknowns, December 13.** On the owner's "Yes, start", both unknowns of
