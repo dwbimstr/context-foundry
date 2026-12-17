@@ -2283,6 +2283,7 @@ async fn a_policy_chosen_graph_reaches_the_reference_root_holding_the_definition
             }],
             budget: context_foundry::config::BudgetConfig::default(),
             no_memory: false,
+            tools: None,
             memory_read_only: false,
             experimental_task_context: false,
             watch: false,

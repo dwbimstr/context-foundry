@@ -1297,6 +1297,7 @@ async fn shared_http_delivers_primary_derived_context_across_roots_and_stops_cle
             }],
             budget: Default::default(),
             no_memory: false,
+            tools: None,
             memory_read_only: false,
             experimental_task_context: false,
             watch: false,

@@ -166,6 +166,20 @@ its limit and its failure line
 are described under
 [re-deliver the view after compaction](experimental-context.md#re-deliver-the-view-after-compaction).
 
+### Edit hook for Claude Code
+
+With `--experimental-task-context`, `--http-port` and `--token-env`, `connect --host
+claude-code` also prints an `edit_hook` field: a `hooks.PreToolUse` entry with matcher
+`Edit|Write|MultiEdit`. Before such an edit it names the saved rule linked to the code
+being replaced, and that code's callers
+([what it prints](experimental-context.md#name-the-rule-and-its-callers-beside-an-edit)).
+
+Merge it into Claude Code's settings by hand; Foundry never writes host settings. It
+needs the same token variable and `--advertise-owner` server as the session-start hook,
+and prints nothing without them. The command ends in `|| true` on purpose: Claude Code
+reads exit code 2 as a refusal, and an older `foundry` that does not know `edit-hook`
+exits 2. Keep it. To remove the hook, delete the block.
+
 ### Identify the running desktop owner
 
 In the project chat, ask the Foundry `status` tool for its `workspace_id` and
@@ -393,6 +407,66 @@ In the project chat, call `status` and confirm the expected `workspace_id` and
 on an eligible title-blind miss. The client checks their meaning and current
 support. A busy or unavailable worker leaves the ordinary clarification path
 available. [Contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#optional-semantic-recovery-of-a-saved-decision) · [Desktop receipt](validation.md#native-title-blind-decision-recovery-in-chatgpt--2026-11-26).
+
+### A small catalog at launch
+
+`foundry mcp --tools NAME[,NAME]` serves only the one or two tools it names, for
+example `--tools search,context`. Every other tool is absent, and a call to one is
+refused as unknown. The launch exits with status 2, before the store is opened, when
+the list is empty, names more than two tools, names one twice, or names a tool the
+other launch flags do not offer.
+
+Each tool of a small catalog carries `_meta` `anthropic/alwaysLoad: true`. Claude Code
+defers every MCP tool's schema by default and spends one model request loading it
+before the first call; with the mark (Claude Code 2.1.285 or later) it loads the tool
+at session start. The `search,context` catalog is 357 `o200k_base` tokens against 996
+for the default seven tools. The instructions name only the offered tools, and the
+`search` description points at `retrieve` only when `retrieve` is offered. Other
+descriptions are unchanged: `task_context` and `desktop_store` still refer to `status`,
+and `diff_impact` to `index`. The default catalog is unchanged and unmarked.
+`foundry connect` does not write this option
+([measurement](validation.md#a-small-catalog-loaded-up-front--2026-12-11)).
+
+`find` exists only in a small catalog that names it (`--tools find`); the default
+catalog does not list it. One call returns a card for a name, a few words or a path:
+
+```text
+foundry find · r60739 · budget:2048 · callers:1 · tests:0
+def compiler/rustc_pattern_analysis/src/usefulness.rs:1683-1790 fn compute_exhaustiveness_and_usefulness
+(the definition's code, fenced: whole up to 40 lines, else its first 12 and the count of the rest)
+caller compiler/rustc_pattern_analysis/src/usefulness.rs:1846 in fn compute_match_usefulness: let non_exhaustiveness_witnesses = …
+rule triagebot.toml:1128: [mentions."compiler/rustc_pattern_analysis"]
+rule triagebot.toml:1130: cc = ["@Nadrieril"]
+also compiler/rustc_pattern_analysis/src/pat_column.rs:9 struct PatternColumn: /// the depth of patterns, whereas …
+```
+
+- **`def`** is the exact definition of a name in the query. Words that name no
+  definition get no `def`: the best hit for them is a guess and stays an `also` line.
+- **`caller`** and **`test`** lines follow a `def`: one line per code unit that holds
+  the name exactly as written, at its first mention
+  that is not on a comment line, in a string that opens on the same line, or on an
+  import line. A unit in a test path or under a `tests` module is a `test`. They are
+  matched by name, not by a compiler, so a namesake's callers are among them; the
+  header counts all that were found.
+- **`use`** lines replace `caller` lines when the query is one identifier that no
+  definition carries as written, such as a constant declared inside a macro.
+- **`rule`** lines are the lines of `CODEOWNERS` (root, `.github/`, `docs/`) and
+  `triagebot.toml` that name the definition's path or an ancestor directory literally,
+  most specific first, then the nearest ancestor `OWNERS` file's lines. A table header
+  brings its first entries, and an entry its table header. Glob patterns are not
+  evaluated. A query that is an indexed path returns that path's rules.
+- **`gov:`** lines follow when the server runs with `--experimental-task-context` and a
+  notebook rule is linked to the delivered code, as on `retrieve`.
+- **`also`** lines are the other search hits, one per file.
+
+The card is read in one transaction from the indexed snapshot the header names. `find`
+serves an owner with one root. The comment, string and import checks read one line at
+a time, so a block comment's inner lines and a multi-line string are not recognized. A
+query of several words gets the definition of whichever word names one. The server runs
+one engine operation at a time, so a second `find` sent in the same request is refused
+as `busy`. On ten questions about a 60,739-source repository, a chat with `find` cost
+the same as a chat with the host's own tools, not less
+([measurement](validation.md#one-find-call-beside-plain-tools--2026-12-11)).
 
 ### Memory options at launch
 

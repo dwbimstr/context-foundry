@@ -1,0 +1,224 @@
+{
+ "about": "The 18 current rules of the everyday store (read from a closed backup copy, 2026-12-12). Rule text stays outside Git; text_sha256 is the SHA-256 of its UTF-8 bytes. A link runs from the first byte of `start` to the last byte of `end` (end null = end of file). Fixed before the run; do not edit to make a run pass.",
+ "rules": [
+  {
+   "task": "desktop-check-cleanup-112bee0",
+   "id": "archive-approval-per-revision",
+   "links": [
+    {
+     "path": "src/memory/archive.rs",
+     "start": "// The caller adds the returned original",
+     "end": "    Ok(snapshot)\n}\n"
+    }
+   ],
+   "check": {
+    "kind": "test",
+    "bin": "memory",
+    "name": "archives_require_the_reviewers_approval_of_the_live_revision"
+   },
+   "question": "Can a copy be archived without the reviewer approving this exact revision?",
+   "text_sha256": "407c981b7f42bf34225a59fdab3ab2d57bcef26b4d48d19318c41817e4b50f27"
+  },
+  {
+   "task": "desktop-check-handoff-112bee0",
+   "id": "handoff-approved-revision",
+   "links": [
+    {
+     "path": "src/memory/archive.rs",
+     "start": "fn status(record: &MemoryRecord",
+     "end": "        tx.commit()?;\n        Ok(report)\n    }\n}\n"
+    }
+   ],
+   "check": {
+    "kind": "test",
+    "bin": "memory",
+    "name": "archives_require_the_reviewers_approval_of_the_live_revision"
+   },
+   "question": "After a reviewer edits the copy, which revision may be archived?",
+   "text_sha256": "80a1df717bb11b8b2677676b300ca492e688b9167567363ac1face68dc920bb7"
+  },
+  {
+   "task": "resume-receipt-reader-20261208",
+   "id": "keep-signed-history",
+   "links": [
+    {
+     "path": "src/memory/archive.rs",
+     "start": "fn approval_for(",
+     "end": "    Ok(Some(approval))\n}\n"
+    }
+   ],
+   "check": {
+    "kind": "pattern",
+    "path": "src/memory/archive.rs",
+    "pattern": "approval\\.revision > record\\.revision\\s+\\|\\| approval\\.revision == 0"
+   },
+   "question": "Does the receipt reader accept a signed row for a future or zero revision?",
+   "text_sha256": "21debc35c892044c72403917a869e99ecdd8ef51b7e544138be9b482c9e3f059"
+  },
+  {
+   "task": "correcting-a-copied-decision",
+   "id": "preserve-edited-copy-on-task-forget",
+   "links": [
+    {
+     "path": "src/task_context.rs",
+     "start": "            if matches!(request.command, Command::Forget { .. }) {",
+     "end": "                        removed.push(memory_id.clone());\n                    }\n                }\n"
+    }
+   ],
+   "check": {
+    "kind": "test",
+    "bin": "task_context",
+    "name": "cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit"
+   },
+   "question": "If I delete the original task, what happens to a copy someone edited independently?",
+   "text_sha256": "ce5feac26d988c5a403e84ea85a4a87b6a2d12ab6bf803ae0201f0db459ca178"
+  },
+  {
+   "task": "retained-copy-readback",
+   "id": "reopen-surviving-copy",
+   "links": [
+    {
+     "path": "src/task_context.rs",
+     "start": "                table.remove(request.task_id.as_str())?;\n                result = json!({\"task_id\":request.task_id,\"revision\":revision,\"outcome\":\"deleted\"",
+     "end": "\"retained_memory_revisions\":retained});\n"
+    }
+   ],
+   "check": {
+    "kind": "test",
+    "bin": "task_context",
+    "name": "deleted_promotions_keep_their_lineage_and_cannot_be_reassigned"
+   },
+   "question": "How do I reopen the copy that was kept after the original was deleted?",
+   "text_sha256": "353eb5d3601d5d2afb50397c131dd4d8c2a2736a1cd1c53b468a50cb0fb1f197"
+  },
+  {
+   "task": "restore-location-handoff",
+   "id": "restore-location-check",
+   "links": [
+    {
+     "path": "src/store/lifecycle.rs",
+     "start": "    pub(crate) fn store_location_id(&self) -> String {",
+     "end": "as_encoded_bytes())\n    }\n"
+    }
+   ],
+   "check": {
+    "kind": "test",
+    "bin": "task_context",
+    "name": "store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade"
+   },
+   "question": "What should I compare before resuming from a restored directory?",
+   "text_sha256": "83875378b68ae0c47f24f57ddc4a08ce308f2e4a5449426f31d96a8486c29b7f"
+  },
+  {
+   "task": "restore-location-handoff",
+   "id": "explicit-desktop-restore-switch",
+   "links": [
+    {
+     "path": "src/mcp/desktop.rs",
+     "start": "        let restored = target_location_id == self.proof.store_location_id;",
+     "end": "            Err(e) => foundry_error_result(&e),\n        }\n    }\n"
+    }
+   ],
+   "check": {
+    "kind": "test",
+    "bin": "mcp",
+    "name": "desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection"
+   },
+   "question": "Can I switch the desktop to a verified restored copy and back?",
+   "text_sha256": "43d53c1f262386c5f4d57cf8cf3e07c8b560ccac90a40454d4a52d539efe75b9"
+  },
+  {
+   "task": "core-cli-mcp-distribution",
+   "id": "unadvertised-gateway",
+   "links": [
+    {
+     "path": "tests/install.rs",
+     "start": "/// Package the executables in `bin_dir`",
+     "end": "label.unwrap_or(VERSION)\n    ))\n}\n"
+    },
+    {
+     "path": "scripts/package.sh",
+     "start": "#!/bin/sh",
+     "end": null
+    }
+   ],
+   "check": {
+    "kind": "pattern_absent",
+    "path": "scripts/package.sh",
+    "pattern": "(?i)gateway"
+   },
+   "question": "Does a missing gateway proof block packaging the core CLI and MCP distribution?",
+   "text_sha256": "397fdc41d7605c7cbc408440eeddb1d4884b34f8e2e4bdc040d50187813cc56a"
+  },
+  {
+   "task": "audio-tour-policy-6e75da0e",
+   "id": "caption-minimum-bilingual",
+   "text_sha256": "a3768c2ff4c62943b50352afe346f139a8090f65cac0e364c41640c43206e7d5",
+   "check": null,
+   "no_check_reason": "a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs"
+  },
+  {
+   "task": "caption-search-6e75da0e",
+   "id": "search-index",
+   "text_sha256": "a0117a30d5368a3fefe970d79a4f1644c9faee299c0c0a6ba6a73e256eb8197d",
+   "check": null,
+   "no_check_reason": "a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs"
+  },
+  {
+   "task": "desktop-check-dispatch-manifest",
+   "id": "sealed-dispatch-manifest",
+   "text_sha256": "71c0322b95c43db61d9cc24b0a8dd4c9dce04d3fa309a2a361f0753ddfcbae05",
+   "check": null,
+   "no_check_reason": "a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs"
+  },
+  {
+   "task": "gallery-release-6e75da0e",
+   "id": "release-check-bilingual",
+   "text_sha256": "db85429f2767220e8353827f3e9c9ad18cfcfeffbdc81f6bf9f9a178aafb677f",
+   "check": null,
+   "no_check_reason": "a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs"
+  },
+  {
+   "task": "core-cli-mcp-distribution",
+   "id": "stable-core-shipping",
+   "text_sha256": "35460dc51e7525de8959d41a88a81d4135acfb6a7dffb48f5ae101c99694786d",
+   "check": null,
+   "no_check_reason": "a release hold that depends on the state of open spec tasks; no code enforces it, and a pattern over docs/release.md would test wording, not behavior"
+  },
+  {
+   "task": "meter-only-gateway-release",
+   "id": "separate-gateway-proof",
+   "text_sha256": "9af30eea9db28f11bb04dcced0c619aec3541d39918e74327f39e6d181ae89c0",
+   "check": null,
+   "no_check_reason": "asks for a live proof on a real host and provider; its saved link points at a test helper, and no pattern or offline test name can show a live proof happened"
+  },
+  {
+   "task": "meter-only-gateway-release",
+   "id": "live-proof-deferred",
+   "text_sha256": "5a94d22e7ac1880ec7f14225b1cf5cdd20d343ae9a54b525442cf2782705389b",
+   "check": null,
+   "no_check_reason": "a scheduling decision; nothing in code to test"
+  },
+  {
+   "task": "natural-receipt-reader-20261208",
+   "id": "preserve-receipt-and-explain-ahead",
+   "text_sha256": "98764490fb00cc334d4a2bc632cc6fb32dd8527a808d4cb84dd0ebd81ec90dad",
+   "check": null,
+   "no_check_reason": "requires a message that exists nowhere in src/ or tests/: the reader it governs lived in a disposable copy, so any check fails on the unchanged checkout"
+  },
+  {
+   "task": "release-scope-nov06",
+   "id": "separate-release",
+   "text_sha256": "6a0d279e4a12e28090bfca69d0aee710b339bf16fbab96ab32330a39f9b9dfe8",
+   "check": null,
+   "no_check_reason": "a release decision; nothing in code to test"
+  },
+  {
+   "task": "t006-pilot-design",
+   "id": "bundled-design",
+   "text_sha256": "754e30920f49288ca8e219c354d663be11c5107d821a23f7bc8702504c0e11be",
+   "check": null,
+   "no_check_reason": "a pilot design decision and next goal; nothing in code to test"
+  }
+ ]
+}

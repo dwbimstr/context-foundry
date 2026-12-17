@@ -1167,3 +1167,52 @@ fn session_hook_reports_an_unreadable_view_as_unverified() {
     assert!(text.contains("store_busy") && !text.starts_with('{'));
     drop(owner);
 }
+
+/// callers-arrive-at-the-edit "The edit hook is silent when no fresh link
+/// covers the edit": any other tool or event, unreadable input, an edit of a
+/// file with no linked code and a store that does not exist each print
+/// nothing and exit 0.
+#[test]
+fn edit_hook_is_silent_and_exits_zero_without_a_governed_edit() {
+    let (_fixture, store, _wid) = hook_store();
+    let missing = store.with_file_name("no-such-store");
+    let file = store.with_file_name("workspace").join("main.rs");
+    let edit = |event: &str, tool: &str| {
+        serde_json::json!({"session_id":"s-1","cwd":"/nonexistent","hook_event_name":event,
+            "tool_name":tool,"tool_input":{"file_path":file,"old_string":"3","new_string":"4",
+            "replace_all":false}})
+        .to_string()
+    };
+    let large = format!(
+        r#"{{"hook_event_name":"PreToolUse","tool_name":"Edit","padding":"{}"}}"#,
+        "x".repeat(70_000)
+    );
+    for event in [
+        edit("PreToolUse", "Edit"),
+        edit("PreToolUse", "Bash"),
+        edit("PostToolUse", "Edit"),
+        r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}"#
+            .into(),
+        r#"{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"old_string":"3"}}"#
+            .into(),
+        r#"{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":7}}"#
+            .into(),
+        r#"{"hook_event_name":"SessionStart","source":"compact"}"#.into(),
+        large,
+        "not json".into(),
+        String::new(),
+    ] {
+        for store in [&store, &missing] {
+            let out = piped(store, &["edit-hook"], &event);
+            let shown: String = event.chars().take(90).collect();
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{shown}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(out.stdout.is_empty(), "{shown}");
+        }
+    }
+    assert!(!missing.exists());
+}

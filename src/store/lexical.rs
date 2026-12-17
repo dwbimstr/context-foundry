@@ -492,6 +492,19 @@ impl Engine {
         names: &[String],
         control: &crate::Control,
     ) -> FResult<(Vec<SourceHandle>, bool)> {
+        self.call_sources(names, None, None, control)
+    }
+
+    /// [`Self::task_call_sources`] inside `dir`'s subtree when one is given,
+    /// leaving out `except`'s subtree: a caller that widens its search one
+    /// directory at a time does not get the nearer sources again.
+    pub(crate) fn call_sources(
+        &self,
+        names: &[String],
+        dir: Option<&str>,
+        except: Option<&str>,
+        control: &crate::Control,
+    ) -> FResult<(Vec<SourceHandle>, bool)> {
         control.check()?;
         if names.is_empty() {
             return Ok((Vec::new(), false));
@@ -509,8 +522,20 @@ impl Engine {
                 )) as Box<dyn Query>
             })
             .collect();
+        let in_dir = |dir: &str| {
+            Box::new(TermQuery::new(
+                Term::from_field_text(fields.dir, dir),
+                IndexRecordOption::Basic,
+            )) as Box<dyn Query>
+        };
+        let mut scoped = vec![(
+            Occur::Must,
+            Box::new(BooleanQuery::union(clauses)) as Box<dyn Query>,
+        )];
+        scoped.extend(dir.map(|dir| (Occur::Must, in_dir(dir))));
+        scoped.extend(except.map(|dir| (Occur::MustNot, in_dir(dir))));
         let window = searcher.search(
-            &BooleanQuery::union(clauses),
+            &BooleanQuery::new(scoped),
             &TopDocs::with_limit(9).order_by_u64_field("key_hash", tantivy::Order::Asc),
         )?;
         control.check()?;

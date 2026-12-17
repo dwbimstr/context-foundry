@@ -6618,6 +6618,87 @@ fn identical_clarify_proposal_retry_returns_existing() {
     );
 }
 
+/// Cheaper-than-plain-tools M2: a `find` card carries the notebook rule
+/// linked to the code it delivers, as a source read does.
+#[tokio::test]
+async fn a_find_card_carries_the_rule_linked_to_its_definition() {
+    use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
+    let e = env();
+    let original = "fn archive_guard() -> bool { true }\nfn submit() -> bool { archive_guard() }\n";
+    std::fs::write(e.root.join("archive.rs"), original).unwrap();
+    assert!(
+        Command::new(BIN)
+            .arg("--store")
+            .arg(&e.store)
+            .arg("index")
+            .arg(&e.root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let link = context_foundry::SourceHandle {
+        workspace_id: e.wid.clone(),
+        path: "archive.rs".into(),
+        sha256: engine.source("archive.rs").unwrap().unwrap().hash,
+        start: 0,
+        end: original.find('\n').unwrap() as u64,
+    };
+    let mut decision = add("retain", "decision", "Keep the signed receipt for review.");
+    decision["entry"]["source_links"] = json!([link.to_v2()]);
+    let revision = create(&engine);
+    apply(&engine, revision, json!([decision])).unwrap();
+    drop(engine);
+    for notebooks in [true, false] {
+        let mut process = tokio::process::Command::new(BIN);
+        process
+            .arg("--store")
+            .arg(&e.store)
+            .arg("mcp")
+            .arg("--root")
+            .arg(&e.root)
+            .args(["--tools", "find"]);
+        if notebooks {
+            process.arg("--experimental-task-context");
+        }
+        let client = ().serve(TokioChildProcess::new(process).unwrap()).await.unwrap();
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new("find").with_arguments(
+                    json!({"query":"archive_guard"})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let text = &result.content[0].as_text().unwrap().text;
+        assert!(
+            text.contains("\ndef archive.rs:1-1 fn archive_guard\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\ncaller archive.rs:2 in fn submit: "),
+            "{text}"
+        );
+        assert_eq!(text.contains("\ngov: "), notebooks, "{text}");
+        if notebooks {
+            let row: Value = serde_json::from_str(
+                text.lines()
+                    .find_map(|line| line.strip_prefix("gov: "))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(row["entry_id"], "retain");
+            assert_eq!(row["source_link"], link.to_v2());
+            assert_eq!(row["status"], "current");
+        }
+        client.cancel().await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn source_reads_discover_only_current_linked_rules_and_flag_drift() {
     use rmcp::{ServiceExt, model::CallToolRequestParams, transport::TokioChildProcess};
@@ -9188,6 +9269,7 @@ fn writes(command: &task_context::Command) -> bool {
         C::List { .. }
         | C::ReviewBrief { .. }
         | C::FindDecisions { .. }
+        | C::EditAdvice { .. }
         | C::ProposalImpact {}
         | C::ChangeBrief { .. }
         | C::SourceReview { .. }
@@ -10710,6 +10792,22 @@ async fn a_decision_card_is_taken_only_on_the_command_line() {
     let offered = tools.iter().find(|t| t.name == "task_context").unwrap();
     let listing = serde_json::to_string(offered).unwrap();
     assert!(listing.contains("\"recheck_card\"") && !listing.contains("decision_card"));
+    // Nor the edit hook's read, which a chat that guesses its name is refused.
+    assert!(!listing.contains("edit_advice"));
+    let guessed = json!({"workspace_id":e.wid,"command":{"op":"edit_advice","path":"guard.rs"}});
+    let refused = client
+        .call_tool(
+            CallToolRequestParams::new("task_context")
+                .with_arguments(guessed.as_object().unwrap().clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused.is_error, Some(true));
+    let text = &refused.content[0].as_text().unwrap().text;
+    assert!(
+        text.contains("unsupported_mode") && text.contains("edit-hook") && !text.contains(sealed),
+        "{text}"
+    );
     client.cancel().await.unwrap();
 
     // A shared server that holds the store.
@@ -11815,4 +11913,290 @@ fn outcome_records_refuse_what_they_cannot_attribute() {
     let output = shared.wait_with_output().unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("read operations only"));
+}
+const POSITION_GO: &str = "package token\n\n// Before reports whether p is before u.\nfunc (p Pos) Before(u Pos) bool {\n\treturn u.Line > p.Line\n}\n\n// After reports whether p is after u.\nfunc (p Pos) After(u Pos) bool {\n\treturn u.Line < p.Line\n}\n";
+const ORDER_RULE: &str = "Formatting compares positioned locations by line, then column.";
+
+/// Go sources and two rules: `order`
+/// is linked to `Before` and to `After`, and `signing` has no link.
+fn order_rule_engine(e: &Env) -> Engine {
+    let mut engine = Engine::open_existing(&e.store).unwrap();
+    let near = "package printer\n\nfunc Less(a, b Pos) bool {\n\treturn a.Before(b)\n}\n\nfunc Window(c, next Pos) bool {\n\treturn c.Before(next)\n}\n";
+    let many: String = std::iter::once("package printer\n".to_owned())
+        .chain(
+            (1..=5).map(|i| format!("\nfunc Late{i}(a, b Pos) bool {{\n\treturn a.After(b)\n}}\n")),
+        )
+        .collect();
+    let far = "package clock\n\nfunc Earlier(a, b Time) bool {\n\treturn a.Before(b)\n}\n";
+    for (path, body) in [
+        ("hcl/token/position.go", POSITION_GO),
+        ("hcl/printer/nodes.go", near),
+        ("hcl/printer/many.go", many.as_str()),
+        ("vendor/clock/clock.go", far),
+    ] {
+        engine.replace_source(path, body).unwrap();
+    }
+    engine.refresh(&Control::unbounded()).unwrap();
+    let link = |head: &str| {
+        let start = POSITION_GO.find(head).unwrap();
+        let end = start + POSITION_GO[start..].find("\n}\n").unwrap() + 2;
+        format!(
+            "hcl/token/position.go#{start}-{end}@{}.{}",
+            &context_foundry::digest(POSITION_GO.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    let mut linked = add("order", "decision", ORDER_RULE);
+    linked["entry"]["source_links"] =
+        json!([link("func (p Pos) Before"), link("func (p Pos) After")]);
+    let unlinked = add(
+        "signing",
+        "decision",
+        "Signed receipts keep the original signer and provenance.",
+    );
+    let r = create(&engine);
+    apply(&engine, r, json!([linked, unlinked])).unwrap();
+    engine
+}
+
+/// callers-arrive-at-the-edit "A lookup reply does not carry linked code":
+/// a found rule lists its `source_links` as on `main` and has no `code`
+/// field, whether or not it is linked.
+#[test]
+fn a_lookup_reply_does_not_carry_linked_code() {
+    let e = env();
+    let engine = order_rule_engine(&e);
+    for (text, id, links) in [
+        (
+            "How does formatting compare positioned locations, by line then column?",
+            "order",
+            2,
+        ),
+        (
+            "Do signed receipts keep the original signer and provenance?",
+            "signing",
+            0,
+        ),
+    ] {
+        let found = engine
+            .task_context(
+                &task_context::parse(
+                    json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":text}}),
+                )
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap();
+        let candidate = &found["candidates"][0];
+        assert_eq!(candidate["entry_id"], id, "{found}");
+        assert_eq!(
+            candidate["source_links"].as_array().unwrap().len(),
+            links,
+            "{candidate}"
+        );
+        assert!(candidate.get("code").is_none(), "{candidate}");
+    }
+}
+
+/// callers-arrive-at-the-edit "An edit hook names the rule and the callers of
+/// linked code being edited", at the engine: the read the hook makes. Positions are those of the admitted snapshot; no file on disk
+/// is read.
+#[test]
+fn an_edit_inside_linked_code_names_the_rule_and_its_callers() {
+    let e = env();
+    let engine = order_rule_engine(&e);
+    let advise = |engine: &Engine, path: &str, old: Option<&[&str]>| -> Value {
+        let mut command = json!({"op":"edit_advice","path":path});
+        if let Some(old) = old {
+            command["old_texts"] = json!(old);
+        }
+        let request = task_context::parse(json!({"workspace_id":e.wid,"command":command}))
+            .expect("edit_advice is a notebook read");
+        engine
+            .task_context(&request, &Control::unbounded())
+            .unwrap()
+    };
+    const PATH: &str = "hcl/token/position.go";
+    const IN_BEFORE: &str = "\treturn u.Line > p.Line\n";
+    const IN_AFTER: &str = "\treturn u.Line < p.Line\n";
+
+    // Old text inside `Before`: the rule, and that definition's callers only.
+    let advice = advise(&engine, PATH, Some(&[IN_BEFORE]));
+    let rules = advice["rules"].as_array().expect("a list of rules");
+    assert_eq!(rules.len(), 1, "{advice}");
+    let rule = &rules[0];
+    assert_eq!(rule["task_id"], "investigation");
+    assert_eq!(rule["entry_id"], "order");
+    assert_eq!(rule["author"], "sandbox operator");
+    assert_eq!(rule["text"], ORDER_RULE);
+    let code = rule["code"]
+        .as_array()
+        .expect("the linked code being edited");
+    assert_eq!(code.len(), 1, "{rule}");
+    let before = &code[0];
+    assert_eq!(before["link"], 0);
+    assert!(
+        before["definitions"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("Before"),
+        "{before}"
+    );
+    let callers = before["callers"].as_array().unwrap();
+    let names: Vec<_> = callers
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Less", "Window", "Earlier"], "{before}");
+    assert_eq!(callers[0]["line"], 3);
+    assert_eq!(callers[1]["line"], 7);
+    assert_eq!(before["callers_omitted"], 0);
+    assert_eq!(before["within"], ".");
+    for caller in callers {
+        assert_eq!(caller["basis"], "syntax_candidate");
+        let read = engine
+            .retrieve(caller["handle"].as_str().unwrap(), None, 1024)
+            .unwrap();
+        assert!(
+            String::from_utf8(read.span).unwrap().contains(".Before("),
+            "{caller}"
+        );
+    }
+
+    // Old text inside `After`: four callers at most, the rest counted.
+    let advice = advise(&engine, PATH, Some(&[IN_AFTER]));
+    let code = advice["rules"][0]["code"].as_array().unwrap();
+    assert_eq!(code.len(), 1, "{advice}");
+    let after = &code[0];
+    assert_eq!(after["link"], 1);
+    assert_eq!(after["callers"].as_array().unwrap().len(), 4, "{after}");
+    assert_eq!(after["callers_omitted"], 1);
+    assert_eq!(after["within"], "hcl");
+
+    // Several old texts, as a multi-edit sends, and a whole-file write, each
+    // name both definitions under the one rule.
+    for old in [Some(&["package token\n", IN_BEFORE, IN_AFTER][..]), None] {
+        let advice = advise(&engine, PATH, old);
+        let rules = advice["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 1, "{advice}");
+        assert_eq!(rules[0]["code"].as_array().unwrap().len(), 2, "{advice}");
+    }
+
+    // Nothing for an edit outside the linked definitions, a file with no
+    // linked code, old text the admitted file does not hold, or an unknown file.
+    for (path, old) in [
+        (PATH, "package token\n"),
+        (PATH, "// Before reports whether p is before u.\n"),
+        ("hcl/printer/nodes.go", "\treturn a.Before(b)\n"),
+        (PATH, "\treturn u.Column > p.Column\n"),
+        ("hcl/token/absent.go", IN_BEFORE),
+    ] {
+        let advice = advise(&engine, path, Some(&[old]));
+        assert_eq!(advice["rules"], json!([]), "{path} {old:?}");
+    }
+
+    // A reader that opens the store directly has no search index: the rule is
+    // still named, and its row says the callers were not looked up.
+    drop(engine);
+    let mut child = Command::new(BIN)
+        .args(["--store", e.store.to_str().unwrap(), "task-context"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = json!({"workspace_id":e.wid,"command":{"op":"edit_advice","path":PATH,
+        "old_texts":[IN_BEFORE]}});
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let found: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let row = &found["rules"][0]["code"][0];
+    assert!(row["definitions"][0].as_str().unwrap().ends_with("Before"));
+    assert_eq!(row["callers"], json!([]), "{found}");
+    assert_eq!(row["callers_unavailable"], "search_index");
+    let mut engine = Engine::open_existing(&e.store).unwrap();
+
+    // Once the linked file's bytes change, the link is not fresh and the rule
+    // is no longer quoted for an edit there.
+    let changed = POSITION_GO.replace("u.Line > p.Line", "u.Line >= p.Line");
+    engine.replace_source(PATH, &changed).unwrap();
+    engine.refresh(&Control::unbounded()).unwrap();
+    for old in [
+        Some(&["\treturn u.Line >= p.Line\n"][..]),
+        Some(&[IN_AFTER][..]),
+        None,
+    ] {
+        assert_eq!(advise(&engine, PATH, old)["rules"], json!([]), "{old:?}");
+    }
+}
+
+/// An edit is matched to the definition that is linked, not to the container
+/// around it, and a link to a whole container covers what is inside it.
+#[test]
+fn an_edit_beside_a_linked_method_is_not_governed_by_its_rule() {
+    let e = env();
+    let mut engine = Engine::open_existing(&e.store).unwrap();
+    let body = "class Shelf:\n    LIMIT = 7\n\n    def put(self, item):\n        return self.check(item)\n\n    def take(self, item):\n        return self.drop(item)\n";
+    engine.replace_source("shelf.py", body).unwrap();
+    engine.refresh(&Control::unbounded()).unwrap();
+    let link = |from: &str, to: &str| {
+        format!(
+            "shelf.py#{}-{}@{}.{}",
+            body.find(from).unwrap(),
+            body.find(to).unwrap() + to.len(),
+            &context_foundry::digest(body.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    let mut method = add("method", "decision", "Putting checks the item first.");
+    method["entry"]["source_links"] = json!([link("def put", "self.check(item)")]);
+    let mut class = add("class", "constraint", "A shelf holds seven items.");
+    class["entry"]["source_links"] = json!([link("class Shelf", "self.drop(item)")]);
+    let r = create(&engine);
+    apply(&engine, r, json!([method, class])).unwrap();
+    let governed = |old: &str| -> Vec<(String, String)> {
+        let advice = engine
+            .task_context(
+                &task_context::parse(json!({"workspace_id":e.wid,
+                    "command":{"op":"edit_advice","path":"shelf.py","old_texts":[old]}}))
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap();
+        advice["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| {
+                let definitions = rule["code"][0]["definitions"].as_array().unwrap();
+                assert_eq!(definitions.len(), 1, "{rule}");
+                (
+                    rule["entry_id"].as_str().unwrap().to_owned(),
+                    definitions[0].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let named =
+        |old: &str| -> Vec<String> { governed(old).into_iter().map(|(id, _)| id).collect() };
+    assert_eq!(named("return self.check(item)"), ["method", "class"]);
+    assert!(
+        governed("return self.check(item)")
+            .iter()
+            .all(|(_, d)| d.ends_with("put"))
+    );
+    assert_eq!(named("return self.drop(item)"), ["class"]);
+    assert!(governed("return self.drop(item)")[0].1.ends_with("take"));
+    assert_eq!(named("LIMIT = 7"), ["class"]);
+    assert!(governed("LIMIT = 7")[0].1.ends_with("Shelf"));
 }

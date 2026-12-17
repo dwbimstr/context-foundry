@@ -30,7 +30,9 @@ An eleventh change, [render-dependency-status](render-dependency-status/proposal
 
 A twelfth change, [install-rule-continuity-batch](install-rule-continuity-batch/proposal.md), was added on 2026-12-06. It is not ranked: it comes last, because it installs what the batch's changes build.
 
-Two more were added on 2026-12-09 after the million-file run: [find-described-code](find-described-code/proposal.md) and [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md). Neither is ranked or built; the [section below](#milestone-2026-12-09-find-it-in-a-million-file-checkout) places them.
+Two more were added on 2026-12-09 after the million-file run: [find-described-code](find-described-code/proposal.md) and [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md). The second was built on 2026-12-12; the [section below](#milestone-2026-12-09-find-it-in-a-million-file-checkout) places them.
+
+Three more exist on the branch `experimental/cheaper-than-plain-tools` only: [cheaper-than-plain-tools](cheaper-than-plain-tools/proposal.md) (2026-12-11; measured to its stop check, then closed), [rules-check-themselves](rules-check-themselves/proposal.md) (2026-12-12; its test ran and met its stop line, then closed by the owner, nothing built) and [priced-place-map](priced-place-map/proposal.md) (2026-12-12; proposed, not built, waiting for the owner's go). The [section below](#milestone-2026-12-12-the-endpoint-study-and-the-novelty-study) places them.
 
 Why this order:
 - 1 to 3 need no store format change and no owner choice that blocks building. They
@@ -158,14 +160,108 @@ Every evolution in the report, and each one the test added, has a place here:
 |---|---|---|
 | The watcher refreshes an edited file the walk already visited, one source step in eight | [spec 001](../../specs/001-source-state-recovery/spec.md), edited in place on `codex/million-file-workflow` | Built on that local branch (`f5bd16c`, not on the remote, no pull request). Its three changed tests pass. A second file edited at the same moment waits for its own turn; the run's record shows the maintenance note still at its old revision when the watcher was stopped. |
 | Read-only guidance tells the agent to re-read changed code and callers before resuming an edit | The `guard-durable-memory-content` delta on the same branch | Built there. In the matched pair the agent still saw the changed caller after its first write. |
-| Once the rule is found, go straight to the guard and its callers before the first write, for fewer whole-task tokens | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Proposed. Step 1 is a rerun with the decision linked to its code and needs no product code. |
+| Once the rule is found, go straight to the guard and its callers before the first write, for fewer whole-task tokens | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | Step 1 ran on 2026-12-12 ([receipt](../../docs/validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)): the link was used, whole input fell from 746,061 to 470,675 tokens in one run, and the changed caller was still read only after the first write. Group 2 was built the same day ([receipt](../../docs/validation.md#callers-on-a-found-rule--2026-12-12)): the reply names the callers, and in one rerun the agent still read the changed caller only after its first write, 6 of 7 checks passed and whole input was 532,194. |
 | A function described in words is found as reliably as one asked for by name | [find-described-code](find-described-code/proposal.md) | Proposed. It changes a saved ranking requirement, so it waits for the owner's choice; part 2 needs the frozen G2 run. |
 | The whole 1,136,313-file checkout indexed and searched | No change | Unverified. The unfiltered index stopped at 405,630 sources and 9.5 GB when 20 GB of disk was left. At the two measured sizes per source (23 KB and 32 KB) the whole checkout needs about 27 to 36 GB for the store alone. |
 
 Order: decision-lookup-leads-to-code step 1 first, because it costs one rerun and tells
-whether a saved link alone fixes the task that prompted this. find-described-code part 1
+whether a saved link alone fixes the task that prompted this (run on 2026-12-12: it does
+not; the caller was still missed). find-described-code part 1
 next: it is the largest measured gap and touches `search` only. Parts 2 and 3 and the
 caller list follow their gates.
+
+## Milestone, 2026-12-12: the endpoint study and the novelty study
+
+The owner pasted two documents on 2026-12-12: the endpoint study ("where it stands and
+where to stop", 2026-12-11, read from `main` at `9caf988`) and the full record of the
+novelty study ("three ideas that would make it new", 2026-12-11). Both were written
+before the cost program was measured and closed. Every evolution in them has a place
+below. Nothing in this section is a go: the novelty study's own rule is that none of its
+ideas starts, no place-map test runs and nothing on its cut list is removed until the
+owner says so.
+
+### The endpoint study
+
+| Evolution | Owning change | State on 2026-12-12 | Left to do |
+|---|---|---|---|
+| M0: freeze the benchmark and measure the cost ratio on a store of 50,000 or more files | [cheaper-than-plain-tools](cheaper-than-plain-tools/tasks.md) M0 | Measured 2026-12-11 on rust-lang/rust (60,739 sources), ten tasks, one run each: 1.20 times plain tools ([receipt](../../docs/validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)). The study asked for 6 tasks on the 52,407-source store | Nothing |
+| M0: a per-request cost ledger | The same change | Not built. The runner records tokens and cost per chat, and the receipts price a chat's first request apart | Unplanned |
+| M1: one or two tools, a small catalog that stays byte-stable | The same change, M1 | Built on the branch as `--tools`; 0.99 times ([receipt](../../docs/validation.md#a-small-catalog-loaded-up-front--2026-12-11)). Not merged | Owner choice 5 |
+| M2: one call returns the code, its callers, its tests and its rule; unsure results come back as a short list | The same change, M2 | Built on the branch as `find`; 1.05 times on single-question chats ([receipt](../../docs/validation.md#one-find-call-beside-plain-tools--2026-12-11)). Not merged | Owner choice 5 |
+| M2: rules carry links to their code | [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) | 7 of 7 tasks done on 2026-12-12. A found rule names its callers or says `unlinked`. The one rerun did not improve: caller read after the first write, 6 of 7 checks, 532,194 tokens against 470,675 | Keep or revert is the owner's call; not merged |
+| M2: plain-sentence search parts 2 and 3 | [find-described-code](find-described-code/proposal.md) | Merged ([receipt](../../docs/validation.md#capitalized-words-and-go-receivers--2026-12-11)) and running on the everyday owner | Nothing |
+| The stop-or-continue point after M2 | cheaper-than-plain-tools | Reached and failed. Owner, 2026-12-11: "Yes, close it" | Nothing |
+| On a failed stop check, "position Foundry as the decision-memory layer, sold on correctness after corrections, not on price" | No change: wording in `README.md` and `docs/roadmap.md` | Not done | Owner choice 3 |
+| M3 replace grep, M4 no context fatigue, M5 the full benchmark (three repositories, 30 tasks, 60 pairs, late-session probes) | cheaper-than-plain-tools M3 to M5 | Closed, not built. One repository and ten tasks are frozen | Only if the owner reopens the program |
+| The paused list (gateway, owned learning, generated briefs, local judges, decision cards, outcome recording, the full million-file index) | No change | No decision recorded. Nothing on the list has been worked on since | Owner choice 4 covers the same items |
+| The accuracy and fatigue margins | cheaper-than-plain-tools | Not confirmed. They only matter if M5 runs | With a reopening |
+| Stable release after signed semantic search, or after M5 | No change | The 2026-11-06 decision stands (owner, 2026-12-13: "Run choice 7"). [Release checklist](../../docs/release.md) | Nothing here. The release itself still waits on 003 T006 and signing |
+
+### The novelty study
+
+| Evolution | Owning change | State on 2026-12-12 | Left to do |
+|---|---|---|---|
+| Idea 1: a scope line on every reply, a competence table, certified absence only where planted probes pass | cheaper-than-plain-tools [section C](cheaper-than-plain-tools/tasks.md) | Built on the branch and tested once (owner, 2026-12-12: "Yes, test idea 1"). No false certified absence on 20 planted callers. Searches after a certified reply did not fall, so the pass line failed ([receipt](../../docs/validation.md#certified-answers-on-find--2026-12-12)) | Owner choice 5 |
+| Idea 1: a third answer, "outside competence", that names the grep to run | The same section | Partly: an unsupported language reads `complete:false` with the reason. No grep is named | Unplanned; follows choice 5 |
+| Idea 1: a five-line reply shape; up to 8 questions in one `find` call; a competence row from compiler references | No change | Not built. The one row is lexical | Unplanned |
+| Idea 2: a rule is one line with anchors, a check and a separate rationale; it is served without a recheck until an anchor changes | [rules-check-themselves](rules-check-themselves/proposal.md), over the installed [rule-code-links](../specs/rule-code-links/spec.md) | Anchors, fresh and stale links, no advice from a stale rule and explicit re-confirmation are installed. The study's test ran on 2026-12-12 and met its stop line ([receipt](../../docs/validation.md#rules-that-check-themselves--2026-12-12)). The owner closed the change the same day ("Yes, end it"); a stored check will not be built under it | Closed |
+| Idea 2: a rule with no anchor is not served | rules-check-themselves, closed | Today an unlinked decision is quoted, and that stays. [decision-lookup-leads-to-code](decision-lookup-leads-to-code/proposal.md) marks it `"code": "unlinked"` since 2026-12-12 | Closed; the mark is built |
+| Idea 2: promotion only after the check passes and independent sources agree; never automatic | rules-check-themselves, and the installed guard "Nothing re-confirms a link automatically" | The guard holds. Promotion by check is not built | Closed with the change |
+| Idea 2: one record shared with Gapline | rules-check-themselves, closed | Not decided: it waits for the Gapline study, and would need a new change | Owner choice 8 |
+| Idea 3: a byte-stable map of 20 to 40 places in the cached prefix, built from git co-change and finished tasks, each place priced | [priced-place-map](priced-place-map/proposal.md) | Proposed, not built. Nothing reads git history today. The preregistration is unsigned | Owner choice 2 |
+| Foundry advises and never decides; two model-visible tools; capabilities earned by probes | Installed guards, and `--tools` on the branch | Holds for rules. The two-tool surface exists only on the branch. The planted-caller probe is the one capability probe | Nothing new |
+| The cut list: owned learning, generated knowledge, the model gateway, local judges and decision cards, all tools but two, rule rationale in replies, notebook rereads, the full million-file index, leftover Laya references | No change | Nothing removed. Of these, `src/learning` is about 9,400 lines, `src/gateway` 4,200 and `src/knowledge` 3,500 | Owner choice 4 |
+| What other projects can share (a cache-priced cost ledger, prefix-stability rules, a small search worker, a place-predicting model, a factory's task trails) | The ledger: cheaper-than-plain-tools M0. The stability rules: priced-place-map. The rest: no change | Not built | Unplanned |
+| First-week tests | Days 1 and 2: section C, run. Days 3 and 4: rules-check-themselves group 1. Day 5 on: priced-place-map group 1 | Two run (days 1 and 2 failed the pass line; days 3 and 4 met the stop line), one waiting | Owner choice 2 |
+
+### Where the documents were behind
+
+Checked against the repository on 2026-12-12.
+
+- Plain-sentence search and its parts 2 and 3 are merged and run on the everyday owner. Both documents say they are not installed.
+- M0 to M2 are measured and the program is closed. Both documents plan them.
+- The endpoint study says the hook that brings a pinned task back after a compaction is in nobody's settings, and the handoff's 2026-12-08 paragraph still says so. A project-local Claude hook has been installed since 2026-12-09, and on 2026-12-12 the desktop-app session that wrote this section received a pinned task from it after a compaction and again after a resume. That is one session's observation, not a receipt.
+- The novelty study expects a certified reply to halve repeat searches. In the M2 chats one search in sixteen repeated a card's own search; the rest looked for something a caller list does not hold.
+- Still true: `codex/million-file-workflow` is a local branch with no pull request, and nothing mines git co-change.
+
+### Choices that are the owner's
+
+| # | Choice | Recommended here | Why |
+|---|---|---|---|
+| 1 | Start the test of idea 2 ([rules-check-themselves](rules-check-themselves/tasks.md) group 1)? **Answered 2026-12-12: "Yes, start it". It ran: stop line met (no check for 10 of 18 rules); on the 8 with a check, 10 of 10 breaks and 1 of 10 neutral changes flagged. Asked whether the stop line ends the idea, the owner answered "Yes, end it": the change is closed** | Yes | No product code, no paid model runs, and it measures what is already installed. It is also the half of the product the endpoint study says to lead with after a failed stop check |
+| 2 | Start the map experiment of idea 3 ([priced-place-map](priced-place-map/tasks.md) group 1)? | Not now | It reopens closed cost work after three measurements near 1.0 and one failed test, and its preregistration is unsigned |
+| 3 | Reword `README.md` and `docs/roadmap.md` to lead with decision memory, not price? | Yes | The endpoint study's own rule for a failed stop check. Documents only |
+| 4 | Remove the cut list's code, or keep it switched off? | Keep it switched off | Removal is one-way and touches active specs 010 and 013; take one item at a time, each on the owner's word |
+| 5 | Merge `--tools`, `find` and the scope line to `main` as opt-in, or leave them on the branch? | Leave them | No measured saving, three open faults in `find`, and the scope line's known holes |
+| 6 | Run [decision-lookup-leads-to-code](decision-lookup-leads-to-code/tasks.md) step 1? **Answered 2026-12-12: "Run choice 6". It ran once: the link was used, the changed caller was still read only after the first write, 7 of 7 checks pass, whole input 470,675 against 746,061. Group 2 was then built on the owner's "Yes, build it"; its rerun got 6 of 7 checks and 532,194 tokens, with the caller still read after the first write** | Yes | One rerun, no product code, and it answers whether a link alone leads to the code |
+| 7 | Stable release after signed semantic search, or on another gate? **Answered 2026-12-13: "Run choice 7", read as taking the answer recommended here. No document or code changed: the [release checklist](../../docs/release.md) already says it. Read the same day at `e25f25b`: 003 T006 is open and pilot v2 is unfunded; the Mac has no Developer ID signing identity, so no signed candidate, installed-artifact check or signed native acceptance has run; the six format numbers in the draft compatibility statement match the code; `Cargo.toml` is `0.1.0` until the release commit; the only tag is `v0.2.0-alpha.1`** | No change | The 2026-11-06 decision stands; M5 will not run |
+| 8 | One expected-behavior record shared with Gapline, and who owns its format? | Wait | It needs the Gapline study |
+
+Order, if the owner says go: choices 1, 6 and 7 are answered; choice 3 next;
+choice 2 last and only with a signed preregistration.
+
+## Milestone, 2026-12-13: the branch revisited
+
+Owner, 2026-12-13: revisit what the commits on `experimental/cheaper-than-plain-tools`
+were for, rebase first, then find a different approach that does not regress behavior.
+The rebase, the purpose of each commit and the comparison with `main`'s build are in the
+[receipt](../../docs/validation.md#the-branch-rebased-and-what-it-changes-by-default--2026-12-13).
+
+| Evolution | Owning change | State on 2026-12-13 | Left to do |
+|---|---|---|---|
+| Rebase the branch onto `main` | No change | Done as `experimental/cheaper-than-plain-tools-rebased`: 26 commits, the same code. Local only | Owner choice 9 |
+| Know what the branch changes for a caller who asks for nothing new | [callers-arrive-at-the-edit](callers-arrive-at-the-edit/tasks.md) task 1.1 | Measured: 12 of 15 replies the same; only `find_decisions` differs, by the caller list | Nothing |
+| A found rule's callers reach the agent without changing any default reply | callers-arrive-at-the-edit groups 1 to 3 | Group 1 done 2026-12-13: the hook's text reaches the model on Claude Code 2.1.340, the hook reads through a running owner, and five tests fail as intended ([receipt](../../docs/validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)). Group 2 built 2026-12-15 in `851c614`: 15 of 15 default replies the same; all eight gates have passed ([receipt](../../docs/validation.md#the-edit-hook-built--2026-12-15)) | Group 3 ran once on 2026-12-16 and met its pass line: caller named with the first write, 7 of 7 checks, 393,156 tokens ([receipt](../../docs/validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)). Left: the owner's choices on merging and on installing the hook |
+| `--tools`, `find` and the completeness line | [cheaper-than-plain-tools](cheaper-than-plain-tools/tasks.md) | Unchanged. Measured silent unless a launch asks for them | Owner choice 5, as before |
+
+### Choices that are the owner's
+
+| # | Choice | Recommended here | Why |
+|---|---|---|---|
+| 9 | Push the rebased branch under its new name? | Yes | It needs no force-push and leaves the pushed branch and its cited commit ids alone |
+| 10 | Go ahead with callers-arrive-at-the-edit, starting with its two unknowns (tasks 1.2 and 1.3)? | **Answered 2026-12-13: "Yes, start".** Both unknowns hold | It removes the branch's one measured change to a default reply and tests the callers at the step the agent cannot skip |
+| 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request. Task 1.2 confirmed that advice arrives after the first edit was issued |
+| 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | **Answered 2026-12-15: "Yes, build", for the build only.** The rerun: "Yes, run it once", 2026-12-16 | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
 
 ## Conflicts and dependencies found
 

@@ -5,6 +5,58 @@
 
 ## Current status
 
+**Cheaper than plain tools, December 11.** Owner goal: beat grep and file reads on
+repositories of 50,000 or more files at no more than 0.7 times the cost, in six
+milestones that each stop for a report
+([plan](../openspec/changes/cheaper-than-plain-tools/proposal.md)). M0 is measured: on
+ten questions about rust-lang/rust (60,739 sources) both arms answered all ten, and the
+Foundry arm cost 1.20 times plain tools with 52 model requests against 38, because it
+ran one Foundry search and then carried on with grep
+([receipt](validation.md#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11)).
+M1 is built and measured (owner, "Yes, start M1"): `foundry mcp --tools search,context`
+serves two tools that the host loads up front, which removed the tool-loading request
+from every chat. Both arms again answered all ten; the Foundry arm cost 0.99 times plain
+tools with 32 requests against 38, a difference one run per task cannot tell from 1.0.
+Three quarters of each chat's cost is the host's first request, so the 0.7 target cannot
+be met on single-question chats, so M2 added a run with several questions per chat
+([receipt](validation.md#a-small-catalog-loaded-up-front--2026-12-11)). M2 is built and
+measured (owner, "Yes, add it"): `foundry mcp --tools find` answers one call with a
+definition's code, its callers, its tests and the ownership lines for its path. Both
+arms answered all ten questions in every run. The Foundry arm cost 1.05 times plain
+tools on single-question chats, and 1.19 and 1.56 times in two runs of five questions
+per chat, where the plain arm's first requests came from the cache; after each chat's
+first request it cost 0.99, 0.84 and 0.97 times. **The stop check fails**: "cheaper" is
+not reachable with this design, and M3 to M5 are not started
+([receipt](validation.md#one-find-call-beside-plain-tools--2026-12-11)). **The owner
+closed the cost program on 2026-12-11 ("Yes, close it").** M3 to M5 and the repo map in
+the cached prefix will not be built under it. `--tools` and `find` stay on the
+branch `experimental/cheaper-than-plain-tools`, unmerged; `find` has three open faults
+listed in the receipt and no measured saving, so do not merge it on a cost claim.
+Push, merge, deletion and new tools need the owner's word. **Reopened for one test on
+2026-12-12 (owner, "Yes, test idea 1"): certified answers.** Every `find` card now says
+whether its caller list is complete, from one lexical competence row for Rust. On 20
+callers planted in rust-lang/rust no card certified a list that missed one, and the
+three plain targets were certified. The second half of the pass line failed: the
+searches after a certified reply went from 5 to 6 over four tasks, because those
+searches look for things a caller list does not hold. The Foundry arm again cost about
+the same as plain tools (1.02 times without the one task a warm-up had cached). M3 to M5
+stay closed
+([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch, with
+the test's commits, is pushed (owner, 2026-12-12, "Yes, push") and is not merged or
+installed.
+
+**Rules that check themselves, December 12.** The novelty study's second idea was tested
+on what is installed (owner, "Yes, start it"); no product code changed. Its stop line is
+met: a check (a test name or a pattern) could be written for 8 of the 18 current rules of
+the everyday store and not for the other 10, which are synthetic exercise rules, release
+decisions and one rule about a disposable reader. On the 8, the rule's check flagged all
+10 rule-breaking changes and 1 of 10 neutral ones, and all 8 lookups led to the governed
+code; the installed link alone flagged 6 of the 10 neutral changes. The owner then
+closed the change ("Yes, end it"): rules stay plain notes with the installed links, and
+a stored check on a rule will not be built under it. The study's third idea is not started
+([receipt](validation.md#rules-that-check-themselves--2026-12-12)). The test's commits
+(`81a0b33`, `47f5bc3`) were pushed to this branch on the owner's word on December 12.
+
 **Plain-sentence search, December 11.** `search` now ranks a plain sentence the way
 `context` does (owner, "Build part 1"). On the two needle stores a function asked for by
 its doc sentence is in the ten hits for 57 and 49 of 60, up from 31 and 10; lookups by
@@ -27,6 +79,60 @@ G2 rule therefore cannot enable it there; that is an owner decision. A Go method
 its receiver type (`method Pos.Before`), which raises the search index format to 10: an
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
+
+**The edit hook, built, December 15.** On the owner's "Yes, build", `foundry edit-hook`
+names the saved rule and its callers beside an edit of the code it links to, and is silent
+otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 default replies are the
+same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
+passed on this code, `pilot-test` on a rerun of December 16 once the Xcode licence was
+accepted. Not pushed, not merged, not installed
+([receipt](validation.md#the-edit-hook-built--2026-12-15)).
+
+**The edit hook on the million-file task, December 16.** One run, on the owner's "Yes,
+run it once", met the pass line fixed beforehand: the hook named the changed caller with
+the agent's first write, all seven frozen checks pass, and whole input was 393,156
+tokens against 470,675 for the link alone. The agent still did not open that caller
+before its next edits. One sample, with a different server arrangement from the earlier
+runs, so the token drop is not shown to be the hook's doing. Merging and installing are
+the owner's choices
+([receipt](validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)).
+
+**The edit hook's unknowns, December 13.** On the owner's "Yes, start", both unknowns of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md)
+were settled and its tests written: a pre-edit hook's text reaches the model on Claude
+Code 2.1.340 with the first edit's result, the hook must read through an advertised
+owner (7.3 ms a read) and is silent behind a plain stdio server, and five tests fail as
+intended. Nothing is built; the branch's gates would fail on those tests until group 2
+lands ([receipt](validation.md#the-edit-hooks-two-unknowns-and-its-failing-tests--2026-12-13)).
+
+**The branch revisited, December 13.** On the owner's word the cost branch was rebased
+onto `main` as `experimental/cheaper-than-plain-tools-rebased` (26 commits, the same
+code; the pushed branch is unchanged) and compared with `main`'s build on one store:
+12 of 15 default replies are byte-identical, and the three decision lookups differ only
+by the caller list. A different approach is planned and not built: the lookup reply goes
+back to `main`'s bytes and the callers are handed over by a host hook when the governed
+code is edited, silent otherwise
+([callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/proposal.md)).
+It waits for the owner's go. Not pushed, not merged.
+[Receipt](validation.md#the-branch-rebased-and-what-it-changes-by-default--2026-12-13)
+
+**Callers on a found rule, December 12.** Group 2 of decision-lookup-leads-to-code is
+built on `experimental/cheaper-than-plain-tools` (owner, "Yes, build it"): a found rule
+names up to four callers of each linked definition, or says `"code": "unlinked"`. One
+rerun of the million-file task did not improve. The reply named the changed caller and
+the agent still read it only after its first write, six of the seven checks passed, and
+whole input was 532,194 tokens against 470,675 for the link alone, on a build that
+differs in more than this change. Local gates on `be70f42`: all eight exit 0. Not merged;
+keeping or reverting it is the owner's call.
+[Receipt](validation.md#callers-on-a-found-rule--2026-12-12)
+
+**A linked decision on the million-file task, December 12.** Step 1 of
+decision-lookup-leads-to-code ran once (owner, "Run choice 6"); no product code changed.
+With the decision linked to its two comparator methods the agent read both links in each
+turn, the seven checks pass, and whole input was 470,675 tokens against 746,061 on
+December 9 (the ordinary arm, not rerun, used 309,679). The changed caller was still read
+only after the first write.
+[Receipt](validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)
 
 **Needle lookups, December 9.** In a 52,407-source store over the million-file
 checkout, a function asked for by name is the first hit for 56 of 60 in under a tenth of

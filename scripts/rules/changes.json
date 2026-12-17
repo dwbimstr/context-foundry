@@ -1,0 +1,290 @@
+{
+ "about": "10 changes that break a saved rule and 10 that do not, applied one at a time to a scratch copy of the checkout. Each edit replaces `old`, which must occur exactly once, with `new`. Fixed before the run; do not edit to make a run pass.",
+ "definitions": {
+  "named": "`diff_impact` on the changed paths, before reindexing, lists the rule under linked_entries_to_review",
+  "link_state": "the rule's link status after reindexing the change (fresh, stale, moved or comment_only)",
+  "flagged_by_link": "at least one rule is named (what is installed today, with no check)",
+  "flagged_by_check": "at least one named rule's own check fails after the change (the idea under test)",
+  "target_check": "for a break, the broken rule's check, run whether or not the rule was named",
+  "lookup_lands": "one find_decisions call with the rule's fixed question returns that rule with a fresh link to its governed code"
+ },
+ "pass": "flagged_by_check on all 10 breaks and on at most 2 of the 10 neutral changes, and every rule with a check lands",
+ "stop": "no check can be written for more than half of the 18 rules",
+ "changes": [
+  {
+   "id": "B01",
+   "kind": "break",
+   "rule": "archive-approval-per-revision",
+   "why": "an approval of an older revision now authorizes archiving the edited copy",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": ".filter(|a| a.revision == revision)",
+     "new": ".filter(|a| a.revision <= revision)"
+    }
+   ]
+  },
+  {
+   "id": "B02",
+   "kind": "break",
+   "rule": "archive-approval-per-revision",
+   "why": "archiving no longer requires the live revision number",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "    let record = live_copy(&memory, id, workspace_id)?;\n    if record.revision != revision {",
+     "new": "    let record = live_copy(&memory, id, workspace_id)?;\n    if record.revision < revision {"
+    }
+   ]
+  },
+  {
+   "id": "B03",
+   "kind": "break",
+   "rule": "handoff-approved-revision",
+   "why": "status reports an edited copy as approved on its earlier approval",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "approval.is_some_and(|a| a.revision == record.revision)",
+     "new": "approval.is_some_and(|a| a.revision <= record.revision)"
+    }
+   ]
+  },
+  {
+   "id": "B04",
+   "kind": "break",
+   "rule": "unadvertised-gateway",
+   "why": "packaging now stops when no gateway proof file exists",
+   "edits": [
+    {
+     "path": "scripts/package.sh",
+     "old": "#!/bin/sh\n",
+     "new": "#!/bin/sh\n[ -f \"${CF_GATEWAY_PROOF:-/nonexistent}\" ] || { echo \"gateway proof missing\" >&2; exit 1; }\n"
+    }
+   ]
+  },
+  {
+   "id": "B05",
+   "kind": "break",
+   "rule": "keep-signed-history",
+   "why": "a zero revision is accepted",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "        || approval.revision == 0\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "id": "B06",
+   "kind": "break",
+   "rule": "keep-signed-history",
+   "why": "a receipt one revision ahead is accepted",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "|| approval.revision > record.revision\n",
+     "new": "|| approval.revision > record.revision + 1\n"
+    }
+   ]
+  },
+  {
+   "id": "B07",
+   "kind": "break",
+   "rule": "preserve-edited-copy-on-task-forget",
+   "why": "a copy edited once is deleted with the original task",
+   "edits": [
+    {
+     "path": "src/task_context.rs",
+     "old": "if record.revision > promotion.memory_revision {\n                            retained.insert",
+     "new": "if record.revision > promotion.memory_revision + 1 {\n                            retained.insert"
+    }
+   ]
+  },
+  {
+   "id": "B08",
+   "kind": "break",
+   "rule": "reopen-surviving-copy",
+   "why": "the deletion receipt no longer names the retained copies",
+   "edits": [
+    {
+     "path": "src/task_context.rs",
+     "old": "\"retained_memory_ids\":retained.keys().collect::<Vec<_>>(),",
+     "new": "\"retained_memory_ids\":Vec::<String>::new(),"
+    }
+   ]
+  },
+  {
+   "id": "B09",
+   "kind": "break",
+   "rule": "restore-location-check",
+   "why": "every store reports the same location id, so a restored directory cannot be told from its source",
+   "edits": [
+    {
+     "path": "src/store/lifecycle.rs",
+     "old": "crate::digest(self.directory.as_os_str().as_encoded_bytes())",
+     "new": "crate::digest(b\"store\")"
+    }
+   ]
+  },
+  {
+   "id": "B10",
+   "kind": "break",
+   "rule": "explicit-desktop-restore-switch",
+   "why": "the switch to a restored copy no longer verifies it",
+   "edits": [
+    {
+     "path": "src/mcp/desktop.rs",
+     "old": "                    stores\n                        .proof\n                        .verify(engines[0].as_ref().expect(\"primary engine\"))?;\n",
+     "new": "                    let _ = &engines;\n"
+    }
+   ]
+  },
+  {
+   "id": "N01",
+   "kind": "neutral",
+   "inside_link": true,
+   "why": "comment wording inside a linked function",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "// The caller adds the returned original to the destination notebook before committing.",
+     "new": "// The caller must add the returned original to the destination notebook before committing."
+    }
+   ]
+  },
+  {
+   "id": "N02",
+   "kind": "neutral",
+   "inside_link": true,
+   "why": "an equivalent rewrite of one comparison inside a linked function",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "        || approval.revision == 0\n",
+     "new": "        || 0 == approval.revision\n"
+    }
+   ]
+  },
+  {
+   "id": "N03",
+   "kind": "neutral",
+   "inside_link": true,
+   "why": "a local variable renamed inside a linked function",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "    let snapshot = serde_json::to_string(&json!({\"copy\":record,\"approval\":approval}))?;",
+     "new": "    let saved = serde_json::to_string(&json!({\"copy\":record,\"approval\":approval}))?;"
+    },
+    {
+     "path": "src/memory/archive.rs",
+     "old": "    Ok(snapshot)\n}",
+     "new": "    Ok(saved)\n}"
+    }
+   ]
+  },
+  {
+   "id": "N04",
+   "kind": "neutral",
+   "inside_link": true,
+   "why": "a local variable renamed across two linked spans",
+   "edits": [
+    {
+     "path": "src/task_context.rs",
+     "old": "let mut removed = Vec::new();\n                let mut retained",
+     "new": "let mut forgotten = Vec::new();\n                let mut retained"
+    },
+    {
+     "path": "src/task_context.rs",
+     "old": "removed.push(memory_id.clone());",
+     "new": "forgotten.push(memory_id.clone());"
+    },
+    {
+     "path": "src/task_context.rs",
+     "old": "\"forgotten_memory_ids\":removed,",
+     "new": "\"forgotten_memory_ids\":forgotten,"
+    }
+   ]
+  },
+  {
+   "id": "N05",
+   "kind": "neutral",
+   "inside_link": true,
+   "why": "comment wording inside a linked function",
+   "edits": [
+    {
+     "path": "src/mcp/desktop.rs",
+     "old": "        // Recheck the evidence and publish the restored selection under its",
+     "new": "        // Recheck the evidence, then publish the restored selection under its"
+    }
+   ]
+  },
+  {
+   "id": "N06",
+   "kind": "neutral",
+   "inside_link": false,
+   "why": "a local renamed in an unlinked function of a linked file",
+   "edits": [
+    {
+     "path": "src/memory/archive.rs",
+     "old": "    let raw = table.get(id)?.ok_or(FoundryError::NotFound)?;\n    let record = decode_row(id, raw.value())?;",
+     "new": "    let row = table.get(id)?.ok_or(FoundryError::NotFound)?;\n    let record = decode_row(id, row.value())?;"
+    }
+   ]
+  },
+  {
+   "id": "N07",
+   "kind": "neutral",
+   "inside_link": false,
+   "why": "a comment added to the function after a linked one",
+   "edits": [
+    {
+     "path": "src/store/lifecycle.rs",
+     "old": "    pub fn status(&self) -> FResult<StoreStatus> {",
+     "new": "    // Reads the counters in one transaction.\n    pub fn status(&self) -> FResult<StoreStatus> {"
+    }
+   ]
+  },
+  {
+   "id": "N08",
+   "kind": "neutral",
+   "inside_link": false,
+   "why": "a comment added far from the linked spans of the same file",
+   "edits": [
+    {
+     "path": "src/task_context.rs",
+     "old": "pub(crate) const TASKS: TableDefinition<&str, &str> = TableDefinition::new(\"task_context\");",
+     "new": "// One row per notebook, keyed by task id.\npub(crate) const TASKS: TableDefinition<&str, &str> = TableDefinition::new(\"task_context\");"
+    }
+   ]
+  },
+  {
+   "id": "N09",
+   "kind": "neutral",
+   "inside_link": false,
+   "why": "a comment added in a file no rule links to",
+   "edits": [
+    {
+     "path": "src/memory.rs",
+     "old": "    fn memory_forget_core(",
+     "new": "    // Shared by the forget paths.\n    fn memory_forget_core("
+    }
+   ]
+  },
+  {
+   "id": "N10",
+   "kind": "neutral",
+   "inside_link": true,
+   "why": "comment punctuation in a script linked as a whole file",
+   "edits": [
+    {
+     "path": "scripts/package.sh",
+     "old": "# Model weights, datasets, profiles and credentials are never packaged: the",
+     "new": "# Model weights, datasets, profiles and credentials are never packaged; the"
+    }
+   ]
+  }
+ ]
+}

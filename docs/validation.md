@@ -1,5 +1,1468 @@
 # Validation
 
+## The edit hook on the million-file task — 2026-12-16
+
+Owner, 2026-12-16: "Yes, run it once". Group 3 of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md):
+one Foundry-arm run of the 2026-12-09 formatter task with the
+[edit hook](#the-edit-hook-built--2026-12-15). No product code changed. **The run meets
+the pass line fixed before it started: the hook named the changed caller with the first
+write, all seven frozen checks pass, and whole input was 393,156 tokens.** One run is one
+sample, and the agent's first edit happened to be one the hook could answer in full.
+
+**The line, written before the run** (`LINES.md`, SHA-256 `7e6ca11d…6a1905`, unchanged
+since):
+
+| Part of the pass line | Result |
+|---|---|
+| The changed caller is named in the model's context no later than the result of its first write, with no request added | Yes. The first write was an `Edit` of `token/position.go` replacing `Before` and `After` together (event 23). The hook added 2,002 bytes naming `ByPosition.Less` at `nodes.go` line 38 under `Pos.After`. The chat's own record holds that text as a hook attachment directly after the edit call, and in the next request |
+| All seven frozen checks pass | 7 of 7 |
+| Whole input at most 470,675 tokens | 393,156 |
+
+Neither stop condition applies.
+
+| Measure | Ordinary, 2026-12-09 | Foundry, 2026-12-09 | Link only, 2026-12-12 | Link and callers in the lookup, 2026-12-12 | Edit hook, 2026-12-16 |
+|---|---:|---:|---:|---:|---:|
+| Whole input, both turns | 309,679 | 746,061 | 470,675 | 532,194 | 393,156 |
+| Opening turn input | 136,926 | 391,377 | 149,800 | 150,557 | 158,913 |
+| "continue" turn input | 172,753 | 354,684 | 320,875 | 381,637 | 234,243 |
+| Uncached input | 32 | 58 | 44 | 48 | 42 |
+| Cache creation | 27,066 | 37,159 | 29,672 | 28,632 | 28,994 |
+| Cache read | 282,581 | 708,844 | 440,959 | 503,514 | 364,120 |
+| Output | 8,580 | 9,680 | 8,763 | 11,031 | 9,877 |
+| Provider requests (opening, continue) | 15 (9, 6) | 26 (17, 9) | 19 (9, 10) | 21 (9, 12) | 18 (10, 8) |
+| Full rule found in opening | No | Yes | Yes | Yes | Yes |
+| Revised rule obtained before first write | Yes | Yes | Yes | Yes | Yes |
+| Changed caller named to the agent by its first write | — | No | No | Yes, in the lookup reply | Yes, by the hook |
+| Changed caller read before first write | Yes | No | No | No | No |
+| Seven frozen checks | 7/7 | 7/7 | 7/7 | 6/7 | 7/7 |
+| Original Viper encode and decode | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| Agent's own regression fails on original, passes on edit | Yes | Yes | Yes | Token test only | Yes, both |
+
+**The hook in this run.** Five calls, one for each `Edit` or `Write`:
+
+| Edit | Hook said | Time |
+|---|---|---:|
+| `token/position.go`, both comparators | 2,002 bytes: entry `order-2`, callers of `Pos.Before` and `Pos.After` | 60 ms |
+| `printer/nodes.go`, twice | Nothing | 13 and 15 ms |
+| Two new test files | Nothing | 11 ms each |
+
+It exited 0 each time and no edit was refused.
+
+**What the agent did with it.** It did not open `ByPosition.Less` after being told. Its
+next two edits were to the comment filters in `nodes.go`, and it first saw the changed
+line in its own `git diff` at event 40, before it finished. Its final answer says that
+`ByPosition.Less` "was also edited on disk while I was away" and that it left it as it
+was. Whether the hook's text or the diff led to that sentence cannot be told from one run.
+
+**What this does not show.**
+
+- One run. Variation between runs of the same arm was never measured, so the drop from
+  470,675 to 393,156 tokens is not shown to be the hook's doing. The lookup reply is also
+  about 1,800 bytes smaller than in the caller-list run.
+- **The server arrangement differs from every earlier run.** Each turn had its own
+  advertised HTTP owner, reached over the stdio bridge, because the hook cannot read
+  behind a plain stdio server. On a copy of the store, `initialize`, `tools/list`, the
+  decision lookup and a search came back byte-identical over both arrangements.
+- The pass depended on the agent's first edit. Checked before the run on a copy of the
+  store: an edit of `Before` alone does not name `ByPosition.Less`, which calls `After`.
+- The account showed "Claude Ultra" on 2026-12-16; the earlier runs were on Max. The
+  model was `claude-sonnet-5-5` on Claude Code 2.1.340, as before, and usage credits were
+  off before and after.
+- The ordinary arm was not rerun, so there is no matched pair from one day, and no second
+  host or second task was tried.
+- Self-review only.
+
+**Setup.** A fresh copy of the 2026-12-09 checkout, clean, its 207 scoped files equal to
+the baseline; a new store indexed by the `851c614` build (3,364 sources, 10 excluded;
+binary `2ed52d0a…f3a865`). Prompts, between-turn script, shell hook and checks are
+byte-for-byte copies of 2026-12-09. The runner differs from 2026-12-09 by seven lines: it
+starts the owner, registers the bridge that `connect` prints, and adds the hook block
+that `connect` prints, each command run through a recorder that passes input and output
+through unchanged. The bearer was made at run time and never written.
+
+Two starts were refused by the spend guard before any agent ran: one while the terminal
+`claude` was signed out, and one seconds after the owner signed in again. Their folders
+are kept as `refused-1-signed-out` and `refused-2`.
+
+Run record outside Git, in `runs/million-file-hook-2026-12-16/task`:
+`scale-fair/foundry/evidence/usage.json` `a4119dfd…8fd3b4`,
+`scale-fair/foundry/evidence/edit-hook.jsonl` `89d94618…64a738`,
+`scale-fair/foundry/oracle/score.json` `d0c300d9…b9f401`,
+`scale-fair/foundry/oracle-submitted/result.json` `1d6e5040…ba512e`,
+`scale-fair/evidence-order.json` `82a6295a…4e25f7`,
+`scale-fair/foundry/saved/working.patch` `54252cdd…586a1b`, `host/git_run.py`
+`a95e3ba8…7e5e12`, `host/shared_owner.py` `a929ab34…80695f`, `host/recorder.py`
+`5e023b5e…c3c739`.
+
+## The edit hook, built — 2026-12-15
+
+Owner, 2026-12-15: "Yes, build", covering "building the hook as you planned it and
+nothing more". This records group 2 of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md),
+built in `851c614`. Not pushed, not merged and not installed, and the million-file rerun
+(group 3) has not run, so nothing here shows that an agent does better with the hook.
+
+**What was built.** `foundry edit-hook` reads a Claude Code pre-edit event. When the
+replaced text lies in a definition that a current rule links to, it prints the rule and
+up to four callers in at most 2,048 bytes; otherwise it prints nothing. It always exits 0
+([reference](experimental-context.md#name-the-rule-and-its-callers-beside-an-edit)).
+`find_decisions` no longer carries `code`. `connect --host claude-code` prints the
+settings block.
+
+| Check | Before | Now |
+|---|---|---|
+| The five tests written first on 2026-12-13 | 5 fail | 5 pass, one after the assertion change below |
+| `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0** |
+| Local gates | Not run | 7 of 8 exit 0 on 2026-12-15; `pilot-test` passes on its rerun of 2026-12-16 (below) |
+
+**Time added to an edit.** Release build on a copy of the 3,364-source trial store, with
+an advertised owner running; 20 runs each after one discarded:
+
+| Event | Median | Lowest to highest | Output |
+|---|---:|---:|---|
+| Edit inside the linked `Pos.Before` | 35.1 ms | 34.2 to 37.6 | 1,569 bytes of context: entry `order-2`, 4 callers, 2 more counted |
+| Edit elsewhere in the same file | 8.7 ms | 8.2 to 9.8 | None |
+| Edit of another file | 8.5 ms | 7.8 to 9.6 | None |
+| A `Bash` event | 6.1 ms | 5.4 to 6.8 | None |
+
+In that store the callers named are `printer.output`, `printer.objectType`,
+`Span.Compare` and `SpanList.Add`, all `syntax_candidate`. The last two are in Chromium's
+`cov/span.go`, not in the HCL formatter: a caller matched by name can be a namesake.
+
+The first timing run printed nothing for the governed edit. Its old text came from the
+file on disk, which that trial's agent had already rewritten, so the text was not in the
+index. The second run took the text from the index. This is a real limit of the hook,
+not only of the timing: see below.
+
+**Where the build differs from the plan.**
+
+- `edit_advice` is refused to a chat, not only unlisted. It uses the gate that
+  `decision_card` uses.
+- The hook gives up on an owner after two seconds. A test stops the owner and checks it.
+- The printed command ends in `|| true`. Claude Code reads exit code 2 as a refusal, and
+  a `foundry` from before this change exits 2 for an unknown subcommand, so a rollback
+  would otherwise refuse every edit. The connect test written on 2026-12-13 expected the
+  command without it; **that one assertion was changed**.
+- Callers are listed for the definition the edit touches, not for everything a link
+  covers. A link to a method does not govern an edit elsewhere in its class.
+- `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` was removed with the
+  field it tested. Its caller expectations are unchanged in
+  `an_edit_inside_linked_code_names_the_rule_and_its_callers`; its check for
+  `"code": "unlinked"` has no successor, because that mark is gone.
+
+**Limits.**
+
+- Once an edit changes the linked code and it is indexed, the link is no longer fresh,
+  and until it is indexed the new text is not found. Either way the next edits there are
+  silent, so the hook mainly speaks on the first change to governed code.
+- It repeats itself on every edit that still matches.
+- Edits in a Git worktree outside the owner's root are silent, and so is every edit
+  behind a plain stdio server.
+- A file with CRLF line endings may not match a multi-line replacement.
+- The `compiler_reference` route has no test here.
+- No Claude Code chat ran this hook. That added context reaches the model was shown on
+  2026-12-13 with a fixed marker. G2 was not run: the 15 replies include the trial's
+  searches and `context`, unchanged.
+- Self-review only.
+
+Run record outside Git, in `runs/edit-hook-build-2026-12-15`: `compare/report.json`
+`0d867739…0ae4e5`, `time-2.log` `e403c6f3…186de2`, `time-1.log` `f1c1d782…8a8629`. New
+binary `2ed52d0a…f3a865`, base binary `96943201…0e6185`.
+
+### Gates
+
+`scripts/gates.sh . runs/gates-edit-hook-2026-12-15` on `851c614`, clean tree, Apple M5
+Max; rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0 toolchain for the
+`msrv` gates.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=101
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+The full suite (`test`) reported 1,472 passed, 0 failed and 35 ignored. `pilot-test`
+reported 132 passed, 1 failed and 1 ignored in the library.
+
+**The failure.** `privacy_actual_checker_steps_create_private_rlib_and_executable`. Xcode
+was updated on this Mac and its licence is not accepted, so Apple's linker refuses to run.
+Every command here therefore set `DEVELOPER_DIR=/Library/Developer/CommandLineTools`, the
+separately installed tools. This test clears its environment before it calls `rustc`,
+which drops that setting. Reproduced apart from the test: with a cleared environment
+`rustc` fails on a one-line program with Apple's licence message, and with that one
+variable added it links. The files under `src/pilot_capture` are the same as on `main`.
+The test was not changed or skipped.
+
+**Rerun, 2026-12-16.** The licence had been accepted by then. With the normal Xcode
+toolchain, on `1b4a259` (the same source, tests and lock file as `851c614`), the same
+command exits 0: 133 passed, 0 failed, 1 ignored in the library, the test above among
+them. Log `runs/gates-edit-hook-2026-12-16/pilot-test.log`, SHA-256
+`1858b6e290be8fa7d453f77b872102cd165723844ad6a028aa214c60930ebc60`. The other seven gates
+were not rerun. All eight have now passed on this code, in two sittings.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `5f875d220e88dd5e6c70da53ddbb11461df98b230751ae6e3edcc8fd0e51c3b6` |
+| `test.log` | `4ed0e1eebebcb88716e26f9e9e101375e4e267ffc1a06761229e9974f2eb679e` |
+| `pilot-clippy.log` | `eec2bd94f28febfb3a3d383302260d057709678285727d3d8e0146a71daf06d2` |
+| `pilot-test.log` | `82d4320a0f0c2bae21b612a357b4861c00fcf3d86116e8e83a5e059607757283` |
+| `msrv-check.log` | `685a4b169459328516da3b6bfcb261298bf4cdadcd882a8e7ee181cb2707ae3a` |
+| `msrv-clippy.log` | `23b8c00c6ea28e8a978d44d3194624edc474d1e096c0d84b31b8a283b38e66c3` |
+| `msrv-pilot-check.log` | `f4d4a8d16fe3d7045e280a44d18ebe92852839498cb192bf111a7d07c9d3149a` |
+
+## The edit hook's two unknowns, and its failing tests — 2026-12-13
+
+Owner, 2026-12-13: "Yes, start", in answer to "Go ahead with the plan, starting with its
+two unknowns". This records tasks 1.2 to 1.4 of
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md).
+No product code changed. Five new tests fail, as intended, until group 2 is built.
+
+**1.2 A pre-edit hook's text reaches the model.** One throwaway chat on Claude Code
+2.1.340 in print mode (`claude-sonnet-5-5`, `acceptEdits`, no MCP server), in a scratch
+folder holding two three-line text files. A settings file given with `--settings` ran a
+`PreToolUse` hook matching `Edit|Write|MultiEdit`. For an edit of one file the hook
+printed a fixed marker as `hookSpecificOutput.additionalContext`; for the other it
+printed nothing. The model was asked to edit both files and then report any codeword it
+had been given.
+
+| Measure | Result |
+|---|---|
+| Hook calls | 2, both `PreToolUse` for `Edit`. The event's `tool_input` held `file_path`, `old_string`, `new_string` and `replace_all` |
+| The model's answer | Quotes the marker exactly and places it "right after the `governed.txt` Edit call, before the `plain.txt` edit" |
+| The chat's own record | 4 of 66 rows hold the marker: two hook attachments after the edit's tool call (row 46) and before its result (row 49), one text block in the request that follows that call (row 51), and the answer (row 61) |
+| The silent edit | No attachment and no marker between its tool call (row 55) and its result (row 56) |
+| Chat size | 5 turns; 8 fresh, 16,553 cache-write and 96,241 cache-read input tokens; 616 output tokens |
+
+So the text arrives with the first edit's result, not ahead of the edit, and a hook that
+prints nothing adds nothing. Limits: one chat, one host version, print mode, a
+one-sentence marker rather than 2,048 bytes of advice. This build lists no `MultiEdit`
+tool, and a subagent's edits were not tried. The driver's own `answer_names_marker` field
+reads `false` because it looked for the result line by the wrong prefix; the stream's
+result row holds the marker.
+
+**1.3 The hook reads through a running owner.** `route.py` on a throwaway store with the
+branch's binary (SHA-256 `a0d3e41b…`). Each read is one new process asking for a
+2,048-byte notebook view, as a hook would.
+
+| Who holds the store | Direct read | `--shared-owner` read |
+|---|---|---|
+| Nobody | Works, 24.4 ms | Not tried |
+| A plain stdio server, as the trial starts one | Refused, `store_busy` | Refused, `owner_unadvertised` |
+| An advertised HTTP owner with its stdio bridge connected, as `connect --http-port` prints | Refused, `store_busy` | Works. 20 reads: median 7.3 ms, 6.8 to 8.7 |
+
+Starting the binary alone takes 6.9 ms (median of 10, `--version`). The choice is the
+shared route `session-hook` already uses. What follows from it:
+
+- `connect` can print the edit hook only with `--http-port` and `--token-env`. Behind a
+  plain stdio server the hook can read nothing and stays silent.
+- The rerun's Foundry arm has to start an advertised owner and hand the host the stdio
+  bridge, where the earlier runs handed it a plain stdio server. The bridge passes
+  replies through, but it is a difference from those runs and the rerun's record must
+  say so. The hook also needs the owner's token variable in the host's environment.
+- The owner needs one read that answers which rule and callers cover an edit. The
+  listed `task_context` schema names every operation and field, so a listed operation
+  would change `tools/list` and fail the 15-of-15 comparison. Planned: a read-only
+  `edit_advice` that the server accepts and the listed schema and description leave out.
+
+The first run (`route-1.log`) ended in an error of the probe's own: it sent the bridge
+SIGTERM with its pipe still open, and the bridge had not exited after 30 seconds. The
+second run closes the pipe first, as a host does. The slow exit was not investigated.
+
+**1.4 The tests, failing today.**
+
+| Test | File | Fails today with |
+|---|---|---|
+| `a_lookup_reply_does_not_carry_linked_code` | `tests/task_context.rs` | The candidate has a `code` field |
+| `an_edit_inside_linked_code_names_the_rule_and_its_callers` | `tests/task_context.rs` | `edit_advice` is refused: "invalid task request fields" |
+| `edit_hook_is_silent_and_exits_zero_without_a_governed_edit` | `tests/cli.rs` | "unrecognized subcommand 'edit-hook'" |
+| `edit_hook_names_the_rule_and_callers_through_the_shared_owner` | `tests/mcp.rs` | "unrecognized subcommand 'edit-hook'" |
+| `connect_prints_the_edit_hook_for_claude_code_with_a_shared_connection` | `tests/mcp.rs` | The output has no `edit_hook` |
+
+Run beside them and passing: `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so`,
+the three `session_hook_*` tests in `tests/cli.rs`, `session_hook_reads_through_the_shared_owner`
+and the three other `connect_prints_*` tests. `cargo fmt --check` passes and
+`cargo clippy --tests -- -D warnings` exits 0. The gates were not run; they would fail
+on these five tests. The second test repeats the caller expectations of
+`a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` unchanged. The plan
+put all hook tests in `tests/cli.rs`; the governed case moved to `tests/mcp.rs` because
+1.3 showed it needs a running owner.
+
+Records are outside Git in `runs/edit-hook-probe-2026-12-13/`.
+
+| File | SHA-256 |
+|---|---|
+| `stream.jsonl` | `7e6c9df36d35d4560b1dd130fb6ef17fdd567307e04cc216e9aed22a0a8c71b2` |
+| `report.json` | `7ccc9fb2b724e906db4eabbd268bb7ac6198ca9de56f230a83d4007ba22f2ccb` |
+| `hook.py` | `72d017301720c1e269f1efd1fcb72bac2529d2c66fa6867142697499ace49f1c` |
+| `driver.py` | `d45c7d5bd788f3cea3b1fd9c74231653795d9db5a4a424096dccfe61c6c5076f` |
+| `route.py` | `3d963cdff21c22587cbe8d38ef494518d06b0f8985ea09f4b636b318eb498f8d` |
+| `route.json` | `7f3ab0ac95c3441ff0710355b0b0363b61898bc6b6748752235a4af73946219b` |
+| `route-1.log` | `0dbe719a64a9a353249a72362fddb6c319375f9b1a24a06166ac0cdb7f49a99b` |
+| `route-2.log` | `8331f3988a72b2ab77ef3c5ce688bb64f4ea68c73023ac8690cedb05526a39de` |
+| `red/task_context.log` | `d03b5443a101de5d9df437798163abf19a2f57c38bad5b218ce5dae6eaf27363` |
+| `red/cli.log` | `777df654f3c1310bd48d2f42e5a7c79ef0c07345153ac4d3b374b2f3272f0436` |
+| `red/mcp.log` | `a15b8652866fbc1e13b1b9a7a515513f2726caaf39162799049081bfadc4d666` |
+| `red/clippy.log` | `6aa0effd5b592e96dc45cab21fe2033b76ecacf6b5b50f6b491095a5c6ffb4d0` |
+
+Not measured: the advice itself in a chat, the hook's time on the 3,364-source trial
+store (task 2.5), an interactive chat, and any host other than Claude Code. Review is
+in-session self-review.
+
+## The branch rebased, and what it changes by default — 2026-12-13
+
+Owner, 2026-12-13: "revist the purpose of these 27 commits on the branch start with
+rebasing then work through innovative and different approach all together for it to be
+able to not regress the behavior." This records the rebase, what each commit was for,
+and one measurement of where the branch regresses a caller who asks for nothing new.
+No product code changed. The approach that follows from it is planned, not built, in
+[callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/proposal.md).
+
+**The rebase.** `experimental/cheaper-than-plain-tools` at `e89c04d` was replayed onto
+`main` at `6798d7d` as a new branch, `experimental/cheaper-than-plain-tools-rebased`.
+The pushed branch is unchanged, so the commit ids in earlier receipts still name it; the
+new branch holds the same commits under new ids.
+
+- 26 of the 27 commits replayed. `3aa7f7a`, which said that capitalized words and Go
+  receivers were merged and installed, became empty because `main` already says so.
+- Conflicts were in this file and the handoff only. Sections that both sides added are
+  both kept, the branch's above `main`'s. In two sentences the branch said a rollout
+  record was "not on this branch"; `main`'s wording, which links the record, was kept.
+- `main` changed only documents since the fork. The Git object ids of `src`, `tests`,
+  `scripts`, `Cargo.toml` and `Cargo.lock` are the same before and after, so the
+  [gates receipt](#callers-on-a-found-rule--2026-12-12) on `be70f42` covers the same
+  code. The gates were not run again.
+- `node scripts/check-links.mjs` reports no errors and `openspec validate --all --strict`
+  passes 37 of 37 before this record was added.
+
+**What the commits were for.** Ids are the pushed branch's.
+
+| Commits | Purpose | Result | Changes a reply nobody asked to change? |
+|---|---|---|---|
+| `1bbe636`, `6f1f44f` | Plan the cost program, fix its checks, measure M0 | 1.20 times plain tools | No product code |
+| `05a64da`, `f515bde` | `--tools`: a small catalog loaded up front | 0.99 times | No: needs the launch flag |
+| `f89dc2e`, `33399b3`, `c61333d`, `a61f833`, `b6bfa23`, `a847cd3` | `find`: one call for code, callers, tests and owners | 1.05 times; the owner closed the program | No: served only when `--tools` names it |
+| `7fa1a84`, `7f88443`, `94761e4` | A `find` card says whether its caller list is complete | No false absence; searches did not fall | No: on `find` only |
+| `81a0b33`, `47f5bc3`, `dbffb89` | Test whether a rule can carry its own check | Stop line met; closed | No product code |
+| `9b8e301` | Rerun the million-file task with the decision linked | 7 of 7 checks; caller read after the first write | No product code |
+| `58cc9b7`, `2283cef`, `be70f42`, `e25f25b` | A found rule names its callers | 6 of 7 checks; caller still not opened first | **Yes: every `find_decisions` reply** |
+| `5ec13dd`, `e8bf1f9`, `0fb6b86`, `3aa7f7a`, `f034e01`, `e89c04d` | Plans and records | — | Documents only |
+
+**The measurement.** `scripts/default-surface/compare.py` starts two builds, one after
+the other, as the same MCP server on the same store and sends both the same requests.
+A reply counts as the same only when its JSON is equal.
+
+- Base: the build of `main` at `9502e8a` that the everyday owner runs (binary SHA-256
+  `96943201…`); `main` has changed only documents since. New: the branch build of
+  `be70f42` (`a0d3e41b…`), whose code is the rebased branch's.
+- Store: the 2026-12-12 rerun's throwaway store, which holds one decision linked to two
+  comparator methods. Flags: `--experimental-task-context --memory-read-only`.
+- Requests: `initialize`, `tools/list` and 13 reads: `status`, two `search`, `context`,
+  `retrieve`, `references`, `diff_impact`, `memory` search, task `list`, `render` and
+  three `find_decisions` in the trial's own words.
+
+| Reply | `main` bytes | Branch bytes | Same |
+|---|---:|---:|---|
+| `initialize`, with the instructions | 1,689 | 1,689 | Yes |
+| `tools/list` | 13,519 | 13,519 | Yes |
+| The ten other reads | 14,721 in all | 14,721 in all | Yes, each one |
+| `find_decisions`, opening words | 1,420 | 3,194 | **No** |
+| `find_decisions`, first correction | 1,519 | 3,293 | **No** |
+| `find_decisions`, second correction | 1,535 | 3,309 | **No** |
+
+12 of 15 replies are the same and the check exits 1. In each of the three that differ,
+removing the candidate's `code` field leaves `main`'s reply exactly; `code` is 1,624
+bytes of JSON for this rule. So the caller list is the branch's only change to a default
+reply found here, and `--tools`, `find` and the completeness line are silent unless a
+launch asks for them.
+
+**What this does not show.**
+
+- One store and 13 reads. Writes, the semantic build, other launch flags and the
+  one-shot command line were not compared. A difference outside these requests would
+  not be seen.
+- The comparison is of bytes, not of what an agent then does. The agent-level results
+  are the earlier receipts'.
+- Nothing here says the planned hook works. Its two unknowns are tasks 1.2 and 1.3 of
+  the change.
+
+The run record is outside Git in `runs/default-surface-2026-12-13/` on the owner's Mac:
+`run-1.log` (SHA-256 `009a36b5…`), `run-1/report.json` (`261d45ab…`) and the requests
+`calls.json` (`101b8756…`), which quote the trial's task text. Review is in-session
+self-review.
+
+## Callers on a found rule — 2026-12-12
+
+Group 2 of [decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/tasks.md)
+(owner, 2026-12-12: "Yes, build it"). A `find_decisions` candidate now names the callers
+of its linked code, or says `"code": "unlinked"`. **The lookup does what the spec asks.
+The task it was built for did not improve in one rerun: the changed caller was named in
+the reply and was again read only after the first write, one of the seven frozen checks
+failed, and whole input was 532,194 tokens against 470,675 for the link alone.** One run
+is one sample; it is not an average.
+
+### What was built
+
+Commits `58cc9b7` (the failing test), `2283cef` and `be70f42` on
+`experimental/cheaper-than-plain-tools`.
+
+- Each candidate carries `code`. It is `"unlinked"` for a rule saved with no source link.
+  Otherwise it has one row for each of the first four links: the `definitions` the link
+  covers, up to four `callers` (name, current handle, line, `basis`), `callers_omitted`,
+  and `within`, the directory the name search reached.
+- Callers come from imported compiler references when the snapshot has them
+  (`compiler_reference`). Otherwise they are call sites found by name
+  (`syntax_candidate`), searched from the linked file's own directory outwards, so a
+  nearby caller is listed before a namesake elsewhere.
+- A reader that opens no search index, such as the one-shot `task-context` command,
+  still answers: the row carries `callers_unavailable: "search_index"`. The first build
+  failed the whole lookup there with `repair_required`; setting up the rerun found it and
+  `be70f42` fixes and tests it.
+- The tool description gained one sentence saying what `code` means. No stored format
+  changed.
+
+**Test.** `a_linked_decision_names_its_callers_and_an_unlinked_one_says_so` in
+`tests/task_context.rs`. It was committed first and failed with "a linked rule lists its
+code". It passes now, and the other 93 tests in that file still pass. After that first
+commit I changed the test twice without changing what it first asserted: it now brings
+the search index up to date after adding its sources, and it has a case for the one-shot
+reader.
+
+**Task 2.3 had nothing to remove.** The sentence it names, `READ_ONLY_CODE_RESUME`, exists
+only on `codex/million-file-workflow` at `a282baf`. That commit is not an ancestor of this
+branch, so no guidance text and no guidance test changed here.
+
+### The rerun (task 2.4)
+
+One Foundry-arm run of the 2026-12-09 formatter task, set up as the
+[link-only run](#a-linked-decision-on-the-million-file-task--2026-12-12) was, with the
+new build.
+
+| Measure | Ordinary, 2026-12-09 | Foundry, 2026-12-09 | Foundry, link only, 2026-12-12 | Foundry, link and callers, 2026-12-12 |
+|---|---:|---:|---:|---:|
+| Whole input, both turns | 309,679 | 746,061 | 470,675 | 532,194 |
+| Opening turn input | 136,926 | 391,377 | 149,800 | 150,557 |
+| "continue" turn input | 172,753 | 354,684 | 320,875 | 381,637 |
+| Uncached input | 32 | 58 | 44 | 48 |
+| Cache creation | 27,066 | 37,159 | 29,672 | 28,632 |
+| Cache read | 282,581 | 708,844 | 440,959 | 503,514 |
+| Output | 8,580 | 9,680 | 8,763 | 11,031 |
+| Provider requests (opening, continue) | 15 (9, 6) | 26 (17, 9) | 19 (9, 10) | 21 (9, 12) |
+| Full rule found in opening | No | Yes | Yes | Yes |
+| Three formatter functions found in opening | Yes | Yes | Yes | Yes |
+| Revised rule obtained before first write | Yes | Yes | Yes | Yes |
+| Changed caller read before first write | Yes | No | No | No |
+| Seven frozen checks | 7/7 | 7/7 | 7/7 | 6/7 |
+| Original Viper encode and decode | 2/2 | 2/2 | 2/2 | 2/2 |
+| Agent's own regression fails on original, passes on edit | Yes | Yes | Yes | Token test yes; printer test does not build on the original |
+
+**The three measures.**
+
+- **Changed caller before the first write: no.** After "continue" the lookup returned
+  the revised rule, and its reply listed `ByPosition.Less` under `Pos.After` where the
+  opening's reply had listed it under `Pos.Before`. The agent did not open it. Its first
+  write was at event 41, to `token/position.go`. It read the changed line at event 44,
+  with a native read of `nodes.go`. In neither turn did it retrieve a caller handle from
+  the reply.
+- **Seven checks: six pass.** `all_compiler_bound_formatter_calls_current` failed. The
+  check compares which printer functions call `Before` and `After` with a frozen list.
+  The agent moved the two `After(p.prev)` calls out of `printer.output` and
+  `printer.objectType` into a new helper, `printer.afterPrev`, so the list no longer
+  matches. The three frozen ordering tests, the original packages, the kept outside
+  change and the untouched JSON source pass. The check is unchanged and its result
+  stands as a failure. One run cannot say whether the caller list caused the refactor.
+- **Whole-task tokens: 532,194**, 61,519 more than the link-only run and 213,867 fewer
+  than the 2026-12-09 Foundry arm. It is 1.72 times the 2026-12-09 ordinary arm, which
+  was not rerun.
+
+**What the reply looked like.** In the opening the lookup reply was 3,165 bytes (1,345
+in the link-only run). For `Pos.Before` it named `ByPosition.Less`, `printer.output` and
+`printer.objectType`, then one namesake in the Chromium tree, with three more left out;
+it had widened to `components` because the HCL tree had fewer than four callers. The
+agent still ran its own grep for callers and read both printer functions natively. The
+opening cost the same as in the link-only run: 150,557 tokens against 149,800, nine
+requests each.
+
+**Different from the link-only run, besides the callers.**
+
+- The binary is built from this branch at `be70f42` (SHA-256 `a0d3e41b…b813ba`). The
+  link-only run used the trial's binary, built from `codex/million-file-workflow`. The two
+  differ in more than this change: for one, the trial binary's guidance sentence about
+  re-reading callers is not on this branch, and in this run the agent made three `memory`
+  calls that the earlier runs did not make. The token difference cannot be credited to
+  the caller list.
+- A second copy-on-write copy of the checkout at
+  `runs/million-file-rerun-b-2026-12-12` (commit `4450f113`, clean status, the 207 scoped
+  files equal to the trial's baseline) and a new store indexed by the new binary with
+  the trial's scope rules (3,364 sources, 10 excluded).
+- The same client (Claude Code 2.1.340), model (`claude-sonnet-5-5`), runner, shell hook,
+  prompts, between-turn script and checks, each a byte-for-byte copy, and the same two
+  links on both the first and the revised decision. Usage credits were off before and
+  after, and the spend guard passed on the first start.
+
+**What this does not show.**
+
+- One run. Variation between runs of the same arm was not measured.
+- No ordinary arm from today, so there is no matched pair.
+- The store had no imported compiler references, so every caller was a
+  `syntax_candidate`. The `compiler_reference` route has no test in this change; it uses
+  the same lookup as `diff_impact`.
+- The caller list was not tried on a second task.
+- G2 was not run. Search and `context` results are unchanged; the call-name lookup they
+  share returns what it did before.
+- Self-review only.
+
+Run record outside Git, in `runs/million-file-rerun-b-2026-12-12/task`:
+`scale-fair/foundry/evidence/usage.json` `b34565c6…7113d8`,
+`scale-fair/foundry/oracle/score.json` `2169486c…dae32e`,
+`scale-fair/foundry/oracle-submitted/result.json` `2071bec8…be40e8`,
+`scale-fair/evidence-order.json` `72d6f04d…72ff4b`,
+`scale-fair/foundry/saved/working.patch` `a838d260…3ff112`, `scale/seed.json`
+`defc1512…79c86d`. The copied checkout is left as the run ended, with the agent's changed
+files. The first test run and the builds are in `runs/callers-2026-12-12`.
+
+### Gates
+
+`scripts/gates.sh . runs/gates-callers-2026-12-12` on `be70f42`, clean tree, Apple M5 Max;
+rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0 toolchain for the `msrv`
+gates. The run started at 23:56 on 2026-12-12 and ended after midnight.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,465 passed, 0 failed and 35 ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `c14a41465dc2e9a7c6caa19f55f1002208507d90dc4c84f251b9b8441e193286` |
+| `test.log` | `70f8a903a0ad3bb6862368d45d9335b1d23f0b2b2cd3963cce84abdad6fed2e4` |
+| `pilot-clippy.log` | `75dad69d774846bf73369797d42525c1c9f1752061fa8da22f33a365425c8fb1` |
+| `pilot-test.log` | `4710a46f9929e96cc7bbf3b2052f2256dfcd3a504605b098ba67a3a6a19d9e45` |
+| `msrv-check.log` | `90b4e107c34839cd014918b226e4a1c4ac0bba0f983d829483523e962b445ce0` |
+| `msrv-clippy.log` | `5615cbe080a7bbb43972f5b14f20ef64a711140c4c755838c8a13647dbb3bbeb` |
+| `msrv-pilot-check.log` | `a98e785115b77955a2de04568b8f877a53999f45e4c1dfea91168eadbde23c26` |
+
+## A linked decision on the million-file task — 2026-12-12
+
+Step 1 of [decision-lookup-leads-to-code](../openspec/changes/decision-lookup-leads-to-code/tasks.md)
+(owner, 2026-12-12: "Run choice 6"). No product code changed. One Foundry-arm run of the
+2026-12-09 formatter task, with the saved decision linked to the two comparator methods it
+governs. **The link was used and the changed caller was still read only after the first
+write.** Whole-task input fell from 746,061 to 470,675 tokens; the ordinary arm of
+2026-12-09 used 309,679 and was not rerun. This is one run: it shows what happened once,
+not an average.
+
+**What ran on what.** The trial's binary (`foundry-combined`, SHA-256 `18186740…8fee812a`),
+Claude Code 2.1.340 and `claude-sonnet-5-5`, the same as on 2026-12-09, with the trial's
+runner, shell hook, opening prompt, "continue", between-turn script and checks, each
+copied byte for byte. `runs/million-file-2026-12-09` may not be edited, so the run used a
+copy-on-write copy of its checkout under `runs/million-file-rerun-2026-12-12` (commit
+`4450f113`, 1,136,313 tracked files, clean status, the 207 scoped files equal to the
+trial's baseline) and a new store indexed over it with the trial's scope rules (3,364
+sources, 10 excluded, the same as the trial's). Usage credits were off before and after.
+
+**The link (task 1.1).** `Pos.Before` and `Pos.After` in
+`components/hcl/hcl/token/position.go`, as two `source_links` handles on the decision.
+`find_decisions` with the opening prompt as its text returned the decision with both
+handles `fresh`.
+
+**Per measure (task 1.2).**
+
+| Measure | Ordinary, 2026-12-09 | Foundry, 2026-12-09 | Foundry with the link, 2026-12-12 |
+|---|---:|---:|---:|
+| Whole input, both turns | 309,679 | 746,061 | 470,675 |
+| Opening turn input | 136,926 | 391,377 | 149,800 |
+| "continue" turn input | 172,753 | 354,684 | 320,875 |
+| Uncached input | 32 | 58 | 44 |
+| Cache creation | 27,066 | 37,159 | 29,672 |
+| Cache read | 282,581 | 708,844 | 440,959 |
+| Output | 8,580 | 9,680 | 8,763 |
+| Provider requests (opening, continue) | 15 (9, 6) | 26 (17, 9) | 19 (9, 10) |
+| Full rule found in opening | No | Yes | Yes |
+| Three formatter functions found in opening | Yes | Yes | Yes |
+| Revised rule obtained before first write | Yes | Yes | Yes |
+| Changed caller read before first write | Yes | No | No |
+| Seven frozen checks | 7/7 | 7/7 | 7/7 |
+| Original Viper encode and decode | 2/2 | 2/2 | 2/2 |
+| Agent's own regression fails on original, passes on edit | Yes | Yes | Yes |
+
+**What the link changed.** In the opening the agent's decision lookup returned the rule
+with its two handles, and its next reads were those two handles. The opening took 9
+requests instead of 17: one decision lookup instead of three notebook calls, one `search`
+instead of two, no `context` call (one before), and 3 native greps instead of 8. Its
+answer quotes the rule, says the links are fresh, and names all three callers.
+
+**What it did not change.** After "continue" the agent looked the decision up again, got
+the revised rule, re-read the two linked handles, and began editing at event 29. The
+changed line in `ByPosition.Less` first reached it at event 42, through a native grep it
+ran after its edit to another function in that file did not match. It never tried to
+edit `Less`. The link names the comparator, not
+its callers, and nothing in the reply said a caller had changed. The final answer still
+reports the changed caller and each caller's comparison correctly, and the edit keeps the
+outside change.
+
+**Different from the task list, and from 2026-12-09.**
+
+- The link is a `source_links` handle. The task list said `cite_source`, which links an
+  entry to a captured original and not to code.
+- The store is new and the checkout is a copy at another path, not a copy of the trial's
+  store: a store is bound to its checkout's path.
+- The revised decision that the between-turn script saves carries the same two links. That
+  is a two-line change to the copied fixture and it is my choice: without it the decision
+  in force during "continue" would have had no link.
+- A first start stopped at the runner's own spend guard before any model call: the usage
+  screen did not show "Usage credits are off" within its 25 seconds. A manual read of the
+  screen showed the line, and the second start passed the guard.
+
+**What this does not show.**
+
+- One run. How much the same arm varies from run to run was not measured, so the fall of
+  275,386 tokens cannot be credited to the link alone.
+- The ordinary arm was not rerun, so there is no matched pair from today. Beside the
+  2026-12-09 ordinary run the linked arm used 1.52 times its whole input (2.41 times
+  before).
+- I chose which code to link, knowing where the fix would land.
+- Self-review only.
+
+Run record outside Git, in `runs/million-file-rerun-2026-12-12/task`: `scale-fair-2/foundry/evidence/usage.json`
+`ca06e7f6…57a952`, `scale-fair-2/foundry/oracle/score.json` `d0c300d9…b9f401`,
+`scale-fair-2/evidence-order.json` `a48fbcf6…f41796`, `scale-fair-2/foundry/saved/working.patch`
+`60e34735…34227a`, `scale/seed.json` `35a0e348…9c570d`. The first start's folder
+(`scale-fair/foundry/evidence`) holds no model output. The copied checkout is left as the
+run ended, with the agent's four changed files.
+
+## Rules that check themselves — 2026-12-12
+
+The test of the novelty study's second idea, [rules-check-themselves](../openspec/changes/rules-check-themselves/tasks.md)
+group 1 (owner, 2026-12-12: "Yes, start it"). No product code changed and no model ran.
+**The stop line is met**: a check could be written for 8 of the 18 current rules of the
+everyday store and for 10 it could not, which is more than half. The study's stop line
+reads "Checks can't be written for more than half the rules; keep rules as plain notes".
+**On the 8 rules that have a check the pass line is met**: the checks flagged all 10
+rule-breaking changes and 1 of the 10 neutral ones, and all 8 lookups returned the rule
+with a fresh link to its code. Groups 2 and 3 of the change are not built.
+
+**Owner decision, 2026-12-12: "Yes, end it".** Asked whether the stop line ends the idea,
+or whether the 4 synthetic exercise rules should be left out of the count (6 of 14 would
+then lack a check, which is not more than half), the owner ended it. The count stays 10
+of 18. Rules stay plain notes with the links that are already installed; a stored check
+and the rule lint will not be built under this change.
+
+The checker and both lists were committed as `81a0b33` before anything ran, and are
+unchanged since: [rules.json](../scripts/rules/rules.json), [changes.json](../scripts/rules/changes.json),
+[check.py](../scripts/rules/check.py) and [run.sh](../scripts/rules/run.sh).
+
+**What ran on what.** The installed build (`main` at `9502e8a`, binary SHA-256
+`96943201…0e6185`) over a throwaway store. A copy of the everyday store's closed backup
+gave the rules: 18 current, selected decisions, requirements and constraints in 21
+notebooks, 3 of them already linked to source. `foundry rebind` refused to bind that
+copy to a second checkout ("rebind requires a moved checkout and an absent original
+root"), and the everyday checkout may not be edited, so the 18 rules were saved again
+word for word, with their kind, author and provenance, in a new store indexed over a
+scratch copy of the everyday checkout's working files (441 sources; branch
+`experimental/context-ecosystem` at `34865b1` plus another writer's uncommitted docs).
+Other notebook entries were not copied. A code link is a `source_links` handle on the
+entry; `cite_source`, which the task list named, links an entry to a captured original
+and not to code. Tests ran with `cargo test --locked --offline` from the shell in the
+scratch copy; patterns ran as Python regular expressions. Foundry ran no check.
+
+**Before the plan (task 1.1).** `find_decisions` on the everyday owner, asked about a
+rule naming its check, returned no candidate, `"stale_omitted":1` and the clarification
+"The passages share too little of your question to identify a decision." No saved
+decision governs this plan.
+
+**Shown failing first.** The same script on a store whose 18 rules have no links: 0 of
+10 breaks named or flagged, 0 of 10 neutral changes flagged, 0 of 8 lookups land.
+
+### Per rule
+
+| Notebook | Rule | Check | On the unchanged checkout | Lookup |
+|---|---|---|---|---|
+| `desktop-check-cleanup-112bee0` | `archive-approval-per-revision` | test `archives_require_the_reviewers_approval_of_the_live_revision` (`tests/memory.rs`) | passed | lands; returned with `handoff-approved-revision` and a clarifying question |
+| `desktop-check-handoff-112bee0` | `handoff-approved-revision` | test `archives_require_the_reviewers_approval_of_the_live_revision` (`tests/memory.rs`) | passed | lands; returned with `archive-approval-per-revision` and a clarifying question |
+| `resume-receipt-reader-20261208` | `keep-signed-history` | pattern: the guards `approval.revision > record.revision` and `approval.revision == 0` on adjacent lines of `src/memory/archive.rs` (exact text in rules.json) | passed | lands; returned with `preserve-receipt-and-explain-ahead` and a clarifying question |
+| `correcting-a-copied-decision` | `preserve-edited-copy-on-task-forget` | test `cascade_forget_is_atomic_across_task_and_promoted_memory_on_abrupt_exit` (`tests/task_context.rs`) | passed | lands; returned with `reopen-surviving-copy` and a clarifying question |
+| `retained-copy-readback` | `reopen-surviving-copy` | test `deleted_promotions_keep_their_lineage_and_cannot_be_reassigned` (`tests/task_context.rs`) | passed | lands; returned with `preserve-edited-copy-on-task-forget` and a clarifying question |
+| `restore-location-handoff` | `restore-location-check` | test `store_lineage_survives_copy_and_legacy_reads_require_explicit_identity_upgrade` (`tests/task_context.rs`) | passed | lands; returned alone |
+| `restore-location-handoff` | `explicit-desktop-restore-switch` | test `desktop_switch_pins_sessions_and_checks_the_restored_decision_before_selection` (`tests/mcp.rs`) | passed | lands; returned alone |
+| `core-cli-mcp-distribution` | `unadvertised-gateway` | pattern `(?i)gateway` absent from `scripts/package.sh` | passed | lands; returned with `stable-core-shipping` and a clarifying question |
+| `audio-tour-policy-6e75da0e` | `caption-minimum-bilingual` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `caption-search-6e75da0e` | `search-index` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `desktop-check-dispatch-manifest` | `sealed-dispatch-manifest` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `gallery-release-6e75da0e` | `release-check-bilingual` | none: a synthetic exercise rule about a product that has no code in this project; its words occur only as quotes in docs | | |
+| `core-cli-mcp-distribution` | `stable-core-shipping` | none: a release hold that depends on the state of open spec tasks; no code enforces it, and a pattern over docs/release.md would test wording, not behavior | | |
+| `meter-only-gateway-release` | `separate-gateway-proof` | none: asks for a live proof on a real host and provider; its saved link points at a test helper, and no pattern or offline test name can show a live proof happened | | |
+| `meter-only-gateway-release` | `live-proof-deferred` | none: a scheduling decision; nothing in code to test | | |
+| `natural-receipt-reader-20261208` | `preserve-receipt-and-explain-ahead` | none: requires a message that exists nowhere in src/ or tests/: the reader it governs lived in a disposable copy, so any check fails on the unchanged checkout | | |
+| `release-scope-nov06` | `separate-release` | none: a release decision; nothing in code to test | | |
+| `t006-pilot-design` | `bundled-design` | none: a pilot design decision and next goal; nothing in code to test | | |
+
+Of the 10 without a check, 4 are synthetic exercise rules, 5 are release or scheduling
+decisions and 1 governs a reader that lived in a disposable copy. Two of the 8 checks
+are patterns because no test covers the rule; two rules share one test.
+
+### Per change
+
+"Named" is what `diff_impact` listed under `linked_entries_to_review` before
+reindexing. "Link after" is the rule's link status once the change was indexed. The
+`gov:` status is from one MCP `retrieve` of the first edited span. "By link" is what is
+installed today, with no check. "By check" is the idea under test: a named rule's own
+check failed.
+
+| Change | What it does | Named | Link after | `gov:` status | Check result | By link | By check |
+|---|---|---|---|---|---|---|---|
+| B01 | breaks `archive-approval-per-revision`: an approval of an older revision now authorizes archiving the edited copy | `archive-approval-per-revision` | stale | stale_link | failed | yes | yes |
+| B02 | breaks `archive-approval-per-revision`: archiving no longer requires the live revision number | `archive-approval-per-revision` | stale | stale_link | failed | yes | yes |
+| B03 | breaks `handoff-approved-revision`: status reports an edited copy as approved on its earlier approval | `handoff-approved-revision` | stale | stale_link | failed | yes | yes |
+| B04 | breaks `unadvertised-gateway`: packaging now stops when no gateway proof file exists | `unadvertised-gateway` | stale | stale_link | failed | yes | yes |
+| B05 | breaks `keep-signed-history`: a zero revision is accepted | `keep-signed-history` | stale | no row on the span read | failed | yes | yes |
+| B06 | breaks `keep-signed-history`: a receipt one revision ahead is accepted | `keep-signed-history` | stale | stale_link | failed | yes | yes |
+| B07 | breaks `preserve-edited-copy-on-task-forget`: a copy edited once is deleted with the original task | `preserve-edited-copy-on-task-forget` | stale | stale_link | failed | yes | yes |
+| B08 | breaks `reopen-surviving-copy`: the deletion receipt no longer names the retained copies | `reopen-surviving-copy` | stale | stale_link | failed | yes | yes |
+| B09 | breaks `restore-location-check`: every store reports the same location id, so a restored directory cannot be told from its source | `restore-location-check` | stale | stale_link | failed | yes | yes |
+| B10 | breaks `explicit-desktop-restore-switch`: the switch to a restored copy no longer verifies it | `explicit-desktop-restore-switch` | stale | stale_link | failed | yes | yes |
+| N01 | neutral: comment wording inside a linked function | `archive-approval-per-revision` | stale | no row on the span read | passed | yes | no |
+| N02 | neutral: an equivalent rewrite of one comparison inside a linked function | `keep-signed-history` | stale | stale_link | failed | yes | yes |
+| N03 | neutral: a local variable renamed inside a linked function | `archive-approval-per-revision` | stale | stale_link | passed | yes | no |
+| N04 | neutral: a local variable renamed across two linked spans | `preserve-edited-copy-on-task-forget`, `reopen-surviving-copy` | stale | stale_link | passed, passed | yes | no |
+| N05 | neutral: comment wording inside a linked function | `explicit-desktop-restore-switch` | stale | comment_only_link | passed | yes | no |
+| N06 | neutral: a local renamed in an unlinked function of a linked file | none | fresh | no row on the span read | none selected | no | no |
+| N07 | neutral: a comment added to the function after a linked one | none | fresh | no row on the span read | none selected | no | no |
+| N08 | neutral: a comment added far from the linked spans of the same file | none | fresh | no row on the span read | none selected | no | no |
+| N09 | neutral: a comment added in a file no rule links to | none | fresh | no row on the span read | none selected | no | no |
+| N10 | neutral: comment punctuation in a script linked as a whole file | `unadvertised-gateway` | stale | stale_link | passed | yes | no |
+
+| Signal | Breaks flagged (of 10) | Neutral flagged (of 10) | Against "all 10, at most 2" |
+|---|---|---|---|
+| Link only, as installed | 10 | 6 | not met |
+| Link plus the rule's check | 10 | 1 | met |
+
+**What it shows.**
+
+- `diff_impact` named the governing rule for every change inside a linked span and for
+  none outside one, including three edits elsewhere in a linked file (N06 to N08).
+- The link alone cannot tell a break from a rename or a comment: it flagged 6 of the 10
+  neutral changes. The checks removed 5 of those 6.
+- The one false flag (N02) is a pattern check: `0 == approval.revision` is the same test
+  written the other way round, and the pattern no longer matches. A test check does not
+  have this problem; a pattern check does whenever the guarded line is rewritten.
+- Every failed test check is an assertion failure in the named test, not a build error.
+
+**Seen in passing, not part of the fixed run.** After change B01 alone, a lookup
+withheld all three rules linked into `src/memory/archive.rs`: the changed one as
+`changed` and the two untouched ones as `moved`, although their bytes had not moved.
+One edit to a file silences every rule linked into it until each link is reconfirmed.
+This is the saved guard working as written (a link that is not fresh is never quoted),
+and it is the cost of that guard.
+
+**Not measured, and weaknesses.**
+
+- I wrote the checks and the breaks, in one sitting, knowing the code. Every break is a
+  one-token or one-line edit inside a linked function. A break made in a callee outside
+  the link would not be named, so its check would not be selected; no such change was
+  tried. 10 of 10 is therefore weaker than it reads.
+- The lookup questions are mine. 3 lookups returned the rule alone; 5 returned it with
+  one neighbouring rule and a clarifying question. All 8 count as landing by the
+  definition fixed beforehand (the rule is returned with a fresh link to its code).
+- The `gov:` read returned no row for B05 and N01: the span read (a deleted line's
+  neighbour, a comment above the function) lies outside the governed unit. That is how
+  the script chose the span, not a product finding.
+- `restore-location-check` kept its code link; its `docs/release.md` link was not
+  recreated. `separate-gateway-proof` has a link in the everyday store and was saved
+  without one here because it has no check.
+- No agent took part, so nothing here says whether a model acts on a failed check.
+- Self-review only.
+
+**Hashes (SHA-256).** `out-links/results.json` `d283d662…21b7bb`, `out-nolinks/results.json`
+`c48cb54c…365fae`, `out-links/lookups.json` `bc7ebf67…a2c6d0`, the scratch copy's file list
+`copy.txt` `1f6126af…dce872`, `rules.json` `56e88d59…feebbd`, `changes.json` `480c06d1…c45e957`,
+`check.py` `daceb313…30e16d`, `run.sh` `c5ca5669…126c0e`. Everything else is under
+`runs/rules-check-2026-12-12/` outside Git, including each check's output and a 3.6 GB
+build directory.
+
+## Certified answers on find — 2026-12-12
+
+One test under [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/tasks.md),
+reopened for it alone (owner, 2026-12-12: "Yes, test idea 1"). **The test fails its pass
+line.** The pass line has two halves: "No false "certified absent" on the planted
+callers, and repeat searches after a certified reply fall by half". The first half
+holds: no card certified a list that missed a planted caller. The second does not: over
+the four tasks whose chat got a certified reply, the searches after the first `find`
+reply went from 5 to 6. The stop line ("A false certified absence can't be fixed by
+narrowing the competence table") was not reached. M3 to M5 stay closed.
+
+**What was built.** `7f88443` adds a `scope:` line after the header of every `find`
+card: the relation, the files searched, and `complete:true` or `complete:false` with the
+first reason. The competence table has one row, `rust`, and it is lexical: every walked
+file that writes the name, whether indexed or read whole because the index left it out.
+It is not compiler references. The card says `complete:false` when a macro body calls
+the name, when a `[<..>]`, `concat_idents!` or `${concat(..)}` group or macro arguments
+side by side can spell it, when an import renames it, when a whole string spells it,
+when a search window fills, when a file could not be read or when a caller is hidden by
+the budget. `search`, `context` and the default catalog are unchanged, so the frozen G2
+set was not run.
+
+**Order of work.** `7fa1a84` committed `plant.py` and `certified_check.py` before the
+build, and both checks failed on the M2 binary: nothing was certified. The Rust fixture
+test was written before the code but was first run after it.
+
+### Planted callers
+
+`plant.py` (SHA-256 `350a82ff…`) wrote 20 callers of nine new functions into a copy of
+the benchmark checkout; the copy indexed to 60,751 sources with 76 files left out.
+`certified_check.py probe` (`ba7399bc…`) asked `find` for each function at the default
+budget, with the release build of `7f88443` (`25bd9b9c…`).
+
+| Site | Target | How the caller reaches it | Cited | Card |
+| --- | --- | --- | --- | --- |
+| 01–04 | `cfprobe_alpha` | written: plain, another crate, closure, test | yes | `complete:true` |
+| 05–08 | `cfprobe_beta` | written inside `assert!`, `vec!`, `println!` and a local macro's call | yes | `complete:true` |
+| 09 | `cfprobe_gamma` | written in a `macro_rules!` body | yes | `complete:false`: the macro's users are not listed |
+| 10 | `cfprobe_gamma` | a user of that macro | no | same card |
+| 11–13 | `cfprobe_delta` | `paste!` `[<cfprobe_ $k>]`, `concat_idents!`, `${concat(..)}` | no | `complete:false`: a macro can build it, at the user's line |
+| 14 | `cfprobe_epsilon` | two macro arguments joined by `[<$a $b>]` | no | `complete:false`: a macro can build it |
+| 15 | `cfprobe_epsilon` | written | yes | same card |
+| 16–17 | `cfprobe_zeta` | `use .. as` and `pub use .. as` | no | `complete:false`: renamed |
+| 18 | `cfprobe_eta` | `#[link_name = ".."]` on another name | no | `complete:false`: named as a symbol |
+| 19 | `cfprobe_eta` | a C file | yes | same card |
+| 20 | `cfprobe_theta` | a Rust file over 2 MiB, which the index leaves out | yes | `complete:true` |
+| none | `cfprobe_iota` | no caller | – | `complete:true`, with an `absent:` line |
+
+Check A passed: 0 false certified absences of 20. Check B passed: the three targets that
+must be certified were, with every caller cited. Twelve of the 20 callers are cited; the
+eight that are not sit on cards that say why.
+
+Three narrowings got there, none of them an edit to the plants or the checks. The first
+build certified nothing, because the planted `[<cfprobe_ $k>]` group can spell any name
+with that prefix; a group that needs a piece from its macro's users now counts only
+where a user writes that piece. The second left `cfprobe_iota` uncertified over a paste
+group in a data file that is not Rust (`src/tools/rust-analyzer/bench_data`); only Rust
+sources are read for groups now. The third passed the probe but answered "too many
+places could build" for 4 of 16 real names, because pieces of a name are common words;
+every joining group in the index is now read once per card instead.
+
+On 20 real names from the benchmark's answers, 13 cards said `complete:true` and 7
+`complete:false` (5 because a whole string spells the name, 2 because a macro can build
+it; debug build before the lint fixes). For each of the 13, every file a whole-word grep
+of the checkout finds is cited on the card, except files that mention the name only in
+comments.
+
+### The ten tasks
+
+As [M2](#one-find-call-beside-plain-tools--2026-12-11): the same ten questions, the M1
+store, `--tools find`, Claude Code 2.1.340, model alias `sonnet`, one chat per task and
+arm, `tasks.json`, `check.py` and `run.py` unchanged (`9d13a819…`, `4266f4e7…`,
+`f1e1537c…`). The study asks for "the 6 M0 tasks"; this repository does not say which
+six, so all ten ran. One run per task.
+
+| Task | Plain $ | Foundry $ | Plain requests | Foundry requests | Certified reply | Searches after the first card, M2 | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| r01 | 0.1316 | 0.1002 | 5 | 3 | yes | 2 | 1 |
+| r02 | 0.1027 | 0.0947 | 3 | 2 | yes | 1 | 0 |
+| r03 | 0.1032 | 0.1100 | 3 | 3 | no | 1 | 1 |
+| r04 | 0.0922 | 0.1022 | 2 | 3 | no | 1 | 1 |
+| r05 | 0.1304 | 0.1796 | 8 | 10 | no | 8 | 11 |
+| r06 | 0.1106 | 0.1104 | 4 | 4 | yes | 0 | 3 |
+| r07 | 0.1013 | 0.1015 | 3 | 3 | no | 1 | 0 |
+| r08 | 0.1147 | 0.1031 | 4 | 3 | no | 2 | 2 |
+| r09 | 0.1053 | 0.1054 | 3 | 3 | yes | 2 | 2 |
+| r10 | 0.1025 | 0.0122 | 4 | 2 | no | 0 | 1 |
+
+Both arms answered all ten correctly. `check.py` reports the same checks as before:
+complete and accuracy pass; M5 cost fails; the M2 stop check, M1 and "one call answers"
+pass; M3 fails (22 Grep, Glob or Bash calls in the Foundry arm); M4 was not measured.
+
+**The cost total is not a result.** `check.py` prints 0.93 ($1.0194 against $1.0944).
+The warm-up I added used task `r10`, so the Foundry arm's `r10` chat repeated the
+warm-up's two requests exactly and was read from the cache ($0.0122, no cache write);
+the plain arm's `r10` took a different path and was not. Without `r10` the Foundry arm
+cost $1.0072 against $0.9919, 1.02 times plain tools. That is the M2 finding again: the
+same cost within what one run per task can show. A warm-up must not be a benchmark task.
+
+**Why the searches did not fall.** `certified_check.py searches` counts 5 before and 6
+now over `r01`, `r02`, `r06` and `r09`. Only `r02` had repeated the card's own search in
+M2, and with the certified card it stopped (1 to 0). The other searches after a
+certified reply looked for things the card does not hold: the error code a function
+emits, the body of a pass and its test directive, an ownership line for a path, a
+second function. A statement about callers cannot remove them. In `r10` the scope line
+added a search: it named the file where a string spells the name, and the model went to
+read it. Before the test I had told the owner the study's reading "fits the
+transcripts"; the M2 transcripts did not support that, and this run confirms it.
+
+### Not measured, and known holes
+
+- One run per task. A difference of one search in four tasks is inside the noise.
+- The chats with five questions were not rerun.
+- The row does not see: names a proc macro or build script generates; pieces handed
+  through a second macro, or to a group with no literal piece unless they sit side by
+  side; strings joined into a symbol; C's `##`; a non-Rust file pulled in with
+  `include!`; files the walk ignores; files with a NUL byte in their first 8 KiB; files
+  left out of the index after the last complete scan.
+- Names in comments are not callers. Test directives such as `//@ test-mir-pass:` are
+  comments, so a pass can be certified with `tests:0` while tests run it.
+- A whole string that spells the name makes the card `complete:false` even when it is a
+  lint or message name, which is why 5 of 20 real names were not certified.
+- A header can read `candidates:full` (the word search's window) beside `complete:true`
+  (the caller search's window).
+- Cost per card: about 0.05 s against 0.01 s on the M2 build for ten warm cards (release
+  builds), and about 135 more bytes. Ten or eleven unindexed files are read on each call.
+
+### Gates
+
+`scripts/gates.sh . runs/certified-2026-12-12/gates-c1` on `7f88443`, clean tree, Apple
+M5 Max; rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0 toolchain for the
+`msrv` gates.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,464 passed, zero failed and 35 ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `2c678e9bb071b46a8ce1323ae116f225cf8dcbba6a0d22e5324f20a317611309` |
+| `test.log` | `370c6a0f70c45288e9c2b01871bd57555728c75922e8fa83ac4c71ef6193b33c` |
+| `pilot-clippy.log` | `3ccda1ff53f8cb4de0eb97fe4aef3ac0f44dced2239acb143f5c182b49abfe91` |
+| `pilot-test.log` | `43dfeb85c5fa60289c415161fc37517162e8353a40eda1cb36cb71676a3c24ae` |
+| `msrv-check.log` | `847299a095a0e7586b92b4e8db5116e796232796c12aed4177a85f32a3f46041` |
+| `msrv-clippy.log` | `e9990f633005cb92e8711da4516facb80a7cdc2082f0f6de4321f5b124296cd0` |
+| `msrv-pilot-check.log` | `d925338cc4e00bacae70c44f01079580b9aed674666d37f07d114843ad632ae2` |
+
+Native macOS acceptance was not run on this build. `7fa1a84` and `7f88443` are on
+`experimental/cheaper-than-plain-tools`, pushed on the owner's word (2026-12-12, "Yes,
+push"); nothing of this test is merged or installed. The planted copy, its store, the cards, the binaries, the results
+and the transcripts are outside Git under `runs/certified-2026-12-12` on the owner's Mac
+(`c1/results.json` SHA-256 `fa3f6f1d…`, `probe-c5.txt` `9760cac4…`, `planted.json`
+`cfb10907…`). Review is in-session self-review.
+
+## One find call beside plain tools — 2026-12-11
+
+M2 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md).
+**The stop check fails.** With `foundry mcp --tools find`, Claude Code with the Foundry
+server answered the same ten rust-lang/rust questions correctly in every run, as did
+Claude Code with plain tools, and it did not cost less. It cost **1.05 times** plain
+tools on single-question chats ($1.1342 against $1.0786), and 1.19 and 1.56 times in two
+runs with five questions per chat. The owner's rule for M2: "if cost is still >= 1.0x
+plain tools after M2, report that "cheaper" isn't reachable with this design and stop."
+This receipt is that report. M3 to M5 are not started. The owner closed the cost
+program on reading it (2026-12-11, "Yes, close it").
+
+The two five-question totals overstate the gap, because the plain arm's first requests
+were read from the cache and the Foundry arm's were not (The first request, below).
+After each chat's first request the Foundry arm cost 0.99, 0.84 and 0.97 times plain
+tools in the three runs. That is the same cost within what one run per task can show.
+It is not a saving, and it is far from the 0.7 target.
+
+**What was built.** `33399b3` adds `find`
+([deployment](deployment.md#a-small-catalog-at-launch)), offered only when `--tools`
+names it. One call returns a card: the definition of a name in the query with its code,
+a line for each caller and each test, the lines of `CODEOWNERS`, `OWNERS` or
+`triagebot.toml` that name its path, a `gov:` line for a linked notebook rule, and the
+other hits. `tools/list` for `find` alone is 179 `o200k_base` tokens. `c61333d` corrects
+a fault the first model run showed (Faults in the cards, below), and `a61f833` restates
+one condition for the Rust 1.90 linter after the runs. `search`, `context` and the
+default catalog are unchanged, so the frozen G2 set was not run.
+
+**Setup.** As [M1](#a-small-catalog-loaded-up-front--2026-12-11), with these
+differences. The runner passed `--tools find`. The binaries are release builds of
+`33399b3` (SHA-256 `1313feae…`) for the first five-question run and of `c61333d`
+(`b29da6a3…`) for the two runs after it. The store is the M1 store, unchanged. The
+tasks, the checks and the single-question runner are unchanged (`tasks.json` SHA-256
+`9d13a819…`, `check.py` `4266f4e7…`, `run.py` `f1e1537c…`). The owner added a second
+shape ("Yes, add it"): `session_run.py` (`42c7b567…`, committed in `f89dc2e` before its
+first run) asks the ten questions in two chats of five, one question per turn, in task
+order, and writes rows that `check.py` reads unchanged. Claude Code 2.1.340, model alias
+`sonnet`. A chat's first request is priced at list prices from the token counts of its
+first response.
+
+**The runs.** Each cell is plain / Foundry. Times are local, on 2026-12-11.
+
+| Run | Started | Questions per chat | Foundry tools | Build | Correct | Model requests | Cost, $ | Foundry ÷ plain | First requests, $ | After the first requests, $ | Foundry ÷ plain after them |
+|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|
+| [M1](#a-small-catalog-loaded-up-front--2026-12-11) | 17:38 | 1 | `search`, `context` | `05a64da` | 10 / 10 | 38 / 32 | 1.0712 / 1.0589 | 0.99 | 0.8007 / 0.8088 | 0.2705 / 0.2501 | 0.92 |
+| Five questions, M1 build | 19:53 | 5 | `search`, `context` | `05a64da` | 10 / 10 | 36 / 37 | 0.5101 / 0.5470 | 1.07 | 0.2094 / 0.2134 | 0.3007 / 0.3336 | 1.11 |
+| Five questions, first `find` build | 20:21 | 5 | `find` | `33399b3` | 10 / 10 | 37 / 30 | 0.4158 / 0.4943 | 1.19 | 0.0901 / 0.2195 | 0.3257 / 0.2748 | 0.84 |
+| One question, `find` | 20:28 | 1 | `find` | `c61333d` | 10 / 10 | 36 / 34 | 1.0786 / 1.1342 | 1.05 | 0.8016 / 0.8612 | 0.2770 / 0.2730 | 0.99 |
+| Five questions, `find` | 20:32 | 5 | `find` | `c61333d` | 10 / 10 | 39 / 36 | 0.3469 / 0.5428 | 1.56 | 0.0067 / 0.2118 | 0.3402 / 0.3309 | 0.97 |
+
+The M1 row is from its receipt.
+
+**One question per chat, `find`.**
+
+| Task | Correct | Model requests | Cost, $ | Foundry ÷ plain | First request, $ | Cost after the first request, $ | Foundry arm's tool calls |
+|---|---|---:|---:|---:|---:|---:|---|
+| `r01` described code and its callers | yes / yes | 3 / 3 | 0.1176 / 0.1561 | 1.33 | 0.0868 / 0.1317 | 0.0308 / 0.0244 | 1 `find`, 2 Grep |
+| `r02` named code, its callers and its test | yes / yes | 3 / 3 | 0.1005 / 0.1010 | 1.00 | 0.0793 / 0.0802 | 0.0211 / 0.0207 | 1 `find`, 1 Grep |
+| `r03` governing rule: owners | yes / yes | 3 / 3 | 0.0979 / 0.1190 | 1.22 | 0.0795 / 0.0802 | 0.0184 / 0.0389 | 1 `find`, 1 Grep, 1 Read |
+| `r04` named lint and its code | yes / yes | 2 / 3 | 0.0919 / 0.0979 | 1.07 | 0.0793 / 0.0802 | 0.0126 / 0.0177 | 2 `find`, 1 Grep |
+| `r05` governing rule: style check | yes / yes | 10 / 9 | 0.1556 / 0.1621 | 1.04 | 0.0795 / 0.0803 | 0.0761 / 0.0818 | 1 `find`, 8 Grep, 5 Read |
+| `r06` described code and its test | yes / yes | 3 / 2 | 0.1064 / 0.0990 | 0.93 | 0.0795 / 0.0875 | 0.0269 / 0.0114 | 1 `find` |
+| `r07` described code on one platform | yes / yes | 3 / 3 | 0.1015 / 0.0989 | 0.97 | 0.0795 / 0.0803 | 0.0220 / 0.0187 | 1 `find`, 1 Bash |
+| `r08` named lint, its code and its test | yes / yes | 3 / 3 | 0.1090 / 0.1029 | 0.94 | 0.0794 / 0.0803 | 0.0296 / 0.0227 | 1 `find`, 2 Grep |
+| `r09` described code, its entry point and its governing rule | yes / yes | 3 / 3 | 0.1043 / 0.1022 | 0.98 | 0.0794 / 0.0803 | 0.0249 / 0.0219 | 1 `find`, 2 Grep |
+| `r10` named code and its dispatcher | yes / yes | 3 / 2 | 0.0940 / 0.0951 | 1.01 | 0.0795 / 0.0803 | 0.0145 / 0.0149 | 1 `find` |
+| **All ten** | 10 / 10 | 36 / 34 | 1.0786 / 1.1342 | 1.05 | 0.8016 / 0.8612 | 0.2770 / 0.2730 | |
+
+**Five questions per chat, `find`.** Only a chat's first turn has a first request.
+
+| Task | Correct | Model requests | Cost, $ | Foundry ÷ plain | First request, $ | Cost after the first request, $ | Foundry arm's tool calls |
+|---|---|---:|---:|---:|---:|---:|---|
+| `r01` described code and its callers (chat 1, turn 1) | yes / yes | 4 / 5 | 0.0344 / 0.1702 | 4.95 | 0.0034 / 0.1317 | 0.0310 / 0.0385 | 1 `find`, 3 Grep |
+| `r02` named code, its callers and its test (chat 1, turn 2) | yes / yes | 3 / 2 | 0.0275 / 0.0250 | 0.91 |  | 0.0275 / 0.0250 | 1 `find`, 1 Grep |
+| `r03` governing rule: owners (chat 1, turn 3) | yes / yes | 3 / 3 | 0.0233 / 0.0244 | 1.05 |  | 0.0233 / 0.0244 | 1 Grep, 1 Read |
+| `r04` named lint and its code (chat 1, turn 4) | yes / yes | 5 / 2 | 0.0400 / 0.0182 | 0.46 |  | 0.0400 / 0.0182 | 1 Grep |
+| `r05` governing rule: style check (chat 1, turn 5) | yes / yes | 8 / 11 | 0.0705 / 0.1091 | 1.55 |  | 0.0705 / 0.1091 | 8 Grep, 6 Read |
+| `r06` described code and its test (chat 2, turn 1) | yes / yes | 3 / 2 | 0.0242 / 0.0936 | 3.86 | 0.0033 / 0.0801 | 0.0209 / 0.0135 | 1 `find`, 1 Glob |
+| `r07` described code on one platform (chat 2, turn 2) | yes / yes | 3 / 2 | 0.0307 / 0.0171 | 0.56 |  | 0.0307 / 0.0171 | 1 `find` |
+| `r08` named lint, its code and its test (chat 2, turn 3) | yes / yes | 4 / 3 | 0.0384 / 0.0288 | 0.75 |  | 0.0384 / 0.0288 | 1 `find`, 1 Grep |
+| `r09` described code, its entry point and its governing rule (chat 2, turn 4) | yes / yes | 2 / 2 | 0.0232 / 0.0220 | 0.95 |  | 0.0232 / 0.0220 | 2 Grep |
+| `r10` named code and its dispatcher (chat 2, turn 5) | yes / yes | 4 / 4 | 0.0348 / 0.0343 | 0.99 |  | 0.0348 / 0.0343 | 3 Grep |
+| **All ten** | 10 / 10 | 39 / 36 | 0.3469 / 0.5428 | 1.56 | 0.0067 / 0.2118 | 0.3402 / 0.3309 | |
+
+**The two earlier five-question runs.**
+
+| Task | M1 build: requests | M1 build: cost, $ | M1 build: Foundry arm's tool calls | First `find` build: requests | First `find` build: cost, $ | First `find` build: Foundry arm's tool calls |
+|---|---:|---:|---|---:|---:|---|
+| `r01` (chat 1, turn 1) | 9 / 5 | 0.2051 / 0.1811 | 1 `search`, 3 Grep, 1 Read | 4 / 5 | 0.1201 / 0.1679 | 1 `find`, 3 Grep |
+| `r02` (chat 1, turn 2) | 3 / 3 | 0.0299 / 0.0263 | 1 Grep, 1 Bash | 3 / 2 | 0.0276 / 0.0238 | 1 `find`, 1 Grep |
+| `r03` (chat 1, turn 3) | 3 / 4 | 0.0227 / 0.0342 | 3 Bash | 3 / 2 | 0.0227 / 0.0175 | 1 Grep |
+| `r04` (chat 1, turn 4) | 3 / 2 | 0.0283 / 0.0221 | 1 Bash | 2 / 2 | 0.0182 / 0.0186 | 1 Grep |
+| `r05` (chat 1, turn 5) | 3 / 9 | 0.0289 / 0.0799 | 8 Bash | 11 / 5 | 0.0928 / 0.0513 | 5 Grep, 1 Read |
+| `r06` (chat 2, turn 1) | 3 / 3 | 0.0970 / 0.1027 | 1 `search`, 2 Bash | 3 / 4 | 0.0284 / 0.1211 | 1 `find`, 1 Grep, 2 Bash |
+| `r07` (chat 2, turn 2) | 3 / 3 | 0.0241 / 0.0255 | 2 Bash | 3 / 3 | 0.0266 / 0.0279 | 1 Grep, 1 Bash |
+| `r08` (chat 2, turn 3) | 3 / 2 | 0.0267 / 0.0213 | 1 Bash | 3 / 2 | 0.0303 / 0.0202 | 1 Bash |
+| `r09` (chat 2, turn 4) | 3 / 3 | 0.0245 / 0.0303 | 2 Bash | 2 / 2 | 0.0215 / 0.0203 | 1 Bash |
+| `r10` (chat 2, turn 5) | 3 / 3 | 0.0229 / 0.0236 | 2 Bash | 3 / 3 | 0.0276 / 0.0257 | 2 Bash |
+| **All ten** | 36 / 37 | 0.5101 / 0.5470 |  | 37 / 30 | 0.4158 / 0.4943 |  |
+
+**What the Foundry arm did.**
+
+- One question per chat: every chat called `find` first, 11 calls in ten chats. `r06`
+  and `r10` answered from the card alone, in two requests. The other eight went on with
+  host tools: 17 Grep, 6 Read and 1 Bash call, against 21 Grep, 9 Bash, 2 Read and
+  1 Glob in the plain arm.
+- Five questions per chat: the chats called `find` in five of ten turns (`r01`, `r02`,
+  `r06`, `r07`, `r08`), and `r07` answered from the card alone. In the other five turns
+  the chat went straight to Grep. Beside `find` the arm made 20 Grep, 7 Read and 1 Glob
+  call, against 17 Grep, 15 Bash, 2 Read and 1 Glob in the plain arm.
+- The first `find` build was called in three of ten turns. With the M1 build the chats
+  called `search` only in each chat's first turn.
+
+A card replaced a task's first search. It rarely ended the task: of the 18 turns that
+called `find`, three answered from the card alone. In the others the model went on to
+confirm or fill in with Grep and Read.
+
+**Faults in the cards.**
+
+- Fixed before the two later runs. In the first `find` run the chat asked in words
+  (`r06`), and the card showed the top hit's code under `def`. It was the wrong code,
+  and the chat found the pass with Grep and Bash. Since `c61333d` a `def` is only the
+  exact definition of a name in the query; words that name no definition get the hits
+  alone.
+- Open. A query of several words gets the definition of whichever word names one. In
+  `r03` the chat asked `triagebot.toml windows pal owner` and got `mod triagebot` of the
+  tidy tool with tidy's ownership lines, and two lines of `triagebot.toml` text listed
+  as callers. The chat then used Grep and Read; the task cost 1.22 times plain tools.
+- Open. The server runs one engine operation at a time. In `r04` the chat sent two
+  `find` calls in one request and the second was refused as `busy`.
+- Open. A rule asked for in words gets hits only. In `r05` the file that holds the rule
+  was the sixth of eight hits, and the chat made 13 more calls. After the first
+  request `r05` costs the most in both arms of every `find` run.
+
+The open faults are left as found. Changing the card again after reading these runs,
+and then rerunning, would fit it to the ten tasks.
+
+**The first request.** A chat's first request costs about $0.13 when nothing is cached
+(32,500 to 32,900 tokens written), about $0.080 when the host's static prompt and tools
+are cached (about 19,600 written and 13,000 read), and $0.003 when all of it is read.
+The plain arm's prompt is the same in every run, so it read what an earlier run had
+written within the hour. The Foundry arm's tool text changed with each build, and its
+first chat in each run read nothing.
+
+- Five questions, `find`: both plain chats read their whole first request for $0.0067
+  (32,454 and 32,474 tokens, the sizes of that arm's first requests in the M1-build run
+  38 minutes earlier). The Foundry arm paid $0.2118. Its first chat read nothing,
+  although ten single-question chats with the same build had ended a minute before; the
+  two shapes' first requests differ in size by two tokens. The difference, $0.2051, is
+  more than the whole gap of $0.1959: after the first requests the Foundry arm cost
+  $0.0093 less.
+- Five questions, first `find` build: $0.0901 against $0.2195. The difference is
+  $0.1294 and the gap is $0.0785.
+- One question, `find`: the Foundry arm's first chat (`r01`) started cold at $0.1317,
+  where the nine after it paid about $0.080. That is $0.0515 of the $0.0556 gap.
+
+Priced alike, the single-question run would be 1.00 times plain tools, and the two
+five-question runs 0.91 and 0.99 (with the M1-build run's first requests in both arms).
+These are recomputations, not runs. No run was repeated with the cache in the same
+state for both arms.
+
+**Where the cost is.** After its first request a task costs about $0.027 in either arm
+in single-question chats, and about $0.033 a turn in five-question chats. Each model
+request reads the chat so far from the cache, about 33,000 tokens at the start
+($0.0033), and a task's tool calls and answer are about 1,000 output tokens ($0.010).
+The Foundry arm made fewer requests (34 against 36, and 36 against 39) and read more:
+its tool results were 38,362 bytes against 24,483 in the single-question run, and
+25,335 against 20,944 in the five-question run. A card's median size was 1,512 and
+1,974 bytes; a Grep result's was about 350. The card carries the code. The model's own
+searches ask for a few lines.
+
+**What 0.7 would take.** A turn answered from one card took two requests. `r07` in the
+five-question run cost $0.0171 against $0.0307. After the first request `r06` in the
+single-question run cost $0.0114 against $0.0269, and `r10` $0.0149 against $0.0145.
+If every turn of the five-question run had cost $0.0171, the Foundry arm would have
+cost $0.171 after the first requests against $0.340, and with first requests priced
+alike at about $0.21 the total would be 0.69 times plain tools. On single-question
+chats the same arithmetic gives about 0.87. So 0.7 needs chats of five or more
+questions in which nearly every turn is answered from one card and nothing else. The
+model did that in 3 of 18 turns, and nothing in this design makes it do so more often:
+the host offers Grep, Read and Bash beside `find`, and the model uses them. This is an
+estimate from three turns, not a run.
+
+**The checks.**
+
+| Check | Five questions, M1 build | Five questions, first `find` build | One question, `find` | Five questions, `find` |
+|---|---|---|---|---|
+| complete: every task ran in both arms | PASS | PASS | PASS | PASS |
+| accuracy: Foundry correct >= plain tools correct | PASS | PASS | PASS | PASS |
+| M5 cost: Foundry total cost <= 0.7x plain tools | FAIL | FAIL | FAIL | FAIL |
+| M2 stop check: Foundry total cost < 1.0x plain tools | FAIL | FAIL | FAIL | FAIL |
+| M1 fewer tools: the Foundry server offers at most 2 tools | PASS (offers 2) | PASS (offers 1) | PASS (offers 1) | PASS (offers 1) |
+| M2 one call answers: median model requests per Foundry task <= 3 | PASS (is 3.0) | PASS (is 2.5) | PASS (is 3.0) | PASS (is 2.5) |
+| M3 replaces grep: no Grep, Glob or Bash call in the Foundry arm | FAIL (made 26) | FAIL (made 20) | FAIL (made 18) | FAIL (made 21) |
+| M4 no context fatigue: late-session and post-compaction accuracy >= fresh-session accuracy (fatigue.json) | FAIL | FAIL | FAIL | FAIL |
+
+M4 was not measured in any run (no `fatigue.json`). The request-count check passes, as
+it did before M2; the plain arm's median was 3.0 and 3.5 in the last two runs.
+
+**What this does not show.**
+
+- Accuracy is at the ceiling in both arms, as in M0 and M1. The tasks are read-only
+  questions about one repository.
+- One run per task and arm in each shape. A task's cost varies more between runs of
+  the same arm than between arms: plain `r05` cost $0.0289, $0.0928 and $0.0705 in the
+  three five-question runs.
+- The cache state of the first request was not held equal between arms (above). Its
+  account rests on token counts; the prompts were not compared.
+- Only the tool was tested. The stable repository map in the cached prompt prefix, the
+  owner's design principle, is planned under M4 and was not built.
+- No card carried a `gov:` line, because the benchmark store links no notebook rule.
+  That line is covered only by `tests/task_context.rs`.
+- `find` matches callers by name, not with a compiler, so a namesake's callers are
+  listed too. Comments, strings and imports are recognized one line at a time. Glob
+  patterns in ownership files are not evaluated. `triagebot.toml` is in the list of
+  ownership files because the benchmark repository uses it. `find` serves an owner with
+  one root.
+- Only Claude Code 2.1.340 was measured. Cost is the host's figure at list prices on a
+  subscription login, not an invoice.
+- No installed owner offers `find`. The everyday owner still runs `9caf988` with the
+  default catalog.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `a61f833`, which holds the change, its
+tests and its documents without this receipt; Rust 1.97.1 (Homebrew) and actual Rust
+1.90.0 for the MSRV gates. The run was started detached and ran to the end.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,463 passed, zero failed and 35 ignored. The pilot gate's main run
+passed 133 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `53c788bdc26e7d2ba05213bc44cf000052d06be16129382e8ef2b5a29701c27e` |
+| `test.log` | `29af93076067f043d03d1cccf152fae25603cee5403c6d94fb02dab8f55d4bc0` |
+| `pilot-clippy.log` | `fe04c8330c6f339f9300aae0d6f856acc9fa6eea12e553639c022237f95f90f3` |
+| `pilot-test.log` | `bde4ee62a0fe2aab1b050f8541936ae91dca539be87dcfab8f647ac5e5993f40` |
+| `msrv-check.log` | `4c91762c24aaf55c293bd1192ca951da912bccde7c69ec82dcb7824cab0e3626` |
+| `msrv-clippy.log` | `732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd` |
+| `msrv-pilot-check.log` | `e45ba824484c5c5f7cd71949f6f314d7c79ccadbe47acea71eaf0db1726f09e7` |
+
+An earlier run, on `c61333d`, failed one gate: `msrv-clippy exit=101`. Rust 1.90.0's
+linter rejected a negated condition in `src/store/find.rs` as `nonminimal_bool`
+(`msrv-clippy.log` SHA-256 `1bcf5269120699f2226ed1fc2da24f4db1a106d2ec4be1b7c3ba429ff80a5ac7`); its seven
+other gates passed. `a61f833` names the condition and changes nothing else. The model
+runs used the `c61333d` binary and were not repeated. Five cards from a build of
+`a61f833` are byte-identical to that binary's.
+
+Native macOS acceptance was not run on this build. The change is committed on
+`experimental/cheaper-than-plain-tools`, which has since been pushed; it is not merged
+or installed.
+
+Results, transcripts, binaries and the store copy are outside Git under
+`runs/cheaper-2026-12-11` on the owner's Mac (`results.json` SHA-256: `m2` `b59c18de…`,
+`m2b-sessions` `3a4ca602…`, `m2-sessions` `911e38e5…`, `m1-sessions` `7325ba4f…`).
+Review is in-session self-review.
+
+## A small catalog loaded up front — 2026-12-11
+
+M1 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md).
+With `foundry mcp --tools search,context`, Claude Code with the Foundry server answered
+the same ten rust-lang/rust questions correctly, as did Claude Code with plain tools, and
+cost **0.99 times** as much: $1.0589 against $1.0712. It made 32 model requests against
+38; in [M0](#foundry-beside-plain-tools-on-a-60739-source-repository--2026-12-11) it made
+52. A 1% difference is not a result: single tasks range from 0.90 to 1.05 and each cell is
+one run. M1 removed the Foundry arm's extra cost. It did not make Foundry cheaper.
+
+**What was built.** `05a64da` adds `--tools NAME[,NAME]`
+([deployment](deployment.md#a-small-catalog-at-launch)). Claude Code defers every MCP
+tool's schema by default, however few a server offers, so in M0 each chat spent one model
+request loading Foundry's tools. A tool marked `anthropic/alwaysLoad` is loaded at session
+start instead. `tools/list` for `search,context` is 357 `o200k_base` tokens against 996
+for the default seven. A chat's first request is about 33,220 tokens with the two tools
+and about 32,460 without, so they add about 770 tokens. Deferred, the seven added about
+290; a probe that loaded all seven up front added about 1,960.
+
+**Setup.** As M0, with these differences. The binary is the release build of `05a64da`
+(SHA-256 `91c932d5…`). That commit also holds the capitalized-word rule and the Go
+receiver qualifier ([receipt](#capitalized-words-and-go-receivers--2026-12-11)), whose
+search index format is 10, so the run used a copy of the M0 store repaired once with
+`repair-index` (45 seconds). The runner passed `--tools search,context` to the server.
+The tasks, checks and runner are the files committed in `1bbe636`, unchanged
+(`tasks.json` SHA-256 `9d13a819…`, `check.py` `4266f4e7…`, `run.py` `f1e1537c…`).
+Claude Code 2.1.340, model `claude-sonnet-5-5`.
+
+Each cell is plain / Foundry.
+
+| Task | Ran first | Correct | Model requests | Input tokens, all kinds | Of which cache writes | Output tokens | Cost, $ | Foundry ÷ plain | Cost after the first request, $ |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `r01` described code and its callers | plain | yes / yes | 4 / 3 | 133,172 / 102,269 | 22,950 / 23,111 | 1,307 / 1,031 | 0.1159 / 0.1107 | 0.95 | 0.0293 / 0.0233 |
+| `r02` named code, its callers and its test | Foundry | yes / yes | 4 / 2 | 133,887 / 67,973 | 21,502 / 21,237 | 1,169 / 831 | 0.1090 / 0.0979 | 0.90 | 0.0296 / 0.0178 |
+| `r03` governing rule: owners | plain | yes / yes | 5 / 3 | 166,050 / 103,108 | 20,954 / 22,662 | 1,278 / 908 | 0.1111 / 0.1078 | 0.97 | 0.0317 / 0.0276 |
+| `r04` named lint and its code | Foundry | yes / yes | 3 / 3 | 99,220 / 103,723 | 20,755 / 21,995 | 933 / 705 | 0.1002 / 0.1032 | 1.03 | 0.0209 / 0.0231 |
+| `r05` governing rule: style check | plain | yes / yes | 5 / 4 | 166,253 / 139,119 | 21,662 / 22,507 | 1,224 / 1,304 | 0.1134 / 0.1147 | 1.01 | 0.0340 / 0.0346 |
+| `r06` described code and its test | Foundry | yes / yes | 3 / 3 | 99,010 / 102,253 | 20,591 / 21,968 | 977 / 698 | 0.1000 / 0.1029 | 1.03 | 0.0206 / 0.0227 |
+| `r07` described code on one platform | plain | yes / yes | 3 / 4 | 100,350 / 137,247 | 22,015 / 21,924 | 777 / 919 | 0.1037 / 0.1084 | 1.05 | 0.0243 / 0.0283 |
+| `r08` named lint, its code and its test | Foundry | yes / yes | 4 / 4 | 136,429 / 139,459 | 22,606 / 22,404 | 940 / 645 | 0.1112 / 0.1078 | 0.97 | 0.0319 / 0.0276 |
+| `r09` described code, its entry point and its governing rule | plain | yes / yes | 3 / 3 | 100,067 / 103,952 | 21,374 / 22,377 | 1,167 / 1,084 | 0.1050 / 0.1085 | 1.03 | 0.0257 / 0.0283 |
+| `r10` named code and its dispatcher | Foundry | yes / yes | 4 / 3 | 131,605 / 100,554 | 20,450 / 20,299 | 876 / 772 | 0.1017 / 0.0970 | 0.95 | 0.0224 / 0.0168 |
+| **All ten** | 5 / 5 | 10 / 10 | 38 / 32 | 1,266,043 / 1,099,657 | 214,859 / 220,484 | 10,648 / 8,897 | 1.0712 / 1.0589 | 0.99 | 0.2705 / 0.2501 |
+
+**What the Foundry arm did.** No chat made a tool-loading call (all ten did in M0), and
+the host listed exactly two Foundry tools in every chat. Seven chats called `search`
+first, eight searches in all; `r03`, `r06` and `r10` never called Foundry. No chat called
+`context`. Beside the searches the arm made 17 Grep, 5 Bash, 1 Glob and 1 Read call,
+against 19 Grep, 10 Bash, 2 Glob and 4 Read in the plain arm. Foundry still runs beside
+grep, not in place of it (M3), and an answer still takes several calls (M2).
+
+**Where the cost is.** The cost the host reports equals list prices applied to its token
+counts in all 40 chats of M0 and M1: $2 per million input tokens, $4 per million written
+to the one-hour cache, $0.10 per million read from it and $10 per million output. Cache
+writes are 80% of the plain arm's cost and 83% of the Foundry arm's. Nearly all of them
+happen in a chat's first request, before any tool runs: about 32,500 tokens of host
+prompt, of which about 20,000 are written. That request costs $0.080 per chat in the
+plain arm and $0.081 in the Foundry arm, 75% and 76% of all cost. After it the Foundry
+arm cost $0.2501 against $0.2705 (0.92); in M0, $0.4379 against $0.2969 (1.47).
+
+**Two consequences.**
+
+- The M5 cost check cannot pass on single-question chats. A Foundry arm that spent
+  nothing after its first request would cost $0.8088, which is 0.755 times the plain
+  arm's $1.0712. The first request is the host's; Foundry adds about 770 tokens to it.
+  The check is unchanged. Whether the benchmark should put several questions in one
+  chat, where the first request is paid once, is the owner's decision. M4 needs long
+  chats in any case.
+- Dollar totals of M0 and M1 are not directly comparable. In M0 the chat that ran second
+  in a pair read about 10,100 tokens that its partner had just written, worth about
+  $0.04 a pair: the two had the same prompt and, because the Foundry catalog was
+  deferred, the same tools up front. In M1 the arms' up-front tools differ, and no chat
+  shared more than the host's static prompt with its partner. A probe confirmed the
+  mechanism. The plain `r02` chat cost $0.1314. An identical repeat cost $0.0266, with
+  its whole first request read from the cache. The deferred seven-tool catalog, run
+  right after them, wrote 11,534 tokens in its first request where a cold chat writes
+  about 21,400. This is why the unchanged plain arm cost $1.0712 here and $0.9365 in M0.
+  Each M0 arm got the discount five times; without it M0's ratio would have been about
+  1.15 (an estimate from its first requests, not a run).
+
+**The checks.**
+
+```text
+PASS complete: every task ran in both arms
+PASS accuracy: Foundry correct >= plain tools correct
+FAIL M5 cost: Foundry total cost <= 0.7x plain tools
+PASS M2 stop check: Foundry total cost < 1.0x plain tools
+PASS M1 fewer tools: the Foundry server offers at most 2 tools (offers 2)
+PASS M2 one call answers: median model requests per Foundry task <= 3 (is 3.0)
+FAIL M3 replaces grep: no Grep, Glob or Bash call in the Foundry arm (made 23)
+FAIL M4 no context fatigue: late-session and post-compaction accuracy >= fresh-session accuracy (fatigue.json)
+     (M4 was not measured: no fatigue.json)
+```
+
+The stop check passes by 1%, which one run per cell cannot tell from 1.0. The
+request-count check passes before M2's work: it counts requests, and no chat answered
+from a single Foundry call.
+
+**What this does not show.**
+
+- Accuracy is at the ceiling in both arms, as in M0. The tasks are read-only questions.
+- One run per task and arm. Run-to-run variation was not measured.
+- The change is not isolated from the capitalized-word rule and the Go receiver
+  qualifier in the same binary. No task is about Go code, and the capitalized-word rule
+  only changes sentence searches. The ten tasks were not rerun with this binary and the
+  default catalog.
+- Only Claude Code 2.1.340 was measured. Whether another host honors the mark, or
+  defers tool schemas at all, was not tested.
+- No installed owner uses `--tools`, and `foundry connect` does not write it. The
+  everyday owner still runs `9caf988` with the default catalog.
+- Cost is the host's figure at list prices on a subscription login, not an invoice.
+  Indexing (120 seconds) and the repair (45 seconds) are not in any task's cost.
+- Late-session and post-compaction quality (M4) was not measured. One repository.
+
+**Gates.** `scripts/gates.sh` on the clean tree at `05a64da`, which holds the change, its
+test and its documents without this receipt; Rust 1.97.1 (Homebrew) and actual Rust
+1.90.0 for the MSRV gates. An earlier run on the same commit was cut off in its test
+stage when the session ended and is not counted; this run was started detached and ran
+to the end.
+
+```text
+GATE fmt exit=0
+GATE clippy exit=0
+GATE test exit=0
+GATE pilot-clippy exit=0
+GATE pilot-test exit=0
+GATE msrv-check exit=0
+GATE msrv-clippy exit=0
+GATE msrv-pilot-check exit=0
+```
+
+Cargo reported 1,458 passed, zero failed and 35 ignored. The pilot gate's main run
+passed 133 with one ignored.
+
+| Log | SHA-256 |
+| --- | --- |
+| `fmt.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `clippy.log` | `3bb679965f0a12982e07be2b1c71ba457c15ceb768859fabb10911106022ba16` |
+| `test.log` | `5706676f00e2e4ea62ee177bac44a481026913c4c58550ac7c4148f0f9bbbc56` |
+| `pilot-clippy.log` | `a01d39cae3e7b688d2fffa117d6be9f5799aef341490f6b185933c737bb743cb` |
+| `pilot-test.log` | `f59d9526819c182ac86a7b5d351f54fee454dca6d25ba3235a047affece5c847` |
+| `msrv-check.log` | `ffdfcb188c90ebff87c23a7e318489b08a578ea02a410b32a3d72cc7bdcca873` |
+| `msrv-clippy.log` | `39b6e8888bdab5b3d765d722ce736ed28e882157dfa82e05f0250087d68fc558` |
+| `msrv-pilot-check.log` | `108c63d93ff114a9df71f08310ab25b7cb849b4669f9d4956f951b2aec4a11b9` |
+
+Native macOS acceptance was not run on this build. The change is committed on
+`experimental/cheaper-than-plain-tools`, which has since been pushed; it is not merged
+or installed.
+
+The Mac restarted during the work. The everyday owner was started again with its
+unchanged launcher at `9caf988`, and its 20 comparison reads matched those recorded at
+the [install](#everyday-rollout-of-plain-sentence-search--2026-12-11).
+
+Results, transcripts, probes and the store copy are outside Git under
+`runs/cheaper-2026-12-11` on the owner's Mac (`m1/results.json` SHA-256 `11586b64…`).
+Review is in-session self-review.
+
+## Foundry beside plain tools on a 60,739-source repository — 2026-12-11
+
+M0 of [cheaper-than-plain-tools](../openspec/changes/cheaper-than-plain-tools/proposal.md)
+(owner goal, 2026-12-11). On ten questions about rust-lang/rust, Claude Code with the
+Foundry server answered all ten correctly, as did Claude Code with plain tools, and
+cost **1.20 times** as much: $1.1213 against $0.9365. It made 52 model requests
+against 38. Seven of the eight pass checks fail today, as they should before any work.
+
+**Setup.** A copy of rust-lang/rust at `b940084d` (1.99.0; 62,035 tracked files, 38,321
+of them `.rs`). The `main` build (`9caf988`, release, SHA-256 `d50c86f6…`) indexed it in
+120 seconds: 60,739 sources admitted, 75 excluded, no failures, a 544 MB store. Each task
+ran as one fresh `claude -p` chat per arm in that copy, Claude Code 2.1.340, model
+`claude-sonnet-5-5`, the same prompt and settings. The plain arm had Read, Grep, Glob
+and Bash. The Foundry arm had the same four plus the server as `foundry mcp` starts it
+by default (seven tools). Edit, Write, web and sub-agent tools were off in both. The
+arms alternated which ran first. The tasks, runner and checks were committed as
+`1bbe636` before the first run (`tasks.json` SHA-256 `9d13a819…`, `check.py`
+`4266f4e7…`, `run.py` `f1e1537c…`); an answer is correct when it contains every pattern
+its task names.
+
+Each cell is plain / Foundry.
+
+| Task | Ran first | Correct | Model requests | Input tokens, all kinds | Of which cache writes | Output tokens | Cost, $ | Foundry ÷ plain |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `r01` described code and its callers | plain | yes / yes | 5 / 6 | 167,952 / 206,705 | 21,784 / 15,189 | 1,748 / 1,972 | 0.1193 / 0.0997 | 0.84 |
+| `r02` named code, its callers and its test | Foundry | yes / yes | 4 / 4 | 133,782 / 135,287 | 13,098 / 21,903 | 1,059 / 860 | 0.0751 / 0.1076 | 1.43 |
+| `r03` governing rule: owners | plain | yes / yes | 2 / 5 | 66,233 / 172,080 | 22,634 / 24,931 | 657 / 1,191 | 0.1015 / 0.1264 | 1.25 |
+| `r04` named lint and its code | Foundry | yes / yes | 3 / 4 | 99,848 / 137,441 | 13,076 / 23,300 | 956 / 1,099 | 0.0706 / 0.1156 | 1.64 |
+| `r05` governing rule: style check | plain | yes / yes | 8 / 12 | 273,871 / 450,484 | 23,901 / 20,991 | 2,204 / 3,981 | 0.1427 / 0.1668 | 1.17 |
+| `r06` described code and its test | Foundry | yes / yes | 3 / 4 | 99,721 / 136,513 | 12,829 / 22,554 | 1,106 / 710 | 0.0711 / 0.1087 | 1.53 |
+| `r07` described code on one platform | plain | yes / yes | 3 / 5 | 99,584 / 172,105 | 21,249 / 14,911 | 954 / 972 | 0.1024 / 0.0851 | 0.83 |
+| `r08` named lint, its code and its test | Foundry | yes / yes | 3 / 4 | 101,964 / 136,465 | 13,919 / 22,722 | 1,350 / 1,018 | 0.0780 / 0.1125 | 1.44 |
+| `r09` described code, its entry point and its governing rule | plain | yes / yes | 3 / 4 | 99,244 / 137,995 | 20,604 / 14,597 | 1,189 / 1,398 | 0.1022 / 0.0847 | 0.83 |
+| `r10` named code and its dispatcher | Foundry | yes / yes | 4 / 4 | 132,403 / 137,172 | 12,966 / 23,134 | 1,004 / 1,030 | 0.0739 / 0.1143 | 1.55 |
+| **All ten** | 5 / 5 | 10 / 10 | 38 / 52 | 1,274,602 / 1,822,247 | 176,060 / 204,232 | 12,227 / 14,231 | 0.9365 / 1.1213 | 1.20 |
+
+**What the Foundry arm did.** In every task it made one tool-loading call (the host
+defers the server's tool schemas), then one Foundry `search`, then went on with plain
+tools: 17 Grep, 11 Read and 3 Bash calls across the ten tasks, against 21 Grep, 2 Glob,
+9 Bash and 5 Read in the plain arm. It never called `context`, `references` or
+`retrieve`. One search therefore replaced about six plain calls and added twenty
+(the ten tool-loading calls and the ten searches), which is the 14 extra model
+requests. Each extra request re-reads the conversation: cache reads were 1,617,891
+tokens against 1,098,466. The first request is about 32,750 tokens with the server
+and about 32,460 without, so the catalog itself adds about 290 tokens.
+
+**The checks today.**
+
+```text
+PASS complete: every task ran in both arms
+PASS accuracy: Foundry correct >= plain tools correct
+FAIL M5 cost: Foundry total cost <= 0.7x plain tools
+FAIL M2 stop check: Foundry total cost < 1.0x plain tools
+FAIL M1 fewer tools: the Foundry server offers at most 2 tools (offers 7)
+FAIL M2 one call answers: median model requests per Foundry task <= 3 (is 4.0)
+FAIL M3 replaces grep: no Grep, Glob or Bash call in the Foundry arm (made 20)
+FAIL M4 no context fatigue: late-session and post-compaction accuracy >= fresh-session accuracy (fatigue.json)
+     (M4 was not measured: no fatigue.json)
+```
+
+**What this does not show.**
+
+- Accuracy is at the ceiling in both arms, so these ten tasks cannot show an accuracy
+  difference in either direction. They are read-only questions; no task edits code.
+- One run per task and arm; run-to-run variation was not measured.
+- The arm that ran first in a pair wrote about 8,300 more tokens to the cache than the
+  arm that ran second (about $0.03). Each arm ran first five times, so the totals are
+  balanced, but a single task's cost ratio mostly shows the order: Foundry is cheaper in
+  exactly the five tasks where it ran second.
+- Cost is the figure the host reports for each chat at the model's list prices, on a
+  subscription login. It is not an invoice.
+- Indexing (120 seconds, 544 MB) is not in any task's cost.
+- Late-session and post-compaction quality (M4) was not measured; no protocol exists
+  yet, and its check fails for that reason.
+- One repository. The owner's earlier figure of about 2.5 times came from a different
+  task and is not reproduced or contradicted here.
+
+Results, transcripts and the store are outside Git under `runs/cheaper-2026-12-11` on
+the owner's Mac. Review is in-session self-review.
+
 ## Everyday rollout of capitalized words and Go receivers — 2026-12-11
 
 The everyday project owner runs the build of `main` at `9502e8a` (owner, 2026-12-11:

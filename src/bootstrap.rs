@@ -636,6 +636,9 @@ pub struct PrintedConfig {
     /// A `hooks` block for the host's settings, printed only for a pinned
     /// task. Foundry prints it and never writes host settings.
     pub session_hook: Option<String>,
+    /// A `hooks` block that runs `edit-hook` before Claude Code's file edits,
+    /// printed only with the shared connection it reads through.
+    pub edit_hook: Option<String>,
 }
 
 /// One shell word: quoted unless every byte is plainly safe.
@@ -677,16 +680,41 @@ fn session_hook(info: &ConnectInfo, store: &Path) -> AResult<Option<String>> {
     {
         return refuse("must match [A-Za-z0-9_-]{1,128}");
     }
-    let command = format!(
-        "{} --store {} --shared-owner session-hook --task-id {task}",
+    let command = shared_command(info, store, &format!("session-hook --task-id {task}"));
+    hook_block("SessionStart", "compact|resume", command).map(Some)
+}
+
+/// One `foundry` command line that reads through the store's running owner.
+fn shared_command(info: &ConnectInfo, store: &Path, command: &str) -> String {
+    format!(
+        "{} --store {} --shared-owner {command}",
         shell_word(&info.binary.display().to_string()),
         shell_word(&store.display().to_string())
-    );
-    let block = serde_json::json!({"hooks":{"SessionStart":[
-        {"matcher":"compact|resume","hooks":[{"type":"command","command":command}]}]}});
-    Ok(Some(
-        serde_json::to_string_pretty(&block).map_err(|e| FoundryError::Internal(e.into()))? + "\n",
-    ))
+    )
+}
+
+/// A Claude Code settings block that runs one command on one hook event.
+fn hook_block(event: &str, matcher: &str, command: String) -> AResult<String> {
+    let block = serde_json::json!({"hooks":{event:[
+        {"matcher":matcher,"hooks":[{"type":"command","command":command}]}]}});
+    Ok(serde_json::to_string_pretty(&block).map_err(|e| FoundryError::Internal(e.into()))? + "\n")
+}
+
+/// The Claude Code `PreToolUse` hook for file edits. Like the session hook it
+/// reads through the shared owner, so a plain stdio registration has none.
+/// Claude Code refuses an edit whose hook exits 2, which is also how an older
+/// `foundry` answers a command it does not know; `|| true` keeps a rolled-back
+/// binary from refusing every edit.
+fn edit_hook(info: &ConnectInfo, store: &Path) -> AResult<Option<String>> {
+    if info.host != "claude-code"
+        || !info.experimental_task_context
+        || info.http_port.is_none()
+        || info.token_env.is_none()
+    {
+        return Ok(None);
+    }
+    let command = shared_command(info, store, "edit-hook || true");
+    hook_block("PreToolUse", "Edit|Write|MultiEdit", command).map(Some)
 }
 
 /// The stable project instruction block defining the native-discovery
@@ -849,7 +877,6 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
 /// claims delivery only where a dated receipt in docs/validation.md shows it:
 /// a manual `/compact` on Claude Code 2.1.339 (2026-12-08).
 const SESSION_HOOK_NOTE: &str = " A SessionStart hook for the pinned task is printed in session_hook; merge it into Claude Code settings by hand. Its delivery after a manual /compact was observed on Claude Code 2.1.339 (docs/validation.md, 2026-12-08); other versions, a resume and an automatic compaction are not yet observed, so the instruction-based reopen still applies.";
-
 pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     if !matches!(
         info.host.as_str(),
@@ -875,6 +902,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
         .map_err(|e| FoundryError::InvalidArgument(format!("store: {e}")))?;
     let binary = info.binary.display().to_string();
     let session_hook = session_hook(info, &store)?;
+    let edit_hook = edit_hook(info, &store)?;
     let args = launch_args(info, &store, &root)?;
     let instructions =
         task_aware_instructions(native_discovery_block(), info.experimental_task_context);
@@ -925,6 +953,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 instructions,
                 capability_note,
                 session_hook,
+                edit_hook,
             })
         }
         "omp" => {
@@ -954,6 +983,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 launch,
                 instructions,
                 session_hook,
+                edit_hook,
                 capability_note: format!(
                     "OMP v18.4.9 native type=http/stdio MCP with recursive ${{VAR}} header expansion; per-server `timeout`: {timeout_note}. Instruction-based preference only; no tool-selection hook is claimed. Effective context ceiling {} tokens. Optional enforced first-call routing: operator team-kit hook `team-kit-foundry` (TEAM_KIT_FOUNDRY_ROUTE=1).",
                     info.budget.max_context_tokens
@@ -991,6 +1021,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 launch,
                 instructions,
                 session_hook,
+                edit_hook,
                 capability_note: format!(
                     "ChatGPT desktop and Codex share the mcp_servers TOML configuration ({timeout_note}). MCP annotations and default_tools_approval_mode = \"writes\" request approval for write-capable tools. Index also requests per-call approval. The project must be trusted. In ChatGPT desktop, restart the MCP server in Settings and verify a cited result in the chat. Effective context ceiling {} tokens.",
                     info.budget.max_context_tokens
