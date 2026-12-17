@@ -1,5 +1,60 @@
 # Validation
 
+## `--tools` and `find` removed — 2026-12-16
+
+Owner, 2026-12-16: "Remove them". [Pull request 97](https://github.com/dwbimstr/context-foundry/pull/97)
+put the edit hook on `main` and with it `foundry mcp --tools` and the `find` tool, off by
+default. Choice 5 of the [change list](../openspec/changes/README.md) had recommended
+leaving those two out: they cost 0.99 and 1.05 times plain tools, and `find` has three
+open faults. That recommendation was put to the owner only after the merge.
+
+**What changed.** `d25c341` removes both options and their seven tests: 2,664 lines out and
+15 in, over 16 source and test files. `src/mcp.rs`, `src/response.rs`, `src/store.rs`,
+`src/store/doors.rs`, `src/mcp/desktop.rs` and `src/mcp/startup.rs` equal `main` before
+pull request 97 (`6798d7d`). The edit hook and its tests stay. The code of both options
+stays on the branch `experimental/cheaper-than-plain-tools`. The scripts in
+`scripts/cheaper` are unchanged; a rerun of their M1 or M2 arms needs a build of that
+branch.
+
+**A fault found while removing them.** The `task_context` description of a writable server
+still said that `find_decisions` names the callers of a rule's linked code. That part of
+the reply was taken out in `851c614`, the sentence was not, and it reached `main` with
+pull request 97. The comparison of 2026-12-15 could not see it:
+`scripts/default-surface/compare.py` starts the server with `--memory-read-only`, which
+lists a different, shorter description. So "15 of 15 default replies are the same" held
+for a read-only server and not for the tool list of a writable one. The sentence is gone,
+and the description is `main`'s from before pull request 97.
+
+| Check, against `main`'s build from before pull request 97 | Result |
+|---|---|
+| `scripts/default-surface/compare.py`, unchanged | 15 of 15 replies the same, exit 0 |
+| `initialize` and `tools/list` with no flag, `--no-memory`, `--memory-read-only`, `--experimental-task-context`, and the last two together | The same bytes in all ten |
+| `foundry mcp --help` | No `--tools` |
+| Tests of the hook, the notebook, the command line and the catalog | Pass |
+
+Not compared: writes, the semantic build, and replies of a writable server other than
+those two. Self-review only.
+
+Run record outside Git, in `runs/remove-find-2026-12-16`: `compare/report.json` `63ea4395…43ba9b`,
+`listing.log` `92d8ffb9…9042b3`. New binary `45645eae…6d8499`, base binary `96943201…0e6185`.
+
+**Local gates.** `scripts/gates.sh . runs/gates-remove-find-2026-12-16` on `5e8bac1`, clean
+tree, Apple M5 Max; rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0
+toolchain for the `msrv` gates. All eight exit 0 in one sitting. Against the run of
+2026-12-15 the suite lost exactly the seven removed tests. Later commits change documents
+only.
+
+| Gate | Exit | Tests | Log SHA-256 |
+|---|---:|---|---|
+| `fmt` | 0 | — | `e3b0c442…52b855` |
+| `clippy` | 0 | — | `1e0b2e7f…493cca` |
+| `test` | 0 | 1,465 passed, 0 failed, 35 ignored | `8e510e47…9cbe0f` |
+| `pilot-clippy` | 0 | — | `dff549f7…a4b36b` |
+| `pilot-test` | 0 | 133 passed, 0 failed, 1 ignored | `85026138…942414` |
+| `msrv-check` | 0 | — | `f4063a53…bb764e` |
+| `msrv-clippy` | 0 | — | `9e92bf24…43e00f` |
+| `msrv-pilot-check` | 0 | — | `2d73a82f…3bc239` |
+
 ## The edit hook on the million-file task — 2026-12-16
 
 Owner, 2026-12-16: "Yes, run it once". Group 3 of
@@ -100,8 +155,11 @@ Run record outside Git, in `runs/million-file-hook-2026-12-16/task`:
 Owner, 2026-12-15: "Yes, build", covering "building the hook as you planned it and
 nothing more". This records group 2 of
 [callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md),
-built in `851c614`. Not pushed, not merged and not installed, and the million-file rerun
-(group 3) has not run, so nothing here shows that an agent does better with the hook.
+built in `851c614`. On that day it was not pushed, merged or installed, and the
+million-file rerun (group 3) had not run. The rerun is
+[recorded above](#the-edit-hook-on-the-million-file-task--2026-12-16); the code is on
+`main` since 2026-12-16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97), merge
+`b4f9e0f`, whose tree equals the branch's at `657efa7`).
 
 **What was built.** `foundry edit-hook` reads a Claude Code pre-edit event. When the
 replaced text lies in a definition that a current rule links to, it prints the rule and
@@ -113,7 +171,7 @@ settings block.
 | Check | Before | Now |
 |---|---|---|
 | The five tests written first on 2026-12-13 | 5 fail | 5 pass, one after the assertion change below |
-| `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0** |
+| `scripts/default-surface/compare.py`, unchanged: `main`'s build against this one | 12 of 15 replies the same, exit 1 | **15 of 15, exit 0**, for a read-only server ([correction](#--tools-and-find-removed--2026-12-16)) |
 | Local gates | Not run | 7 of 8 exit 0 on 2026-12-15; `pilot-test` passes on its rerun of 2026-12-16 (below) |
 
 **Time added to an edit.** Release build on a copy of the 3,364-source trial store, with
@@ -380,7 +438,9 @@ A reply counts as the same only when its JSON is equal.
 removing the candidate's `code` field leaves `main`'s reply exactly; `code` is 1,624
 bytes of JSON for this rule. So the caller list is the branch's only change to a default
 reply found here, and `--tools`, `find` and the completeness line are silent unless a
-launch asks for them.
+launch asks for them. Correction, 2026-12-16: this server was read-only. A
+writable server's `task_context` description also differed
+([receipt](#--tools-and-find-removed--2026-12-16)).
 
 **What this does not show.**
 
@@ -978,7 +1038,7 @@ tools in the three runs. That is the same cost within what one run per task can 
 It is not a saving, and it is far from the 0.7 target.
 
 **What was built.** `33399b3` adds `find`
-([deployment](deployment.md#a-small-catalog-at-launch)), offered only when `--tools`
+(documented then in `docs/deployment.md`; [removed 2026-12-16](#--tools-and-find-removed--2026-12-16)), offered only when `--tools`
 names it. One call returns a card: the definition of a name in the query with its code,
 a line for each caller and each test, the lines of `CODEOWNERS`, `OWNERS` or
 `triagebot.toml` that name its path, a `gov:` line for a linked notebook rule, and the
@@ -1237,7 +1297,7 @@ cost **0.99 times** as much: $1.0589 against $1.0712. It made 32 model requests 
 one run. M1 removed the Foundry arm's extra cost. It did not make Foundry cheaper.
 
 **What was built.** `05a64da` adds `--tools NAME[,NAME]`
-([deployment](deployment.md#a-small-catalog-at-launch)). Claude Code defers every MCP
+(documented then in `docs/deployment.md`; [removed 2026-12-16](#--tools-and-find-removed--2026-12-16)). Claude Code defers every MCP
 tool's schema by default, however few a server offers, so in M0 each chat spent one model
 request loading Foundry's tools. A tool marked `anthropic/alwaysLoad` is loaded at session
 start instead. `tools/list` for `search,context` is 357 `o200k_base` tokens against 996

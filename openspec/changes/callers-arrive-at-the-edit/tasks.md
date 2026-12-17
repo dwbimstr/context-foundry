@@ -31,4 +31,4 @@ The Foundry arm of the million-file formatter task, same prompts, between-turn c
 ## 4. Receipt
 
 - [x] 4.1 Run `scripts/gates.sh` once and record the receipt in `docs/validation.md`. Review is in-session self-review. Ran 2026-12-15 on `851c614`: seven of eight gates exit 0. `pilot-test` failed on this Mac's unaccepted Xcode licence and passes on its rerun of 2026-12-16 on the same code.
-- [ ] 4.2 Ask the owner about the merge and, separately, about installing the hook.
+- [ ] 4.2 Ask the owner about the merge and, separately, about installing the hook. Merged 2026-12-16 on the owner's "Yes, merge" ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97), merge `b4f9e0f`). Installing is not yet asked.
