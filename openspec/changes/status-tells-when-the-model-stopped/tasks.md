@@ -17,7 +17,7 @@ Built only on the owner's go. Go given 2026-12-17 ("Yes, build all three").
 - [x] 3.1 Hash again on a `ctime`-only change. A refusal is remembered, so later calls do not hash again: the first replay with changed bytes showed every second lookup timing out on a fresh hash.
 - [x] 3.2 Record the failure of any call that left the worker stopped, and write its reason to the log once.
 - [x] 3.3 Run `reproduce.py` unchanged: the lookup keeps its leads after the touch. Run it once more with changed bytes: `status` names the failure.
-- [ ] 3.4 Run the local gates once and record a receipt in `docs/validation.md`.
+- [x] 3.4 Run the local gates and record a [receipt](../../../docs/validation.md#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17). Run twice: the first run failed on a launch-timing test.
 
 ## 4. Land it
 

@@ -84,7 +84,8 @@ existing store needs `foundry repair-index` once.
 runs `main` at `4af98f6` and this project's Claude Code runs the hook before each edit. It
 speaks for the 4 files that a saved rule is freshly linked to, and a real chat received its
 text. The old process had silently lost its decision model after six days while `status`
-said ready; the cause is open. The next installer must also update
+said ready; the cause, a moved timestamp on the model file, is fixed on a branch and not yet
+installed ([receipt](validation.md#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17)). The next installer must also update
 `.claude/foundry-edit-hook.sh`
 ([receipt](validation.md#everyday-install-of-the-edit-hook--2026-12-17)).
 
