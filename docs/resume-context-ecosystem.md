@@ -82,8 +82,8 @@ existing store needs `foundry repair-index` once.
 
 **The edit hook, built, December 15.** On the owner's "Yes, build", `foundry edit-hook`
 names the saved rule and its callers beside an edit of the code it links to, and is silent
-otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 default replies are the
-same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
+otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 replies of a
+read-only server are the same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
 passed on this code, `pilot-test` on a rerun of December 16 once the Xcode licence was
 accepted. On `main` since December 16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97),
 merge `b4f9e0f`, whose tree equals the branch's). Not installed anywhere

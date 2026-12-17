@@ -8,12 +8,13 @@ default. Choice 5 of the [change list](../openspec/changes/README.md) had recomm
 leaving those two out: they cost 0.99 and 1.05 times plain tools, and `find` has three
 open faults. That recommendation was put to the owner only after the merge.
 
-**What changed.** `d25c341` removes both options and their four tests (source and tests:
-16 files changed, 15 insertions(+), 2664 deletions(-)). `src/mcp.rs`, `src/response.rs`, `src/store.rs`,
+**What changed.** `d25c341` removes both options and their seven tests: 2,664 lines out and
+15 in, over 16 source and test files. `src/mcp.rs`, `src/response.rs`, `src/store.rs`,
 `src/store/doors.rs`, `src/mcp/desktop.rs` and `src/mcp/startup.rs` equal `main` before
 pull request 97 (`6798d7d`). The edit hook and its tests stay. The code of both options
-stays on the branch `experimental/cheaper-than-plain-tools`, and so do builds that
-`scripts/cheaper` can measure; the scripts are unchanged.
+stays on the branch `experimental/cheaper-than-plain-tools`. The scripts in
+`scripts/cheaper` are unchanged; a rerun of their M1 or M2 arms needs a build of that
+branch.
 
 **A fault found while removing them.** The `task_context` description of a writable server
 still said that `find_decisions` names the callers of a rule's linked code. That part of
@@ -34,8 +35,25 @@ and the description is `main`'s from before pull request 97.
 Not compared: writes, the semantic build, and replies of a writable server other than
 those two. Self-review only.
 
-Run record outside Git, in `runs/remove-find-2026-12-16`: `compare/report.json` `63ea4395…3ba9b `,
-`listing.log` `92d8ffb9…042b3 `. New binary `45645eae…d8499 `, base binary `96943201…0e6185`.
+Run record outside Git, in `runs/remove-find-2026-12-16`: `compare/report.json` `63ea4395…43ba9b`,
+`listing.log` `92d8ffb9…9042b3`. New binary `45645eae…6d8499`, base binary `96943201…0e6185`.
+
+**Local gates.** `scripts/gates.sh . runs/gates-remove-find-2026-12-16` on `5e8bac1`, clean
+tree, Apple M5 Max; rustc 1.97.1, cargo 1.97.1, clippy 0.1.97, and the Rust 1.90.0
+toolchain for the `msrv` gates. All eight exit 0 in one sitting. Against the run of
+2026-12-15 the suite lost exactly the seven removed tests. Later commits change documents
+only.
+
+| Gate | Exit | Tests | Log SHA-256 |
+|---|---:|---|---|
+| `fmt` | 0 | — | `e3b0c442…52b855` |
+| `clippy` | 0 | — | `1e0b2e7f…493cca` |
+| `test` | 0 | 1,465 passed, 0 failed, 35 ignored | `8e510e47…9cbe0f` |
+| `pilot-clippy` | 0 | — | `dff549f7…a4b36b` |
+| `pilot-test` | 0 | 133 passed, 0 failed, 1 ignored | `85026138…942414` |
+| `msrv-check` | 0 | — | `f4063a53…bb764e` |
+| `msrv-clippy` | 0 | — | `9e92bf24…43e00f` |
+| `msrv-pilot-check` | 0 | — | `2d73a82f…3bc239` |
 
 ## The edit hook on the million-file task — 2026-12-16
 
@@ -420,7 +438,9 @@ A reply counts as the same only when its JSON is equal.
 removing the candidate's `code` field leaves `main`'s reply exactly; `code` is 1,624
 bytes of JSON for this rule. So the caller list is the branch's only change to a default
 reply found here, and `--tools`, `find` and the completeness line are silent unless a
-launch asks for them.
+launch asks for them. Correction, 2026-12-16: this server was read-only. A
+writable server's `task_context` description also differed
+([receipt](#--tools-and-find-removed--2026-12-16)).
 
 **What this does not show.**
 
