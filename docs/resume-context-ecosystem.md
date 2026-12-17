@@ -42,8 +42,8 @@ searches look for things a caller list does not hold. The Foundry arm again cost
 the same as plain tools (1.02 times without the one task a warm-up had cached). M3 to M5
 stay closed
 ([receipt](validation.md#certified-answers-on-find--2026-12-12)). The branch, with
-the test's commits, is pushed (owner, 2026-12-12, "Yes, push") and is not merged or
-installed.
+the test's commits, is pushed (owner, 2026-12-12, "Yes, push"); its rebased copy has been
+on `main` since December 16, with `find` off by default. Not installed.
 
 **Rules that check themselves, December 12.** The novelty study's second idea was tested
 on what is installed (owner, "Yes, start it"); no product code changed. Its stop line is
@@ -85,16 +85,22 @@ names the saved rule and its callers beside an edit of the code it links to, and
 otherwise. `find_decisions` is back to `main`'s bytes: 15 of 15 default replies are the
 same. A silent edit costs 8.7 ms and a governed one 35.1 ms. All eight local gates have
 passed on this code, `pilot-test` on a rerun of December 16 once the Xcode licence was
-accepted. Not pushed, not merged, not installed
+accepted. On `main` since December 16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97),
+merge `b4f9e0f`, whose tree equals the branch's). Not installed anywhere
 ([receipt](validation.md#the-edit-hook-built--2026-12-15)).
+
+That merge also put `--tools` and `find` on `main`, off unless a launch flag names them.
+Choice 5 in the [change list](../openspec/changes/README.md) had recommended leaving them
+out, for no measured saving and three open faults in `find`. Keeping or removing them is
+the owner's choice.
 
 **The edit hook on the million-file task, December 16.** One run, on the owner's "Yes,
 run it once", met the pass line fixed beforehand: the hook named the changed caller with
 the agent's first write, all seven frozen checks pass, and whole input was 393,156
 tokens against 470,675 for the link alone. The agent still did not open that caller
 before its next edits. One sample, with a different server arrangement from the earlier
-runs, so the token drop is not shown to be the hook's doing. Merging and installing are
-the owner's choices
+runs, so the token drop is not shown to be the hook's doing. Installing the hook is the
+owner's choice
 ([receipt](validation.md#the-edit-hook-on-the-million-file-task--2026-12-16)).
 
 **The edit hook's unknowns, December 13.** On the owner's "Yes, start", both unknowns of
@@ -113,7 +119,7 @@ by the caller list. A different approach is planned and not built: the lookup re
 back to `main`'s bytes and the callers are handed over by a host hook when the governed
 code is edited, silent otherwise
 ([callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/proposal.md)).
-It waits for the owner's go. Not pushed, not merged.
+It was built on December 15 and is on `main` since December 16 (above).
 [Receipt](validation.md#the-branch-rebased-and-what-it-changes-by-default--2026-12-13)
 
 **Callers on a found rule, December 12.** Group 2 of decision-lookup-leads-to-code is
@@ -122,8 +128,8 @@ names up to four callers of each linked definition, or says `"code": "unlinked"`
 rerun of the million-file task did not improve. The reply named the changed caller and
 the agent still read it only after its first write, six of the seven checks passed, and
 whole input was 532,194 tokens against 470,675 for the link alone, on a build that
-differs in more than this change. Local gates on `be70f42`: all eight exit 0. Not merged;
-keeping or reverting it is the owner's call.
+differs in more than this change. Local gates on `be70f42`: all eight exit 0. The
+lookup's caller list was taken out again on December 15.
 [Receipt](validation.md#callers-on-a-found-rule--2026-12-12)
 
 **A linked decision on the million-file task, December 12.** Step 1 of

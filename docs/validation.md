@@ -100,8 +100,11 @@ Run record outside Git, in `runs/million-file-hook-2026-12-16/task`:
 Owner, 2026-12-15: "Yes, build", covering "building the hook as you planned it and
 nothing more". This records group 2 of
 [callers-arrive-at-the-edit](../openspec/changes/callers-arrive-at-the-edit/tasks.md),
-built in `851c614`. Not pushed, not merged and not installed, and the million-file rerun
-(group 3) has not run, so nothing here shows that an agent does better with the hook.
+built in `851c614`. On that day it was not pushed, merged or installed, and the
+million-file rerun (group 3) had not run. The rerun is
+[recorded above](#the-edit-hook-on-the-million-file-task--2026-12-16); the code is on
+`main` since 2026-12-16 ([pull request 97](https://github.com/dwbimstr/context-foundry/pull/97), merge
+`b4f9e0f`, whose tree equals the branch's at `657efa7`).
 
 **What was built.** `foundry edit-hook` reads a Claude Code pre-edit event. When the
 replaced text lies in a definition that a current rule links to, it prints the rule and
