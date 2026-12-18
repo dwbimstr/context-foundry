@@ -19,9 +19,11 @@ catch-up question was answered after a restart; a correction now names its quest
 as the guidance says on the owner's choice 15. CP2 ran matched Claude Code arms
 ([receipt](validation.md#the-decision-before-the-write--2026-12-18)). With one project
 policy, both arms asked before P2's conflicting edit. On the within-band duplicate fix,
-Foundry passed 5 of 5 against 2 of 5, which is not significant. First unmet outcome: with
-Mina's exception for one style, both arms read it before writing and left that style
-split.
+Foundry passed 5 of 5 against 2 of 5, which is not significant. With
+Mina's exception for one style, both arms first left that style split. One policy paragraph
+fixed it in 7 of 7 ordinary chats but only 9 of 14 Foundry chats. First unmet outcome:
+some Foundry chats limit the fix to what the decision names, so Foundry wins no matched
+case.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
