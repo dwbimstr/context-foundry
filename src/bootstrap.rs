@@ -745,7 +745,6 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
   {"op":"review_brief"}. Follow its pages. Mark it reviewed only on explicit
   request, using the final review_token with mark_reviewed.
 - For an open-ended project catch-up, use workspace task_context with {"op":"list","recent":true}. Open the recently edited records, their implementation evidence and outstanding questions. For a particular meeting or spec, use its notebook’s change_brief. For a handoff about what can proceed or ship, request reader_view:true.
-- When asked what changed, what can proceed and what still needs approval, find the notebook with find_decisions in the operator's words (more_matches names it) and send its change_brief with reader_view:true, adding memory_id for a copy the operator names (find it with memory search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support. Actions are derived labels; a copy's guard status, approval revision and reviewer are facts, never permission, because archive_copy is a separate write the guard checks; the full approval receipt (provenance) is in the read-only memory archive_status. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists; otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review).
 - When resuming a saved work item, including after chat compaction, reopen its current Foundry view before drafting an answer or running code. Use its workspace_id and task_id with task_context and {"op":"render","max_bytes":8192}. If you need the task ID, list the workspace's tasks first. If the view is unavailable, say which decisions you could not verify. An entry whose relies_on_status is not current is unsettled: name it, quote relies_on_now (the decision that stands now) and wait for the operator before acting on it. Put each disagreements row to the operator without picking a side. Entries with neither can proceed."#,
         );
         instructions.push_str(concat!(
@@ -753,9 +752,17 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
             "If a governing choice is open or the request conflicts with a saved rule or its enforcing code, ",
             "quote the rule and cite the guard. If lookup finds only accounts or passages, follow proposal_impact or a relevant source_review claim to the decision. ",
             "Use the decision’s own task and entry IDs with decision_uses and report who relies on it and why. State any uncertain support. Offer the existing behavior and the requested alternative, and wait for the operator's choice before editing. ",
-            "A proposal or a confirmed scope identifies what to review. Once the operator chooses the policy, proceed. ",
+            "A proposal or a confirmed scope identifies what to review. Once the operator chooses the policy, proceed; ",
+            "save an approved replacement in Foundry with supersedes and read it back before editing its decision file or code. ",
+            "If Foundry is unavailable or the save fails or is unknown, inspect before any retry and hold only those edits, saying why. ",
             "For unrelated work, omit unrelated leads and continue.",
         ));
+        // Last: Claude Code shows only the first 4,096 characters of a server's instructions,
+        // and the task_context description repeats this bullet's steps.
+        instructions.push('\n');
+        instructions.push_str(
+            r#"- When asked what changed, what can proceed and what still needs approval, find the notebook with find_decisions in the operator's words (more_matches names it) and send its change_brief with reader_view:true, adding memory_id for a copy the operator names (find it with memory search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support. Actions are derived labels; a copy's guard status, approval revision and reviewer are facts, never permission, because archive_copy is a separate write the guard checks; the full approval receipt (provenance) is in the read-only memory archive_status. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists; otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review)."#,
+        );
     }
     instructions
 }
