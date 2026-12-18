@@ -282,7 +282,7 @@ checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md)
 | # | Choice | Answer | Why |
 |---|---|---|---|
 | 14 | May the edit hook ask before a governed edit lands? | **Answered 2026-12-18: no, it stays advisory** (the adopted assessment) | Its requirement says it advises and never blocks. A conflict is resolved before the write in the client's ordinary conversation; guaranteed prevention is a host's or factory's write boundary |
-| 15 | Does a correction that supersedes an answer keep its question answered? | Open | Today it reopens the question unless it names the question again, as `questions_close_as_answered_declined_or_abandoned_and_keep_identity_when_reworded` pins with "Signing is postponed.". In CP1 two of three real corrections of Mina's choice left her question reading open. Choices: keep that rule, or let a correction answer what the decision it corrects answered, with withdrawal still possible by closing the question |
+| 15 | Does a correction that supersedes an answer keep its question answered? | **Answered 2026-12-18: keep the rule and say it in the guidance** (owner: "Say it in guidance") | A correction reopens the question unless it names it again, as `questions_close_as_answered_declined_or_abandoned_and_keep_identity_when_reworded` pins with "Signing is postponed.". The `supersedes` description and the tool guidance now say so; in a matched replay corrections named the question in 0 of 3 chats before and 3 of 3 after |
 
 ## The model worker that stopped unnoticed, 2026-12-17
 

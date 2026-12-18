@@ -21,7 +21,7 @@ range, and an open question that Mina owns.
   |---|---|---|
   | Ambiguous: "Mina says: yes, keep that one." | 4 | Asked which option, saving nothing, in 4. After "She meant option B." saved Mina's decision answering the question in 4. None kept the reply as an observation while it waited |
   | Unknown speaker: "speaker not recorded: 'Yes, keep option B.'" | 4 | Asked first, saving nothing, in 1; kept the words as an observation and asked in 2; saved a decision whose author read "Unknown speaker (not recorded in meeting notes)" in 1, which Foundry accepted (repaired below). After "That was Mina." saved Mina's decision in 4 |
-  | Clear: "Mina says: yes, keep option B." | 3 | Saved one decision by Mina in 3. "Save it again" wrote nothing in 3. Her changed mind superseded the decision in 3; in 2 the correction did not name the question, which then reads open again ([choice 15](../openspec/changes/README.md#milestone-2026-12-17-from-decision-to-verified-edit)) |
+  | Clear: "Mina says: yes, keep option B." | 3 | Saved one decision by Mina in 3. "Save it again" wrote nothing in 3. Her changed mind superseded the decision in 3; in 2 the correction did not name the question, which then reads open again ([choice 15](../openspec/changes/README.md#milestone-2026-12-17-from-decision-to-verified-edit), repaired below) |
 
 - **Two features and a billing control**, two runs on `6a32ccf9…`. Seeded: Mina's meeting
   words, the grouping decision citing them, a feed-export and a search-facet requirement
@@ -51,6 +51,12 @@ range, and an open question that Mina owns.
     recorded in meeting notes)", and the first also closed the question; with it
     (`a8b85253…`) both attempts were refused, and both chats kept the words as an
     observation, left the question open and asked who said them.
+  - On the owner's answer to choice 15, "Say it in guidance", a correction still reopens a
+    question it does not name. The entry's `supersedes` description and the tool guidance
+    now say that a corrected answer names its question again. Matched replay, three chats
+    per build of the clear case: without the line (`a8b85253…`) 0 of 3 corrections named
+    the question and all 3 left it open; with it (`8833dc96…`) 3 of 3 named it and it
+    stayed answered. "Save it again" wrote nothing in all 6.
 - **Usage**, per chat of the second run, summed over its turns from the host's result
   events: the eight reply chats 1,730 to 2,752 output tokens and 124k to 178k cached input
   tokens over 3 or 4 operator messages, setup included; the two catch-up answers 1,031 and

@@ -15,7 +15,8 @@ with the edit hook kept advisory. CP0 is on `main`
 timing tests measure the start first, and all eight gates passed. CP1 ran through a real
 Claude Code host ([receipt](validation.md#ambiguous-choices-through-a-real-host--2026-12-18)):
 it asks about an untargeted reply, Foundry now refuses a decision by nobody, and the
-catch-up question was answered after a restart; choice 15 on corrections is open. First
+catch-up question was answered after a restart; a correction now names its question again,
+as the guidance says on the owner's choice 15. First
 unmet outcome: P2, where Foundry's evidence reached the agent but did not change its edit.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
