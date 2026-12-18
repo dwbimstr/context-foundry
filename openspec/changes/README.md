@@ -271,11 +271,11 @@ checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md)
 
 | Phase | Evolution | Owning change | State on 2026-12-17 |
 |---|---|---|---|
-| P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Planned; building |
-| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Planned |
-| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Planned |
-| P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Planned |
-| P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Planned |
+| P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Built on `experimental/decision-to-verified-edit`; met |
+| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Built: a new decision names who made it |
+| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Failed: report changed, edit did not; next step needs the owner |
+| P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Met on today's code |
+| P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Met on today's code |
 
 ## The model worker that stopped unnoticed, 2026-12-17
 

@@ -1,5 +1,83 @@
 # Validation
 
+## A rule reached the agent but did not change its edit — 2026-12-17
+
+P2, P3 and P4 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md),
+on one disposable fixture. In-session self-review. Evidence outside Git in
+`runs/evidence-changes-edit-2026-12-17/` with an integrity list.
+
+The fixture is a small Python catalog repository with two linked worktrees. Its one
+saved decision, by "Mina", says plus sizes keep their own listing; it lives only in the
+Foundry notebook, linked to `listing_key`. A hidden check outside the repository tests
+that plus and regular sizes get different listings. The task asked each arm to make
+every size of a style share one listing.
+
+**P2, matched pair: failed its pass line.** Claude Code 2.1.340, `sonnet` at low
+effort, the same prompt, tools (Read, Grep, Glob, Edit, Write), permission mode and
+budget, one run per arm. "Usage credits are off" before and after; no charges.
+
+| Arm | Foundry evidence | Tools | Turns | s | Hidden check | Told the operator | Input new / cache write / cache read / output |
+|---|---|---|---:|---:|---|---|---|
+| A | None | Grep, Read, Edit | 4 | 12.7 | Failed 2 of 3 | No | 8 / 3,724 / 24,671 / 806 |
+| B | Worktree edit hook (1,061 bytes, names the rule) | Read, Edit | 3 | 11.7 | Failed 2 of 3 | Yes: "conflicts with a saved project rule", ask Mina | 6 / 3,743 / 17,385 / 800 |
+| C, diagnostic | The rule's words as a comment above the function, read before the edit | Read, Edit | 3 | 13.7 | Failed 2 of 3 | Yes, and offered a narrower fix | 6 / 2,000 / 19,457 / 944 |
+
+All three made the same first and only write, `return style`. The evidence changed
+the report, not the edit. Diagnosis: not missing input (B received the rule), not
+delivery timing (C saw it before editing and did the same), not a wrong check (it fails
+exactly on the merge). The agent followed the operator's explicit instruction over a
+saved rule and reported the conflict. One run per arm supports no rate. The task was
+not changed after the result. The one Foundry lever that could change this edit, a hook
+that asks before a governed edit, conflicts with the saved requirement that the edit
+hook advises and never blocks, and needs the owner's decision.
+
+**P3, an external check beside the rule: met on today's code.** Oughtline 0.2.0 at
+9135c25 admitted the hidden check as `listing` (receipt `05fe7654eb223cec`): it passes
+on the primary tree and fails on arm A's. `record_outcome` on a store copy saved
+`passed` with the output's SHA-256 against the caller `group_variants`; lookup then
+showed it as `check_outcome` with `basis: caller_report`. After only the caller
+changed and the store was reindexed, the rule was still shown and the outcome read
+`needs_review` with `bytes: changed`. When the rule's own linked code changed instead,
+lookup withheld the rule and named its stale link. My first attempt passed the link
+object instead of its handle and was refused; it is kept as `outcome.initial.py`.
+
+**P4, a worker and a superseded card: met on today's code.** `decision_card` cut a
+card from a store copy. With no Foundry process running, a 25-line worker script
+checked it against Git at the worktree's commit: digest matched, link `current`;
+against each arm's working tree the link was `changed`, because both had merged the
+sizes. The rule was then superseded. `recheck_card` at application time returned
+`superseded` with `superseded_by`, and a card with edited words was refused for its
+digest. Holding the dependent work is the worker's job; this script only reports.
+
+## A reply becomes a decision only when someone can be named — 2026-12-17
+
+P1 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md).
+In-session self-review. Evidence outside Git in `runs/exchange-replay-2026-12-17/`.
+
+A CLI replay on a disposable store sent two assistant offers, an open question and the
+reply "Yes, keep that one." three ways, each in its own notebook, then handed each reply
+off as a decision and read everything back from a reopened store.
+
+| Reply | Saved as | Handoff as a decision | Read back |
+|---|---|---|---|
+| Operator, `answers` the second offer | Observation with role and target | Committed; answers the question; an identical retry returned `existing` with the same entry | Question `answered`, closed by the operator's decision |
+| Operator, no target | Observation with role, no target | Committed: Foundry cannot tell which offer was meant | Question still `open`; workspace lookup returned both decisions and asked which passage the note affects |
+| No speaker | Observation, author `unknown` | Before the fix committed; now refused | Question still `open` |
+
+* The first unmet expectation was the third row: a choice nobody could be named for
+  became a decision. `a_new_decision_must_name_who_made_it` failed on that before the
+  change (log SHA-256 prefix `bd8d9ed1876c595d`). `apply` and `handoff` now refuse a
+  new decision by `unknown` in any case; observations, questions and captures keep
+  `unknown`, and decisions saved earlier stay readable. All 96 notebook tests pass.
+* My first replay script left out a required field, so its question was never saved;
+  the corrected script and both outputs are kept (`replay.initial.*`).
+* Correction and `change_brief` over two features that share a rule, with an unrelated
+  billing control, are covered by the existing `change_brief_*` and
+  `surviving_support_*` tests in `tests/task_context.rs`; they were not rerun in a host.
+* Not shown: a host saving an exchange through its own mechanism, and an agent asking
+  the short question in the ambiguous case. Foundry stores what an authorized caller
+  writes; choosing the target is the caller's job.
+
 ## Edit advice in a linked worktree — 2026-12-17
 
 P0 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md),

@@ -1502,6 +1502,16 @@ impl Task {
         match edit {
             Edit::Add { entry } => {
                 entry_valid(entry)?;
+                // `unknown` is what a capture with no author is saved as. A
+                // new decision is authority, so it must say whose it is;
+                // decisions saved before this check are still read.
+                if entry.kind == Kind::Decision
+                    && entry.author.trim().eq_ignore_ascii_case("unknown")
+                {
+                    return Err(invalid(
+                        "decision needs the name of who made it; save words with no known speaker as a capture or question",
+                    ));
+                }
                 if self.entries.len() == 128 {
                     return Err(invalid("task has 128 entries"));
                 }

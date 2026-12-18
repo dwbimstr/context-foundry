@@ -1,7 +1,7 @@
 # Tasks
 
-- [ ] P0 [checkout-aware-evidence](../checkout-aware-evidence/tasks.md).
-- [ ] P1 Replay one exchange through the existing capture and handoff operations: a clear "yes, keep that one", the same reply with two plausible targets, and one with no speaker. Then a correction, and `change_brief` for two features that share the rule and one that does not.
-- [ ] P2 One disposable fixture, two arms with the same model, prompt and tools, one with Foundry's read and hook. Record the first write, the evidence each arm saw before it and the checks' results.
-- [ ] P3 Run one project check through Oughtline on the right build and a deliberately wrong one; record the result with `record_outcome` on a store copy; change the code and read `needs_review`.
-- [ ] P4 Cut a card, close Foundry, verify the card against Git in a worker, supersede the rule, and show the worker refuses the old card.
+- [x] P0 [checkout-aware-evidence](../checkout-aware-evidence/tasks.md).
+- [x] P1 Replay one exchange through the existing capture and handoff operations: a clear "yes, keep that one", the same reply with two plausible targets, and one with no speaker. Then a correction, and `change_brief` for two features that share the rule and one that does not. Found that a reply with no speaker could become a decision; a new decision now names who made it ([receipt](../../../docs/validation.md#a-reply-becomes-a-decision-only-when-someone-can-be-named--2026-12-17)).
+- [x] P2 One disposable fixture, two arms with the same model, prompt and tools, one with Foundry's read and hook. Record the first write, the evidence each arm saw before it and the checks' results. Done; failed its pass line: the rule reached the agent and changed its report, not its edit ([receipt](../../../docs/validation.md#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17)).
+- [x] P3 Run one project check through Oughtline on the right build and a deliberately wrong one; record the result with `record_outcome` on a store copy; change the code and read `needs_review`. Done; met on today's code ([receipt](../../../docs/validation.md#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17)).
+- [x] P4 Cut a card, close Foundry, verify the card against Git in a worker, supersede the rule, and show the worker refuses the old card. Done; met on today's code ([receipt](../../../docs/validation.md#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17)).

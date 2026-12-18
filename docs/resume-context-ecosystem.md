@@ -11,6 +11,18 @@ found the same governed file in two trees and three caller handles whose file ha
 only matched the first. The installed hook stayed silent on the unbound tree.
 No new worktree access, product code, default or release gate has been adopted.
 
+**From decision to verified edit, December 17.** The owner made the plan above the next
+goal ("Make the full milestone the next goal and work through it, starting with P0").
+On `experimental/decision-to-verified-edit`, not merged or installed:
+[P0](validation.md#edit-advice-in-a-linked-worktree--2026-12-17) gives a linked
+worktree edit advice checked against its own files through `--worktree-of`;
+[P1](validation.md#a-reply-becomes-a-decision-only-when-someone-can-be-named--2026-12-17)
+refuses a new decision by `unknown`. [P2 failed](validation.md#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17):
+with the rule delivered, the agent warned the operator but made the same edit, as it
+did with the rule in plain sight; P3 and P4 met their lines on today's code. Open
+choice for the owner: whether a governed edit may ask before it lands, which the edit
+hook's "advises and never blocks" requirement now forbids.
+
 **Cheaper than plain tools, December 11.** Owner goal: beat grep and file reads on
 repositories of 50,000 or more files at no more than 0.7 times the cost, in six
 milestones that each stop for a report
