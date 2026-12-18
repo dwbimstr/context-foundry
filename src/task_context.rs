@@ -1505,9 +1505,7 @@ impl Task {
                 // `unknown` is what a capture with no author is saved as. A
                 // new decision is authority, so it must say whose it is;
                 // decisions saved before this check are still read.
-                if entry.kind == Kind::Decision
-                    && entry.author.trim().eq_ignore_ascii_case("unknown")
-                {
+                if entry.kind == Kind::Decision && names_nobody(&entry.author) {
                     return Err(invalid(
                         "decision needs the name of who made it; save words with no known speaker as a capture or question",
                     ));
@@ -1746,6 +1744,24 @@ fn decode(raw: &str, task_id: &str, workspace_id: &str) -> FResult<Task> {
     }
     Ok(task)
 }
+/// An author that says no speaker is known, such as `unknown` or "Unknown
+/// speaker (not recorded in meeting notes)", which a real host wrote for
+/// unattributed notes (2026-12-18). Any one of these words is enough: a
+/// person's name with a note about who relayed it contains none of them.
+fn names_nobody(author: &str) -> bool {
+    author.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        [
+            "unknown",
+            "unnamed",
+            "unidentified",
+            "anonymous",
+            "unattributed",
+        ]
+        .iter()
+        .any(|nobody| word.eq_ignore_ascii_case(nobody))
+    })
+}
+
 pub fn parse(value: Value) -> FResult<Request> {
     if crate::json_len(&value)? > MAX_REQUEST_BYTES {
         return Err(invalid("task request exceeds 1 MiB"));
@@ -1783,7 +1799,25 @@ pub fn parse(value: Value) -> FResult<Request> {
         }
         _ => "invalid task request fields",
     };
-    let request: Request = serde_json::from_value(value).map_err(|_| invalid(field_hint))?;
+    let request: Request = serde_json::from_value(value).map_err(|e| {
+        // Name a missing or unknown field, or an unknown op or kind: a host
+        // that reads only "invalid task request fields" guesses (2026-12-18).
+        // Other serde messages can quote a value the caller sent, so they
+        // stay generic.
+        let detail = e.to_string();
+        if field_hint == "invalid task request fields"
+            && ["missing field", "unknown field", "unknown variant"]
+                .iter()
+                .any(|kind| detail.starts_with(kind))
+        {
+            invalid(&format!(
+                "{field_hint}: {}",
+                detail.chars().take(240).collect::<String>()
+            ))
+        } else {
+            invalid(field_hint)
+        }
+    })?;
     if !matches!(
         request.command,
         Command::ReviewBrief { .. }

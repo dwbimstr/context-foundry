@@ -5876,6 +5876,67 @@ fn moved_checkout_preserves_notebook_and_source_identity_on_reindex() {
     assert!(view.to_string().contains("Retain the checked copy."));
 }
 
+/// decision-to-verified-edit CP1: a real Claude Code chat saved "Yes, keep
+/// option B." from unattributed notes as a decision whose author read
+/// "Unknown speaker (not recorded in meeting notes)" (2026-12-18). An author
+/// that says nobody is known is refused like `unknown`; a name, with or
+/// without a note about who relayed it, still makes a decision.
+#[test]
+fn a_decision_whose_author_says_nobody_is_known_is_refused() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let made = call(
+        &engine,
+        json!({"op":"handoff","title":"Variant grouping","expected_revision":0,"source":"Meeting",
+            "author":"Mina","decision":"One listing per size range."}),
+    )
+    .unwrap();
+    let mut revision = made["revision"].clone();
+    let add = |id: &str, author: &str, revision: &Value| {
+        json!({"op":"apply","expected_revision":revision,"edits":[{"op":"add","entry":{
+            "id":id,"kind":"decision","text":"Keep option B.","author":author,
+            "provenance":"Meeting notes","source_links":[]}}]})
+    };
+    for author in [
+        "Unknown speaker (not recorded in meeting notes)",
+        "Speaker unknown",
+        "Anonymous",
+        "unattributed",
+        "Unnamed participant",
+        "Unidentified attendee",
+    ] {
+        let refused = call(&engine, add("refused", author, &revision))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("decision needs the name of who made it"),
+            "{author}: {refused}"
+        );
+        let handoff = call(
+            &engine,
+            json!({"op":"handoff","title":"Variant grouping","expected_revision":revision,
+                "source":"Meeting notes","author":author,"decision":"Keep option B."}),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            handoff.contains("decision needs the name of who made it"),
+            "{author}: {handoff}"
+        );
+    }
+    for (n, author) in [
+        "Mina",
+        "Mina (decision owner), relayed by the operator",
+        "Project owner",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let saved = call(&engine, add(&format!("named-{n}"), author, &revision)).unwrap();
+        revision = saved["revision"].clone();
+    }
+}
+
 /// decision-to-verified-edit P1: a choice nobody can be named for is saved
 /// as words, not as a decision. A capture with no author is still recorded as
 /// `unknown`; a decision written by `apply` or `handoff` must name who chose.
@@ -12220,4 +12281,29 @@ fn an_edit_beside_a_linked_method_is_not_governed_by_its_rule() {
     assert!(governed("return self.drop(item)")[0].1.ends_with("take"));
     assert_eq!(named("LIMIT = 7"), ["class"]);
     assert!(governed("LIMIT = 7")[0].1.ends_with("Shelf"));
+}
+
+#[test]
+fn a_malformed_request_names_the_field_it_lacks_or_does_not_take() {
+    // A real Claude Code chat sent `create` without a title, then with an
+    // `expected_revision`, and each time read only "invalid task request
+    // fields" (2026-12-18). The reply names the field; it never repeats a
+    // value the caller sent.
+    let message = |command: serde_json::Value| {
+        context_foundry::task_context::parse(json!({
+            "workspace_id": "w",
+            "task_id": "t",
+            "command": command
+        }))
+        .expect_err("a malformed request")
+        .to_string()
+    };
+    let missing = message(json!({"op": "create"}));
+    assert!(missing.contains("`title`"), "{missing}");
+    let extra = message(json!({"op": "create", "title": "T", "expected_revision": 0}));
+    assert!(extra.contains("`expected_revision`"), "{extra}");
+    let wrong =
+        message(json!({"op": "apply", "expected_revision": "not-a-number-7f3a", "edits": []}));
+    assert!(!wrong.contains("not-a-number-7f3a"), "{wrong}");
+    assert!(wrong.contains("invalid task request fields"), "{wrong}");
 }
