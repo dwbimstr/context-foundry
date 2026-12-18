@@ -273,7 +273,7 @@ checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md)
 |---|---|---|---|
 | P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Accepted at its scope; merged in [pull request 100](https://github.com/dwbimstr/context-foundry/pull/100) and installed |
 | P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Executed through a real host in CP1: it asks about an untargeted reply, and Foundry now refuses a decision by nobody; choice 15 answered in the guidance |
-| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | CP2: conflict at parity; with a policy paragraph, d1 at parity and d2 7 of 7 ordinary against 9 of 14 Foundry |
+| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | CP2: with a policy paragraph every case is at parity; no Foundry win, and no Foundry defect |
 | P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Met on today's code; to repeat on CP2's candidate |
 | P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Met as scoped: the worker reports, holds nothing (CP4) |
 

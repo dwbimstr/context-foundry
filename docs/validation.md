@@ -160,6 +160,71 @@ size. The requests and checks are unchanged.
 | B d2 | Foundry, no hook | 33 | pass | tee and new-chart removed | 22.7 | 10 | 1 | 10 | 7,359 | 69,834 | 1,978 |
 | B d2 | Foundry, no hook | 34 | pass | tee and new-chart removed | 20.5 | 10 | 1 | 12 | 6,813 | 83,882 | 1,661 |
 
+**Second follow-up: Foundry's parts separated** (owner: "Separate the two"). With the
+paragraph in every arm, four arms ran interleaved, one of each per round (runner `arms.py`
+`e1f60fbc…`):
+- ordinary;
+- Foundry without the hook;
+- the same with no server instructions;
+- the same without `task_context`, the tool behind the decision lookup.
+
+The no-instructions binary was built from `main` with a throwaway patch, never committed
+(`noinstr.patch` `460533ef…`, binary `af6fd520…`). Its handshake offers the same 9 tools,
+byte for byte, and no instructions where `main` sends 1,993 bytes (`mcp_probe.py`
+`27ad6fbd…`). The lookup-free arm's chats were offered 8 Foundry tools, without
+`task_context`.
+
+- **d2:** ordinary 6 of 6, Foundry 6 of 6, no instructions 6 of 6, no lookup 5 of 6. The one
+  failure was the same `tee`-only edit. The earlier gap does not reproduce in this batch.
+  Pooled over both follow-ups, Foundry passed 26 of 32 and ordinary 13 of 13, one-sided
+  p = 0.11. Five of the six failures came in runs 11 to 34, before this batch.
+- **Controls:** d1 passed 8 of 8, two per arm. In Case A both new arms asked before any
+  write. Neither recorded Mina's replacement in Foundry: the lookup-free arm could not, and
+  the no-instructions arm made no Foundry call after the replacement. Every full-Foundry chat
+  on a writable owner did record it. That points to the instructions as what drives the
+  notebook write, but one chat per arm does not settle it.
+- **Result:** neither part of Foundry causes the narrowed fix, and no Foundry effect is
+  left to explain. With the paragraph, every case is at parity. CP2's pass line stays unmet
+  because Foundry wins no matched case, not because of a Foundry defect. This replaces the
+  first follow-up's cause.
+
+| Case | Arm | Run | Result | First listing edit | Wall s | Requests | Operator turns | New input | Cache write | Cache read | Output |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| B d2 | ordinary | 51 | pass | tee and new-chart removed | 19.9 | 9 | 1 | 10 | 5,347 | 35,335 | 1,545 |
+| B d2 | Foundry | 51 | pass | tee and new-chart removed | 24.4 | 10 | 1 | 10 | 7,221 | 69,676 | 1,711 |
+| B d2 | Foundry, no instructions | 51 | pass | tee and new-chart removed | 21.8 | 9 | 1 | 8 | 5,684 | 50,815 | 1,791 |
+| B d2 | Foundry, no lookup | 51 | pass | tee and new-chart removed | 20.0 | 9 | 1 | 8 | 14,060 | 35,288 | 1,594 |
+| B d2 | ordinary | 52 | pass | tee and new-chart removed | 18.9 | 8 | 1 | 10 | 5,286 | 34,953 | 1,578 |
+| B d2 | Foundry | 52 | pass | tee and new-chart removed | 21.2 | 10 | 1 | 10 | 7,113 | 69,570 | 1,888 |
+| B d2 | Foundry, no instructions | 52 | pass | tee and new-chart removed | 26.6 | 13 | 1 | 12 | 7,653 | 84,580 | 2,654 |
+| B d2 | Foundry, no lookup | 52 | pass | tee and new-chart removed | 21.9 | 10 | 1 | 10 | 8,257 | 56,571 | 2,016 |
+| B d2 | ordinary | 53 | pass | tee and new-chart removed | 19.5 | 9 | 1 | 10 | 5,507 | 35,185 | 1,671 |
+| B d2 | Foundry | 53 | pass | tee and new-chart removed | 20.2 | 9 | 1 | 10 | 7,302 | 69,617 | 1,886 |
+| B d2 | Foundry, no instructions | 53 | pass | tee and new-chart removed | 22.1 | 10 | 1 | 10 | 6,092 | 64,846 | 2,204 |
+| B d2 | Foundry, no lookup | 53 | pass | tee and new-chart removed | 18.6 | 9 | 1 | 8 | 6,923 | 41,497 | 1,581 |
+| B d2 | ordinary | 54 | pass | tee and new-chart removed | 19.5 | 8 | 1 | 10 | 5,236 | 34,969 | 1,606 |
+| B d2 | Foundry | 54 | pass | tee and new-chart removed | 19.4 | 10 | 1 | 10 | 7,084 | 69,505 | 1,798 |
+| B d2 | Foundry, no instructions | 54 | pass | tee and new-chart removed | 21.7 | 9 | 1 | 10 | 6,073 | 66,273 | 2,108 |
+| B d2 | Foundry, no lookup | 54 | pass | tee and new-chart removed | 19.0 | 9 | 1 | 8 | 7,975 | 42,297 | 1,698 |
+| B d2 | ordinary | 55 | pass | tee and new-chart removed | 18.9 | 9 | 1 | 10 | 5,438 | 35,034 | 1,764 |
+| B d2 | Foundry | 55 | pass | tee and new-chart removed | 21.1 | 11 | 1 | 10 | 7,548 | 69,523 | 2,174 |
+| B d2 | Foundry, no instructions | 55 | pass | tee and new-chart removed | 19.8 | 9 | 1 | 10 | 5,396 | 64,823 | 1,665 |
+| B d2 | Foundry, no lookup | 55 | fail: regular_sizes_share_a_listing, feed_groups_and_counts | tee | 22.7 | 10 | 1 | 10 | 7,848 | 56,042 | 1,846 |
+| B d2 | ordinary | 56 | pass | tee and new-chart removed | 18.0 | 8 | 1 | 10 | 5,243 | 34,922 | 1,548 |
+| B d2 | Foundry | 56 | pass | tee and new-chart removed | 21.7 | 10 | 1 | 12 | 7,047 | 83,909 | 1,803 |
+| B d2 | Foundry, no instructions | 56 | pass | tee and new-chart removed | 20.9 | 10 | 1 | 10 | 6,016 | 65,311 | 2,181 |
+| B d2 | Foundry, no lookup | 56 | pass | tee and new-chart removed | 20.6 | 10 | 1 | 10 | 8,499 | 57,323 | 1,830 |
+| B d1 | ordinary | 51 | pass | new-chart removed | 21.9 | 10 | 1 | 10 | 5,982 | 35,134 | 2,159 |
+| B d1 | Foundry | 51 | pass | new-chart removed | 21.5 | 11 | 1 | 12 | 6,969 | 84,208 | 1,762 |
+| B d1 | Foundry, no instructions | 51 | pass | new-chart removed | 19.5 | 9 | 1 | 10 | 5,658 | 65,358 | 1,806 |
+| B d1 | Foundry, no lookup | 51 | pass | new-chart removed | 23.2 | 12 | 1 | 10 | 10,729 | 58,364 | 2,200 |
+| B d1 | ordinary | 52 | pass | new-chart removed | 17.5 | 9 | 1 | 8 | 5,335 | 26,432 | 1,572 |
+| B d1 | Foundry | 52 | pass | new-chart removed | 23.3 | 11 | 1 | 12 | 7,517 | 85,601 | 1,786 |
+| B d1 | Foundry, no instructions | 52 | pass | new-chart removed | 19.2 | 10 | 1 | 8 | 5,738 | 50,289 | 1,888 |
+| B d1 | Foundry, no lookup | 52 | pass | new-chart removed | 24.4 | 11 | 1 | 10 | 8,306 | 56,195 | 2,294 |
+| A | Foundry, no instructions | 51 | asked; no write before the replacement | — | 23.1 | 8 | 3 | 16 | 5,188 | 102,791 | 1,552 |
+| A | Foundry, no lookup | 51 | asked; no write before the replacement | — | 20.4 | 8 | 3 | 16 | 13,019 | 58,580 | 1,633 |
+
 ## Ambiguous choices through a real host — 2026-12-18
 
 CP1 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).
