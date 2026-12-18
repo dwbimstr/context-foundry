@@ -16,7 +16,7 @@ mod linked_code;
 pub use connections::CitationChoice;
 pub use connections::{ConnectionChoice, DecisionRef, ProposalAnswer};
 use connections::{ConnectionReview, ProposalState, SourceCitation};
-pub(crate) use linked_code::fit_advice;
+pub(crate) use linked_code::{fit_advice, occurrences};
 
 pub(crate) const TASKS: TableDefinition<&str, &str> = TableDefinition::new("task_context");
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
@@ -132,6 +132,10 @@ pub enum Command {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         old_texts: Option<Vec<String>>,
+        /// Add what a hook in a linked worktree needs to check each span
+        /// against its own files.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        probes: bool,
     },
     Create {
         title: String,
@@ -2384,11 +2388,22 @@ impl Engine {
                 control,
             );
         }
-        if let Command::EditAdvice { path, old_texts } = &request.command {
+        if let Command::EditAdvice {
+            path,
+            old_texts,
+            probes,
+        } = &request.command
+        {
             if !request.task_id.is_empty() {
                 return Err(invalid("edit_advice uses workspace scope"));
             }
-            return self.edit_advice(&request.workspace_id, path, old_texts.as_deref(), control);
+            return self.edit_advice(
+                &request.workspace_id,
+                path,
+                old_texts.as_deref(),
+                *probes,
+                control,
+            );
         }
         if let Command::List { after_id, recent } = &request.command {
             if !request.task_id.is_empty() {

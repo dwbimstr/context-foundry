@@ -1099,6 +1099,13 @@ permission decision, so it cannot refuse an edit.
   `callers_unavailable`.
 - The owner serves it through `edit_advice`, a notebook read that is not in the listed
   tool schema and that a chat is refused.
+- In a linked Git worktree, `foundry --worktree-of MAIN_STORE edit-hook` asks the
+  primary's owner and checks the linked code and each caller against the worktree's own
+  files. Each row and caller then carries `path`, `here` (`same`, `moved`, `changed`,
+  `ambiguous` or `missing`) and, when it is `same` or `moved`, its `line` in the
+  worktree; no handle is printed. A rule whose linked code is not found once in the
+  worktree, or whose replaced text lies outside it there, is left out. A file outside a
+  worktree of the owner's repository gets nothing.
 
 [Deployment](deployment.md#edit-hook-for-claude-code) says how to get the
 settings block from `connect`.

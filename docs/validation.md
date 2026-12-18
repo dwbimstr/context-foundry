@@ -1,5 +1,46 @@
 # Validation
 
+## Edit advice in a linked worktree — 2026-12-17
+
+P0 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md),
+change [checkout-aware-evidence](../openspec/changes/checkout-aware-evidence/proposal.md).
+In-session self-review; no independent review. Evidence is outside Git in
+`runs/checkout-aware-2026-12-17/` with an integrity list.
+
+* Failing first: on the planned tree, before any code,
+  `a_linked_worktree_gets_advice_checked_against_its_own_files` failed because
+  `--worktree-of` refused `edit-hook` (log SHA-256 prefix `6c69a77dffd5098f`). After the
+  change it passes with the existing primary-route hook test. In one Git repository
+  with a linked worktree and an unrelated clone, the worktree hook reports callers as
+  `same`, `moved` (with the new line), `changed`, `ambiguous` and `missing`, names a
+  rule whose function moved, and is silent when that function changed, for the clone,
+  through `--shared-owner`, for a file linked out of the worktree, for an edit outside
+  the function and for a stopped owner. No reply in the worktree holds a primary handle.
+* Real project, store copy: the candidate debug build served a copy of the everyday
+  notebook (indexed at 34865b1) on a free port with a random bearer. Simulated `Write`
+  events, third of three runs:
+
+  | From | Route | Bytes | ms | Result |
+  |---|---|---:|---:|---|
+  | Primary checkout, `src/store/lifecycle.rs` | `--shared-owner` | 1,360 | 90 | Rule and four callers with handles, as before |
+  | `dev` worktree, same file | `--worktree-of` | 1,419 | 128 | Same rule; target `same` at line 393; callers `same` 397, `moved` 80 (`project_review.rs`), `same` 24 and 48 |
+  | `dev` worktree, same file | `--shared-owner` | 0 | 13 | Silent, as before |
+  | `dev` worktree, `Cargo.toml` | `--worktree-of` | 0 | 53 | Silent |
+  | Unrelated Oughtline checkout | `--worktree-of` | 0 | 19 | Silent |
+
+* Oughtline 0.2.0 at 9135c25, prove only. The December 17 hook check, copied byte for
+  byte, was rerun unchanged and admitted (receipt `a9aa1521bcc88165`). A new check,
+  `worktree`, runs the candidate on the store copy and confirms each line it names
+  against the worktree's files without Foundry. Its first proof was refused because
+  the negative crashed on a missing key (`d36d7fcb74168a5c`); after the fix it was
+  admitted (`c29a5cb53a1aba8d`, and `98861a6c59a125cb` on the final build): the honest
+  reply passed 14 of 14 comparisons, the primary's reply passed through failed 9.
+* Not shown: a Claude Code session in a worktree with this hook set (no host settings
+  were changed); `changed`, `ambiguous` and `missing` on this project's own code (only
+  in the test fixture); compiler-reference callers (this project's are syntax
+  candidates); an older owner given `probes`, which refuses the unknown field, so the
+  hook is silent (by the request schema, not tested).
+
 ## Local checkout and archive controls — 2026-12-17
 
 In-session development checks for [the proposed workflow](decision-to-edit-plan.md).

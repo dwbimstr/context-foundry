@@ -180,6 +180,16 @@ and prints nothing without them. The command ends in `|| true` on purpose: Claud
 reads exit code 2 as a refusal, and an older `foundry` that does not know `edit-hook`
 exits 2. Keep it. To remove the hook, delete the block.
 
+In a linked Git worktree, the same block with `--shared-owner` stays silent: the
+owner's index does not cover that tree's files. To get advice there, use `--worktree-of
+MAIN_STORE edit-hook` instead, where `MAIN_STORE` is the primary checkout's store; the
+token variable is the same. The edited file must be in a worktree that shares the owner
+root's Git common directory. The hook then checks the linked code and each caller against
+that worktree's own files and prints a `here` state for each: `same`, `moved` (with its
+line there), or `changed`, `ambiguous` or `missing`, which need review. A rule whose
+linked code changed in the worktree is not printed, and no primary handle is
+([receipt](validation.md#edit-advice-in-a-linked-worktree--2026-12-17)).
+
 ### Identify the running desktop owner
 
 In the project chat, ask the Foundry `status` tool for its `workspace_id` and
@@ -337,7 +347,8 @@ Claude, Cursor, Antigravity and OpenCode use a stdio bridge to the advertised
 owner. The client must supply the named environment variable to the bridge.
 
 From a linked Git worktree, pipe a notebook read to `foundry --worktree-of
-MAIN_STORE task-context`. Foundry checks the common Git directory. Working-tree
+MAIN_STORE task-context`, or use `edit-hook` there as described under the edit hook
+above. Foundry checks the common Git directory. Working-tree
 source queries use their own admitted index. After a checkout moves, close its
 owner and run `foundry --store DIR rebind --root NEW_ROOT`. The original path
 must be absent and every indexed file must match at the destination. Verified

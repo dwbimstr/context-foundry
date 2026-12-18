@@ -9,14 +9,14 @@ Work happens in worktrees: agents are started in them, and this project's own se
 ## What Changes
 
 - **Explicit association, as today.** A worktree's hook runs `foundry --worktree-of MAIN_STORE edit-hook`, the route that already reads the primary notebook from a linked worktree. The edited file must resolve inside a Git checkout that shares the owner root's Git common directory and is not the owner's root. Anything else stays silent. Nothing is admitted automatically, no sibling tree is scanned, and no store is opened or rebound.
-- **Probes from the owner.** The unlisted `edit_advice` read accepts `"probes": true`. Each code row then carries a probe of its linked span, and each caller a probe of its span: path, start, end, the indexed file's SHA-256, the span's SHA-256 and its first 64 bytes at most. Without the field the reply is byte-identical to today's.
+- **Probes from the owner.** The unlisted `edit_advice` read accepts `"probes": true`. Each code row then carries a probe of its linked span, and each caller a probe of its span (the caller's enclosing function, as its handle already gives): path, start, end, the indexed file's SHA-256, the span's SHA-256 and its first 64 bytes at most. Without the field the reply is byte-identical to today's.
 - **Checked against this checkout's bytes.** For each probe the hook reads the file at the same relative path in the edited checkout and reports one state:
-  - `same`: the file's bytes equal the indexed file's;
-  - `moved`: the span's bytes occur exactly once, elsewhere; the local line is given;
+  - `same`: the span's bytes are at the indexed position (the file may differ elsewhere);
+  - `moved`: they occur exactly once, elsewhere; the local line is given;
   - `changed`: they occur nowhere;
   - `ambiguous`: they occur more than once;
   - `missing`: no regular file there inside the checkout, or one over 1 MiB.
-- **What is printed.** A rule is printed only when its linked span is `same`, or `moved` and every text the edit replaces lies inside the span's local copy. Callers keep their state and show the local path and line; a `changed`, `ambiguous` or `missing` caller is named as needing review, with no line. The primary's handles are never printed in this route.
+- **What is printed.** A rule is printed only when its linked span is `same` or `moved` and, unless the file equals the indexed one, a text the edit replaces lies inside the span's local copy. Callers keep their state and show the local path and line; a `changed`, `ambiguous` or `missing` caller is named as needing review, with no line. The primary's handles are never printed in this route.
 
 Guards that stay: advice only and exit 0 on every path, the 2-second wait, at most 2,048 bytes, four callers per row, the primary route unchanged byte for byte, no change to any listed tool or catalog, read-only.
 
