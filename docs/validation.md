@@ -1,5 +1,30 @@
 # Validation
 
+## Everyday install of worktree edit advice — 2026-12-17
+
+On the owner's "Yes, install", the everyday project owner moved from `603f28d` to merge
+`f2025b6` ([pull request 100](https://github.com/dwbimstr/context-foundry/pull/100), tree
+`92ecac5`, the tree the [local gates](#local-gates-for-decision-to-verified-edit--2026-12-17)
+passed on). The binary was built offline from a clean `git archive` of the merge (dev
+profile, SHA-256 prefix `bd243f9e3709ab89`). In-session self-review. Evidence outside Git
+in `runs/install-f2025b6-2026-12-17/` with an integrity list.
+
+- **Swap.** The recipe of the December 17 install: 20 comparison reads before the stop and
+  after the start matched byte for byte; store backup of 144 entries; launcher, session
+  hook and edit hook repointed to the new binary; owner PID 36986 to 87783; source revision
+  750 unchanged. No store or index format change.
+- **Edit hook in the main checkout.** Writing each tracked file through the installed hook,
+  the same four files produced advice before and after the swap, with the same reply for
+  `src/store/lifecycle.rs`. Median silent reply 26.8 ms before, 30.2 ms after.
+- **Worktree route against the live owner.** From the `dev` worktree, the installed binary
+  with `--worktree-of` gave 1,419 bytes in 144 ms (third of three runs): the target
+  `same` at line 393, callers `same` at 397, `moved` to line 80 in `project_review.rs`,
+  and `same` at lines 24 and 48 in `desktop.rs`. The primary route from the worktree and
+  an edit to `Cargo.toml` stayed silent (17 and 67 ms).
+
+Not done: no worktree's Claude Code settings call the worktree route yet. Adding it is host
+configuration and needs the owner's word. Native macOS acceptance was not run.
+
 ## Local gates for decision-to-verified-edit — 2026-12-17
 
 `scripts/gates.sh` on `db006a1` (branch `experimental/decision-to-verified-edit`), clean
