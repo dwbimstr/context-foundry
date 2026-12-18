@@ -2626,6 +2626,118 @@ The private work orders, traces, metrics and reproducible factory exercise are i
 `runs/operator-outcome-2026-12-08/`. These runs used disposable data and the
 existing local subscriptions and tools. The paid pilot and release remain deferred.
 
+## A Claude Code edit follows a correction after automatic compaction — 2026-12-08
+
+An interactive Claude Code 2.1.340 session (Sonnet 5.5) reviewed the disposable
+archive reader. It ran against a copy of public source, historical revisions and
+tests under this project. The exercise directory used the project's local hook
+helper with a separate notebook on the everyday owner (`2123383`). The everyday
+hook kept its existing pin. The terminal's subscription had usage credits off
+before and after. Claude displayed a $3.38 session usage estimate.
+
+**What changed while the chat was working.** The opening draft at revision 130
+would hide a valid older approval. After the first source review began, the
+operator saved revision 131, superseding that draft. It required the reader to
+return valid historical rows unchanged while allowing archive only at the current
+revision. It also specified a distinctive diagnostic for an otherwise valid future
+revision: `archive receipt is ahead of the saved copy`. The operator read the
+new entry back separately. That diagnostic appeared in neither the pre-compaction
+chat nor its reference files. It belongs to the disposable exercise.
+
+**The host event.** Nine ordinary task requests covered the reader, its callers,
+historical store formats, restored approvals, paged briefs and code evidence.
+Claude also drafted a restore regression that compiled and passed against the
+reference implementation. Its native automatic window was 400,000 tokens.
+No manual compact, restart, resume, filler input or threshold override was used.
+
+| Session record line | Observation |
+| --- | --- |
+| 675 | `compact_boundary`, trigger `auto`. The host reported 365,926 tokens before and 35,748 after compaction. |
+| 685 | The host's summary omitted the distinctive diagnostic. |
+| 692 | Foundry’s SessionStart additional context contained the superseding entry and diagnostic. |
+| 776 | After Claude finished the ongoing review, the operator’s next message was exactly `continue`. |
+| 781 | The single edit preserved valid older rows and used the new diagnostic for a valid future revision. The operator approved this file edit in the terminal. |
+
+There were no Foundry MCP tool calls in the chat. The corrected entry reached
+it through the hook. The trace establishes delivery and the corresponding
+edit in this session. It is one terminal run with tools limited to file review
+and editing. Other hosts, ordinary MCP configurations and models have their
+own acceptance boundaries.
+
+**Executable check.** The exact edited bytes were inserted in a disposable
+copy of the production crate. The seed failed on an older signed receipt.
+The published implementation passed historical reads but failed the new
+diagnostic assertion. A reference implementation and the model edit passed
+both. Against the model edit all **45** memory integration tests passed,
+including the closed-store restore test from this chat. The checks compared
+the historical workspace, copy ID, revision, signer and provenance, confirmed
+that the older approval could not authorize the edited copy, and archived a
+separate copy with a current approval. Zero, future and malformed physical
+rows remained rejected. The closed-store copy retained the approval row bytes.
+The production archive guard and error contract were outside the exercise.
+
+Edited function SHA-256:
+`287e57956dc60ece31535ac6de83d75dec1573e6ed142a8b99adfa7748ab7102`.
+The private trace, test patch and run logs are in the ignored directory
+`runs/natural-compaction-2026-12-08/`.
+
+**Publication checks.** All eight local gates exited 0 on clean `279c94e`.
+The default suite reported 1,453 passed, 0 failed and 35 ignored. The pilot
+library gate passed 133 with one ignored. The hook capability test failed on
+the previous note and passed on the observed version and event. OpenSpec strict
+validation and the documentation link check passed. Default suite log SHA-256
+`ef555cfa7341399e8ee5430b0a127407139fd18f4bd0865cb5f375ba8819a024`.
+
+## A resumed Claude Code edit preserves historical receipts — 2026-12-08
+
+One interactive Sonnet 5.5 session started with plain `claude` in this project
+on 2.1.339. The operator enabled a `compact|resume` SessionStart hook in the
+project's ignored local settings, preserving its existing permissions. A local
+helper read the existing protected project credential for the hook child.
+The session used the terminal subscription with usage credits off before and
+after. Claude displayed a $0.2651 usage estimate. No API key, paid credits,
+per-launch settings override or special token export was used for the chat.
+
+- The editor read the broken Rust function from the [earlier archive-reader
+  exercise](#giving-the-archive-reader-rule-directly-to-the-editor--2026-12-03).
+  The opening decision for this disposable task was to return no approval for
+  a valid older receipt. The chat explicitly planned that behavior and left the
+  file untouched. The operator exited Claude.
+- With the process gone, a superseding decision was committed to the exercise
+  notebook on the everyday owner (`2123383`). Readback at revision 128 showed
+  the new rule: return the original signed row, including its signer and
+  provenance, for revisions 1 through current. Only current approval can
+  authorize archive. Zero, future and malformed rows remain invalid.
+- The same chat reopened normally with `claude --resume`. Claude had updated
+  itself to 2.1.340 between launches. The session record shows Foundry hook
+  context at line 67, the entire operator message `continue` at 68, a
+  model-initiated Foundry `render` at 91 and its one native Edit at 105.
+  It changed the invalid-revision check from `!=` to `>`. Its output file
+  matched the production reader at `a2e2460` byte for byte. The prompt and
+  the file were confined to the disposable edit. Production archive policy
+  and code did not need a change.
+- To verify the edit, the exact bytes went into a clean copy of the crate.
+  The seed failed the existing archive regression. The edited build passed
+  all 44 tests in the memory integration suite, including that regression
+  extended with the earlier exercise's physical-row checks. A valid historical
+  row returned the original revision, workspace, ID, signer and provenance
+  and required fresh archive approval. Current approval remained eligible.
+  Zero and future revisions, mismatched IDs and invalid attribution were
+  rejected. The production test file was restored after the run.
+
+This was one terminal resume. The hook and the subsequent explicit read both
+delivered the correction; their individual effects were not isolated. Automatic
+compaction and desktop-app launch remain open. The trace, edit and checks stay
+under the ignored local run directory. Edited function SHA-256
+`6c96bb0f5db08bc3b17f5fa2650d14e1079704fc0ec1801e10b0f43b1c709619`.
+
+**Publication checks.** All eight local gates exited 0 on clean `424963e`.
+The default suite reported 1,453 passed, 0 failed and 35 ignored. The pilot
+library gate passed 133 with one ignored. The updated capability-note test
+failed on the previous text and passed with both version-specific events.
+Strict OpenSpec validation and the documentation link check passed.
+Default test log SHA-256 `703c171fffc128098d2bbaaa65faf882071a71eca9fb65948ecab2066b31aa63`.
+
 ## A pinned task comes back after a real Claude Code compaction — 2026-12-08
 
 On the owner's word ("Run the compact round"), three Claude Code 2.1.339 chats
