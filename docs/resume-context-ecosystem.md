@@ -6,8 +6,9 @@
 ## Current status
 
 **Finish line, December 18.** The everyday owner runs `33774c2`
-([pull request 102](https://github.com/dwbimstr/context-foundry/pull/102)); `main` differs
-from it only in records. The owner adopted the finish-line assessment ("follow this
+([pull request 102](https://github.com/dwbimstr/context-foundry/pull/102)). `main` also has
+CP1's code from [pull request 107](https://github.com/dwbimstr/context-foundry/pull/107),
+which is not installed. The owner adopted the finish-line assessment ("follow this
 through"): finish the laptop decision-to-verified-edit milestone in
 [checkpoints CP0 to CP3](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18),
 with the edit hook kept advisory. CP0 is on `main`
@@ -22,8 +23,15 @@ policy, both arms asked before P2's conflicting edit. On the within-band duplica
 Foundry passed 5 of 5 against 2 of 5, which is not significant. With
 Mina's exception for one style, both arms first left that style split. One policy paragraph
 fixed it in every arm. Interleaved, ordinary, Foundry and Foundry without its instructions
-or lookup passed 5 or 6 of 6. First unmet outcome: Foundry wins no matched case over a
-baseline that has the paragraph.
+or lookup passed 5 or 6 of 6; the lookup-free arm still got the rule through `context`.
+Foundry read about 1.9 times ordinary's input at equal correctness. First unmet outcome:
+Foundry wins no matched case over a baseline that has the paragraph. The owner's
+[next series](../openspec/changes/decision-to-verified-edit/proposal.md#next-series-owner-2026-12-18)
+starts with the replacement saved after the code edit. That step is
+[not met](validation.md#the-replacement-before-the-dependent-write--2026-12-18): Claude Code cut the
+writable owner's instructions at 4,096 characters, and with the guidance moved inside the cut,
+4 of 9 chats saved and read back before the edit. The instruction fix passed all eight
+local gates on `ff7e3cf`. It is not installed on the everyday owner.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").

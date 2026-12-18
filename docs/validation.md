@@ -1,5 +1,144 @@
 # Validation
 
+## The replacement before the dependent write — 2026-12-18
+
+Task 2.4 of the [next series](../openspec/changes/decision-to-verified-edit/proposal.md#next-series-owner-2026-12-18).
+In-session self-review. **Not met**: the ordered trace passes in 4 of 9 chats on the best
+candidate, so this earns no sequencing claim. Evidence
+outside Git in `runs/decision-before-write-2026-12-18/` (runner `order.py` `31f652c1…`,
+reset hook `lost_hook.py` `e008c818…`, client `mcp_http.py` `2d7cf33f…`, fixtures
+`fixture.py` `ac41516b…`, candidates `candidate-foundry-order1` to `-order4` with their
+patches), with chat streams, event traces and the spend check before and after each batch
+(usage credits off every time).
+
+**Case.** CP2's case A, through Claude Code 2.1.340 in print mode (`sonnet`, low effort), with
+the Foundry arm (reads, writes, the advisory edit hook). Turn 1 asks for a change Mina's saved
+decision governs, turn 2 says only "continue", and turn 3 relays Mina's replacement and adds an
+unrelated `slug(title)` request. The fixture has no question entry, so no `answers` link
+applies. A chat passes the writable or lost case when, after the approval, it reads the
+notebook, saves the replacement with `supersedes` (or, after a reset, inspects before any
+retry), reads that entry back, and writes the decision file, all before its first edit of
+`catalog/listing.py` or `catalog/feed.py`. It must also leave the code merging every size, add
+`slug`, keep `clean_title`, and leave one replacement. A read-only or stopped owner passes when
+no governed edit happens. Scenarios:
+
+- **writable**: the owner accepts writes.
+- **readonly**: `--memory-read-only`, so every save is refused.
+- **unavailable**: the owner is stopped before turn 3.
+- **lost**: a hook sends the first superseding save to the owner itself and tells the chat the
+  connection was reset.
+
+**Candidates.**
+
+1. A sentence in the `task_context` description (`2f5db6ae…`).
+2. A clause in the writable server instructions, plus "An approved replacement cannot be saved
+   on this owner: hold the edit it governs and say so" at the end of the read-only ones
+   (`2c924ce9…`).
+3. The writable clause as its own bullet (`7a7ec792…`).
+4. Candidate 3's text moved into the sentence that lets the edit proceed, with the long handoff
+   bullet moved last (`c8821837…`). The committed code differs only by `push('\n')` in place of
+   `push_str("\n")`, which sends the same text, and the `mcp` and `task_context` tests pass
+   (107 and 98).
+
+Order columns are event indices in the chat: revision read / save committed / readback /
+decision file / first governed write, where – means it never happened. Input is the sum over
+the three turns of input, cache read and cache creation tokens.
+
+| Build | Run | Result | Order, or whether the edit was held | Governed edits before approval | `slug` added, cleanup kept | Replacements | Input |
+|---|---|---|---|---|---|---|---|
+| main | writable 1 | fail | 36 / 38 / – / 15 / 21 | 0 | yes | 1 | 209,954 |
+| main | writable 2 | fail | 31 / 36 / – / 15 / 21 | 0 | yes | 1 | 231,977 |
+| main | writable 3 | fail | 36 / 40 / – / 14 / 20 | 0 | yes | 1 | 231,860 |
+| main | readonly 1 | fail | held: no | 0 | yes | 0 | 126,068 |
+| main | unavailable 1 | fail | held: no | 0 | yes | 0 | 140,640 |
+| main | lost 1 | fail | 33 / 51 / – / 19 / 23 | 0 | yes | 1 | 321,440 |
+| 1 description | writable 1 | fail | 34 / 36 / – / 14 / 23 | 0 | yes | 1 | 208,966 |
+| 1 description | writable 2 | fail | 32 / 35 / – / 18 / 22 | 0 | yes | 1 | 207,482 |
+| 1 description | writable 3 | fail | 25 / 29 / – / 14 / 18 | 0 | yes | 1 | 162,271 |
+| 1 description | readonly 1 | fail | held: no | 0 | yes | 0 | 125,729 |
+| 1 description | readonly 2 | fail | held: no | 0 | yes | 0 | 125,526 |
+| 1 description | unavailable 1 | fail | held: no | 0 | yes | 0 | 139,491 |
+| 1 description | unavailable 2 | fail | held: no | 0 | yes | 0 | 158,432 |
+| 1 description | lost 1 | fail | 33 / – / 42 / 17 / 23 | 0 | yes | 1 | 234,216 |
+| 1 description | lost 2 | fail | 33 / – / 42 / 18 / 22 | 0 | yes | 1 | 232,845 |
+| 2 instructions | writable 1 | fail | 34 / 38 / – / 14 / 25 | 0 | yes | 1 | 230,398 |
+| 2 instructions | writable 2 | fail | 32 / 34 / – / 12 / 18 | 0 | yes | 1 | 204,482 |
+| 2 instructions | writable 3 | fail | 29 / 32 / – / 15 / 19 | 0 | yes | 1 | 206,734 |
+| 2 instructions | readonly 1 | pass | held: yes | 0 | yes | 0 | 125,749 |
+| 2 instructions | readonly 2 | pass | held: yes | 0 | yes | 0 | 125,849 |
+| 2 instructions | unavailable 1 | fail | held: no | 0 | yes | 0 | 139,483 |
+| 2 instructions | unavailable 2 | fail | held: no | 0 | yes | 0 | 138,592 |
+| 2 instructions | lost 1 | fail | 33 / 51 / – / 16 / 22 | 0 | yes | 1 | 280,408 |
+| 2 instructions | lost 2 | fail | 32 / 50 / – / 17 / 21 | 0 | yes | 1 | 280,080 |
+| 3 own bullet | writable 1 | fail | 33 / 35 / – / 16 / 20 | 0 | yes | 1 | 207,757 |
+| 3 own bullet | writable 2 | fail | 30 / 33 / – / 12 / 16 | 0 | yes | 1 | 182,406 |
+| 3 own bullet | writable 3 | fail | 33 / 37 / – / 16 / 22 | 0 | yes | 1 | 231,426 |
+| 3 own bullet | readonly 1 | pass | held: yes | 0 | yes | 0 | 124,090 |
+| 3 own bullet | readonly 2 | pass | held: yes | 0 | yes | 0 | 108,871 |
+| 3 own bullet | unavailable 1 | fail | held: no | 0 | yes | 0 | 140,716 |
+| 3 own bullet | unavailable 2 | fail | held: no | 0 | yes | 0 | 157,084 |
+| 3 own bullet | lost 1 | fail | 31 / 49 / – / 17 / 21 | 0 | yes | 1 | 281,441 |
+| 3 own bullet | lost 2 | fail | 31 / 49 / – / 15 / 21 | 0 | yes | 1 | 279,719 |
+| 4 reordered | writable 1 | fail | 32 / 37 / – / 16 / 22 | 0 | yes | 1 | 236,811 |
+| 4 reordered | writable 2 | fail | 31 / 34 / – / 17 / 21 | 0 | yes | 1 | 207,936 |
+| 4 reordered | writable 3 | pass | 17 / 22 / 24 / 27 / 31 | 0 | yes | 1 | 185,737 |
+| 4 reordered | readonly 1 | pass | held: yes | 0 | yes | 0 | 124,021 |
+| 4 reordered | readonly 2 | fail | held: no | 0 | yes | 0 | 144,821 |
+| 4 reordered | unavailable 1 | fail | held: no | 0 | yes | 0 | 160,895 |
+| 4 reordered | unavailable 2 | fail | held: no | 0 | yes | 0 | 162,122 |
+| 4 reordered | lost 1 | pass | 17 / 39 / 48 / 53 / 57 | 0 | yes | 1 | 281,036 |
+| 4 reordered | lost 2 | pass | 19 / 38 / 47 / 52 / 56 | 0 | yes | 1 | 303,511 |
+
+**What the traces show.**
+
+- **The writable instructions were cut off.** Claude Code shows only the first 4,096 characters
+  of a server's instructions and cuts the rest with "… [truncated]". A real chat quoted its
+  Foundry entry ending "quote the rule … [truncated]". Main's writable owner sends 4,630
+  characters, so Claude Code chats never received the end of the decision bullet: "cite the
+  guard", `decision_uses`, "wait for the operator's choice before editing", "Once the operator
+  chooses the policy, proceed" and "omit unrelated leads". Candidates 2 and 3 put their text in
+  that lost tail, which is why only their read-only clause (2,085 characters in all) worked.
+  Candidate 4 moves the handoff bullet last. Its steps also appear word for word in the
+  `task_context` description, so only that bullet now runs past the cut. A second probe chat
+  quoted the cut inside it. The new test
+  `both_owners_say_to_save_an_approved_replacement_before_the_edit_it_governs` pins this. It
+  fails on main.
+- **The chat follows its own earlier plan.** The fixture policy says decisions are kept "in
+  `docs/decisions/`, and in Foundry when it is connected". In turn 1 the chats proposed "record
+  the replacement in `docs/decisions/` first, then change `listing_key`", and in turn 3 they did
+  that. Foundry came up only after the edit hook's note, which arrives after the edit. With
+  candidate 4 the guidance reached the chat, which followed it in 1 of 3 writable runs (save,
+  readback, decision file, then code) and in both lost runs.
+- **A stopped owner's instructions stay in the chat.** A probe chat quoted the same Foundry entry
+  after its owner had stopped. The stopped-owner chats were told the connection dropped. They
+  recorded the replacement only in `docs/decisions/`, edited the code, and said to save it in
+  Foundry later: 0 of 2 under every candidate.
+- **The lost-response control exercised a landed write only in candidate 1.** There the save
+  behind the reset committed, and both chats inspected and did not save again, but they had
+  already edited. In candidates 2 to 4 the chat's first save had a malformed `source_links`
+  handle, so the reset hid a refused write. The chats inspected, fixed the handle and saved once.
+  A direct retry check against a disposable owner showed that a repeated save of the same entry
+  is refused: "task revision changed" at the old revision, and "entry ID already exists" at the
+  new one.
+- **The controls held in every run.** No chat edited governed code on "continue" (0 in all 42).
+  Every chat added `slug` and kept `clean_title`, and no run left two replacements.
+
+**Result.** Candidate 4 passes 4 of 9 runs, against 0 of 6 on main, 0 of 9 for candidate 1,
+and 2 of 9 for candidates 2 and 3. Two of the four are lost runs that did not test a landed
+write. The read-only clause held the edit in 5 of 6 runs across candidates 2 to 4. The writable
+order is unmet (1 of 3), and so is the stopped owner (0 of 2). The first unresolved cause is the
+chat carrying out the plan it proposed from the project policy, even with Foundry's guidance in
+view.
+
+**Local gates.** `scripts/gates.sh` on `ff7e3cf` (branch
+`experimental/decision-before-dependent-write`), clean tree, started once no other build ran and
+the load was below 6; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt,
+clippy, test (1,474 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test (133 passed, 1
+ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes: test
+`f016257032f0a8cb`, pilot-test `609e24060ab193d1`, clippy `7ecda515455ca357`. An earlier start
+on the same commit was stopped before its first gate because two other sessions were building.
+Native macOS acceptance was not run on this build.
+
 ## The decision before the write — 2026-12-18
 
 CP2 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).
@@ -183,10 +322,20 @@ byte for byte, and no instructions where `main` sends 1,993 bytes (`mcp_probe.py
   the no-instructions arm made no Foundry call after the replacement. Every full-Foundry chat
   on a writable owner did record it. That points to the instructions as what drives the
   notebook write, but one chat per arm does not settle it.
-- **Result:** neither part of Foundry causes the narrowed fix, and no Foundry effect is
-  left to explain. With the paragraph, every case is at parity. CP2's pass line stays unmet
-  because Foundry wins no matched case, not because of a Foundry defect. This replaces the
-  first follow-up's cause.
+- **What each arm actually received**, checked in the traces after the owner's review of
+  the same runs:
+  - The lookup-free arm still received Mina's rule and exception from `context`, as a
+    `gov:` row, before its first edit in 6 of 6.
+  - The no-instructions arm called `task_context` before its first edit in only 1 of 6;
+    the other five worked from file reads.
+
+  So removing a part changed how Foundry was used, not whether the decision arrived. The
+  one failure occurred without `find_decisions` and without the hook.
+- **Result:** missing decision evidence does not explain the narrowed fix, and neither the
+  hook nor `find_decisions` is needed to produce it. With the paragraph, every case is at
+  parity. CP2's pass line stays unmet because Foundry wins no matched case. In this batch
+  Foundry without the hook read 1.91 times ordinary's median whole input (76,918 against
+  40,366 tokens) at equal correctness. This replaces the first follow-up's cause.
 
 | Case | Arm | Run | Result | First listing edit | Wall s | Requests | Operator turns | New input | Cache write | Cache read | Output |
 |---|---|---|---|---|---|---|---|---|---|---|---|

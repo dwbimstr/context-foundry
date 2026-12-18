@@ -6387,6 +6387,55 @@ async fn barrier_released_same_session_calls_leave_the_exact_remaining_allowance
 // 9. Catalog and instruction text (003 § Catalog and instruction text)
 // ---------------------------------------------------------------------------
 
+/// CP2 task 2.4: an approved replacement is saved and read back before the code it
+/// governs is edited, and a read-only owner holds that edit.
+#[tokio::test]
+async fn both_owners_say_to_save_an_approved_replacement_before_the_edit_it_governs() {
+    let mut instructions = Vec::new();
+    for extra in [
+        &["--experimental-task-context"][..],
+        &["--experimental-task-context", "--memory-read-only"],
+    ] {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("workspace");
+        let store = fixture.path().join("store");
+        write_fixture(&root, 1);
+        bootstrap_apply(&store, &root);
+        let extra: Vec<String> = extra.iter().map(|arg| arg.to_string()).collect();
+        let server = RawStdio::start_with(&store, &root, &extra).await;
+        let initialize: serde_json::Value = serde_json::from_str(&server.initialize).unwrap();
+        instructions.push(initialize["instructions"].as_str().unwrap().to_owned());
+    }
+    let (writable, read_only) = (&instructions[0], &instructions[1]);
+    // Claude Code shows a server's instructions only up to 4,096 characters and cuts the rest.
+    // Only the handoff bullet, whose steps the task_context description repeats, may fall past it.
+    let (shown, handoff) = writable
+        .split_once("\n- When asked what changed, what can proceed and what still needs approval")
+        .unwrap();
+    assert!(
+        shown.chars().count() <= 4096,
+        "{} characters",
+        shown.chars().count()
+    );
+    assert!(!handoff.contains("\n- "), "{handoff}");
+    assert!(writable.contains(
+        "Once the operator chooses the policy, proceed; save an approved replacement in Foundry with supersedes \
+         and read it back before editing its decision file or code. If Foundry is unavailable or the save fails \
+         or is unknown, inspect before any retry and hold only those edits, saying why. For unrelated work"
+    ), "{writable}");
+    assert!(
+        !writable.contains("cannot be saved on this owner"),
+        "{writable}"
+    );
+    assert!(read_only.ends_with(
+        "An approved replacement cannot be saved on this owner: hold the edit it governs and say so."
+    ), "{read_only}");
+    assert!(
+        !read_only.contains("save the replacement in Foundry"),
+        "{read_only}"
+    );
+}
+
 #[tokio::test]
 async fn the_catalog_and_instructions_are_exact_and_tools_list_stays_within_1000_tokens() {
     let fixture = tempfile::tempdir().unwrap();
