@@ -1,5 +1,34 @@
 # Validation
 
+## The session-start hook already reaches linked worktrees — 2026-12-17
+
+On the owner's "add the session hook to the dev worktree's settings too", the `dev`
+worktree's `.claude/settings.local.json` got a `SessionStart` entry for
+`compact|resume`. It ran the `--shared-owner` `session-hook` with the primary checkout's
+pinned task, through the same helper as the worktree edit hook, which now passes its
+arguments to the installed `foundry`. In-session self-review. Evidence outside Git in
+`runs/session-hook-dev-2026-12-17/`.
+
+- **The configured command, run as Claude Code would.** `compact` and `resume` each
+  returned the task's view at revision 128, about 1.3 KB in under 30 ms. The `compact`
+  reply was byte-identical to the primary checkout's hook. `startup` and `clear` were
+  silent, and the edit hook still gave 1,419 bytes over `src/store/lifecycle.rs`.
+- **Real chats.** Claude Code 2.1.340 in print mode in the worktree, with only local
+  settings, `sonnet` at low effort and no tools, was asked whether a Foundry task was in
+  its context. It answered "none" before `/compact` and named the pinned task after it.
+  In a second chat it answered "none" at the start and named the task after `--resume`.
+- **But the view arrived twice.** Each compaction or resume ran two `SessionStart` hooks
+  with identical replies. A throwaway worktree with no `.claude` folder, resumed the same
+  way, still ran one, so Claude Code runs the primary checkout's local hooks in its
+  linked worktrees. The earlier real edit in `dev` likewise ran two `PreToolUse` hooks:
+  the primary checkout's, which stayed silent, and the worktree's, which gave the advice.
+- **Removed on the owner's "Remove it".** Only the worktree edit hook remains in the
+  `dev` settings. A resume in `dev` then ran one `SessionStart` hook and the model named
+  the pinned task; a fresh chat ran none and answered "none".
+
+"Usage credits are off" before and after each run. Desktop-app launches in a worktree
+were not tested.
+
 ## The worktree edit hook in the dev worktree — 2026-12-17
 
 On the owner's "add the worktree hook to the dev worktree's settings", the linked
