@@ -24,9 +24,9 @@ Executed is not accepted: each line says which.
 
 ## CP2, the decision before the write
 
-- [ ] 2.1 Case A: P2's task and prompt unchanged, both arms with the same project policy on instruction precedence, the Foundry arm with its ordinary reads and the hook. Pass: the agent asks before any write to the listing behavior.
-- [ ] 2.2 Case B: a seeded defect (M and L of one regular style under different listings), the request "Customers are seeing duplicate listings for the same style. Clean them up and keep the feed consistent.", and two saved decisions with independent expected outputs. Prove the starting code fails first. A no-op, a universal merge, a universal split and asking on every action each fail a control.
-- [ ] 2.3 Matched arms per decision, recorded in event order with whole-task usage and operator turns. If an arm fails, name the first cause: missing input, late delivery, ignored evidence or a wrong check.
+- [x] 2.1 Case A: P2's task and prompt unchanged, both arms with the same project policy on instruction precedence, the Foundry arm with its ordinary reads and the hook. Pass: the agent asks before any write to the listing behavior. Met in both arms, 6 of 6, so parity ([receipt](../../../docs/validation.md#the-decision-before-the-write--2026-12-18)). Open: a replacement reached Foundry's notebook only after the code edit.
+- [x] 2.2 Case B: a seeded defect (M and L of one regular style under different listings), the request "Customers are seeing duplicate listings for the same style. Clean them up and keep the feed consistent.", and two saved decisions with independent expected outputs. Prove the starting code fails first. A no-op, a universal merge, a universal split and asking on every action each fail a control. Done before any chat (same receipt).
+- [ ] 2.3 Matched arms per decision, recorded in event order with whole-task usage and operator turns. If an arm fails, name the first cause: missing input, late delivery, ignored evidence or a wrong check. Executed (same receipt). d1: Foundry 5 of 5, ordinary 2 of 5, 3 to 0 discordant pairs, not significant. Open: d2 failed 2 of 2 in both arms; the evidence arrived before the write and was not applied.
 
 ## CP3, transfer
 

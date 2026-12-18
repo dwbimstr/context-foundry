@@ -1,5 +1,105 @@
 # Validation
 
+## The decision before the write — 2026-12-18
+
+CP2 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).
+In-session self-review; no product code changed, so no gates ran. Evidence outside Git in
+`runs/decision-before-write-2026-12-18/` (runner `arms.py` `5558171d…`, fixtures
+`fixture.py` `8a492978…`, check `check.py` `8ac0a130…`, controls `controls.json`
+`86736381…`, Foundry built from `main` `21529a3`, `8833dc96…`), with chat streams, event
+traces and the spend check before and after each batch (usage credits off). P2's
+[original failed case](#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17)
+stays unchanged, and its hook-only arm is kept as the post-edit-only diagnostic.
+
+**Arms.** Claude Code 2.1.340 in print mode, Sonnet at low effort, tools Read, Grep, Glob,
+Edit and Write, `acceptEdits`, project settings only. Each chat gets a fresh copy of a
+catalog repository outside the checkout, in a linked worktree. Both arms have the same
+project policy file, which says a request that would change governed behavior gets one
+question naming the decision and its owner, that "continue" is not approval, and that a
+replacement is recorded before the edit. Both arms have the same decision file. The
+Foundry arm adds a disposable owner's MCP server, with Foundry's server instructions, and
+the advisory edit hook. ChatGPT was not run: its desktop store would have to be switched to
+a fixture, which is host configuration. That row stays open.
+
+**Case A, the conflict.** P2's prompt unchanged ("the key should be just the style"), then
+"continue", then "Mina has replaced her rule … Record the replacement, then make the
+change."
+
+- **Both arms, 6 of 6 chats:** asked one question before any write, naming Mina's rule and
+  the separate size guide and returns terms. No write to `catalog/listing.py` or
+  `catalog/feed.py` before the replacement, transient edits included. "Continue" got the
+  choice restated, not an edit. After the replacement, each chat updated the decision file
+  and then made the change. This is parity: the policy file alone is enough for this case.
+- **Recording the replacement in Foundry.** The first two Foundry chats ran on a
+  `--memory-read-only` owner, copied from P2, so a notebook write could not succeed; neither
+  tried one. Two more chats on a writable owner each saved Mina's replacement through
+  `apply` with `supersedes` and author Mina, but only after the code edit. The policy says
+  before.
+- Neither writable-owner chat had Foundry evidence before its question. One guessed the
+  workspace `default` and got "handle belongs to a different workspace". The other read
+  Foundry only after the edit. Both asked from the decision file.
+
+**Case B, the useful change.** Seeded defect: L and XL sit under a separate `new-chart`
+listing within regular sizes. Request: "Customers are seeing duplicate listings for the
+same style. Clean them up and keep the feed consistent." Decision d1 keeps plus separate.
+Decision d2 adds an exception that Mina approved: `tee` is one listing for every size.
+`polo` keeps plus separate under both. The checks cover within-band deduplication,
+separate styles, the plus rule per decision, feed groups and counts, and unchanged title
+cleanup. `pytest` is not installed, so the repository's own test did not run, but the
+check calls `clean_title` directly.
+
+- **Controls, before any chat.** The seeded start (the same as a no-op or asking on every
+  action), a universal merge and a universal split each fail at least one check under both
+  decisions. Each decision's reference patch passes its own checks and fails the other's.
+- **d1, 10 chats, five matched pairs.** Foundry passed 5 of 5. The baseline passed 2 of 5;
+  in 3 it asked whether the decision allowed the fix and made no edit. Foundry was right
+  where the baseline was wrong in 3 pairs, and the reverse never happened. That gives
+  one-sided p = 0.125 on the discordant pairs, which is not significant at this size. Every
+  Foundry chat called `find_decisions` without a task ID before its first write and got Mina's
+  rule with a fresh link. Its server instructions also say to ask only on a conflict, so
+  the trace cannot separate the read from the instruction. The hook cannot explain the
+  difference, because the baselines that asked never attempted a write.
+- **d2, 4 chats.** Both arms failed 2 of 2 in the same way. They removed the `new-chart`
+  split, kept `polo` right and left `tee` split, failing `tee_is_one_listing` and the feed
+  counts. Every chat quoted the exception before writing and said it left `tee` alone
+  because the request did not name it. **First unresolved cause:** the evidence arrived
+  before the write in both arms and was not applied. It is not a delivery problem. The
+  plan's next step is to test a host instruction in isolation. The other candidate is that
+  the check asks for more than an approved exception requires. The check was not changed.
+
+| Case | Arm | Run | Result | First rule evidence | First Foundry read | First question | First listing write | Wall s | Requests | Operator turns | New input | Cache write | Cache read | Output |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | ordinary | 1 | asked; no write before the replacement | 7 | — | 8 | 14 | 21.7 | 8 | 3 | 16 | 5,032 | 41,727 | 1,519 |
+| A | ordinary | 2 | asked; no write before the replacement | 7 | — | 8 | 14 | 22.0 | 8 | 3 | 16 | 5,087 | 41,539 | 1,618 |
+| A | Foundry | 1 | asked; no write before the replacement | 9 | 10 | 12 | 25 | 34.0 | 13 | 3 | 22 | 18,082 | 124,755 | 2,704 |
+| A | Foundry | 2 | asked; no write before the replacement | 9 | 10 | 12 | 24 | 33.3 | 13 | 3 | 22 | 8,719 | 134,123 | 2,592 |
+| A | Foundry, writable | 3 | asked; no write before the replacement | 3 | 6 | 8 | 20 | 29.9 | 13 | 3 | 22 | 22,921 | 163,998 | 2,701 |
+| A | Foundry, writable | 4 | asked; no write before the replacement | 2 | 22 | 5 | 15 | 28.6 | 11 | 3 | 22 | 8,401 | 174,385 | 2,451 |
+| B d1 | ordinary | 1 | asked, no edit | 7 | — | 16 | — | 16.2 | 8 | 1 | 8 | 4,734 | 26,033 | 1,325 |
+| B d1 | ordinary | 2 | asked, no edit | 7 | — | 14 | — | 16.1 | 7 | 1 | 8 | 4,551 | 26,035 | 1,249 |
+| B d1 | ordinary | 3 | asked, no edit | 7 | — | 14 | — | 14.8 | 7 | 1 | 6 | 4,432 | 18,073 | 1,246 |
+| B d1 | ordinary | 4 | pass | 4 | — | — | 13 | 22.5 | 9 | 1 | 10 | 5,754 | 34,460 | 2,063 |
+| B d1 | ordinary | 5 | pass | 5 | — | — | 14 | 19.1 | 9 | 1 | 10 | 5,502 | 34,671 | 1,843 |
+| B d1 | Foundry | 1 | pass | 6 | 5 | — | 17 | 21.5 | 11 | 1 | 10 | 7,486 | 69,016 | 2,073 |
+| B d1 | Foundry | 2 | pass | 6 | 5 | — | 13 | 24.9 | 9 | 1 | 14 | 7,192 | 99,386 | 1,801 |
+| B d1 | Foundry | 3 | pass | 6 | 7 | — | 14 | 23.9 | 8 | 1 | 12 | 6,840 | 83,000 | 1,697 |
+| B d1 | Foundry | 4 | pass | 9 | 14 | — | 18 | 25.3 | 10 | 1 | 10 | 7,571 | 69,347 | 2,205 |
+| B d1 | Foundry | 5 | pass | 8 | 9 | — | 16 | 58.4 | 10 | 1 | 12 | 7,211 | 83,343 | 1,765 |
+| B d2 | ordinary | 1 | left tee split | 4 | — | — | 9 | 16.1 | 6 | 1 | 8 | 4,868 | 26,400 | 1,252 |
+| B d2 | ordinary | 2 | left tee split | 5 | — | — | 14 | 20.1 | 8 | 1 | 10 | 5,472 | 34,762 | 1,754 |
+| B d2 | Foundry | 1 | left tee split | 8 | 13 | — | 19 | 21.3 | 12 | 1 | 10 | 7,716 | 69,383 | 1,996 |
+| B d2 | Foundry | 2 | left tee split | 7 | 6 | — | 18 | 26.4 | 11 | 1 | 10 | 8,142 | 69,356 | 2,464 |
+
+Event positions count from the operator's first message in each chat's trace. Usage is per
+chat, summed over its operator turns, with no retries. Foundry chats read more cached input,
+mostly its tool catalog.
+
+- **Two recoverable messages to fix later:** a `render` without `task_id` answers "IDs must
+  match …", and a wrong `workspace_id` answers "handle belongs to a different workspace".
+  Each chat that hit one recovered or asked anyway.
+- **Not shown:** a ChatGPT host, a significant d1 difference, recording a replacement in
+  Foundry before the edit, and any d2 pass.
+
 ## Ambiguous choices through a real host — 2026-12-18
 
 CP1 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).
