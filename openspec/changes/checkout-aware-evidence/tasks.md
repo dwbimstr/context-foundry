@@ -17,4 +17,4 @@
 
 ## 4. Land it
 
-- [ ] 4.1 Local gates and a receipt; push the branch once green (owner, 2026-12-17). Merge and installation each wait for the owner's word.
+- [x] 4.1 Local gates and a receipt ([eight of eight on `db006a1`](../../../docs/validation.md#local-gates-for-decision-to-verified-edit--2026-12-17)); pushed once green, merged on the owner's word in [pull request 100](https://github.com/dwbimstr/context-foundry/pull/100) and [installed](../../../docs/validation.md#everyday-install-of-worktree-edit-advice--2026-12-17). Pull requests 101 to 104 record the install, the later install of `33774c2` and the `dev` worktree's hook; [pull request 105](https://github.com/dwbimstr/context-foundry/pull/105) records why a worktree needs no copy of the session-start hook.

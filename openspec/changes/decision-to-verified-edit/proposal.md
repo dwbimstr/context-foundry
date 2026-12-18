@@ -22,6 +22,20 @@ Code changes only where a phase's check fails on today's build. A phase whose ch
 
 Owner, 2026-12-17: "Make the full milestone the next goal and work through it, starting with P0." Guards that stay: no new write authority from a quote, a pass or a model; old approvals stay history; Oughtline stays optional and outside the runtime; no paid calls; push only once green; merge and installation on the owner's word; stable release, T006, gateway proof and learning stay where they are.
 
+## Finish line (owner, 2026-12-18)
+
+The owner's "here is the finishline assesment - follow this through" adopts the finish-line assessment of 2026-12-18 (kept outside Git): finish this laptop milestone before expanding Foundry. P0 to P4 ran on 2026-12-17; their results are in [tasks](tasks.md). It settles the open choice from P2: **the edit hook stays advisory**, as its requirement says. A conflict between a request and a saved decision is resolved before the affected write through the client's ordinary conversation: the agent asks one specific question. Guaranteed prevention belongs to a host's or factory's own write boundary, and any permission decision in Foundry would need a revised contract.
+
+| Checkpoint | Done when |
+|---|---|
+| CP0, a green baseline | The load-sensitive worker test separates the worker's start from its deadline claim, with a negative control; stale records are corrected; one clean pass of all eight gates on the candidate |
+| CP1, ambiguous choices | Through a real host, not a CLI replay: a clear reply is saved once, an ambiguous one stays an observation and gets one question, an unknown speaker gets no authority, a correction shows its affected features, and "what changed, what can go ahead and what needs me?" is answered without IDs, all read back after a restart |
+| CP2, the decision before the write | Case A, P2's prompt unchanged: the agent asks before changing listing behavior, with no affected write before the answer. Case B, a seeded duplicate-listing defect under two different saved decisions: the correct patches differ, and the Foundry arm avoids at least one wrong action its matched baseline makes, with the evidence in the trace before the choice. Parity is reported as parity |
+| CP3, transfer | The CP2 approach carries to the restore, editorial (ten checks) and scoped formatter (seven checks) cases, with attributed outcomes bound to the checked bytes |
+| CP4, a factory consumer | A separate claim after CP3: a real consumer (the Drive adapter, then SwarmGT) holds only the affected proposal, lets an unrelated one proceed and applies once |
+
+Each checkpoint is pushed when its own check passes and merged on the owner's word; installation is separate. Stable release stays on hold.
+
 ## Impact
 
 Receipts in `docs/validation.md`; fixtures and run records outside Git under `runs/`. Code, if any, is named by the phase that needs it: P1 adds the decision-author check in `src/task_context.rs` (`Task::edit`) and its test in `tests/task_context.rs`; P2 to P4 needed none.

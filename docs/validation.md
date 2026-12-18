@@ -56,7 +56,8 @@ setting changed. In-session self-review. Evidence outside Git in
 On the owner's "install the merged build on the everyday owner", the everyday project
 owner moved from `f2025b6` to merge `33774c2`
 ([pull request 102](https://github.com/dwbimstr/context-foundry/pull/102), tree
-`3f065c1`, the tree of the [gate rerun](#codexs-unmerged-december-8-and-9-work-brought-onto-main--2026-12-17)).
+`3f065c1`). Its code is that of `2158138`, the commit of the [gate rerun](#codexs-unmerged-december-8-and-9-work-brought-onto-main--2026-12-17);
+only records differ, and that rerun failed one of eight gates.
 The binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256
 prefix `74439344eb9c6605`). In-session self-review. Evidence outside Git in
 `runs/install-33774c2-2026-12-17/` with an integrity list.
@@ -128,8 +129,8 @@ acceptance was not run.
 
 On the owner's "Yes, install", the everyday project owner moved from `603f28d` to merge
 `f2025b6` ([pull request 100](https://github.com/dwbimstr/context-foundry/pull/100), tree
-`92ecac5`, the tree the [local gates](#local-gates-for-decision-to-verified-edit--2026-12-17)
-passed on). The binary was built offline from a clean `git archive` of the merge (dev
+`92ecac5`). Its code is that of `db006a1`, the commit the [local gates](#local-gates-for-decision-to-verified-edit--2026-12-17)
+passed on; only the gates' receipt differs. The binary was built offline from a clean `git archive` of the merge (dev
 profile, SHA-256 prefix `bd243f9e3709ab89`). In-session self-review. Evidence outside Git
 in `runs/install-f2025b6-2026-12-17/` with an integrity list.
 

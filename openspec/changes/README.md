@@ -269,13 +269,19 @@ Owner, 2026-12-17: "Make the full milestone the next goal and work through it, s
 The plan is [decision-to-edit-plan](../../docs/decision-to-edit-plan.md); the phases and their
 checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md).
 
-| Phase | Evolution | Owning change | State on 2026-12-17 |
+| Phase | Evolution | Owning change | State on 2026-12-18 |
 |---|---|---|---|
-| P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Built on `experimental/decision-to-verified-edit`; met |
-| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Built: a new decision names who made it |
-| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Failed: report changed, edit did not; next step needs the owner |
-| P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Met on today's code |
-| P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Met on today's code |
+| P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Accepted at its scope; merged in [pull request 100](https://github.com/dwbimstr/context-foundry/pull/100) and installed |
+| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Partly: a new decision names who made it; an untargeted reply still becomes a decision; no real host (CP1) |
+| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Failed: report changed, edit did not (CP2) |
+| P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Met on today's code; to repeat on CP2's candidate |
+| P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Met as scoped: the worker reports, holds nothing (CP4) |
+
+**Finish line, 2026-12-18.** Owner: "here is the finishline assesment - follow this through". The milestone is finished in [checkpoints CP0 to CP3](decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18) on the laptop, then CP4 for a factory consumer. Each is pushed when its check passes; merge and installation wait for the owner's word.
+
+| # | Choice | Answer | Why |
+|---|---|---|---|
+| 14 | May the edit hook ask before a governed edit lands? | **Answered 2026-12-18: no, it stays advisory** (the adopted assessment) | Its requirement says it advises and never blocks. A conflict is resolved before the write in the client's ordinary conversation; guaranteed prevention is a host's or factory's write boundary |
 
 ## The model worker that stopped unnoticed, 2026-12-17
 
