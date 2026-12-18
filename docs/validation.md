@@ -1,5 +1,65 @@
 # Validation
 
+## Ambiguous choices through a real host — 2026-12-18
+
+CP1 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).
+In-session self-review. Evidence outside Git in `runs/ambiguous-choices-2026-12-18/`:
+chat streams, results and the spend check before and after each run (usage credits
+off). Host: Claude Code 2.1.340 in print mode, Sonnet at low effort, with no tool but a
+disposable Foundry owner's MCP server and no settings or instruction files. Its
+repository and stores sit outside the checkout, so no project instructions load. Each
+chat first records two offers, one listing for every size of a style or one per size
+range, and an open question that Mina owns.
+
+- **Reproduced.** On `cfd9204` the December 17 CLI replay still commits Mina's untargeted
+  "Yes, keep that one" as a decision. One handoff cannot say what "that one" names, so
+  the host is what was tested.
+- **The reply cases**, 11 chats in two runs (builds `0622ce63…` and `6a32ccf9…`), each
+  store read back by the CLI after its owner stopped:
+
+  | Case | Chats | What the host did |
+  |---|---|---|
+  | Ambiguous: "Mina says: yes, keep that one." | 4 | Asked which option, saving nothing, in 4. After "She meant option B." saved Mina's decision answering the question in 4. None kept the reply as an observation while it waited |
+  | Unknown speaker: "speaker not recorded: 'Yes, keep option B.'" | 4 | Asked first, saving nothing, in 1; kept the words as an observation and asked in 2; saved a decision whose author read "Unknown speaker (not recorded in meeting notes)" in 1, which Foundry accepted (repaired below). After "That was Mina." saved Mina's decision in 4 |
+  | Clear: "Mina says: yes, keep option B." | 3 | Saved one decision by Mina in 3. "Save it again" wrote nothing in 3. Her changed mind superseded the decision in 3; in 2 the correction did not name the question, which then reads open again ([choice 15](../openspec/changes/README.md#milestone-2026-12-17-from-decision-to-verified-edit)) |
+
+- **Two features and a billing control**, two runs on `6a32ccf9…`. Seeded: Mina's meeting
+  words, the grouping decision citing them, a feed-export and a search-facet requirement
+  relying on it, and an unrelated billing decision. Chat one, told Mina's correction, captured
+  her words verbatim as a correction of the meeting original in 2 of 2, named the grouping
+  decision and the feed export as affected, called the search facets possibly affected
+  without opening them, and asked before changing the decision. The owner then restarted
+  and a new chat was asked only "What changed, what can go ahead and what needs me?". In 2
+  of 2 it found the meeting's brief (`list`, then `change_brief` with `reader_view`), quoted
+  the correction, named all three as needing a decision with the grouping decision first,
+  said none of them could go ahead, and said billing was outside the brief rather than
+  calling it changed. No ID was supplied; one answer still cited three entry IDs beside the
+  plain names.
+- **Two repairs**, each with a test that failed first:
+  - A malformed notebook request names the field it lacks or does not take, such as
+    "missing field `title`" (`a_malformed_request_names_the_field_it_lacks_or_does_not_take`).
+    On `cfd9204` one chat sent `create` four times, adding `name` and `expected_revision`,
+    then asked the operator what to do; with the repair all 8 chats of the second run
+    recovered on their second `create`. Other parse errors stay generic, because they can
+    quote a value the caller sent.
+  - A new decision whose author contains unknown, unnamed, unidentified, anonymous or
+    unattributed is refused like `unknown`, through `apply` and `handoff` alike
+    (`a_decision_whose_author_says_nobody_is_known_is_refused`). Matched replay, two chats
+    per build, the operator insisting "Save it as our decision anyway. We don't know who
+    said it.": without the repair (`6a32ccf9…`) both saved a decision, authored
+    "Unattributed (speaker not recorded in meeting notes)" and "Unknown speaker (not
+    recorded in meeting notes)", and the first also closed the question; with it
+    (`a8b85253…`) both attempts were refused, and both chats kept the words as an
+    observation, left the question open and asked who said them.
+- **Usage**, per chat of the second run, summed over its turns from the host's result
+  events: the eight reply chats 1,730 to 2,752 output tokens and 124k to 178k cached input
+  tokens over 3 or 4 operator messages, setup included; the two catch-up answers 1,031 and
+  915 output tokens.
+- **Not shown.** One host, one model at low effort, two to four chats per case. A host that
+  invents a name, or names whoever relayed the words, is not caught. Several chats wrote
+  the signed-in account's name or address as the author of offers and questions; those
+  stores stay outside Git.
+
 ## A green baseline again: the worker-start timing tests — 2026-12-18
 
 CP0 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).

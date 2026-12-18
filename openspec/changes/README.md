@@ -272,7 +272,7 @@ checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md)
 | Phase | Evolution | Owning change | State on 2026-12-18 |
 |---|---|---|---|
 | P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Accepted at its scope; merged in [pull request 100](https://github.com/dwbimstr/context-foundry/pull/100) and installed |
-| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Partly: a new decision names who made it; an untargeted reply still becomes a decision; no real host (CP1) |
+| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Executed through a real host in CP1: it asks about an untargeted reply, and Foundry now refuses a decision by nobody; choice 15 open |
 | P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Failed: report changed, edit did not (CP2) |
 | P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Met on today's code; to repeat on CP2's candidate |
 | P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Met as scoped: the worker reports, holds nothing (CP4) |
@@ -282,6 +282,7 @@ checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md)
 | # | Choice | Answer | Why |
 |---|---|---|---|
 | 14 | May the edit hook ask before a governed edit lands? | **Answered 2026-12-18: no, it stays advisory** (the adopted assessment) | Its requirement says it advises and never blocks. A conflict is resolved before the write in the client's ordinary conversation; guaranteed prevention is a host's or factory's write boundary |
+| 15 | Does a correction that supersedes an answer keep its question answered? | Open | Today it reopens the question unless it names the question again, as `questions_close_as_answered_declined_or_abandoned_and_keep_identity_when_reworded` pins with "Signing is postponed.". In CP1 two of three real corrections of Mina's choice left her question reading open. Choices: keep that rule, or let a correction answer what the decision it corrects answered, with withdrawal still possible by closing the question |
 
 ## The model worker that stopped unnoticed, 2026-12-17
 
