@@ -13,7 +13,7 @@ No new worktree access, product code, default or release gate has been adopted.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
-Merged to `main` in [pull request 100](https://github.com/dwbimstr/context-foundry/pull/100) (merge `f2025b6`) and [installed](validation.md#everyday-install-of-worktree-edit-advice--2026-12-17) on the everyday owner the same day; since then the `dev` worktree's local Claude Code settings call the worktree route ([setup](validation.md#the-worktree-edit-hook-in-the-dev-worktree--2026-12-17)):
+Merged to `main` in [pull request 100](https://github.com/dwbimstr/context-foundry/pull/100) (merge `f2025b6`) and [installed](validation.md#everyday-install-of-worktree-edit-advice--2026-12-17) on the everyday owner the same day; since then the `dev` worktree's local Claude Code settings call the worktree route ([setup](validation.md#the-worktree-edit-hook-in-the-dev-worktree--2026-12-17)), and the primary checkout's session-start hook already [reaches its worktrees](validation.md#the-session-start-hook-already-reaches-linked-worktrees--2026-12-17):
 [P0](validation.md#edit-advice-in-a-linked-worktree--2026-12-17) gives a linked
 worktree edit advice checked against its own files through `--worktree-of`;
 [P1](validation.md#a-reply-becomes-a-decision-only-when-someone-can-be-named--2026-12-17)

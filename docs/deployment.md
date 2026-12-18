@@ -180,6 +180,13 @@ file. The chat process does not need to inherit the variable. Pin one task
 explicitly. To change the pin, substitute the new task ID in the command. To
 disable it, remove that one SessionStart entry.
 
+Claude Code 2.1.340 also runs the primary checkout's `.claude/settings.local.json`
+hooks in its linked Git worktrees, next to a worktree's own. The session-start hook
+therefore needs no copy in a worktree: a copy delivers the same view twice. A
+worktree needs its own entry only for the `--worktree-of` edit hook below, because
+the primary checkout's edit hook stays silent there
+([receipt](validation.md#the-session-start-hook-already-reaches-linked-worktrees--2026-12-17)).
+
 A terminal session received its pinned task after a manual `/compact` on Claude
 Code 2.1.339 and after a normal `--resume` on 2.1.340. The latter retrieved a
 decision changed while the session was closed. An interactive Claude Code 2.1.340
