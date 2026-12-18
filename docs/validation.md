@@ -1,5 +1,44 @@
 # Validation
 
+## Codex's unmerged December 8 and 9 work brought onto main — 2026-12-17
+
+On the owner's word ("figure out what they were trying to do and redo the goal of those
+and merge"), the two unmerged Codex chains were merged with their original commits on
+`experimental/codex-unmerged-work`, so their receipts keep pointing at real commits.
+In-session self-review.
+
+- `codex/natural-compaction-receipt` (holding `codex/continue-edit-receipt`): the printed
+  Claude Code hook note now also names delivery after a terminal resume and after
+  automatic compaction on Claude Code 2.1.340, from
+  [the resumed edit](#a-resumed-claude-code-edit-preserves-historical-receipts--2026-12-08)
+  and [automatic compaction](#a-claude-code-edit-follows-a-correction-after-automatic-compaction--2026-12-08)
+  receipts. Conflicts: the hook note (Codex's text kept) and this file's order.
+- `codex/million-file-workflow` (holding `codex/offshoot-decision-lookup`): the read-only
+  owner's guidance for the first rule lookup and for resuming a code edit, and the
+  watcher's refresh of an already-visited file during a long restart walk, with
+  [the million-file](#a-formatter-edit-in-a-million-file-checkout--2026-12-09),
+  [offshoots](#the-offshoots-and-sign-offs-lookup--2026-12-09) and
+  [first-lookup rollout](#everyday-rollout-of-the-first-lookup-fix--2026-12-09) receipts.
+  Conflicts: this file's order and the handoff's status list.
+
+Their evidence folders are still on the Mac; the receipts are Codex's and are carried as
+written, not rerun. No saved decision governs these changes. Focused tests passed after
+the merge: the 13 watcher tests, including the restart-walk test, all 45 memory and 96
+notebook tests, and the hook-note test.
+
+**Local gates on `390e8f7`.** Rust 1.97.1 and MSRV 1.90.0. Seven gates exited 0: fmt,
+clippy, pilot-clippy, pilot-test (134 passed), msrv-check, msrv-clippy and
+msrv-pilot-check. **The test gate failed** (1,469 passed, 2 failed, 35 ignored; log
+`ef14aebc97bcbd11`):
+
+- `a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`, the known
+  load-sensitive model-worker test, passed five of five reruns on its own.
+- `a_directed_sigint_reaches_omp_even_when_stdin_is_a_tty` failed in all five reruns and
+  also on `main`'s tree. It waits a fixed 1.5 s for the fake OMP to start behind the
+  gateway. Measured three times, the start took 3.4, 4.2 and 5.6 s, and with a longer
+  wait the test passed. It passed in the gate run on `db006a1` an hour earlier. Neither
+  test touches the merged code.
+
 ## Everyday install of worktree edit advice — 2026-12-17
 
 On the owner's "Yes, install", the everyday project owner moved from `603f28d` to merge
