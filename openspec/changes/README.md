@@ -263,11 +263,25 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 | 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request. Task 1.2 confirmed that advice arrives after the first edit was issued |
 | 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | **Answered 2026-12-15: "Yes, build", for the build only.** The rerun: "Yes, run it once", 2026-12-16 | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
 
+## Milestone 2026-12-17: from decision to verified edit
+
+Owner, 2026-12-17: "Make the full milestone the next goal and work through it, starting with P0."
+The plan is [decision-to-edit-plan](../../docs/decision-to-edit-plan.md); the phases and their
+checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md).
+
+| Phase | Evolution | Owning change | State on 2026-12-17 |
+|---|---|---|---|
+| P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Built on `experimental/decision-to-verified-edit`; met |
+| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Built: a new decision names who made it |
+| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Failed: report changed, edit did not; next step needs the owner |
+| P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Met on today's code |
+| P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Met on today's code |
+
 ## The model worker that stopped unnoticed, 2026-12-17
 
 | Evolution | Owning change | State on 2026-12-17 | Left to do |
 |---|---|---|---|
-| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Built on a branch; not pushed or installed | Push, merge and install, each on the owner's go |
+| A harmless touch of the model file does not stop decision leads, and `status` names a model worker that stopped | [status-tells-when-the-model-stopped](status-tells-when-the-model-stopped/proposal.md) | Merged ([pull request 99](https://github.com/dwbimstr/context-foundry/pull/99)) and [running on the everyday owner](../../docs/validation.md#everyday-install-of-the-touched-model-file-fix--2026-12-17) | Nothing |
 
 | # | Choice | Recommended here | Why |
 |---|---|---|---|

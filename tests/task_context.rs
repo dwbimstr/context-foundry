@@ -5876,6 +5876,69 @@ fn moved_checkout_preserves_notebook_and_source_identity_on_reindex() {
     assert!(view.to_string().contains("Retain the checked copy."));
 }
 
+/// decision-to-verified-edit P1: a choice nobody can be named for is saved
+/// as words, not as a decision. A capture with no author is still recorded as
+/// `unknown`; a decision written by `apply` or `handoff` must name who chose.
+#[test]
+fn a_new_decision_must_name_who_made_it() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let handoff = |author: &str| {
+        json!({"op":"handoff","title":"Variant grouping","expected_revision":0,"source":"Meeting",
+            "author":author,"decision":"One listing per size range."})
+    };
+    for author in ["unknown", "Unknown", " UNKNOWN "] {
+        let refused = call(&engine, handoff(author)).unwrap_err().to_string();
+        assert!(
+            refused.contains("decision needs the name of who made it"),
+            "{refused}"
+        );
+    }
+    assert!(
+        call(&engine, json!({"op":"inspect"})).is_err(),
+        "nothing was created"
+    );
+    let made = call(&engine, handoff("Mina")).unwrap();
+    let revision = made["revision"].clone();
+    let add = |kind: &str, author: &str, revision: &Value| {
+        json!({"op":"apply","expected_revision":revision,"edits":[{"op":"add","entry":{
+            "id":format!("{kind}-entry"),"kind":kind,"text":"Keep that one.","author":author,
+            "provenance":"Meeting","source_links":[]}}]})
+    };
+    let refused = call(&engine, add("decision", "unknown", &revision))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("decision needs the name of who made it"),
+        "{refused}"
+    );
+    // Words whose speaker is unknown are still kept, as words.
+    let kept = call(&engine, add("observation", "unknown", &revision)).unwrap();
+    let capture = call(
+        &engine,
+        json!({"op":"capture","source":"Meeting","text":"Yes, keep that one.",
+        "expected_revision":kept["revision"]}),
+    )
+    .unwrap();
+    let seen = call(&engine, json!({"op":"inspect"})).unwrap();
+    let authors: Vec<_> = seen["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["kind"].as_str().unwrap(), e["author"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        authors,
+        [
+            ("decision", "Mina"),
+            ("observation", "unknown"),
+            ("observation", "unknown")
+        ],
+        "{seen}"
+    );
+    assert!(capture["entry_id"].is_string());
+}
+
 #[test]
 fn handoff_commits_original_decision_and_question_as_one_revision() {
     let e = env();

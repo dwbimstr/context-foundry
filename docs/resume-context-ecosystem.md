@@ -5,6 +5,24 @@
 
 ## Current status
 
+**December 17 follow-up, proposed.** Start with [current evidence in the checkout
+being edited](decision-to-edit-plan.md). The [local Oughtline comparison](validation.md#local-checkout-and-archive-controls--2026-12-17)
+found the same governed file in two trees and three caller handles whose file hashes
+only matched the first. The installed hook stayed silent on the unbound tree.
+No new worktree access, product code, default or release gate has been adopted.
+
+**From decision to verified edit, December 17.** The owner made the plan above the next
+goal ("Make the full milestone the next goal and work through it, starting with P0").
+On `experimental/decision-to-verified-edit`, not merged or installed:
+[P0](validation.md#edit-advice-in-a-linked-worktree--2026-12-17) gives a linked
+worktree edit advice checked against its own files through `--worktree-of`;
+[P1](validation.md#a-reply-becomes-a-decision-only-when-someone-can-be-named--2026-12-17)
+refuses a new decision by `unknown`. [P2 failed](validation.md#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17):
+with the rule delivered, the agent warned the operator but made the same edit, as it
+did with the rule in plain sight; P3 and P4 met their lines on today's code. Open
+choice for the owner: whether a governed edit may ask before it lands, which the edit
+hook's "advises and never blocks" requirement now forbids.
+
 **Cheaper than plain tools, December 11.** Owner goal: beat grep and file reads on
 repositories of 50,000 or more files at no more than 0.7 times the cost, in six
 milestones that each stop for a report
@@ -80,14 +98,18 @@ its receiver type (`method Pos.Before`), which raises the search index format to
 existing store needs `foundry repair-index` once.
 [Receipt](validation.md#capitalized-words-and-go-receivers--2026-12-11)
 
+**A touched model file no longer stops decision leads, December 17.** On the owner's "Yes,
+install", the everyday owner runs `main` at `603f28d`. Its process of December 11 had
+silently lost its decision model while `status` said ready, because the model file's
+timestamp moved. A moved timestamp is now settled by the bytes, and `status` names a model
+worker that stopped. What moved the timestamp is not known
+([fix](validation.md#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17),
+[install](validation.md#everyday-install-of-the-touched-model-file-fix--2026-12-17)).
+
 **The edit hook installed, December 17.** On the owner's "Yes, install", the everyday owner
-runs `main` at `4af98f6` and this project's Claude Code runs the hook before each edit. It
+ran `main` at `4af98f6` and this project's Claude Code runs the hook before each edit. It
 speaks for the 4 files that a saved rule is freshly linked to, and a real chat received its
-text. The old process had silently lost its decision model after six days while `status`
-said ready; the cause, a moved timestamp on the model file, is fixed on a branch and not yet
-installed ([receipt](validation.md#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17)). The next installer must also update
-`.claude/foundry-edit-hook.sh`
-([receipt](validation.md#everyday-install-of-the-edit-hook--2026-12-17)).
+text ([receipt](validation.md#everyday-install-of-the-edit-hook--2026-12-17)).
 
 **The edit hook, built, December 15.** On the owner's "Yes, build", `foundry edit-hook`
 names the saved rule and its callers beside an edit of the code it links to, and is silent

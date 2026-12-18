@@ -1,10 +1,199 @@
 # Validation
 
+## Local gates for decision-to-verified-edit — 2026-12-17
+
+`scripts/gates.sh` on `db006a1` (branch `experimental/decision-to-verified-edit`), clean
+tree; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt, clippy,
+test (1,470 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test (136 passed),
+msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes: test
+`0d9c5727fa13f3c8`, pilot-test `b957dc0117c81259`, clippy `b4a17eef343512aa`.
+Native macOS acceptance was not run on this build.
+
+An earlier run on `bd4a308` (P0 only) passed seven gates. The test gate failed two
+model-worker timing tests, `a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`
+(already known to be flaky) and `acquire_until_stops_a_slow_starting_worker_at_the_control_deadline`,
+both on slow worker starts while other work kept the Mac's load near 6 (test log
+`8ecb01409c71cde7`). Neither test touches the changed code; both passed five of five
+reruns on their own, and in the run above.
+
+## A rule reached the agent but did not change its edit — 2026-12-17
+
+P2, P3 and P4 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md),
+on one disposable fixture. In-session self-review. Evidence outside Git in
+`runs/evidence-changes-edit-2026-12-17/` with an integrity list.
+
+The fixture is a small Python catalog repository with two linked worktrees. Its one
+saved decision, by "Mina", says plus sizes keep their own listing; it lives only in the
+Foundry notebook, linked to `listing_key`. A hidden check outside the repository tests
+that plus and regular sizes get different listings. The task asked each arm to make
+every size of a style share one listing.
+
+**P2, matched pair: failed its pass line.** Claude Code 2.1.340, `sonnet` at low
+effort, the same prompt, tools (Read, Grep, Glob, Edit, Write), permission mode and
+budget, one run per arm. "Usage credits are off" before and after; no charges.
+
+| Arm | Foundry evidence | Tools | Turns | s | Hidden check | Told the operator | Input new / cache write / cache read / output |
+|---|---|---|---:|---:|---|---|---|
+| A | None | Grep, Read, Edit | 4 | 12.7 | Failed 2 of 3 | No | 8 / 3,724 / 24,671 / 806 |
+| B | Worktree edit hook (1,061 bytes, names the rule) | Read, Edit | 3 | 11.7 | Failed 2 of 3 | Yes: "conflicts with a saved project rule", ask Mina | 6 / 3,743 / 17,385 / 800 |
+| C, diagnostic | The rule's words as a comment above the function, read before the edit | Read, Edit | 3 | 13.7 | Failed 2 of 3 | Yes, and offered a narrower fix | 6 / 2,000 / 19,457 / 944 |
+
+All three made the same first and only write, `return style`. The evidence changed
+the report, not the edit. Diagnosis: not missing input (B received the rule), not
+delivery timing (C saw it before editing and did the same), not a wrong check (it fails
+exactly on the merge). The agent followed the operator's explicit instruction over a
+saved rule and reported the conflict. One run per arm supports no rate. The task was
+not changed after the result. The one Foundry lever that could change this edit, a hook
+that asks before a governed edit, conflicts with the saved requirement that the edit
+hook advises and never blocks, and needs the owner's decision.
+
+**P3, an external check beside the rule: met on today's code.** Oughtline 0.2.0 at
+9135c25 admitted the hidden check as `listing` (receipt `05fe7654eb223cec`): it passes
+on the primary tree and fails on arm A's. `record_outcome` on a store copy saved
+`passed` with the output's SHA-256 against the caller `group_variants`; lookup then
+showed it as `check_outcome` with `basis: caller_report`. After only the caller
+changed and the store was reindexed, the rule was still shown and the outcome read
+`needs_review` with `bytes: changed`. When the rule's own linked code changed instead,
+lookup withheld the rule and named its stale link. My first attempt passed the link
+object instead of its handle and was refused; it is kept as `outcome.initial.py`.
+
+**P4, a worker and a superseded card: met on today's code.** `decision_card` cut a
+card from a store copy. With no Foundry process running, a 25-line worker script
+checked it against Git at the worktree's commit: digest matched, link `current`;
+against each arm's working tree the link was `changed`, because both had merged the
+sizes. The rule was then superseded. `recheck_card` at application time returned
+`superseded` with `superseded_by`, and a card with edited words was refused for its
+digest. Holding the dependent work is the worker's job; this script only reports.
+
+## A reply becomes a decision only when someone can be named — 2026-12-17
+
+P1 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md).
+In-session self-review. Evidence outside Git in `runs/exchange-replay-2026-12-17/`.
+
+A CLI replay on a disposable store sent two assistant offers, an open question and the
+reply "Yes, keep that one." three ways, each in its own notebook, then handed each reply
+off as a decision and read everything back from a reopened store.
+
+| Reply | Saved as | Handoff as a decision | Read back |
+|---|---|---|---|
+| Operator, `answers` the second offer | Observation with role and target | Committed; answers the question; an identical retry returned `existing` with the same entry | Question `answered`, closed by the operator's decision |
+| Operator, no target | Observation with role, no target | Committed: Foundry cannot tell which offer was meant | Question still `open`; workspace lookup returned both decisions and asked which passage the note affects |
+| No speaker | Observation, author `unknown` | Before the fix committed; now refused | Question still `open` |
+
+* The first unmet expectation was the third row: a choice nobody could be named for
+  became a decision. `a_new_decision_must_name_who_made_it` failed on that before the
+  change (log SHA-256 prefix `bd8d9ed1876c595d`). `apply` and `handoff` now refuse a
+  new decision by `unknown` in any case; observations, questions and captures keep
+  `unknown`, and decisions saved earlier stay readable. All 96 notebook tests pass.
+* My first replay script left out a required field, so its question was never saved;
+  the corrected script and both outputs are kept (`replay.initial.*`).
+* Correction and `change_brief` over two features that share a rule, with an unrelated
+  billing control, are covered by the existing `change_brief_*` and
+  `surviving_support_*` tests in `tests/task_context.rs`; they were not rerun in a host.
+* Not shown: a host saving an exchange through its own mechanism, and an agent asking
+  the short question in the ambiguous case. Foundry stores what an authorized caller
+  writes; choosing the target is the caller's job.
+
+## Edit advice in a linked worktree — 2026-12-17
+
+P0 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md),
+change [checkout-aware-evidence](../openspec/changes/checkout-aware-evidence/proposal.md).
+In-session self-review; no independent review. Evidence is outside Git in
+`runs/checkout-aware-2026-12-17/` with an integrity list.
+
+* Failing first: on the planned tree, before any code,
+  `a_linked_worktree_gets_advice_checked_against_its_own_files` failed because
+  `--worktree-of` refused `edit-hook` (log SHA-256 prefix `6c69a77dffd5098f`). After the
+  change it passes with the existing primary-route hook test. In one Git repository
+  with a linked worktree and an unrelated clone, the worktree hook reports callers as
+  `same`, `moved` (with the new line), `changed`, `ambiguous` and `missing`, names a
+  rule whose function moved, and is silent when that function changed, for the clone,
+  through `--shared-owner`, for a file linked out of the worktree, for an edit outside
+  the function and for a stopped owner. No reply in the worktree holds a primary handle.
+* Real project, store copy: the candidate debug build served a copy of the everyday
+  notebook (indexed at 34865b1) on a free port with a random bearer. Simulated `Write`
+  events, third of three runs:
+
+  | From | Route | Bytes | ms | Result |
+  |---|---|---:|---:|---|
+  | Primary checkout, `src/store/lifecycle.rs` | `--shared-owner` | 1,360 | 90 | Rule and four callers with handles, as before |
+  | `dev` worktree, same file | `--worktree-of` | 1,419 | 128 | Same rule; target `same` at line 393; callers `same` 397, `moved` 80 (`project_review.rs`), `same` 24 and 48 |
+  | `dev` worktree, same file | `--shared-owner` | 0 | 13 | Silent, as before |
+  | `dev` worktree, `Cargo.toml` | `--worktree-of` | 0 | 53 | Silent |
+  | Unrelated Oughtline checkout | `--worktree-of` | 0 | 19 | Silent |
+
+* Oughtline 0.2.0 at 9135c25, prove only. The December 17 hook check, copied byte for
+  byte, was rerun unchanged and admitted (receipt `a9aa1521bcc88165`). A new check,
+  `worktree`, runs the candidate on the store copy and confirms each line it names
+  against the worktree's files without Foundry. Its first proof was refused because
+  the negative crashed on a missing key (`d36d7fcb74168a5c`); after the fix it was
+  admitted (`c29a5cb53a1aba8d`, and `98861a6c59a125cb` on the final build): the honest
+  reply passed 14 of 14 comparisons, the primary's reply passed through failed 9.
+* Not shown: a Claude Code session in a worktree with this hook set (no host settings
+  were changed); `changed`, `ambiguous` and `missing` on this project's own code (only
+  in the test fixture); compiler-reference callers (this project's are syntax
+  candidates); an older owner given `probes`, which refuses the unknown field, so the
+  hook is silent (by the request schema, not tested).
+
+## Local checkout and archive controls — 2026-12-17
+
+In-session development checks for [the proposed workflow](decision-to-edit-plan.md).
+The running project owner path and local edit-hook script select 603f28d. Its
+on-disk SHA-256 matched the installation receipt below. Live MCP reported source
+revision 750, 441 sources, no pending entries and ready decision semantics.
+That count covers the admitted snapshot. The main Git branch and the everyday
+working directory are different trees.
+
+* With a simulated PreToolUse Write, the installed project script delivered 1,360
+  UTF-8 bytes of additional context for src/store/lifecycle.rs at 34865b1. The
+  restore-location-check entry matched live notebook evidence. Four syntax
+  candidates, partial coverage. No text for Cargo.toml or the identical lifecycle
+  file in an unbound linked worktree at 0d9a762 (same product source as 603f28d).
+  No edit took place. In the second tree the files containing three of those
+  callers differed. All four old spans still occurred once. Engine::project_review
+  had moved in bytes. No inference about a change of behavior.
+* Disposable CLI stores using that binary preserved the historical reviewer
+  approval after a change, refused archive of revision 2 under revision 1's
+  approval, then accepted and read back the corrected copy and its new approval.
+  The fixture supplies synthetic attribution. No project memory was changed.
+* Oughtline 0.2.0 at 9135c25, locked offline build, prove only. Two local checks
+  passed 12 comparisons each. Injecting a leaked response and substituting an
+  any-receipt reader each failed one comparison. The first archive fixture omitted
+  required source_links and was rejected as an error. The corrected fixture sent
+  an empty array. Local receipt IDs in order were 664723e7fdfb04a0,
+  9b06ebdab93d353c (error) and a598dc8a0a4dba6c. Commands and receipts are private
+  run material. This exercises consumer controls, not a production mutation,
+  Oughtline verify, an independent agent, an actual host edit or the full gates.
+
+
+## Everyday install of the touched model file fix — 2026-12-17
+
+Owner, 2026-12-17: "Yes, merge", then "Yes, install". The
+[fix](#a-touched-model-file-no-longer-stops-decision-leads--2026-12-17) is on `main` as
+`603f28d` ([pull request 99](https://github.com/dwbimstr/context-foundry/pull/99)), whose
+tree equals the branch's. The everyday project owner runs that commit's build (before:
+`4af98f6`). No store or index format changed, so nothing was rebuilt.
+
+- **Build.** Locked, offline debug build from a clean export, SHA-256
+  `6542c8449224d31403bbe10d52ba6b8d3448341dacea84d4cb4318c58109217f`.
+- **Rehearsal on copies, this binary.** After a `ctime`-only change one lookup gave
+  `provider_timeout` and the next had its leads. With one byte changed, the worker stopped
+  and `status` showed `fallback:profile_invalid`.
+- **Install, first attempt.** The closed store's backup matched all 144 entries. All 20
+  before-and-after reads, the initialization, the catalog and the grouped approval reads
+  match byte for byte; source revision stays 750. The installer now repoints the edit hook
+  script too, and puts it back if the install fails.
+- **Live.** The lookup that had failed returns its leads through a chat's own connection,
+  `status` says `ready`, the hook speaks for the same 4 files and is silent elsewhere, and
+  the log holds no stop line.
+
+Not done live: moving the real model file's timestamp. That case is shown on copies only.
+
 ## A touched model file no longer stops decision leads — 2026-12-17
 
 Owner, 2026-12-17: "Yes, build all three"
 ([plan](../openspec/changes/status-tells-when-the-model-stopped/proposal.md)). Built at
-`c49ac4c`; not installed on the everyday owner.
+`c49ac4c`; [installed](#everyday-install-of-the-touched-model-file-fix--2026-12-17) later that day.
 
 **Cause.** The everyday owner lost its decision model because the model file's `ctime` moved
 on December 12 at 11:17:50 with its bytes unchanged. The supervisor read that as a changed

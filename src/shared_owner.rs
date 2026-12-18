@@ -275,6 +275,65 @@ fn git_common(path: &Path) -> FResult<PathBuf> {
     Ok(Path::new(text.trim_end_matches(['\r', '\n'])).canonicalize()?)
 }
 
+/// The canonical Git common directory and top level of the checkout holding
+/// `dir`.
+fn checkout(dir: &Path) -> FResult<(PathBuf, PathBuf)> {
+    let result = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+            "--show-toplevel",
+        ])
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR")
+        .output()?;
+    let text = std::str::from_utf8(&result.stdout)
+        .ok()
+        .filter(|_| result.status.success());
+    let mut lines = text.into_iter().flat_map(str::lines);
+    match (lines.next(), lines.next(), lines.next()) {
+        (Some(common), Some(top), None) => Ok((
+            Path::new(common).canonicalize()?,
+            Path::new(top).canonicalize()?,
+        )),
+        _ => Err(invalid("worktree association requires a Git checkout")),
+    }
+}
+
+/// For an edit hook in a linked worktree: the directory there that matches the
+/// owner's project root, and `file`'s path under it. Refused unless `file` is
+/// in a checkout that shares the owner root's Git common directory and is not
+/// the owner's own checkout.
+pub(crate) fn linked_checkout(store: &Path, file: &Path) -> FResult<(PathBuf, String)> {
+    let record = Record::load(store)?;
+    let root = record.root.canonicalize()?;
+    let (common, primary) = checkout(&root)?;
+    let dir = file
+        .parent()
+        .ok_or_else(|| invalid("edited file has no directory"))?;
+    let (file_common, top) = checkout(dir)?;
+    if file_common != common || top == primary {
+        return Err(invalid(
+            "the edited file is not in a linked worktree of the owner's repository",
+        ));
+    }
+    let base = top.join(
+        root.strip_prefix(&primary)
+            .map_err(|_| invalid("owner root is outside its checkout"))?,
+    );
+    let relative = file
+        .strip_prefix(&base)
+        .ok()
+        .and_then(Path::to_str)
+        .filter(|relative| !relative.is_empty())
+        .ok_or_else(|| invalid("edited file is outside the owner's project in this worktree"))?;
+    Ok((base, relative.to_owned()))
+}
+
 async fn call(
     client: &RunningService<RoleClient, ()>,
     tool: &'static str,

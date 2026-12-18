@@ -26,9 +26,12 @@ const REFERENCE_WINDOW: usize = 16;
 /// Call sites read from one candidate source.
 const SITES_PER_SOURCE: usize = 8;
 const SOURCE_LIMIT: usize = 1024 * 1024;
+/// The most leading bytes of a span a probe carries: enough to find the few
+/// places where it might start in another checkout's copy of the file.
+const PROBE_PREFIX: usize = 64;
 
 /// Where `texts` occur in `body`, as sorted ranges that do not touch.
-fn occurrences(body: &str, texts: &[String]) -> Vec<Range<usize>> {
+pub(crate) fn occurrences(body: &str, texts: &[String]) -> Vec<Range<usize>> {
     let mut found: Vec<_> = texts
         .iter()
         .filter(|text| !text.is_empty())
@@ -83,6 +86,48 @@ pub(crate) fn fit_advice(view: &mut Value, max: usize) -> bool {
     true
 }
 
+/// What a hook in another checkout of the same repository needs to find one
+/// indexed span there: the file's hash, the span's hash and its first bytes.
+/// Only `path` when the span cannot be read from the snapshot.
+fn probe(path: &str, file: Option<(&str, &str)>, start: u64, end: u64) -> Value {
+    let span = file.and_then(|(hash, body)| Some((hash, body.get(start as usize..end as usize)?)));
+    let Some((hash, span)) = span.filter(|(_, span)| !span.is_empty()) else {
+        return json!({"path":path});
+    };
+    let mut cut = span.len().min(PROBE_PREFIX);
+    while !span.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    json!({"path":path,"start":start,"end":end,"file_sha256":hash,
+        "span_sha256":crate::digest(span.as_bytes()),"prefix":&span[..cut]})
+}
+
+/// A probe for the linked span of `row` and for each of its callers.
+fn add_probes(
+    tx: &redb::ReadTransaction,
+    link: &store::HandleRef,
+    hash: &str,
+    body: &str,
+    row: &mut Value,
+) -> FResult<()> {
+    row["probe"] = probe(&link.path, Some((hash, body)), link.start, link.end);
+    for caller in row["callers"].as_array_mut().into_iter().flatten() {
+        let Some(at) = caller["handle"]
+            .as_str()
+            .and_then(|handle| store::HandleRef::parse(handle).ok())
+        else {
+            continue;
+        };
+        let source = crate::boundary::source_in(tx, &at.path)?
+            .filter(|(meta, text)| meta.hash.starts_with(&at.sha32) && text.len() <= SOURCE_LIMIT);
+        let file = source
+            .as_ref()
+            .map(|(meta, text)| (meta.hash.as_str(), text.as_str()));
+        caller["probe"] = probe(&at.path, file, at.start, at.end);
+    }
+    Ok(())
+}
+
 impl Engine {
     /// The current rules with a fresh link to a definition this edit touches.
     /// `path` is the file, relative to the workspace root or under it.
@@ -93,6 +138,7 @@ impl Engine {
         workspace: &str,
         path: &str,
         old_texts: Option<&[String]>,
+        probes: bool,
         control: &Control,
     ) -> FResult<Value> {
         let path = self
@@ -127,7 +173,11 @@ impl Engine {
                 }
                 if !rows.contains_key(handle) {
                     control.check()?;
-                    let row = self.linked_definitions(&tx, &link, &edits, &mut budget, control)?;
+                    let mut row =
+                        self.linked_definitions(&tx, &link, &edits, &mut budget, control)?;
+                    if probes && let Some(row) = &mut row {
+                        add_probes(&tx, &link, &meta.hash, &body, row)?;
+                    }
                     rows.insert(handle.to_owned(), row);
                 }
                 let Some(mut row) = rows[handle].clone() else {

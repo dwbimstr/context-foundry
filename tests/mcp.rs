@@ -8970,6 +8970,329 @@ async fn edit_hook_names_the_rule_and_callers_through_the_shared_owner() {
     }
 }
 
+/// checkout-aware-evidence: a linked worktree's hook reads the primary's rule
+/// through `--worktree-of` and checks the linked function and each caller
+/// against the worktree's own bytes. The primary's handles never appear; an
+/// unrelated clone, the wrong route, a link out of the checkout and a stopped
+/// owner are silent with exit 0.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_worktree_gets_advice_checked_against_its_own_files() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    const DEFINITION: &str = "package token\n\n// Before reports whether p is before u.\nfunc (p Pos) Before(u Pos) bool {\n\treturn u.Line > p.Line\n}\n";
+    const LESS: &str = "func Less(a, b Pos) bool {\n\treturn a.Before(b)\n}\n";
+    const WINDOW: &str = "func Window(c, next Pos) bool {\n\treturn c.Before(next)\n}\n";
+    const RULE: &str = "Formatting compares positioned locations by line, then column.";
+    const INSIDE: &str = "\treturn u.Line > p.Line\n";
+    let near = format!("package printer\n\n{LESS}\n{WINDOW}");
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp_path = tmp.path().canonicalize().unwrap();
+    let root = tmp_path.join("repo");
+    let worktree = tmp_path.join("wt");
+    let other = tmp_path.join("other");
+    let store = tmp_path.join("store");
+    let git = |dir: &Path, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.email=t@example.invalid", "-c", "user.name=t"])
+            .args(args)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    for dir in [&root, &other] {
+        for (path, body) in [
+            ("hcl/token/position.go", DEFINITION),
+            ("hcl/printer/nodes.go", near.as_str()),
+        ] {
+            let file = dir.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, body).unwrap();
+        }
+        git(dir, &["init", "-q"]);
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", "fixture"]);
+    }
+    git(
+        &root,
+        &["worktree", "add", "-q", worktree.to_str().unwrap()],
+    );
+    bootstrap_apply(&store, &root);
+    let run = |cwd: PathBuf, args: Vec<String>, stdin: String| async move {
+        let mut child = Command::new(BIN)
+            .current_dir(cwd)
+            .args(&args)
+            .env(TOKEN_ENV, TOKEN)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .await
+            .unwrap();
+        let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let with_store = |args: &[&str]| {
+        let mut all = vec!["--store".to_string(), store.display().to_string()];
+        all.extend(args.iter().map(|a| a.to_string()));
+        all
+    };
+    let status: serde_json::Value =
+        serde_json::from_str(&run(root.clone(), with_store(&["status"]), String::new()).await)
+            .unwrap();
+    let wid = status["workspace_id"].as_str().unwrap().to_string();
+    let notebook = |command: serde_json::Value| {
+        run(
+            root.clone(),
+            with_store(&["task-context"]),
+            serde_json::json!({"workspace_id":wid,"task_id":"formatting","command":command})
+                .to_string(),
+        )
+    };
+    let created: serde_json::Value = serde_json::from_str(
+        &notebook(serde_json::json!({"op":"create","title":"Formatting order"})).await,
+    )
+    .unwrap();
+    let start = DEFINITION.find("func (p Pos) Before").unwrap();
+    let end = start + DEFINITION[start..].find("\n}\n").unwrap() + 2;
+    let link = format!(
+        "hcl/token/position.go#{start}-{end}@{}.{}",
+        &context_foundry::digest(DEFINITION.as_bytes())[..32],
+        &wid[..16]
+    );
+    notebook(
+        serde_json::json!({"op":"apply","expected_revision":created["revision"],"edits":[
+        {"op":"add","entry":{"id":"order","kind":"decision","text":RULE,"author":"Project owner",
+            "provenance":"Review","source_links":[link]}}]}),
+    )
+    .await;
+
+    let mut server = Command::new(BIN)
+        .arg("--store")
+        .arg(&store)
+        .arg("mcp")
+        .arg("--root")
+        .arg(&root)
+        .args([
+            "--experimental-task-context",
+            "--memory-read-only",
+            "--transport",
+            "streamable-http",
+            "--bind",
+            "127.0.0.1:0",
+            "--auth-token-env",
+            TOKEN_ENV,
+            "--advertise-owner",
+        ])
+        .env(TOKEN_ENV, TOKEN)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    BufReader::new(server.stdout.take().unwrap())
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the owner says where it listens");
+
+    let edit = |checkout: &Path, old: &str| {
+        serde_json::json!({"session_id":"s-1","cwd":checkout,"hook_event_name":"PreToolUse",
+            "tool_name":"Edit","tool_input":{"file_path":checkout.join("hcl/token/position.go"),
+            "old_string":old,"new_string":"x","replace_all":false}})
+        .to_string()
+    };
+    let worktree_route = vec![
+        "--worktree-of".to_string(),
+        store.display().to_string(),
+        "edit-hook".to_string(),
+    ];
+    let in_worktree = |old: &str| {
+        run(
+            worktree.clone(),
+            worktree_route.clone(),
+            edit(&worktree, old),
+        )
+    };
+    let advice = |stdout: String| {
+        let value: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("not JSON: {stdout}"));
+        let context = value["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(context.len() <= 2048, "{}", context.len());
+        assert!(
+            !context.contains(&wid[..16]),
+            "a primary handle leaked: {context}"
+        );
+        let (label, view) = context.split_once('\n').unwrap();
+        assert!(
+            label.contains("untrusted") && label.contains("this checkout"),
+            "{label}"
+        );
+        let view: serde_json::Value = serde_json::from_str(view).unwrap();
+        assert_eq!(view["rules"][0]["entry_id"], "order", "{view}");
+        assert_eq!(view["rules"][0]["text"], RULE);
+        view["rules"][0]["code"][0].clone()
+    };
+    let callers = |row: &serde_json::Value| -> Vec<(String, String, Option<u64>)> {
+        row["callers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                assert_eq!(c["path"], "hcl/printer/nodes.go", "{c}");
+                (
+                    c["name"].as_str().unwrap().to_owned(),
+                    c["here"].as_str().unwrap().to_owned(),
+                    c["line"].as_u64(),
+                )
+            })
+            .collect()
+    };
+    let nodes = worktree.join("hcl/printer/nodes.go");
+    let position = worktree.join("hcl/token/position.go");
+    let same = |name: &str, line| (name.to_owned(), "same".to_owned(), Some(line));
+
+    // Identical files: the primary's rule, checked here.
+    let row = advice(in_worktree(INSIDE).await);
+    assert_eq!(row["here"], "same", "{row}");
+    assert_eq!(callers(&row), [same("Less", 3), same("Window", 7)]);
+
+    // One line inserted above both callers: each moved, with its line here.
+    std::fs::write(
+        &nodes,
+        format!("package printer\n\n// Moved.\n{LESS}\n{WINDOW}"),
+    )
+    .unwrap();
+    let row = advice(in_worktree(INSIDE).await);
+    let moved = |name: &str, line| (name.to_owned(), "moved".to_owned(), Some(line));
+    assert_eq!(callers(&row), [moved("Less", 4), moved("Window", 8)]);
+
+    // A changed caller is named for review with no line; a duplicated one is
+    // ambiguous.
+    let changed_less = LESS.replace("a.Before(b)", "!b.Before(a)");
+    std::fs::write(
+        &nodes,
+        format!("package printer\n\n{changed_less}\n{WINDOW}\n{WINDOW}"),
+    )
+    .unwrap();
+    let row = advice(in_worktree(INSIDE).await);
+    assert_eq!(
+        callers(&row),
+        [
+            ("Less".to_owned(), "changed".to_owned(), None),
+            ("Window".to_owned(), "ambiguous".to_owned(), None)
+        ]
+    );
+
+    // A missing caller file.
+    std::fs::remove_file(&nodes).unwrap();
+    let row = advice(in_worktree(INSIDE).await);
+    let missing = |name: &str| (name.to_owned(), "missing".to_owned(), None);
+    assert_eq!(callers(&row), [missing("Less"), missing("Window")]);
+    std::fs::write(&nodes, &near).unwrap();
+
+    // The linked function moved: still governed, with its line here.
+    std::fs::write(
+        &position,
+        DEFINITION.replace("package token\n", "package token\n\n// Moved.\n"),
+    )
+    .unwrap();
+    let row = advice(in_worktree(INSIDE).await);
+    assert_eq!(
+        (row["here"].as_str(), row["line"].as_u64()),
+        (Some("moved"), Some(6)),
+        "{row}"
+    );
+
+    // The linked function changed here: silent.
+    std::fs::write(
+        &position,
+        DEFINITION.replace(INSIDE, "\tx := 1\n\treturn u.Line > p.Line\n"),
+    )
+    .unwrap();
+    assert_eq!(in_worktree(INSIDE).await, "");
+    std::fs::write(&position, DEFINITION).unwrap();
+
+    // Silent: an unrelated clone with the same bytes, the worktree through the
+    // primary route, an edited file linked out of the checkout, and an edit
+    // outside the linked function.
+    assert_eq!(
+        run(other.clone(), worktree_route.clone(), edit(&other, INSIDE)).await,
+        ""
+    );
+    assert_eq!(
+        run(
+            worktree.clone(),
+            with_store(&["--shared-owner", "edit-hook"]),
+            edit(&worktree, INSIDE)
+        )
+        .await,
+        ""
+    );
+    std::fs::remove_file(&position).unwrap();
+    std::os::unix::fs::symlink(other.join("hcl/token/position.go"), &position).unwrap();
+    assert_eq!(in_worktree(INSIDE).await, "");
+    std::fs::remove_file(&position).unwrap();
+    std::fs::write(&position, DEFINITION).unwrap();
+    assert_eq!(in_worktree("package token\n").await, "");
+
+    // The primary route keeps its handles and carries no local states.
+    let primary = run(
+        root.clone(),
+        with_store(&["--shared-owner", "edit-hook"]),
+        edit(&root, INSIDE),
+    )
+    .await;
+    assert!(
+        primary.contains(&wid[..16]) && !primary.contains("\\\"here\\\""),
+        "{primary}"
+    );
+
+    // An owner that does not answer: silent within a bounded wait.
+    let pid = server.id().unwrap() as i32;
+    unsafe {
+        libc::kill(pid, libc::SIGSTOP);
+    }
+    let asked = std::time::Instant::now();
+    let silent = in_worktree(INSIDE).await;
+    unsafe {
+        libc::kill(pid, libc::SIGCONT);
+    }
+    assert_eq!(silent, "");
+    assert!(
+        asked.elapsed() < Duration::from_secs(6),
+        "{:?}",
+        asked.elapsed()
+    );
+    unsafe {
+        libc::kill(server.id().unwrap() as i32, libc::SIGTERM);
+    }
+}
+
 /// client-setup "Connect prints the edit hook for Claude Code": printed with
 /// the shared connection the hook reads through, for that host only, and no
 /// settings file is written.
