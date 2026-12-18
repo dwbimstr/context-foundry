@@ -36,6 +36,17 @@ The owner's "here is the finishline assesment - follow this through" adopts the 
 
 Each checkpoint is pushed when its own check passes and merged on the owner's word; installation is separate. Stable release stays on hold.
 
+## Next series (owner, 2026-12-18)
+
+After CP2's tie, the owner chose to move on to CP3 and sent a next-series review (kept outside Git). It changes CP2's emphasis from finding a responsible tool to keeping the decision and the whole request intact. Its order is:
+- reconcile the records;
+- save an authorized replacement and read it back before the dependent edit ([2.4](tasks.md));
+- keep the whole request beside a narrower exception, only if that miss repeats ([2.5](tasks.md));
+- one case where current memory can matter, with the owner's agreement ([2.6](tasks.md));
+- then transfer ([CP3](tasks.md)).
+
+CP2's acceptance above is unchanged. The edit hook stays advisory. No new model turn, service or global catalog growth is added. Installing CP1 on the everyday owner needs its own approval.
+
 ## Impact
 
 Receipts in `docs/validation.md`; fixtures and run records outside Git under `runs/`. Code, if any, is named by the phase that needs it: P1 adds the decision-author check in `src/task_context.rs` (`Task::edit`) and its test in `tests/task_context.rs`; P2 to P4 needed none.

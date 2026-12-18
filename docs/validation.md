@@ -183,10 +183,20 @@ byte for byte, and no instructions where `main` sends 1,993 bytes (`mcp_probe.py
   the no-instructions arm made no Foundry call after the replacement. Every full-Foundry chat
   on a writable owner did record it. That points to the instructions as what drives the
   notebook write, but one chat per arm does not settle it.
-- **Result:** neither part of Foundry causes the narrowed fix, and no Foundry effect is
-  left to explain. With the paragraph, every case is at parity. CP2's pass line stays unmet
-  because Foundry wins no matched case, not because of a Foundry defect. This replaces the
-  first follow-up's cause.
+- **What each arm actually received**, checked in the traces after the owner's review of
+  the same runs:
+  - The lookup-free arm still received Mina's rule and exception from `context`, as a
+    `gov:` row, before its first edit in 6 of 6.
+  - The no-instructions arm called `task_context` before its first edit in only 1 of 6;
+    the other five worked from file reads.
+
+  So removing a part changed how Foundry was used, not whether the decision arrived. The
+  one failure occurred without `find_decisions` and without the hook.
+- **Result:** missing decision evidence does not explain the narrowed fix, and neither the
+  hook nor `find_decisions` is needed to produce it. With the paragraph, every case is at
+  parity. CP2's pass line stays unmet because Foundry wins no matched case. In this batch
+  Foundry without the hook read 1.91 times ordinary's median whole input (76,918 against
+  40,366 tokens) at equal correctness. This replaces the first follow-up's cause.
 
 | Case | Arm | Run | Result | First listing edit | Wall s | Requests | Operator turns | New input | Cache write | Cache read | Output |
 |---|---|---|---|---|---|---|---|---|---|---|---|
