@@ -16,8 +16,12 @@ timing tests measure the start first, and all eight gates passed. CP1 ran throug
 Claude Code host ([receipt](validation.md#ambiguous-choices-through-a-real-host--2026-12-18)):
 it asks about an untargeted reply, Foundry now refuses a decision by nobody, and the
 catch-up question was answered after a restart; a correction now names its question again,
-as the guidance says on the owner's choice 15. First
-unmet outcome: P2, where Foundry's evidence reached the agent but did not change its edit.
+as the guidance says on the owner's choice 15. CP2 ran matched Claude Code arms
+([receipt](validation.md#the-decision-before-the-write--2026-12-18)). With one project
+policy, both arms asked before P2's conflicting edit. On the within-band duplicate fix,
+Foundry passed 5 of 5 against 2 of 5, which is not significant. First unmet outcome: with
+Mina's exception for one style, both arms read it before writing and left that style
+split.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
