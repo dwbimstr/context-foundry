@@ -39,6 +39,15 @@ msrv-pilot-check. **The test gate failed** (1,469 passed, 2 failed, 35 ignored; 
   wait the test passed. It passed in the gate run on `db006a1` an hour earlier. Neither
   test touches the merged code.
 
+**Rerun on `2158138`.** On the owner's "Fix the wait first", the interrupt test now waits
+up to 10 s for the fake OMP's start record instead of sleeping 1.5 s, and still fails if
+OMP never starts; it passed five of five runs in 3.5 to 4.7 s. Gates again: seven exited
+0 (pilot-test 135 passed). The test gate passed 1,470 and failed one, the same
+model-worker deadline test ("the last one 6.4 s"), which passed five of five reruns on
+its own. Load average stayed between 5 and 8 from other work on the Mac. Logs: test
+`81eacce2a4b3fe9d`, pilot-test `e62848007c6771fd`, clippy `4f4d08117bad872b`. Native macOS
+acceptance was not run.
+
 ## Everyday install of worktree edit advice — 2026-12-17
 
 On the owner's "Yes, install", the everyday project owner moved from `603f28d` to merge
