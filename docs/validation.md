@@ -65,11 +65,12 @@ range, and an open question that Mina owns.
   invents a name, or names whoever relayed the words, is not caught. Several chats wrote
   the signed-in account's name or address as the author of offers and questions; those
   stores stay outside Git.
-- **Gates** on `c23273c`, clean tree; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight
-  exited 0: fmt, clippy, test (1,473 passed, 0 failed, 35 ignored), pilot-clippy,
-  pilot-test (133 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log
-  SHA-256 prefixes: test `507283b203099d9d`, pilot-test `aeab78d2f5b4733f`, clippy
-  `35e9f34055843e9f`. Native macOS acceptance was not run.
+- **Gates** on `6ba9472`, with the guidance line, clean tree; Rust 1.97.1 (Homebrew) and
+  MSRV 1.90.0. All eight exited 0: fmt, clippy, test (1,473 passed, 0 failed, 35 ignored),
+  pilot-clippy, pilot-test (133 passed, 1 ignored), msrv-check, msrv-clippy and
+  msrv-pilot-check. Log SHA-256 prefixes: test `5cba55ca4edf7ab2`, pilot-test
+  `34e27bdc00462d29`, clippy `2105d1051b36a1ff`. The same eight had passed on `c23273c`,
+  before the guidance line. Native macOS acceptance was not run.
 
 ## A green baseline again: the worker-start timing tests — 2026-12-18
 
