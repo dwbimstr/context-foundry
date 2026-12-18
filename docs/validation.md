@@ -1,5 +1,27 @@
 # Validation
 
+## The worktree edit hook in the dev worktree — 2026-12-17
+
+On the owner's "add the worktree hook to the dev worktree's settings", the linked
+worktree `runs/survives-correction-2026-12-04/dev` got a `.claude/settings.local.json` with
+one `PreToolUse` entry for `Edit|Write|MultiEdit`. Its command runs a helper in the same
+ignored `.claude/` folder, then `|| true`. The helper loads the project bearer into
+`FOUNDRY_PROJECT_MCP_BEARER` without printing it and finds the installed `foundry` from
+the project launcher, so later installs need no repointing. It then runs `--worktree-of`
+with the primary store, and stays silent if either piece is missing. No other host
+setting changed. In-session self-review. Evidence outside Git in
+`runs/worktree-hook-dev-2026-12-17/`.
+
+- **The configured command, run as Claude Code would** (only `HOME` and `PATH`, three runs
+  each, last shown): a write over `src/store/lifecycle.rs` gave 1,419 bytes in 163 ms. An
+  edit whose replaced text is outside the linked code, a write to `Cargo.toml`, a write to
+  the main checkout's copy, a `Read` and a `PostToolUse` event were silent (21 to 84 ms).
+- **A real Claude Code edit.** Claude Code 2.1.340 in print mode in that worktree, with
+  only its local settings (`--setting-sources local`), `sonnet` at low effort, tools Read
+  and Edit, was asked to add a doc comment above `store_location_id`. Its edit received
+  the advice before it ran (3 turns, 6.5 s), and the file was restored afterwards.
+  "Usage credits are off" before and after.
+
 ## Everyday install of the merged Codex work — 2026-12-17
 
 On the owner's "install the merged build on the everyday owner", the everyday project
