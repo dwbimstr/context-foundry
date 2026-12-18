@@ -84,7 +84,7 @@
                     "description": "For a requirement or constraint, the decision_ref returned by decision_uses in another feature. Supply only for documented or explicitly confirmed reliance; quote the reason in the entry text.",
                     "properties": {"task_id": {"type": "string"}, "entry_id": {"type": "string"}, "token": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
                   },
-                  "supersedes": {"type": ["string", "null"]},
+                  "supersedes": {"type": ["string", "null"], "description": "Earlier entry of the same kind this corrects. A decision correcting an answer names the question in answers again, or the question reopens."},
                   "action_key": {"type": ["string", "null"]},
                   "role": {"enum": ["operator", "assistant", "tool"]},
                   "answers": {"type": "string", "description": "Earlier entry ID this replies to. A decision naming a question answers it."},
