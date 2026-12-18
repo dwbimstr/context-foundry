@@ -1,5 +1,30 @@
 # Validation
 
+## Everyday install of the merged Codex work — 2026-12-17
+
+On the owner's "install the merged build on the everyday owner", the everyday project
+owner moved from `f2025b6` to merge `33774c2`
+([pull request 102](https://github.com/dwbimstr/context-foundry/pull/102), tree
+`3f065c1`, the tree of the [gate rerun](#codexs-unmerged-december-8-and-9-work-brought-onto-main--2026-12-17)).
+The binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256
+prefix `74439344eb9c6605`). In-session self-review. Evidence outside Git in
+`runs/install-33774c2-2026-12-17/` with an integrity list.
+
+- **Swap.** The same recipe as the [worktree advice install](#everyday-install-of-worktree-edit-advice--2026-12-17):
+  20 comparison reads matched byte for byte before the stop and after the start; store
+  backup of 144 entries; launcher, session hook and edit hook repointed; owner PID 87783
+  to 25908; source revision 750 unchanged. No store or index format change.
+- **Edit hook in the main checkout.** The same four files produced advice before and
+  after, with the same reply for `src/store/lifecycle.rs`; median silent reply 32.5 ms
+  before and 30.8 ms after.
+- **Worktree route.** From the `dev` worktree: 1,419 bytes in 158 ms with the same
+  statuses as before (target `same` at line 393; callers `same`, `moved` to line 80,
+  `same`, `same`). The primary route from the worktree and `Cargo.toml` stayed silent.
+
+The watcher change and the read-only guidance are not exercised by these reads: the
+everyday owner serves memory read-write, and no long restart walk ran. Native macOS
+acceptance was not run.
+
 ## Codex's unmerged December 8 and 9 work brought onto main — 2026-12-17
 
 On the owner's word ("figure out what they were trying to do and redo the goal of those
