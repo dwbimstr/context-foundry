@@ -263,6 +263,20 @@ The rebase, the purpose of each commit and the comparison with `main`'s build ar
 | 11 | In that change, advise beside the edit, or hold the first edit until the callers are read? | Advise | Foundry advises and never decides, and a refused edit costs a request. Task 1.2 confirmed that advice arrives after the first edit was issued |
 | 12 | Build group 2 as now planned: an unlisted `edit_advice` read on the owner, the hook printed only for a shared connection, and a rerun whose Foundry arm starts an advertised owner with its bridge? | **Answered 2026-12-15: "Yes, build", for the build only.** The rerun: "Yes, run it once", 2026-12-16 | Each follows from what tasks 1.2 and 1.3 measured. The rerun's server arrangement differs from the earlier runs and its record will say so |
 
+## Milestone 2026-12-17: from decision to verified edit
+
+Owner, 2026-12-17: "Make the full milestone the next goal and work through it, starting with P0."
+The plan is [decision-to-edit-plan](../../docs/decision-to-edit-plan.md); the phases and their
+checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md).
+
+| Phase | Evolution | Owning change | State on 2026-12-17 |
+|---|---|---|---|
+| P0 | A linked worktree gets advice checked against its own files | [checkout-aware-evidence](checkout-aware-evidence/proposal.md) | Planned; building |
+| P1 | A replayed exchange saves a clear choice once and asks about an ambiguous one | [decision-to-verified-edit](decision-to-verified-edit/tasks.md) on capture-exchange-identity | Planned |
+| P2 | Foundry's evidence changes an edit in a matched pair of runs | decision-to-verified-edit | Planned |
+| P3 | An external check's result sits beside the rule and goes stale with the code | decision-to-verified-edit on record-decision-outcomes | Planned |
+| P4 | A worker refuses a superseded card with Foundry closed | decision-to-verified-edit on portable-decision-card | Planned |
+
 ## The model worker that stopped unnoticed, 2026-12-17
 
 | Evolution | Owning change | State on 2026-12-17 | Left to do |
