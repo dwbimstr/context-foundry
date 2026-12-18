@@ -1483,27 +1483,57 @@ fn assert_worker_reaped(pid_file: &Path) {
     );
 }
 
+/// How long the fake worker in `profile` takes to start on this machine now:
+/// one launch with no deadline, to ready, then shut down and reaped. A full
+/// gate run has slowed that start past 6 s while a lone run takes well under
+/// one, so a timing test scales its deadlines from this measurement instead of
+/// guessing a fixed headroom. The measured launch also pays the first start of
+/// the freshly copied bundle, which the timed launches then reuse.
+fn measured_start(profile: &SemanticProfile, dir: &Path) -> Duration {
+    let pid_file = dir.join("untimed-start.pid");
+    let started = Instant::now();
+    let provider = WorkerProvider::launch_until(
+        profile,
+        vec!["--pid-file".into(), pid_file.display().to_string()],
+        &context_foundry::Control::unbounded(),
+    )
+    .expect("the fake worker starts and becomes ready with no deadline");
+    let took = started.elapsed();
+    drop(provider);
+    let pid: u32 = std::fs::read_to_string(&pid_file)
+        .expect("the untimed worker wrote its PID")
+        .trim()
+        .parse()
+        .expect("PID file content");
+    assert!(
+        pid_gone(pid, Duration::from_secs(2)),
+        "worker {pid} survived its shutdown"
+    );
+    took
+}
+
 #[test]
 fn acquire_until_stops_a_slow_starting_worker_at_the_control_deadline() {
     let _guard = LAUNCH_TIMING_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    // The profile allows 60 s to load; the caller's control allows 500 ms.
+    // The profile allows 60 s to load; the caller's control allows much less.
     let dir = tempfile::tempdir().expect("tempdir");
     let (bundle, sha) = fake_bundle(dir.path());
     let profile = fake_profile(dir.path(), &bundle, &sha, 3 << 30, 60);
     let pid_file = dir.path().join("worker.pid");
-    // Headroom for the worker to reach its PID write under a parallel suite;
-    // the 9 s load hook keeps it far from ready.
-    let control =
-        context_foundry::Control::with_deadline(Instant::now() + Duration::from_millis(3000));
+    // Headroom for the worker to reach its PID write: 3 s, or three times its
+    // measured start if that is longer. A load hook three times the deadline
+    // keeps it far from ready.
+    let deadline = Duration::from_millis(3000).max(measured_start(&profile, dir.path()) * 3);
+    let control = context_foundry::Control::with_deadline(Instant::now() + deadline);
     let started = Instant::now();
     let error = refused(
         WorkerProvider::launch_until(
             &profile,
             vec![
                 "--load-ms".into(),
-                "9000".into(),
+                (deadline * 3).as_millis().to_string(),
                 "--pid-file".into(),
                 pid_file.display().to_string(),
             ],
@@ -1511,9 +1541,7 @@ fn acquire_until_stops_a_slow_starting_worker_at_the_control_deadline() {
         ),
         "a start past the control deadline",
     );
-    let late = started
-        .elapsed()
-        .saturating_sub(Duration::from_millis(3000));
+    let late = started.elapsed().saturating_sub(deadline);
     assert!(matches!(error, ProviderError::Timeout), "got {error:?}");
     assert!(
         late < Duration::from_secs(1),
@@ -3305,12 +3333,14 @@ static LAUNCH_TIMING_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// worker started. The same deadline also covers the verification before
 /// the spawn: the profile, its artifacts and the SHA-256 of the 5 MB debug
 /// fake, measured 2026-10-06 at 200-260 ms unloaded and past 400 ms under a
-/// parallel suite. Only an attempt whose launch ENTERED the readiness
-/// receive with time left (the `supervisor.ready_receive_entered` fault
-/// point) and whose worker wrote its PID proves the claim; any other attempt
-/// proves nothing about the receive, and the next one gives the start four
-/// times the headroom. Every attempt must still time out with nothing
-/// accepted.
+/// parallel suite, and a full gate run has slowed the worker's own start past
+/// 6 s. So the start is measured first with no deadline (`measured_start`),
+/// and the first attempt allows twice that. Only an attempt whose launch
+/// ENTERED the readiness receive with time left (the
+/// `supervisor.ready_receive_entered` fault point) and whose worker wrote its
+/// PID proves the claim; any other attempt proves nothing about the receive,
+/// and the next one gives the start four times the headroom. Every attempt
+/// must still time out with nothing accepted.
 #[test]
 fn a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted() {
     let _guard = LAUNCH_TIMING_LOCK
@@ -3318,8 +3348,13 @@ fn a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted() {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     use context_foundry::fault::{self, Action};
     use std::{cell::Cell, rc::Rc};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (bundle, sha) = fake_bundle(dir.path());
+    let profile = fake_profile(dir.path(), &bundle, &sha, 3 << 30, 60);
+    let start = measured_start(&profile, dir.path());
+    let first = (start * 2).max(Duration::from_millis(400));
     let mut reached_the_receive = false;
-    for deadline in [400, 1600, 6400].map(Duration::from_millis) {
+    for (attempt, deadline) in [first, first * 4, first * 16].into_iter().enumerate() {
         let entered = Rc::new(Cell::new(false));
         fault::arm(
             supervisor::fault_names::READY_RECEIVE_ENTERED,
@@ -3329,10 +3364,7 @@ fn a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted() {
                 move |_| entered.set(true)
             })),
         );
-        let dir = tempfile::tempdir().expect("tempdir");
-        let (bundle, sha) = fake_bundle(dir.path());
-        let profile = fake_profile(dir.path(), &bundle, &sha, 3 << 30, 60);
-        let pid_file = dir.path().join("worker.pid");
+        let pid_file = dir.path().join(format!("worker-{attempt}.pid"));
         let load = deadline + Duration::from_millis(500);
         supervisor::set_launch_wait_slice(Duration::from_secs(30));
         let control = context_foundry::Control::with_deadline(Instant::now() + deadline);
@@ -3371,7 +3403,9 @@ fn a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted() {
     }
     assert!(
         reached_the_receive,
-        "no attempt started the worker before its deadline, the last one 6.4 s"
+        "no attempt started the worker before its deadline: its untimed start took \
+         {start:?}, the last deadline {:?}",
+        first * 16
     );
 }
 

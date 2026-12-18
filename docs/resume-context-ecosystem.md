@@ -5,11 +5,14 @@
 
 ## Current status
 
-**December 17 follow-up, proposed.** Start with [current evidence in the checkout
-being edited](decision-to-edit-plan.md). The [local Oughtline comparison](validation.md#local-checkout-and-archive-controls--2026-12-17)
-found the same governed file in two trees and three caller handles whose file hashes
-only matched the first. The installed hook stayed silent on the unbound tree.
-No new worktree access, product code, default or release gate has been adopted.
+**Finish line, December 18.** The everyday owner runs `33774c2`
+([pull request 102](https://github.com/dwbimstr/context-foundry/pull/102)); `main` differs
+from it only in records. The owner adopted the finish-line assessment ("follow this
+through"): finish the laptop decision-to-verified-edit milestone in
+[checkpoints CP0 to CP3](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18),
+with the edit hook kept advisory. Gates: the last full run, on the Codex merge, passed
+seven of eight; its failure is the model-worker timing test that CP0 repairs. First unmet
+outcome: P2, where Foundry's evidence reached the agent but did not change its edit.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
@@ -19,9 +22,9 @@ worktree edit advice checked against its own files through `--worktree-of`;
 [P1](validation.md#a-reply-becomes-a-decision-only-when-someone-can-be-named--2026-12-17)
 refuses a new decision by `unknown`. [P2 failed](validation.md#a-rule-reached-the-agent-but-did-not-change-its-edit--2026-12-17):
 with the rule delivered, the agent warned the operator but made the same edit, as it
-did with the rule in plain sight; P3 and P4 met their lines on today's code. Open
-choice for the owner: whether a governed edit may ask before it lands, which the edit
-hook's "advises and never blocks" requirement now forbids.
+did with the rule in plain sight; P3 and P4 met their lines on today's code. The owner
+answered the open choice on December 18: the hook stays advisory, and a conflict is
+resolved before the write in the client's ordinary conversation.
 
 **Codex's December 8 and 9 work merged and installed, December 17.** On the owner's
 word, the two unmerged Codex chains were merged with their original commits in
