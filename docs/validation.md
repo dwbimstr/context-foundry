@@ -1,5 +1,21 @@
 # Validation
 
+## Local gates for decision-to-verified-edit — 2026-12-17
+
+`scripts/gates.sh` on `db006a1` (branch `experimental/decision-to-verified-edit`), clean
+tree; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt, clippy,
+test (1,470 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test (136 passed),
+msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes: test
+`0d9c5727fa13f3c8`, pilot-test `b957dc0117c81259`, clippy `b4a17eef343512aa`.
+Native macOS acceptance was not run on this build.
+
+An earlier run on `bd4a308` (P0 only) passed seven gates. The test gate failed two
+model-worker timing tests, `a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`
+(already known to be flaky) and `acquire_until_stops_a_slow_starting_worker_at_the_control_deadline`,
+both on slow worker starts while other work kept the Mac's load near 6 (test log
+`8ecb01409c71cde7`). Neither test touches the changed code; both passed five of five
+reruns on their own, and in the run above.
+
 ## A rule reached the agent but did not change its edit — 2026-12-17
 
 P2, P3 and P4 of [decision-to-verified-edit](../openspec/changes/decision-to-verified-edit/proposal.md),
