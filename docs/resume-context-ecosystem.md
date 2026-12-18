@@ -5,6 +5,12 @@
 
 ## Current status
 
+**December 17 follow-up, proposed.** Start with [current evidence in the checkout
+being edited](decision-to-edit-plan.md). The [local Oughtline comparison](validation.md#local-checkout-and-archive-controls--2026-12-17)
+found the same governed file in two trees and three caller handles whose file hashes
+only matched the first. The installed hook stayed silent on the unbound tree.
+No new worktree access, product code, default or release gate has been adopted.
+
 **Cheaper than plain tools, December 11.** Owner goal: beat grep and file reads on
 repositories of 50,000 or more files at no more than 0.7 times the cost, in six
 milestones that each stop for a report

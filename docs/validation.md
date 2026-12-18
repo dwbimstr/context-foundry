@@ -1,5 +1,36 @@
 # Validation
 
+## Local checkout and archive controls — 2026-12-17
+
+In-session development checks for [the proposed workflow](decision-to-edit-plan.md).
+The running project owner path and local edit-hook script select 603f28d. Its
+on-disk SHA-256 matched the installation receipt below. Live MCP reported source
+revision 750, 441 sources, no pending entries and ready decision semantics.
+That count covers the admitted snapshot. The main Git branch and the everyday
+working directory are different trees.
+
+* With a simulated PreToolUse Write, the installed project script delivered 1,360
+  UTF-8 bytes of additional context for src/store/lifecycle.rs at 34865b1. The
+  restore-location-check entry matched live notebook evidence. Four syntax
+  candidates, partial coverage. No text for Cargo.toml or the identical lifecycle
+  file in an unbound linked worktree at 0d9a762 (same product source as 603f28d).
+  No edit took place. In the second tree the files containing three of those
+  callers differed. All four old spans still occurred once. Engine::project_review
+  had moved in bytes. No inference about a change of behavior.
+* Disposable CLI stores using that binary preserved the historical reviewer
+  approval after a change, refused archive of revision 2 under revision 1's
+  approval, then accepted and read back the corrected copy and its new approval.
+  The fixture supplies synthetic attribution. No project memory was changed.
+* Oughtline 0.2.0 at 9135c25, locked offline build, prove only. Two local checks
+  passed 12 comparisons each. Injecting a leaked response and substituting an
+  any-receipt reader each failed one comparison. The first archive fixture omitted
+  required source_links and was rejected as an error. The corrected fixture sent
+  an empty array. Local receipt IDs in order were 664723e7fdfb04a0,
+  9b06ebdab93d353c (error) and a598dc8a0a4dba6c. Commands and receipts are private
+  run material. This exercises consumer controls, not a production mutation,
+  Oughtline verify, an independent agent, an actual host edit or the full gates.
+
+
 ## Everyday install of the touched model file fix — 2026-12-17
 
 Owner, 2026-12-17: "Yes, merge", then "Yes, install". The
