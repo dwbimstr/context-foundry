@@ -1,5 +1,37 @@
 # Validation
 
+## A green baseline again: the worker-start timing tests — 2026-12-18
+
+CP0 of the [finish line](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18).
+In-session self-review. Evidence outside Git in `runs/gates-restore-green-2026-12-18/`.
+
+- **The failure.** `a_ready_crossing_the_deadline_inside_one_receive_slice_is_never_accepted`
+  failed four of the six full gate runs on 2026-12-17 with "no attempt started the worker
+  before its deadline, the last one 6.4 s". Its sibling
+  `acquire_until_stops_a_slow_starting_worker_at_the_control_deadline` failed once, because
+  the worker had not written its PID within 3 s. Both passed every lone run. It did not
+  reproduce outside a full gate run: in three suites run at once, the worker always reached
+  its PID write within the 1.6 s attempt; starting freshly copied binaries in 16 parallel
+  loops did not slow it; an open-file limit of 4,096 instead of 1,048,576 changed nothing.
+  The cause of the multi-second starts is not known.
+- **The repair, in the tests only.** Each test now launches its bundle once with no
+  deadline, to ready, and scales its deadlines from that measured start: the late-ready
+  test's first attempt allows twice the start (at least 400 ms), then four and sixteen
+  times that; the sibling allows 3 s or three times the start. The production deadline is
+  unchanged. The late-ready test keeps its Timeout, its wake-at-deadline bound (before the
+  ready, which comes 500 ms after the deadline) and reaping. Three suites at once, twice:
+  measured starts 0.45 to 1.44 s, and every first attempt reached the receive.
+- **Negative controls**, temporary mutants of `src/neural/supervisor.rs`, restored after:
+  a receive that ignores the deadline failed "must wake at its deadline"; with the later
+  stop checks also removed it failed the same way; handing out the late worker as well
+  failed "a ready past the deadline: the call must be refused".
+- **Gates** on `4aa5123`, clean tree; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight
+  exited 0: fmt, clippy, test (1,471 passed, 0 failed, 35 ignored), pilot-clippy,
+  pilot-test (134 passed), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256
+  prefixes: test `20dc2f8cf2415ab5`, pilot-test `7c4973a1023ff27a`, clippy
+  `ba72e743ff631023`. The failed December 17 logs stay in their run folders. Native macOS
+  acceptance was not run.
+
 ## The session-start hook already reaches linked worktrees — 2026-12-17
 
 On the owner's "add the session hook to the dev worktree's settings too", the `dev`

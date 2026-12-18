@@ -12,9 +12,9 @@ Executed is not accepted: each line says which.
 
 ## CP0, a green baseline
 
-- [ ] 0.1 The two worker-start timing tests in `tests/embed_worker.rs` measure the fake worker's start with no deadline before their timed launches, and scale their deadlines from it. The late-ready claim keeps its rejection, upper time bound and reaping, and still fails against a mutant that hands out the late worker.
-- [ ] 0.2 Records: stale task and queue rows, install records whose tree differs from the gated commit by records only, and the handoff's lead.
-- [ ] 0.3 One clean pass of all eight gates on the candidate, with the failed logs kept; push.
+- [x] 0.1 The two worker-start timing tests in `tests/embed_worker.rs` measure the fake worker's start with no deadline before their timed launches, and scale their deadlines from it. The late-ready claim keeps its rejection, upper time bound and reaping, and still fails against a mutant that hands out the late worker.
+- [x] 0.2 Records: stale task and queue rows, install records whose tree differs from the gated commit by records only, and the handoff's lead.
+- [x] 0.3 One clean pass of all eight gates on the candidate, with the failed logs kept; push ([receipt](../../../docs/validation.md#a-green-baseline-again-the-worker-start-timing-tests--2026-12-18)).
 
 ## CP1, ambiguous choices
 
