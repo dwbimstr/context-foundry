@@ -10,9 +10,14 @@
 from it only in records. The owner adopted the finish-line assessment ("follow this
 through"): finish the laptop decision-to-verified-edit milestone in
 [checkpoints CP0 to CP3](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18),
-with the edit hook kept advisory. Gates: the last full run, on the Codex merge, passed
-seven of eight; its failure is the model-worker timing test that CP0 repairs. First unmet
-outcome: P2, where Foundry's evidence reached the agent but did not change its edit.
+with the edit hook kept advisory. CP0 is on `main`
+([pull request 106](https://github.com/dwbimstr/context-foundry/pull/106)): the worker
+timing tests measure the start first, and all eight gates passed. CP1 ran through a real
+Claude Code host ([receipt](validation.md#ambiguous-choices-through-a-real-host--2026-12-18)):
+it asks about an untargeted reply, Foundry now refuses a decision by nobody, and the
+catch-up question was answered after a restart; a correction now names its question again,
+as the guidance says on the owner's choice 15. First
+unmet outcome: P2, where Foundry's evidence reached the agent but did not change its edit.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").

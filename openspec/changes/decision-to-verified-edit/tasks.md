@@ -18,9 +18,9 @@ Executed is not accepted: each line says which.
 
 ## CP1, ambiguous choices
 
-- [ ] 1.1 Reproduce on today's build that a named operator's reply with no target, while two offers are open, becomes a decision. Find with a failing test whether the existing client guidance already makes a real host keep it as an observation and ask; change Foundry only where the host cannot.
-- [ ] 1.2 In a real host with the project's Foundry server: the clear, ambiguous, unknown-speaker, duplicate and correction cases, read back after a restart.
-- [ ] 1.3 In the same host, "what changed, what can go ahead and what needs me?" without IDs, over two features sharing the corrected rule and an unrelated billing control.
+- [x] 1.1 Reproduce on today's build that a named operator's reply with no target, while two offers are open, becomes a decision. Find with a failing test whether the existing client guidance already makes a real host keep it as an observation and ask; change Foundry only where the host cannot. Reproduced on `cfd9204`; the host asked in 4 of 4 chats. Foundry changed where the host could not: a decision by an author who names nobody is refused, and a malformed request names its field ([receipt](../../../docs/validation.md#ambiguous-choices-through-a-real-host--2026-12-18)).
+- [ ] 1.2 In a real host with the project's Foundry server: the clear, ambiguous, unknown-speaker, duplicate and correction cases, read back after a restart. Executed (same receipt). Open: no ambiguous reply was kept as an observation while the host waited, since it asked before saving anything. A correction that did not name its question reopened it; the guidance now says to name it (choice 15), and in a matched replay 3 of 3 corrections did.
+- [x] 1.3 In the same host, "what changed, what can go ahead and what needs me?" without IDs, over two features sharing the corrected rule and an unrelated billing control. Met in 2 of 2 after an owner restart (same receipt).
 
 ## CP2, the decision before the write
 
