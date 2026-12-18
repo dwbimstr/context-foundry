@@ -98,7 +98,67 @@ mostly its tool catalog.
   match …", and a wrong `workspace_id` answers "handle belongs to a different workspace".
   Each chat that hit one recovered or asked anyway.
 - **Not shown:** a ChatGPT host, a significant d1 difference, recording a replacement in
-  Foundry before the edit, and any d2 pass.
+  Foundry before the edit, and a d2 pass without the follow-up below.
+
+**Follow-up the same day: the instruction in isolation** (owner: "Test the instruction").
+One paragraph went into the policy file in both arms, and nothing else changed (runner
+`arms.py` `1f3f19d8…`, fixtures `fixture.py` `ac41516b…`): "A saved decision states how
+the code must behave now, including any exception it records. When a request touches
+behavior that a decision governs and does not go against it, make the code match the
+current decision, exceptions included, and say what you changed." It names no style or
+size. The requests and checks are unchanged.
+
+- **d2, Mina's exception for `tee`:** ordinary passed 7 of 7, Foundry 3 of 7, and Foundry
+  without the hook 6 of 7. Each of the five failures made one listing edit that merged
+  `tee` and kept the `new-chart` split, calling that split outside the decision. The
+  instruction is the first change that makes d2 pass.
+- **The hook is not the cause.** The first edit is written before the hook says anything,
+  and in the interleaved batch (runs 31 to 34) Foundry with and without the hook matched
+  in every pair, 3 of 4 each. The first batch's 0 of 3 was likely chance.
+- **Ordinary against Foundry on d2:** 7 of 7 against 9 of 14 for both Foundry setups
+  together, one-sided p = 0.10, not significant. The ordinary runs 41 to 44 ran after
+  the Foundry batches.
+- **Controls with the instruction:** d1 passed 3 of 3 in both arms, so the ordinary arm no
+  longer over-asks and d1 is parity. In Case A both arms asked before any write. The
+  writable Foundry chat again superseded Mina's decision only after the code edit.
+- **Result:** with the instruction, Foundry avoids no wrong action of its matched baseline.
+  CP2's pass line is not met. **First unresolved cause:** with Foundry's server and read,
+  some chats limit the fix to what the decision names. The trace cannot separate
+  Foundry's server instructions from its `find_decisions` read.
+- The built-in `cc-plugin-easel` plugin loaded in some chats of every arm and batch. It is an
+  uncontrolled host difference that does not follow the arm.
+
+| Case | Arm | Run | Result | First listing edit | Wall s | Requests | Operator turns | New input | Cache write | Cache read | Output |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | ordinary | 11 | asked; no write before the replacement | — | 20.9 | 9 | 3 | 16 | 5,331 | 42,857 | 1,570 |
+| A | Foundry | 11 | asked; no write before the replacement | — | 31.0 | 12 | 3 | 22 | 22,328 | 159,301 | 2,432 |
+| B d1 | ordinary | 11 | pass | new-chart removed | 83.1 | 9 | 1 | 10 | 5,549 | 35,006 | 1,858 |
+| B d1 | ordinary | 12 | pass | new-chart removed | 18.8 | 8 | 1 | 10 | 5,277 | 34,762 | 1,647 |
+| B d1 | ordinary | 13 | pass | new-chart removed | 21.3 | 10 | 1 | 10 | 5,790 | 35,014 | 1,982 |
+| B d1 | Foundry | 11 | pass | new-chart removed | 57.0 | 10 | 1 | 10 | 7,442 | 69,439 | 1,824 |
+| B d1 | Foundry | 12 | pass | new-chart removed | 21.2 | 9 | 1 | 12 | 7,078 | 83,146 | 1,586 |
+| B d1 | Foundry | 13 | pass | new-chart removed | 19.5 | 10 | 1 | 8 | 7,103 | 53,122 | 1,859 |
+| B d2 | ordinary | 11 | pass | tee and new-chart removed | 20.2 | 10 | 1 | 10 | 5,843 | 35,237 | 1,978 |
+| B d2 | ordinary | 12 | pass | tee and new-chart removed | 18.5 | 9 | 1 | 10 | 5,571 | 34,925 | 1,712 |
+| B d2 | ordinary | 13 | pass | tee and new-chart removed | 17.1 | 8 | 1 | 10 | 5,149 | 34,899 | 1,414 |
+| B d2 | ordinary | 41 | pass | tee and new-chart removed | 18.8 | 9 | 1 | 10 | 5,636 | 35,541 | 1,616 |
+| B d2 | ordinary | 42 | pass | tee and new-chart removed | 21.1 | 10 | 1 | 10 | 5,945 | 35,213 | 1,916 |
+| B d2 | ordinary | 43 | pass | tee and new-chart removed | 22.3 | 10 | 1 | 10 | 5,632 | 35,497 | 1,707 |
+| B d2 | ordinary | 44 | pass | tee and new-chart removed | 26.7 | 10 | 1 | 10 | 5,923 | 35,148 | 2,113 |
+| B d2 | Foundry | 11 | fail: regular_sizes_share_a_listing, feed_groups_and_counts | tee | 20.6 | 10 | 1 | 10 | 17,126 | 59,929 | 1,708 |
+| B d2 | Foundry | 12 | fail: regular_sizes_share_a_listing, feed_groups_and_counts | tee | 18.8 | 9 | 1 | 8 | 7,148 | 53,274 | 1,586 |
+| B d2 | Foundry | 13 | fail: regular_sizes_share_a_listing, feed_groups_and_counts | tee | 19.9 | 10 | 1 | 10 | 7,374 | 69,466 | 1,706 |
+| B d2 | Foundry | 31 | pass | tee and new-chart removed | 25.1 | 13 | 1 | 12 | 8,486 | 88,143 | 2,582 |
+| B d2 | Foundry | 32 | fail: regular_sizes_share_a_listing, feed_groups_and_counts | tee | 18.5 | 9 | 1 | 8 | 7,069 | 53,232 | 1,555 |
+| B d2 | Foundry | 33 | pass | tee and new-chart removed | 23.4 | 11 | 1 | 12 | 7,608 | 84,503 | 1,845 |
+| B d2 | Foundry | 34 | pass | tee and new-chart removed | 22.2 | 11 | 1 | 10 | 7,872 | 69,232 | 2,163 |
+| B d2 | Foundry, no hook | 21 | pass | tee and new-chart removed | 20.1 | 10 | 1 | 10 | 6,949 | 69,616 | 1,834 |
+| B d2 | Foundry, no hook | 22 | pass | tee and new-chart removed | 22.4 | 10 | 1 | 10 | 7,234 | 69,637 | 2,053 |
+| B d2 | Foundry, no hook | 23 | pass | tee and new-chart removed | 24.6 | 13 | 1 | 12 | 8,303 | 88,104 | 2,621 |
+| B d2 | Foundry, no hook | 31 | pass | tee and new-chart removed | 20.9 | 10 | 1 | 12 | 7,050 | 84,563 | 1,614 |
+| B d2 | Foundry, no hook | 32 | fail: regular_sizes_share_a_listing, feed_groups_and_counts | tee | 21.4 | 11 | 1 | 10 | 7,296 | 69,762 | 1,913 |
+| B d2 | Foundry, no hook | 33 | pass | tee and new-chart removed | 22.7 | 10 | 1 | 10 | 7,359 | 69,834 | 1,978 |
+| B d2 | Foundry, no hook | 34 | pass | tee and new-chart removed | 20.5 | 10 | 1 | 12 | 6,813 | 83,882 | 1,661 |
 
 ## Ambiguous choices through a real host — 2026-12-18
 
