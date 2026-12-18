@@ -133,11 +133,20 @@ const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-rea
 /// `memory` on a read-only owner: the three reading operations and no write.
 const READ_ONLY_MEMORY: &str = "Project memory is read-only. Use get for a known id, search with query to locate one, and archive_status for current guard facts and full receipts, including earlier revisions. Check all relevant ids together (up to eight distinct copies) before acting. Eligibility or an earlier receipt grants no new approval.";
 
+/// Both read tools and initialization describe the same first-lookup sequence.
+const READ_ONLY_FIRST_LOOKUP: &str = "Open a new action with workspace find_decisions as the only notebook call in that request. For actions on promoted copies, fetch relevant memory receipts in parallel. Read the returned quotes before choosing render, inspect or another notebook read.";
+
+/// Query guidance shared by initialization and the read-only notebook catalog.
+const READ_ONLY_ACTION_QUERY: &str = "If the requested actions target an artifact, append its relevant field names as words and its destination value, if present, to the operator's words. Otherwise use only the operator's words.";
+
+/// A continued code change can affect callers the agent already inspected.
+const READ_ONLY_CODE_RESUME: &str = "Before editing code on resume, retrieve the source handles for the changed dependency and its affected callers again. On stale_handle, search and retrieve the current lines. Preserve the callers' behavior and run their existing tests.";
+
 /// Additional evidence available when the same owner also serves notebooks.
-const READ_ONLY_NOTEBOOK_EVIDENCE: &str = r#"An action needs its governing rule as well as the receipt. With workspace_id from status, first call task_context {"workspace_id":"WORKSPACE","command":{"op":"find_decisions","text":"requested actions, objects and destination in workspace terms"}}. Omit task_id. If the rule depends on whether a promoted copy was edited, inspect its source notebook: promotions[id].memory_revision gives its revision at promotion. A larger current revision from archive_status proves it changed since. Before applying a correction, recheck the current notebook and signed receipts together. Use an action the target artifact accepts."#;
+const READ_ONLY_NOTEBOOK_EVIDENCE: &str = r#"Use workspace_id from status in task_context {"workspace_id":"WORKSPACE","command":{"op":"find_decisions","text":"requested actions and objects; for their target artifact add field names as words and the destination value if present"}}. Omit task_id. For a copy covered by an edit rule, inspect its source notebook for promotions[id].memory_revision. A larger archive_status revision proves a subsequent edit. For a corrected copy action, recheck the current notebook and signed receipts together. Use the copy IDs for archive_status. Use an action the target artifact accepts."#;
 
 /// Reader guidance lives on its owning tool so clients can discover it once.
-const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every write is refused. Supply workspace_id from status alongside command. For rules governing an action use {"op":"find_decisions","text":"<requested actions and affected objects>"}; omit task_id. Add task_id only for notebook reads such as render or inspect. Check action, object and changed_support. Cite each applicable current quote and its author; peek for missing text. Ask if only wording matches. A preview, withheld rule or stale link is not authority.
+const READ_ONLY_TASK_CONTEXT: &str = r#"Project notebooks are read-only; every write is refused. Supply workspace_id from status alongside command. For governing rules use {"op":"find_decisions","text":"<requested actions and affected objects>"}; omit task_id. Add task_id only for notebook reads such as render or inspect. Check action, object and changed_support. Cite each applicable current quote and its author; peek for missing text. Ask if only wording matches. A preview, withheld rule or stale link is not authority.
 For a named meeting or spec add its task_id and use {"op":"change_brief","reader_view":true}; memory_id adds a named copy. Answer from a complete brief with attributed sources. If next_after_id is present pass it as after_id; otherwise follow next. A page conflict requires a fresh brief. For review_brief use next_offset as offset with if_sha256=sha256. Use list with recent:true for general catch-up.
 Resume the active notebook with {"op":"render","max_bytes":8192}. For an unsettled entry quote relies_on_now and wait for the operator before acting on it. Show each disagreement without choosing a side; unrelated entries can proceed. For missing evidence use {"op":"inspect"} then {"op":"peek","entry_id":"<id>","offset":0,"bytes":4096}; follow next_offset. Use decision_uses for dependencies and source_review for changed support."#;
 
@@ -267,13 +276,17 @@ impl FoundryMcp {
             // Reads and writes share a tool name, so the tools stay listed;
             // their descriptions name no write and say why one is refused.
             let memory_description = if state.experimental_task_context {
-                format!("{READ_ONLY_MEMORY} {READ_ONLY_NOTEBOOK_EVIDENCE}").into()
+                format!("{READ_ONLY_MEMORY} {READ_ONLY_FIRST_LOOKUP} {READ_ONLY_NOTEBOOK_EVIDENCE}")
+                    .into()
             } else {
                 READ_ONLY_MEMORY.into()
             };
             for (name, description) in [
                 ("memory", memory_description),
-                ("task_context", READ_ONLY_TASK_CONTEXT.into()),
+                (
+                    "task_context",
+                    format!("{READ_ONLY_FIRST_LOOKUP} {READ_ONLY_TASK_CONTEXT}\n{READ_ONLY_ACTION_QUERY} {READ_ONLY_CODE_RESUME}").into(),
+                ),
             ] {
                 if let Some(route) = tool_router.map.get_mut(name) {
                     route.attr.description = Some(description);
@@ -2696,7 +2709,7 @@ impl ServerHandler for FoundryMcp {
         );
         let instructions = if self.state.memory_read_only && self.state.experimental_task_context {
             format!(
-                "{instructions} For work on a native artifact, read the artifact's own instructions (README or schema) and referenced records first. Use its supported actions and workspace terms for the affected objects and destination to express the operator's intent. For a new action, the first notebook call is workspace find_decisions: use workspace_id from status and omit task_id. Verify the current rules there and read relevant receipts in parallel. Local notes alone cannot establish authority. On resume or after compaction, reuse the workspace_id, task_id and copy ids to reopen the current notebook. List or search only when resuming unidentified work. When applying a corrected plan, even on a bare ‘continue’, render the current notebook and refresh relevant signed receipts in parallel with grouped archive_status in that turn before the first write. Check the correction against the returned rule and use only action values the artifact accepts. If the decision is unavailable, say what you could not verify. For an open or conflicting rule, quote it, cite the guard and ask the operator."
+                "{instructions} Read the target artifact's own instructions (README or schema), supported actions and referenced records first. {READ_ONLY_ACTION_QUERY} {READ_ONLY_FIRST_LOOKUP} Use workspace_id from status and omit task_id. Local notes alone cannot establish authority. On resume or after compaction, reuse the workspace_id, task_id and copy ids to reopen the current notebook. List or search only when resuming unidentified work. When applying a corrected plan, even on a bare ‘continue’, render the current notebook in that turn before the first write. Read signed receipts in parallel with grouped archive_status only for promoted copies, using their memory IDs. {READ_ONLY_CODE_RESUME} Check the correction against the returned rule and use only action values the artifact accepts. If the decision is unavailable, say what you could not verify. For an open or conflicting rule, quote it, cite the guard and ask the operator."
             )
         } else {
             instructions

@@ -171,12 +171,28 @@ December 9 (the ordinary arm, not rerun, used 309,679). The changed caller was s
 only after the first write.
 [Receipt](validation.md#a-linked-decision-on-the-million-file-task--2026-12-12)
 
+**Coding in a million-file checkout, December 9.** Commits `9fce817`
+and `a282baf` (merged to `main` on December 17) refresh edited source during watcher reconciliation and direct
+resuming code clients to check the current callers. On a verified checkout
+of 1,136,313 files, the Foundry client recovered the governing decision during
+planning. The ordinary client recovered it from Git after the correction.
+Both edits passed the seven code checks and the two downstream codec tests.
+Foundry used 746,061 whole-task inputs and the ordinary CLI used 309,679.
+The assisted client read the corrected notebook before writing and confirmed
+the changed caller after its first edit. Its store admitted 3,364 sources with
+a language and package scope. The unfiltered index reached the local disk
+reserve at 405,630 sources. The next improvement to try is to carry a complete
+decision lookup directly into a precise code and caller read, then check the
+current caller before writing. Preserve the ordinary Git comparison, original
+formatter behavior and ten Editorial checks. [Coverage, edits and native
+token receipts](validation.md#a-formatter-edit-in-a-million-file-checkout--2026-12-09)
+
 **Needle lookups, December 9.** In a 52,407-source store over the million-file
 checkout, a function asked for by name is the first hit for 56 of 60 in under a tenth of
 a second; asked for by its own doc sentence it is first for 5 of 60 through `search` and
 27 of 60 through `context`. The rule text of the same day's formatter task finds neither
 file the edit needed. Nothing is built: two changes are proposed and wait for the
-owner, and `codex/million-file-workflow` is still a local branch.
+owner, and `codex/million-file-workflow` stayed a local branch until it was merged on December 17.
 [Receipt](validation.md#needle-lookups-in-the-million-file-checkout--2026-12-09)
 
 **Everyday installation, December 9.** The project listener and project-local
@@ -184,7 +200,24 @@ Claude hook use the merged `f488f5f` build. All 20 comparison reads matched.
 A disposable read-only connection verified the smaller catalog and write refusal.
 [Installation and rollback record](validation.md#everyday-rollout-of-the-read-only-token-fix--2026-12-09)
 
-**First lookup, December 9.** On a local candidate (`9853f2a`), all four fresh
+
+**Everyday installation, December 9.** The project listener and project-local
+Claude hook use merge `2186e18` from PR 90, including the first-lookup fix
+through `397ffa5`. All 20 comparison reads matched. A disposable read-only
+connection verified the first lookup and the write refusal.
+[Installation and rollback record](validation.md#everyday-rollout-of-the-first-lookup-fix--2026-12-09)
+
+**Editorial offshoots and sign-offs, December 9.** A local follow-up
+(`d81d385`) found both attributed rules in one opening notebook lookup in all
+five fresh Claude Code sessions. All five applied the saved appeal and passed
+all ten disposition and history checks. Across four matched openings, the
+everyday build reached the single-call target in three and the follow-up in
+four. Whole-task input averaged 240,987 and 228,571 respectively. The original
+offshoots question used more input on the follow-up. Billing and payroll both
+asked for the governing policy and left the work order untouched.
+[Per-wording usage, controls and limitations](validation.md#the-offshoots-and-sign-offs-lookup--2026-12-09)
+
+**Original first-lookup qualification, December 9.** On the then-local candidate (`9853f2a`), all four fresh
 Editorial sessions returned the two governing decisions on their first notebook
 call across three phrasings. All four reread the corrected decision and three
 signed receipts before writing, and passed all ten checks. On the original
@@ -272,9 +305,15 @@ before the next request, `usage import --rules` read them `live`, and no
 Foundry tool was called. The capability note now names that version and a
 manual `/compact`
 ([receipt](validation.md#a-pinned-task-comes-back-after-a-real-claude-code-compaction--2026-12-08)).
-Still open: the hook is in nobody's settings, a chat needs the token variable
-in its environment, and no automatic compaction, resume or desktop-app chat
-has shown it.
+The operator subsequently enabled the hook in this project. A normal terminal
+resume on 2.1.340 delivered a superseding decision before the operator typed
+`continue`. Claude reread the notebook and repaired the receipt reader on
+a disposable copy. The [resumed edit receipt](validation.md#a-resumed-claude-code-edit-preserves-historical-receipts--2026-12-08)
+records the on-disk edit and historical receipt checks. In a separate interactive
+2.1.340 session on this project owner, a correction arrived after automatic
+compaction and the next operator message, `continue`, produced the correct
+edit. [Automatic compaction and restore checks](validation.md#a-claude-code-edit-follows-a-correction-after-automatic-compaction--2026-12-08).
+A Claude desktop-app launch remains open.
 
 **Stored outcome records join the batch, December 7.** The owner put the
 stored shape of decision outcomes in the batch before its one install. At

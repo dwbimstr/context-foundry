@@ -1131,6 +1131,18 @@ impl ChangeScan {
             failed: None,
         })
     }
+    /// Earlier admission can be obsolete after an offline ignore change. A
+    /// hint may bypass the rest of this walk only once this walk saw its path.
+    pub(crate) fn visited(&self, engine: &Engine, path: &str) -> FResult<bool> {
+        if self.scan_id != engine.current_scan_id()? {
+            return Ok(false);
+        }
+        if self.seen.iter().any(|p| p == path) {
+            return Ok(true);
+        }
+        engine.seen_in_scan(path, self.scan_id)
+    }
+
     pub(crate) fn abort(&self, engine: &Engine) -> FResult<()> {
         if self.scope.is_none() && engine.current_scan_id()? == self.scan_id {
             engine.finish_scan(false)?;
