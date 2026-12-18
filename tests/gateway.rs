@@ -3661,8 +3661,13 @@ fn a_directed_sigint_reaches_omp_even_when_stdin_is_a_tty() {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = command.spawn().unwrap();
-    // The fake OMP records its inputs immediately, then waits.
-    std::thread::sleep(Duration::from_millis(1500));
+    // The fake OMP records its inputs as soon as it starts, then waits. The
+    // gateway's start before it can take seconds on a loaded machine, so wait
+    // for that record rather than a fixed time.
+    let start_deadline = Instant::now() + Duration::from_secs(10);
+    while !out.join("argv").exists() && Instant::now() < start_deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(
         out.join("argv").exists(),
         "OMP is running behind the gateway"
