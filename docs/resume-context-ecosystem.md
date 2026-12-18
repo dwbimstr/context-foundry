@@ -23,6 +23,15 @@ did with the rule in plain sight; P3 and P4 met their lines on today's code. Ope
 choice for the owner: whether a governed edit may ask before it lands, which the edit
 hook's "advises and never blocks" requirement now forbids.
 
+**Codex's December 8 and 9 work merged and installed, December 17.** On the owner's
+word, the two unmerged Codex chains were merged with their original commits in
+[pull request 102](https://github.com/dwbimstr/context-foundry/pull/102) (merge `33774c2`):
+the hook note's resume and automatic-compaction claims, the read-only first-lookup and
+code-resume guidance, and the watcher's refresh during long walks. The everyday owner runs
+that build ([install](validation.md#everyday-install-of-the-merged-codex-work--2026-12-17)).
+All branches merged to `main` were then deleted; GitHub keeps `main`, the working line and
+three November archives.
+
 **Cheaper than plain tools, December 11.** Owner goal: beat grep and file reads on
 repositories of 50,000 or more files at no more than 0.7 times the cost, in six
 milestones that each stop for a report
