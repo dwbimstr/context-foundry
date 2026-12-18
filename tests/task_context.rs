@@ -9781,7 +9781,7 @@ async fn read_only_owner_renders_and_refuses_every_write() {
     let server_info = client.peer_info().unwrap();
     let instructions = server_info.instructions.as_deref().unwrap();
     assert!(
-        instructions.contains("first notebook call is workspace find_decisions"),
+        instructions.contains("workspace find_decisions"),
         "a new action should go straight to its governing rules"
     );
     assert!(
@@ -9789,6 +9789,28 @@ async fn read_only_owner_renders_and_refuses_every_write() {
             && instructions.contains("supported actions"),
         "a host should use the target's vocabulary when finding applicable rules"
     );
+    for (surface, guidance) in [("initialize", instructions), ("task_context", description)] {
+        for step in [
+            "only notebook call",
+            "returned quotes",
+            "receipts in parallel",
+        ] {
+            assert!(
+                guidance.contains(step),
+                "{surface} lacks the first-lookup sequence: {step}"
+            );
+        }
+        assert!(
+            guidance.contains("field names")
+                && guidance.contains("destination value")
+                && guidance.contains("operator's words"),
+            "{surface} must ground a targeted request in the actual artifact: {guidance}"
+        );
+        assert!(
+            guidance.contains("only the operator's words"),
+            "{surface} must keep unrelated artifact vocabulary out of other lookups"
+        );
+    }
     assert!(
         instructions.contains("in that turn before the first write")
             && instructions.contains("only action values the artifact accepts"),
@@ -9805,6 +9827,23 @@ async fn read_only_owner_renders_and_refuses_every_write() {
             "missing resume guidance: {step}"
         );
     }
+    for (surface, guidance) in [("initialize", instructions), ("task_context", description)] {
+        for step in [
+            "source handles",
+            "callers",
+            "stale_handle",
+            "existing tests",
+        ] {
+            assert!(
+                guidance.contains(step),
+                "{surface} omits code-resume step {step}"
+            );
+        }
+    }
+    assert!(
+        instructions.contains("only for promoted copies"),
+        "the receipt refresh must apply to governed copy actions"
+    );
     for write in ["mark_reviewed", "reconfirm_link", "record_outcome"] {
         assert!(
             !names_whole_word(instructions, write),

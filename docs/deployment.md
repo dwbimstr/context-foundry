@@ -48,6 +48,24 @@ narrow opt-in host-extension exception in
 [architecture](architecture.md#owned-learning-and-isolation) (the `pilot-capture` OMP
 bridge; owner decision, 2026-11-06).
 
+### Indexing a working set in a large checkout
+
+Keep the checkout available to the agent's normal Git and file tools. To narrow
+Foundry's index for a task, give its initial `index` process and its subsequent
+MCP owner the same Git ignore configuration. In the formatter exercise the
+operator used a separate Git config with `core.excludesFile` pointing to the
+chosen patterns, and set `GIT_CONFIG_GLOBAL` only on those Foundry processes.
+Use a dedicated store for the scoped index. Carry forward any local exclusions
+you rely on when preparing the config. Include the language, consumers, tests
+and maintenance decisions the task may require.
+
+Read the indexing report and call `status` on the connected owner. Its
+`source_count` measures admitted sources. Use the repository's tracked
+inventory for the checkout size and compiler or repository-wide discovery
+when an answer needs exhaustive caller coverage. The [million-file formatter
+exercise](validation.md#a-formatter-edit-in-a-million-file-checkout--2026-12-09)
+records both counts and the observed limit of an unfiltered index.
+
 ## Bootstrap contract (003 owner)
 
 Implemented CLI: `foundry bootstrap --root ROOT [--store DIR] [--apply]

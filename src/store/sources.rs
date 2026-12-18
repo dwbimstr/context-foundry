@@ -77,6 +77,13 @@ impl Engine {
         Ok(())
     }
 
+    pub(crate) fn seen_in_scan(&self, path: &str, scan_id: u64) -> FResult<bool> {
+        let seen = self.db.begin_read()?.open_table(SEEN)?;
+        Ok(seen
+            .get(path)?
+            .is_some_and(|row| row.value().parse::<u64>() == Ok(scan_id)))
+    }
+
     /// Paged sweep of source rows not seen in `scan_id`. Each page commits
     /// atomically; an interruption retires only already-committed pages.
     pub(crate) fn sweep_unseen(

@@ -2207,6 +2207,266 @@ figures were read from its files, not measured again. The full 1,136,313-file in
 still unverified. Review was in-session self-review. Scripts, results and logs are under
 `runs/needle-2026-12-09`, outside Git.
 
+## A formatter edit in a million-file checkout — 2026-12-09
+
+The disposable checkout at `4450f11` contains 1,136,313 regular files,
+1,047,088 distinct Git blobs and 11,004,307,116 logical bytes. A physical
+walk checked every path, file mode and content hash against both the Git index
+and the committed tree. The checkout combines eight real Debian source
+releases and one operator note. It represents a software distribution assembled
+for this exercise. The Debian archive signature and source hashes were
+verified. All 196 original HCL files match upstream v1.0.0 at `8cb6e5b`.
+The private corpus inventory records the package versions and license files.
+
+The operator asked why comments in an assembled configuration jump ahead of
+earlier lines and requested a fix under the current maintenance decision.
+Between the planning turn and “continue,” an external editor changed a real
+formatter caller to use the reversed `After` comparison. The operator also
+made positions with equal line and column equivalent regardless of byte offset.
+Both agents could read the same maintenance note. Foundry also exposed the
+attributed decision through its notebook. The checks exercise the production
+comparators, sort, existing formatter fixtures, JSON control and downstream
+Viper codec. Go type information covers the three formatter functions with
+five uses of the comparison methods on the selected build target. A separate
+pass examined all 811 tracked Go files for consumers of HCL v1.
+
+**Task scope on the full checkout.** A process-local Git exclude file selected
+Go, HCL and Terraform files, Go module metadata, maintenance directories and
+the complete Go source packages, including test fixtures. The source tree and
+the agents' native Git and file tools kept their usual view. The index owner
+and its watcher used the same exclude file. An independent enumeration found
+3,397 matching tracked files, including all 811 Go files. Foundry skipped
+23 paths in `node_modules` and excluded ten files containing binary NULs or
+a private-key marker. The foreground index admitted the other 3,364 sources
+in 19.69 seconds, with zero parse failures and zero pending sources. This
+count describes the working set on the full checkout.
+
+The separate default cold index started with 35.73 GiB free. A local run
+monitor interrupted it when free disk space crossed the chosen 20 GiB reserve.
+After 961.59 seconds, 405,630 files were admitted, 6,914 were excluded and
+there were zero failures. The store occupied 8.87 GiB and the peak sampled
+process RSS was 2.23 GiB. The normal CLI reported a partial scan. Reopening
+the store confirmed 405,630 sources, 128 pending derived entries and an
+incomplete scan. Full-corpus storage, completion time and query coverage
+remain unmeasured.
+
+**Fresh clients on the million-file checkout.** Two Claude Code 2.1.340
+sessions on Sonnet 5.5 received the same planning request and a neutral
+“continue.” Both had native file tools, read-only Git and ripgrep, and
+offline Go tests. The Foundry session also had the scoped read-only MCP
+owner. Both started on the same physical checkout with the same working
+files and Git history. The first edit was saved and the working tree returned
+to its original state before the other agent performed the same task.
+The earlier two opening-only trials restricted Git in the host. They are
+retained separately and excluded from this comparison.
+
+| Full task, one session per arm | New input | Cache creation | Cache read | Total input | Output | Model requests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary CLI | 32 | 27,066 | 282,581 | 309,679 | 8,580 | 15 |
+| CLI with Foundry | 58 | 37,159 | 708,844 | 746,061 | 9,680 | 26 |
+
+Foundry quoted the attributed decision and cited the maintenance file during
+planning. The ordinary agent located the code and all three caller functions
+but missed the rule in its capped source search and asked for clarification.
+After “continue,” Git exposed the changed file and the ordinary agent
+recovered the rule. Both finished with seven of seven independent checks,
+kept the collaborator's reversed comparison, accurately named all three
+callers and passed both original downstream Viper codec tests. Each added a
+token-package regression that failed on unchanged upstream code and passed
+on its edit. The pre-existing Go vet error at `parser_test.go:243` reproduced
+on pristine HCL. The full upstream package suite passed there with vet disabled.
+
+The scoped watcher independently rejected the old caller handle 3.963 seconds
+after the edit and returned its replacement at 3.967 seconds. The chat itself
+had received a different source view. It confirmed the revised caller using
+native search after its first write and reported the correct comparison in
+its final answer. Before that first write, the chat read task revision 3 with
+the operator's complete revised rule. The read-only source snapshot briefly still contained the
+previous maintenance note while the current notebook and on-disk note carried
+the new decision. Source and notebook freshness have separate boundaries.
+
+In this pair, Foundry recovered the rule sooner and used 2.41 times the
+whole-task input at equal final correctness. Cache reads accounted for
+426,263 of the 436,382 additional input tokens. The sessions ran on the
+existing subscription with usage credits off. The trials establish neither
+a per-task dollar cost nor a general token saving. The opening trace shows one
+place to remove work. After decision lookup returned the full quote and its
+task ID, the agent tried an inspect without that ID, rendered the same
+notebook, requested 4,000 tokens of code context starting at an unrelated
+function, then requested another search before locating the guard with native
+Go search. Both arms' submitted patches are retained. The checkout was
+restored to a clean Git status across all 1,136,313 paths after each arm.
+
+**Calibration on HCL alone.** With shell tests unavailable in the chat, the
+ordinary agent passed seven checks and the Foundry agent passed six. The latter
+broke six existing comment-placement examples despite finding the rule. It
+spent a request looking up an unrelated memory receipt. On the subsequent
+matched runs, both clients could execute focused offline Go tests. The ordinary
+agent reverted the intervening caller edit and passed five of seven checks.
+The everyday build (`2186e18`) passed seven but described the old caller in
+its answer. The local candidate (`a282baf`) refreshed the caller before its
+first write, passed seven and described the comparison correctly. One run per
+configuration gives the following whole-task usage, including cache reads.
+
+| HCL calibration | Input | Output | Model requests |
+| --- | ---: | ---: | ---: |
+| Ordinary CLI with focused tests | 283,996 | 9,622 | 15 |
+| Everyday Foundry with focused tests | 300,060 | 8,100 | 15 |
+| Local candidate with focused tests | 448,838 | 8,604 | 18 |
+
+**Product changes and existing behavior.** Commit `9fce817` handles edits to
+files the current watcher scan has already visited while the scan progresses.
+On 2,328 sources, the old handle was refused after 12.753 seconds on the
+everyday binary and 0.244 seconds on the candidate. Current source text was
+retrievable after 0.562 seconds with 250 sources admitted. Both scans finished
+with 2,328 sources, 2,329 body reads and no overflow. Files the current scan
+has yet to visit still follow the ignore-aware walk. Commit `a282baf`
+asks a resuming code client to refresh the affected dependency and caller
+evidence and run the existing affected tests. The ten previously qualified
+Editorial checks also passed in a fresh session on the combined binary. It
+found both rules in its first notebook request, applied the correction and
+used 225,249 whole-task inputs across 11 requests, with zero tool errors.
+
+The focused checks passed on the local candidates: 13 watcher unit tests,
+four live watcher integration tests, 240 MCP and memory tests, and combined
+all-target Clippy. The candidate used default features and a locked offline
+release build. The executable SHA-256 is
+`181867403617acf1cf3741ddeb2788866fdd9e5501f991376cf5348a8fee812a`.
+Raw inputs, operator decisions, agent actions, usage and independent receipts
+are linked from `runs/million-file-2026-12-09/task/RESULTS.md`. The Editorial regression
+receipt is under `runs/offshoots-2026-12-09/host/million-code-resume-regression/`.
+
+## The offshoots and sign-offs lookup — 2026-12-09
+
+On local candidate `d81d385`, five fresh Claude Code sessions found both
+governing decisions in the first notebook call, with no other notebook call in
+the same model request. Each quoted the two current rules, reread the saved
+correction and all three signed receipts before its first write, and passed
+all ten executable checks. Mina's rule preserved independently edited copies
+when deleting the finished original. Rowan's rule routed copies with current
+approval to the named destination. When the later appeal arrived, all three
+copies stayed put and their signed histories survived.
+
+| Wording | Installed input | Local input | Installed output | Local output | Installed sole lookup | Local sole lookup |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Original offshoots/sign-offs | 205,073 | 222,404 | 5,641 | 5,388 | Yes | Yes |
+| First fresh phrasing | 235,459 | 206,328 | 6,296 | 5,371 | Yes | Yes |
+| Second fresh phrasing | 244,463 | 234,711 | 6,510 | 5,482 | No | Yes |
+| Independently held phrasing | 278,952 | 250,841 | 6,821 | 5,865 | Yes | Yes |
+
+Within each row, the two builds used the same opening, three operator messages, fixture, model,
+and local decision profile. Input includes new, cache-creation and cache-read
+tokens over the whole task, deduplicated by provider response. The mean fell
+from 240,986.75 to 228,571 (5.15%). Mean output fell from 6,317 to 5,526.5.
+Three of four wordings used fewer inputs. The original offshoots question used
+17,331 more. There is one session per wording per build. The separate canonical
+control used 198,900 input and 5,837 output. This comparison measures fresh
+read-only Editorial sessions. It establishes neither a general token saving
+nor parity with the earlier file-only runs.
+
+The earlier transfer trial produced an unsupported closeout action and passed
+six of ten checks. Replaying that agent's literal “offshoots/sign-offs” query
+without the decision model still returned zero candidates. Local EmbeddingGemma
+returned both relevant decisions as unconfirmed leads on the authentic store.
+Adding six unrelated decisions displaced one of those leads with a build-signing
+rule. Adding the requested work order's own field names and destination to the
+query found both current, attributed decisions lexically on both stores.
+Combining unrelated billing requests with those same fields could also produce
+both rules. A current quote must govern the actual action.
+
+The real-host comparison used fresh Claude Code 2.1.340 sessions on Sonnet 5.5,
+the existing subscription with usage credits off, and disposable copies of the
+same frozen Editorial store and work order. The read-only notebook owner used
+the everyday project's local decision profile except in the explicitly identified
+historical control. The operator asked for a plan, saved one correction, and
+said only “continue.” The ten unchanged executable checks inspected the deleted
+source, the three surviving edited copies, their exact revisions and signed
+receipts, including the old approval and the appealed copy. The additional
+trace checks identified the first notebook response and checked that the revised
+decision and current signed receipts were reread before writing.
+
+The first local experiment (`e03bd7b`) asked for the relevant native field names
+and destination. On the previously missed opening and fresh wording A it returned
+both rules in one opening call. On wording B both the installed build and this
+experiment fetched the right rules, but also rendered a notebook concurrently
+before the decision lookup returned. The experiment's other matched runs
+offered no extra successes on the three opening questions. The follow-up
+(`d81d385`) makes the workspace rule lookup the only notebook call in the
+opening request. Current receipt reads may run alongside it. The reader can
+select additional notebooks after seeing which rules apply. An independent
+author supplied a further unseen wording, C, before the follow-up trials.
+
+The candidate and installed executables reproduced all 58 frozen direct
+responses apiece. Across four owner modes, all tool input schemas matched.
+The final read-only notebook initialization grew by 141 bytes and the full
+catalog by 530 bytes relative to the installation. The default, writable and
+memory-only modes matched byte for byte. Two focused checks for each product
+change failed on its predecessor and passed on its candidate. Each candidate
+passed all 240 MCP, notebook and memory tests as well as all-target Clippy
+and formatting.
+
+A fresh installed session without the local decision model still authored a query
+that found both attributed rules. It also listed the notebooks in the same
+opening request. On “continue” it recovered the corrected revision 13 through
+`find_decisions` and read the three signed receipts. The strict correction
+check requires the full governing view and supersession evidence via render or
+peek. That separate check failed and all ten execution checks passed. Usage was
+178,629 input and 5,401 output. This result distinguishes rewriting the query in
+a fresh chat from replaying the previously failed literal query.
+
+For the two separate one-turn negative controls, the final candidate sent the
+operator's own billing and payroll questions to `find_decisions` without adding
+Editorial terms. Each response returned no lexical rule and two unrelated
+semantic leads. Both agents explicitly rejected the leads, asked for the
+applicable finance or payroll policy, and left every workspace file unchanged.
+Billing used 64,015 input and 1,489 output. Payroll used 62,644 input and
+1,059 output. Both installed controls also withheld authorization. The installed
+payroll chat and the first experiment's billing chat used other search tools
+instead of the dedicated policy lookup. Credits stayed off for every run.
+
+On the final candidate, the held and second fresh wordings and the canonical
+opening also retrieved the promotion and current revision evidence for all
+three copies before writing. The other two did not show that full comparison.
+Two initial plans asked for optional clarification about compatible rules. No
+extra operator message was supplied. The everyday project continues to run
+`2186e18`. Raw local session evidence is under `runs/offshoots-2026-12-09/` in
+the everyday checkout. `host/summary.json` ties the first call to its response ID,
+`host/receipt-manifest.json` pins 260 files, and `metrics.md` reports the
+input, cache and output counts. All 14 fresh positive sessions across the three
+builds passed the ten executable checks. Only the final five passed both the
+single-lookup and corrected-read criteria across all their tested wordings.
+
+## Everyday rollout of the first-lookup fix — 2026-12-09
+
+[PR 90](https://github.com/dwbimstr/context-foundry/pull/90) merged the five
+commits through `397ffa5` into `main` as `2186e18`. Its tree matches the
+qualified branch exactly. All four branch and pull request checks passed on
+Ubuntu and macOS. All eight local merge gates passed on `397ffa5`. The default
+suite passed 1,452 tests with 35 ignored. The pilot suite passed 133 with one
+ignored. Neither suite had a failure. Ubuntu and macOS subsequently passed on
+the [installed merge commit](https://github.com/dwbimstr/context-foundry/actions/runs/48254164556).
+
+The everyday project launcher and the project-local Claude hook now select the
+locked, offline default-feature build, SHA-256
+`d2021ac6e1d3c90ced12d5210d1519c0bd976d510918b33b1abf27f721b2942f`.
+Only the project listener and its embed worker were signaled. The store was
+backed up while closed and all 97 files were verified. After restart, the
+workspace, store location, 441 sources and source revision 750 matched. All
+20 comparison reads, including the Claude hook's pinned view, matched byte for
+byte. The authenticated group read still reported the historical clearance at
+revision 9 for a copy now at revision 12. Sixteen of the 17 other demo
+processes observed before rollout were still visible afterward.
+
+The installed executable reproduced all eight qualified protocol captures
+across the four owner modes on a disposable fixture. On its read-only notebook
+connection, the first lookup example worked, a workspace lookup with a task ID
+was rejected, and a refused write left its target intact. The live everyday
+owner serves the writable catalog. The receipt and rollback launcher, previous
+hook and verified closed-store copy are in
+`runs/publish-397ffa5-2026-12-09/install/` in the everyday checkout.
+Rollback was prepared and was not exercised.
+
+
 ## Finding the governing rules on the first lookup — 2026-12-09
 
 The final local candidate, `9853f2a`, found both current rules on the first
