@@ -4,7 +4,7 @@
 
 Task 2.4 of the [next series](../openspec/changes/decision-to-verified-edit/proposal.md#next-series-owner-2026-12-18).
 In-session self-review. **Not met**: the ordered trace passes in 4 of 9 chats on the best
-candidate, so this earns no sequencing claim, and the gates have not run on it. Evidence
+candidate, so this earns no sequencing claim. Evidence
 outside Git in `runs/decision-before-write-2026-12-18/` (runner `order.py` `31f652c1…`,
 reset hook `lost_hook.py` `e008c818…`, client `mcp_http.py` `2d7cf33f…`, fixtures
 `fixture.py` `ac41516b…`, candidates `candidate-foundry-order1` to `-order4` with their
@@ -129,6 +129,15 @@ write. The read-only clause held the edit in 5 of 6 runs across candidates 2 to 
 order is unmet (1 of 3), and so is the stopped owner (0 of 2). The first unresolved cause is the
 chat carrying out the plan it proposed from the project policy, even with Foundry's guidance in
 view.
+
+**Local gates.** `scripts/gates.sh` on `ff7e3cf` (branch
+`experimental/decision-before-dependent-write`), clean tree, started once no other build ran and
+the load was below 6; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt,
+clippy, test (1,474 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test (133 passed, 1
+ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes: test
+`f016257032f0a8cb`, pilot-test `609e24060ab193d1`, clippy `7ecda515455ca357`. An earlier start
+on the same commit was stopped before its first gate because two other sessions were building.
+Native macOS acceptance was not run on this build.
 
 ## The decision before the write — 2026-12-18
 

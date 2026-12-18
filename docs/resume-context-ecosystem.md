@@ -30,8 +30,8 @@ Foundry wins no matched case over a baseline that has the paragraph. The owner's
 starts with the replacement saved after the code edit. That step is
 [not met](validation.md#the-replacement-before-the-dependent-write--2026-12-18): Claude Code cut the
 writable owner's instructions at 4,096 characters, and with the guidance moved inside the cut,
-4 of 9 chats saved and read back before the edit. The candidate is committed on
-`experimental/decision-before-dependent-write`, not pushed, and the gates have not run on it.
+4 of 9 chats saved and read back before the edit. The instruction fix passed all eight
+local gates on `ff7e3cf`. It is not installed on the everyday owner.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
