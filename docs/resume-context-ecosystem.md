@@ -46,6 +46,10 @@ after a real Stop, a correction saved while away and only "continue", Foundry pa
 checks in 1 of 2 matched runs and ordinary tools in 0 of 2. The other Foundry chat's decision
 lookup did not return the appeal, because superseded entries are skipped and nothing leads to
 their replacement.
+The [successor link](validation.md#the-successor-link-and-a-candidate-editorial-batch--2026-12-20)
+(`c88dbab`) now leads a match on replaced wording to the decision that stands now. In one
+candidate batch Foundry passed all ten checks in 2 of 2 and ordinary tools in 0 of 2, but neither
+Foundry lookup needed the link.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
