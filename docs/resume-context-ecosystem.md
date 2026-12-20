@@ -35,7 +35,10 @@ local gates on `ff7e3cf`. It is installed on the everyday owner, where a real Cl
 chat now receives the whole decision guidance. CP3's restore case is
 [not met](validation.md#the-restore-case--2026-12-20): with the connection still on the
 original store, 4 of 4 chats edited from its draft although both location IDs were in front
-of them, and the saved restore rule reached no chat.
+of them, and the saved restore rule reached no chat. With the product's restore guard
+served, both guard chats [stopped](validation.md#the-guarded-restore-case--2026-12-20) where
+both plain chats edited, a lead at two runs per cell, partly because they misread
+`describe`'s pinned admission entry as the copy's current decision.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
