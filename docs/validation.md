@@ -1,5 +1,68 @@
 # Validation
 
+## Everyday install of the instruction order fix — 2026-12-18
+
+On the owner's "Install the merged build on the everyday owner", the everyday project owner
+moved from `33774c2` to merge `f55d782`
+([pull request 111](https://github.com/dwbimstr/context-foundry/pull/111), tree `8ddd6ff`).
+Its code is that of `ff7e3cf`, the commit
+[all eight local gates](#the-replacement-before-the-dependent-write--2026-12-18) passed on;
+only records differ. Besides the instruction fix it brings CP1's code from
+[pull request 107](https://github.com/dwbimstr/context-foundry/pull/107). The binary was built
+offline from a clean `git archive` of the merge (dev profile, SHA-256 prefix
+`c97203337fdc8470`). In-session self-review; three fresh-context refuter agents then rechecked
+the evidence (also self-review).
+Evidence outside Git in `runs/install-f55d782-2026-12-18/` with an integrity list.
+
+- **Swap.** The recipe of the [December 17 install](#everyday-install-of-the-merged-codex-work--2026-12-17):
+  20 business reads matched byte for byte before the stop and after the start; store backup
+  of 144 entries; launcher, session hook and edit hook repointed; owner PID 25908 to 98807;
+  source revision 750 unchanged. No store or index format change.
+- **Rollback.** Ready by hand: the old binary (SHA-256 matching its build record), the saved
+  launcher and hooks naming it, and the store backup, which still matches its manifest. The
+  deploy script's automatic restore was not exercised. A refuter's mocked run found two
+  paths it does not recover: if stopping the new owner fails, the old launcher and hooks are
+  not put back; if the new owner opens the store but never listens, the old build is not
+  restarted.
+- **Server text, checked against references.** This build changes the instructions and two
+  tool texts on purpose, so the before-and-after check of those no longer applies. Instead a
+  disposable owner of each build, with the everyday owner's task-context, memory and
+  transport flags, served its text over a throwaway store. Before the stop, the live
+  initialize result equalled the old build's (as saved, normalized JSON), and so did its
+  catalog apart from `desktop_store`, which only an owner started with `--desktop-restore`
+  serves. After the start, both equalled the new build's, with the
+  same `desktop_store` entry. The instructions grew from 4,630 to 4,868 characters. The
+  "Before editing product behavior" bullet now ends inside the first 4,096 characters, and
+  Claude Code's cut falls in the last bullet ("When asked what changed, what can proceed and
+  what still needs approval"), whose steps the `task_context` description repeats; its first
+  169 characters still show. The catalog's only change is
+  CP1's text that a decision correcting an answer names the question again, or the question
+  reopens: one clause in `task_context`'s description and a new `supersedes` description in
+  its schema.
+- **A real Claude Code chat.** Claude Code 2.1.340 in print mode, with its MCP
+  configuration pointing at the everyday owner and no tools, quoted its copy of the
+  instructions. The whole sentence from "Once the operator chooses the policy, proceed; save
+  an approved replacement in Foundry with supersedes" to "omit unrelated leads and continue"
+  was there, and its cut came in that last bullet. On the old build the cut fell inside the
+  decision bullet, at "quote the rule". The chat's prompt also carried the driver script,
+  which Claude Code read from inherited standard input; the script holds only the sentence's
+  first six words. Usage credits were off before and after; the
+  chat used 20,772 cache-write input tokens and 1,125 output tokens.
+- **Edit hook in the main checkout.** Writing each of the 485 tracked files through the
+  saved previous hook (old client) and the installed hook (new client): the same four files
+  produced advice, with byte-identical replies, and they are the four that spoke on the old
+  owner at the last install. Both clients ask the live owner for the advice, so this checks
+  the installed route on the new owner, not old advice against new. Median silent reply
+  27.6 ms old client, 27.7 ms new. The hook turns any failure into silence, so a silent
+  reply here does not distinguish no advice from an error.
+- **Worktree route.** From the `dev` worktree: the same 1,419-byte reply as at the last
+  install (target `same` at line 393; callers `same`, `moved` to line 80, `same`, `same`).
+  The primary route from the worktree and `Cargo.toml` stayed silent.
+
+None of these reads saves anything, so CP1's refusal of a decision by nobody and its field
+names in request errors are not exercised here; their tests passed in the gates. Native
+macOS acceptance was not run.
+
 ## The replacement before the dependent write — 2026-12-18
 
 Task 2.4 of the [next series](../openspec/changes/decision-to-verified-edit/proposal.md#next-series-owner-2026-12-18).
