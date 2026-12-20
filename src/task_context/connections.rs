@@ -217,6 +217,61 @@ fn decision_citation(
     excerpt
 }
 
+/// Superseded decisions whose passage meets the candidate bar, keyed by the
+/// selected decision now at the head of each one's `supersedes` chain, and
+/// how many of them were reached with a link that is not fresh. The replaced
+/// entry is never a candidate itself. It is shown beside the decision that
+/// stands in its place, quoted only while its links are fresh.
+type Replaced<'t> = (BTreeMap<&'t str, (usize, Value)>, usize);
+
+fn replaced_matches<'t>(
+    tx: &redb::ReadTransaction,
+    task: &'t Task,
+    superseded: &BTreeSet<&str>,
+    words: &NoteWords,
+    discovery: &DecisionDiscovery,
+    control: &Control,
+) -> FResult<Replaced<'t>> {
+    let mut found: BTreeMap<&str, (usize, Value)> = BTreeMap::new();
+    let mut stale = 0;
+    for item in &task.entries {
+        control.check()?;
+        let e = &item.entry;
+        if e.kind != Kind::Decision || !item.view.selected || !superseded.contains(e.id.as_str()) {
+            continue;
+        }
+        let Some((offset, quote, shared)) = words.best_passage(&e.text) else {
+            continue;
+        };
+        if !discovery.admits(words, quote, shared.len()) {
+            continue;
+        }
+        let Some(head) = task.standing_decision(&e.id) else {
+            continue;
+        };
+        let links = source_links(tx, item)?;
+        let fresh = links.iter().all(|l| l["status"] == "fresh");
+        let mut cited = if fresh {
+            decision_citation(task, item, offset, quote, links)
+        } else {
+            stale += 1;
+            json!({"task_id":task.task_id,"task_revision":task.revision,"entry_id":e.id,
+                "source_links":links})
+        };
+        cited["historical"] = json!(true);
+        cited["shared_words"] = json!(shared);
+        // More shared words first, then a passage that can be quoted.
+        let rank = (shared.len(), fresh);
+        let held = found
+            .get(head.entry.id.as_str())
+            .map(|(n, v)| (*n, v.get("quote").is_some()));
+        if held.is_none_or(|held| held < rank) {
+            found.insert(head.entry.id.as_str(), (shared.len(), cited));
+        }
+    }
+    Ok((found, stale))
+}
+
 const WITHHELD_LIMIT: usize = 4;
 
 /// A rule that met the bar for a candidate while one of its links was not
@@ -324,6 +379,9 @@ struct Suggestions {
     withheld: Vec<Withheld>,
     // Proposals can only bind a current decision or a passage reviewed against one.
     proposal_decisions: Option<Vec<Lead>>,
+    // Decisions reached through wording they replaced, by task and entry,
+    // with that wording. Counted once in `matching`, whichever route follows.
+    routed: BTreeMap<(String, String), Value>,
     discovery: Option<DecisionDiscovery>,
 }
 
@@ -384,6 +442,15 @@ impl Suggestions {
             .iter()
             .filter_map(|e| e.entry.supersedes.as_deref())
             .collect();
+        let replaced = match &self.discovery {
+            Some(discovery) => {
+                let (found, stale) =
+                    replaced_matches(tx, task, &superseded, words, discovery, control)?;
+                self.stale += stale;
+                found
+            }
+            None => BTreeMap::new(),
+        };
         for item in &task.entries {
             control.check()?;
             let e = &item.entry;
@@ -413,9 +480,15 @@ impl Suggestions {
             } else {
                 None
             };
+            // The replaced passage that met the bar, when this decision now
+            // stands in its place.
+            let replaces = replaced.get(e.id.as_str());
             let (offset, quote, shared) = match words.passage_with_minimum(&e.text, minimum) {
                 Some(passage) => passage,
                 None if wording.is_some() => (0, prefix(&e.text, PASSAGE_BYTES), Vec::new()),
+                None if replaces.is_some() => words
+                    .passage_with_minimum(&e.text, 1)
+                    .unwrap_or_else(|| (0, prefix(&e.text, PASSAGE_BYTES), Vec::new())),
                 None => continue,
             };
             let links = source_links(tx, item)?;
@@ -425,9 +498,12 @@ impl Suggestions {
                 // feature that the wording alone does not identify.
                 if let Some(discovery) = &self.discovery
                     && matches!(kind, PriorKind::Decision | PriorKind::ExplicitPromise)
-                    && (wording.is_some() || discovery.admits(words, quote, shared.len()))
+                    && (wording.is_some()
+                        || replaces.is_some()
+                        || discovery.admits(words, quote, shared.len()))
                 {
-                    let rank = (wording.is_some(), shared.len());
+                    let replaced_rank = replaces.map_or(0, |(n, _)| *n);
+                    let rank = (wording.is_some(), shared.len().max(replaced_rank));
                     withhold(&mut self.withheld, rank, task, item, kind);
                 }
                 continue;
@@ -447,13 +523,26 @@ impl Suggestions {
             source["kind"] = json!(kind);
             source["shared_words"] = json!(shared);
             source["feature"] = json!(task.title);
+            let mut score = shared.len();
             if let Some(discovery) = &mut self.discovery {
                 if let Some(reference) = &e.relies_on {
                     discovery.consider(reference, &source, quote, &shared);
                 }
-                if wording.is_none() && !discovery.admits(words, quote, shared.len()) {
-                    discovery.weak_wording |= shared.len() >= 2;
-                    continue;
+                let own = wording.is_some() || discovery.admits(words, quote, shared.len());
+                match replaces {
+                    // The replaced wording led here, or matched more of the
+                    // question than this decision's own words: it ranks it.
+                    Some((replaced_score, cited)) if !own || *replaced_score > shared.len() => {
+                        source["replaces"] = cited.clone();
+                        score = score.max(*replaced_score);
+                        self.routed
+                            .insert((task.task_id.clone(), e.id.clone()), cited.clone());
+                    }
+                    _ if !own => {
+                        discovery.weak_wording |= shared.len() >= 2;
+                        continue;
+                    }
+                    _ => {}
                 }
             }
             self.matching += 1;
@@ -462,7 +551,7 @@ impl Suggestions {
             {
                 Self::retain_best(decisions, shared.len(), true, source.clone());
             }
-            self.offer(shared.len(), kind != PriorKind::AttributedAccount, source);
+            self.offer(score, kind != PriorKind::AttributedAccount, source);
         }
         Ok(())
     }

@@ -12307,3 +12307,195 @@ fn a_malformed_request_names_the_field_it_lacks_or_does_not_take() {
     assert!(!wrong.contains("not-a-number-7f3a"), "{wrong}");
     assert!(wrong.contains("invalid task request fields"), "{wrong}");
 }
+
+#[test]
+fn a_question_in_replaced_wording_reaches_the_decision_that_stands_now() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let run = |task: Option<&str>, cmd: Value| {
+        let mut req = json!({"workspace_id":e.wid,"command":cmd});
+        if let Some(id) = task {
+            req["task_id"] = json!(id);
+        }
+        engine
+            .task_context(&task_context::parse(req).unwrap(), &Control::unbounded())
+            .unwrap()
+    };
+    let ask = |q| run(None, json!({"op":"find_decisions","text":q}));
+    let route_text = "Close the original and move separately edited copies with current reviewer approval to Review Desk.";
+    let appeal_text = "Correction from Editorial: a receipt clears only its named destination. Alder has just gone to appeal. Put that copy on hold until Rowan clears the appeal.";
+    let mut route = add("route", "decision", route_text);
+    route["entry"]["author"] = json!("Rowan");
+    let mut appeal = add("appeal", "decision", appeal_text);
+    appeal["entry"]["supersedes"] = json!("route");
+    let saved = apply(&engine, create(&engine), json!([route, appeal])).unwrap();
+    // The question restates the replaced plan; the appeal shares too little of it.
+    let query = "Archive the separately edited copies alder and cairn to Review Desk";
+    let found = ask(query);
+    assert_eq!(found["matching"], 1, "{found}");
+    let candidates = found["candidates"].as_array().unwrap();
+    assert!(
+        candidates.iter().all(|c| c["entry_id"] != "route"),
+        "{found}"
+    );
+    let standing = &candidates[0];
+    assert_eq!(standing["entry_id"], "appeal", "{found}");
+    assert_eq!(standing["quote"], appeal_text);
+    let replaced = &standing["replaces"];
+    assert_eq!(replaced["entry_id"], "route", "{found}");
+    assert_eq!(replaced["author"], "Rowan");
+    assert_eq!(replaced["historical"], true);
+    assert_eq!(replaced["quote"], route_text);
+    assert_eq!(
+        replaced["shared_words"],
+        json!(["Desk", "Review", "copies", "edited", "separately"])
+    );
+    for c in [standing, replaced] {
+        let bytes = c["end"].as_u64().unwrap() - c["offset"].as_u64().unwrap();
+        assert_eq!(
+            run(
+                c["task_id"].as_str(),
+                json!({"op":"peek","entry_id":c["entry_id"],"offset":c["offset"],"bytes":bytes})
+            )["text"],
+            c["quote"]
+        );
+    }
+    // Another notebook's requirement that relies on the correction leads to
+    // it too: still one candidate, counted once, with the replaced wording.
+    let reference = run(
+        Some("investigation"),
+        json!({"op":"decision_uses","entry_id":"appeal","expected_revision":saved["revision"]}),
+    )["decision_ref"]
+        .clone();
+    let handoff = run(
+        Some("handoff"),
+        json!({"op":"create","title":"Desk handoff"}),
+    );
+    let mut waits = add(
+        "waits",
+        "requirement",
+        "Cairn waits for the archive clerks.",
+    );
+    waits["entry"]["relies_on"] = reference;
+    run(
+        Some("handoff"),
+        json!({"op":"apply","expected_revision":handoff["revision"],"edits":[waits]}),
+    );
+    let declared = ask(query);
+    assert_eq!(declared["matching"], 1, "{declared}");
+    assert_eq!(
+        declared["candidates"].as_array().unwrap().len(),
+        1,
+        "{declared}"
+    );
+    assert_eq!(declared["candidates"][0]["entry_id"], "appeal");
+    assert_eq!(declared["candidates"][0]["replaces"]["entry_id"], "route");
+    // A question that also matches the standing decision is answered by its
+    // own wording, once.
+    let both = ask(
+        "Move separately edited copies to Review Desk; put the Alder copy on hold until Rowan clears the appeal.",
+    );
+    assert_eq!(both["matching"], 1, "{both}");
+    assert_eq!(both["candidates"][0]["entry_id"], "appeal");
+    assert!(both["candidates"][0].get("replaces").is_none(), "{both}");
+    // A later correction becomes the decision the replaced wording leads to.
+    let mut cleared = add("cleared", "decision", "Rowan cleared the appeal for Alder.");
+    cleared["entry"]["supersedes"] = json!("appeal");
+    let saved = apply(
+        &engine,
+        saved["revision"].as_u64().unwrap(),
+        json!([cleared]),
+    )
+    .unwrap();
+    let chained = ask(query);
+    assert_eq!(chained["matching"], 1, "{chained}");
+    assert_eq!(chained["candidates"][0]["entry_id"], "cleared", "{chained}");
+    assert_eq!(chained["candidates"][0]["replaces"]["entry_id"], "route");
+    // With nothing standing in its place, replaced wording offers nothing.
+    apply(
+        &engine,
+        saved["revision"].as_u64().unwrap(),
+        json!([{"op":"select","entry_id":"cleared","selected":false}]),
+    )
+    .unwrap();
+    let hidden = ask(query);
+    assert_eq!(hidden["candidates"], json!([]), "{hidden}");
+    assert_eq!(hidden["matching"], 0);
+}
+
+#[test]
+fn replaced_wording_with_a_changed_link_is_named_without_its_quote() {
+    let e = env();
+    let engine = Engine::open_existing(&e.store).unwrap();
+    let ask = |q: &str| {
+        engine
+            .task_context(
+                &task_context::parse(
+                    json!({"workspace_id":e.wid,"command":{"op":"find_decisions","text":q}}),
+                )
+                .unwrap(),
+                &Control::unbounded(),
+            )
+            .unwrap()
+    };
+    let rule = "fn route_copies(copy: &Copy) -> Desk { Desk::Review }";
+    let handle = |body: &str| {
+        let start = body.find(rule).unwrap();
+        format!(
+            "desk.rs#{start}-{}@{}.{}",
+            start + rule.len(),
+            &context_foundry::digest(body.as_bytes())[..32],
+            &e.wid[..16]
+        )
+    };
+    let first = format!("fn unrelated() {{}}\n{rule}\n");
+    engine.replace_source("desk.rs", &first).unwrap();
+    let route_text = "Close the original and move separately edited copies with current reviewer approval to Review Desk.";
+    let mut route = add("route", "decision", route_text);
+    route["entry"]["source_links"] = json!([handle(&first)]);
+    let mut appeal = add(
+        "appeal",
+        "decision",
+        "Alder has just gone to appeal. Put that copy on hold until Rowan clears the appeal.",
+    );
+    appeal["entry"]["supersedes"] = json!("route");
+    let saved = apply(&engine, create(&engine), json!([route, appeal])).unwrap();
+    let query = "Archive the separately edited copies alder and cairn to Review Desk";
+    let fresh = ask(query);
+    assert_eq!(
+        fresh["candidates"][0]["replaces"]["quote"], route_text,
+        "{fresh}"
+    );
+    assert_eq!(fresh["stale_omitted"], 0);
+    // The code the replaced rule cited changes: its words are no longer quoted,
+    // but the decision that stands now is still offered.
+    let held = format!("// held\n{first}");
+    engine.replace_source("desk.rs", &held).unwrap();
+    let changed = ask(query);
+    assert_eq!(changed["matching"], 1, "{changed}");
+    assert_eq!(changed["stale_omitted"], 1, "{changed}");
+    assert_eq!(changed["candidates"][0]["entry_id"], "appeal", "{changed}");
+    let named = &changed["candidates"][0]["replaces"];
+    assert_eq!(named["entry_id"], "route");
+    assert_eq!(named["historical"], true);
+    assert!(named.get("quote").is_none(), "{changed}");
+    assert_ne!(named["source_links"][0]["status"], "fresh", "{changed}");
+    // A standing decision whose own link changed is named, never quoted.
+    let mut cleared = add("cleared", "decision", "Rowan cleared the appeal for Alder.");
+    cleared["entry"]["supersedes"] = json!("appeal");
+    cleared["entry"]["source_links"] = json!([handle(&held)]);
+    apply(
+        &engine,
+        saved["revision"].as_u64().unwrap(),
+        json!([cleared]),
+    )
+    .unwrap();
+    engine
+        .replace_source("desk.rs", &format!("// cleared\n{held}"))
+        .unwrap();
+    let withheld = ask(query);
+    assert_eq!(withheld["candidates"], json!([]), "{withheld}");
+    assert_eq!(withheld["matching"], 0);
+    assert_eq!(withheld["stale_omitted"], 2, "{withheld}");
+    assert_eq!(withheld["withheld"][0]["entry_id"], "cleared", "{withheld}");
+}
