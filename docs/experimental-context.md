@@ -712,6 +712,9 @@ the workspace ID. A decision found through another feature includes
 `via_requirement`. Quote the decision and the requirement that led to it.
 Either passage can flag its directly cited originals as `needs_review`;
 use `source_review` for the changed support before acting on the policy.
+A decision reached through wording that it replaced carries `replaces`, which
+is marked `historical` and quoted only while its links are fresh. Act on the
+decision itself: the replaced words show why it matched.
 If Foundry returns only a clarification, ask which feature or rule the
 operator means. Once the feature is identified, use its revision to capture the note.
 Read `{"op":"connections","entry_id":"<captured note ID>"}` to see the note

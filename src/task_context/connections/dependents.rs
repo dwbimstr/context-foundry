@@ -166,7 +166,10 @@ impl Task {
 
     /// The selected decision that stands where `entry_id` stood: the head of
     /// its `supersedes` chain, or a decision recreated under the same ID.
-    fn standing_decision(&self, entry_id: &str) -> Option<&StoredEntry> {
+    pub(in crate::task_context) fn standing_decision(
+        &self,
+        entry_id: &str,
+    ) -> Option<&StoredEntry> {
         let mut id = entry_id;
         for _ in 0..self.entries.len() {
             let Some(next) = self

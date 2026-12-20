@@ -3150,8 +3150,10 @@ async fn the_gateway_runs_beside_an_mcp_store_owner_without_opening_the_store() 
 /// forwarded interrupt is observable.
 fn fake_omp_waiting(launcher: &Launcher, out: &Path, run_name: &str, profile: &str) -> PathBuf {
     let path = launcher.work.path().join(format!("omp-wait-{profile}"));
+    // The interrupt handler is installed before the start record the test
+    // waits for, so a signal sent right after that record is still caught.
     let script = format!(
-        "#!/bin/sh\nout='{}'\nmkdir -p \"$out\"\nprintf '%s\\n' \"$@\" > \"$out/argv\"\n/usr/bin/env | /usr/bin/sort > \"$out/env\"\ncp '{}/token' \"$out/token\"\ntrap 'printf sigint > \"$out/signal\"; kill $pid 2>/dev/null; exit 130' INT\nsleep 30 &\npid=$!\nwait $pid\nexit 0\n",
+        "#!/bin/sh\nout='{}'\nmkdir -p \"$out\"\ntrap 'printf sigint > \"$out/signal\"; kill $pid 2>/dev/null; exit 130' INT\nprintf '%s\\n' \"$@\" > \"$out/argv\"\n/usr/bin/env | /usr/bin/sort > \"$out/env\"\ncp '{}/token' \"$out/token\"\nsleep 30 &\npid=$!\nwait $pid\nexit 0\n",
         out.display(),
         launcher.run_dir(run_name).display(),
     );

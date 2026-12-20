@@ -25,6 +25,7 @@ fn repeated_match_decision(candidates: &[Value]) -> Option<(&str, &str)> {
         || account["shared_words"].as_array() != Some(words)
         || decision["task_id"] != account["task_id"]
         || decision.get("via_requirement").is_some()
+        || decision.get("replaces").is_some()
     {
         return None;
     }

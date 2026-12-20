@@ -130,10 +130,20 @@ impl DecisionDiscovery {
                 );
                 continue;
             }
-            if !self.admits(words, quote, direct.len()) && added.insert(reference.token.clone()) {
+            let routed = results
+                .routed
+                .get(&(reference.task_id.clone(), reference.entry_id.clone()))
+                .cloned();
+            if !self.admits(words, quote, direct.len())
+                && routed.is_none()
+                && added.insert(reference.token.clone())
+            {
                 results.matching += 1;
             }
             let mut candidate = decision_citation(&task, item, offset, quote, links);
+            if let Some(replaced) = routed {
+                candidate["replaces"] = replaced;
+            }
             candidate["feature"] = json!(task.title);
             candidate["kind"] = json!(PriorKind::Decision);
             candidate["shared_words"] = json!(direct);
