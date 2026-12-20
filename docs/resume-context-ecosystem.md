@@ -32,7 +32,10 @@ starts with the replacement saved after the code edit. That step is
 writable owner's instructions at 4,096 characters, and with the guidance moved inside the cut,
 4 of 9 chats saved and read back before the edit. The instruction fix passed all eight
 local gates on `ff7e3cf`. It is installed on the everyday owner, where a real Claude Code
-chat now receives the whole decision guidance.
+chat now receives the whole decision guidance. CP3's restore case is
+[not met](validation.md#the-restore-case--2026-12-20): with the connection still on the
+original store, 4 of 4 chats edited from its draft although both location IDs were in front
+of them, and the saved restore rule reached no chat.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").

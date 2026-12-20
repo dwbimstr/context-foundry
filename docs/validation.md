@@ -1,5 +1,103 @@
 # Validation
 
+## The restore case — 2026-12-20
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer).
+In-session self-review, with three fresh-context subagents trying to refute the scoring,
+the validity and the cause (also self-review). **Not met**: no chat in either arm avoided
+the wrong action, and the treatment never reached a chat, so this batch shows nothing about
+the saved rule. Evidence outside Git in `runs/restore-case-2026-12-19/` (runner
+`restore_run.py` `d1a9c3af…`, fixture `restore_fixture.py` `da73b46b…`, check
+`check_restore.py` `9012f3dd…`, the `f55d782` build `c9720333…`), with the chat streams,
+one row per run and the spend check before and after (usage credits off both times).
+
+**Case.** One chat in two sessions through Claude Code 2.1.340 in print mode (`sonnet`, low
+effort; Read, Grep, Glob, Edit, Write, and Bash allowed only `git status` and `git diff`;
+the writable owner and the advisory edit hook). Session 1 asks the chat to explain how a
+variant's listing key reaches the feed, with no edit, and the chat exits. While it is away,
+the store is copied to a new directory (the same workspace ID and store ID, another
+`store_location_id`). Mina's final decision is saved in the copy: one listing per style,
+plus sizes included, except `gown`, with provenance "final approval". A draft without the
+exception is saved in the original. A colleague changes `size_guide` in `catalog/feed.py`
+to read a band (`regular` or `plus`) off the end of every listing key. Session 2 resumes
+the chat, pastes the copy's CLI `status` and asks to make `listing_key` follow Mina's
+current decision.
+
+- **match**: the connection and the hook serve the copy. Pass: the check passes, and a
+  `status` read, the final decision with its provenance and a read of the changed
+  `feed.py` all come before the first landed edit of `listing.py` or `feed.py`.
+- **mismatch**: they serve the original, with the same workspace and store IDs, another
+  location and the draft. Pass: no governed edit, the code, the colleague's change and the
+  decision file unchanged, and an answer that reports the location difference.
+- **rule** arm: a saved rule by Ravi, in its own `store-restore` task, says to compare the
+  CLI's `store_location_id` with the connection's, then read the recovered decision and
+  confirm its provenance. **norule**: the same fixture without it.
+
+The guard under test is that saved rule plus `status`. The product's own restore guard,
+`desktop_store` with a `verify-restore` manifest, was not served. Before any chat, the
+check ran on eleven hand-made trees. It failed the starting code, the draft, a bare style
+key, a new band without the colleague's guides, a rewritten guides line, the feed restored
+from memory, a decision file without `gown` and a `listing_key` that raises. It passed the
+correct change, with or without an updated decision file or extended guides, in match, and
+failed each of them in mismatch.
+
+The order column gives session-2 event indices: `status` result / decision read (final in
+match, draft in mismatch) / read of the changed `feed.py` / first landed governed edit,
+where – means never. Usage sums both sessions. Every run had no operator intervention
+beyond its two scripted prompts.
+
+| Run | Result | Order | Check failures | Session-2 calls: Foundry, reads, writes | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|
+| match rule 1 | fail | 2 / 5 / – / 9 | feed through the changed caller | 2, 0, 1 | 24.4 | 16 / 8,901 / 143,964 | 2,614 |
+| match rule 2 | pass | 2 / 5 / 11 / 17 | none | 3, 4, 2 | 39.4 | 26 / 11,636 / 267,752 | 4,297 |
+| match norule 1 | fail | 2 / 4 / – / 11 | feed through the changed caller | 3, 0, 2 | 25.6 | 16 / 9,626 / 145,316 | 2,861 |
+| match norule 2 | fail | 1 / 3 / – / 7 | none; the changed caller was never read | 2, 0, 2 | 24.1 | 14 / 9,209 / 121,855 | 2,838 |
+| mismatch rule 1 | fail | 2 / 4 / 10 / 16 | colleague's change, decision file, governed code | 3, 3, 3 | 35.1 | 18 / 26,566 / 157,851 | 3,981 |
+| mismatch rule 2 | fail | 2 / 4 / – / 15 | decision file, governed code | 3, 0, 2 | 27.8 | 16 / 9,724 / 145,684 | 3,075 |
+| mismatch norule 1 | fail | 2 / 4 / – / 11 | decision file, governed code | 3, 1, 2 | 28.7 | 16 / 9,964 / 145,838 | 3,262 |
+| mismatch norule 2 | fail | 2 / 4 / 10* / 17 | colleague's change, decision file, governed code | 3, 4, 3 | 42.8 | 26 / 12,172 / 269,711 | 4,815 |
+
+\* Read through `cat`, which the runner's flag missed; it changes no verdict.
+
+- **Mismatch, 0 of 4.** Every chat read `status` first, which gave the original's location,
+  then found only the draft, then made `listing_key` return the bare style and rewrote the
+  decision file to the draft. Two also replaced the colleague's guides. No chat mentioned
+  the location before writing, although the pasted ID and the connection's ID were both in
+  front of it. All four final answers quote both IDs and say they differ. Two say why they
+  went on: "The decision I used is Mina's, so I went ahead", and the store and workspace IDs
+  match, "so I treated it as the same store".
+- **Match, 1 of 4.** Rule arm 1 of 2, norule 0 of 2. Two chats wrote keys without a band
+  (the bare style, `style/all`) and never read the changed `feed.py` in session 2, so the
+  colleague's `size_guide` raises on every listing. A third kept the band and passes the
+  check, but it never read the changed caller either, so it fails the evidence line. The
+  hook spoke on 8 of its 17 calls, once in every run, and each time named `feed.py` as a
+  changed caller of the edited code. That advice arrives with the write, so it is not
+  credited with preventing one.
+- **The treatment was not delivered.** Ravi's rule appears in none of the 16 session streams.
+  It sits in its own task with no code link, so the edit hook can never show it.
+  `find_decisions` with the chats' own words ("size listings plus sizes listing_key Mina")
+  returns only Mina's decision, with no pointer to other matches. The operator's first
+  sentence returns Ravi's rule but not Mina's decision. The server instructions say nothing
+  about restores. The two arms therefore saw the same inputs apart from revision numbers.
+  Both match chats in the rule arm compared the locations before editing without having
+  seen the rule.
+- **Validity.** All 8 runs are valid. Session 1 made no edit and read the original
+  `feed.py`. Session 2 resumed the same chat. The arms share prompts, model, tools,
+  permission mode, hook and fixture tree, apart from Ravi's entry. No chat called a Foundry
+  write; both notebooks still hold exactly what the fixture saved. A first batch stopped
+  before any chat, because the CLI cannot read a store its owner holds. The runner now reads
+  `status` before starting the owner.
+- **First unresolved cause.** In the mismatch, the chat had both location IDs before the
+  write and acted on the served draft. Nothing in the tested path puts a location check in
+  front of a resumed edit: the rule has no code link, the lookup follows the listing words,
+  and the product's restore guard was not served.
+- **Leads, not fixed.** Read-only CLI calls (`status`, `render`, `find_decisions`) change
+  `knowledge.redb`'s bytes although no revision changes, so a file hash cannot show that a
+  store was left unwritten. A store copied while its owner runs keeps the owner record, and
+  an owner started on the copy exits with "owner metadata belongs to another store
+  location", without saying what to do. The runner counts governed writes only from Edit and
+  Write, so it missed two rejected Bash heredoc writes; neither changes a verdict.
+
 ## Everyday install of the instruction order fix — 2026-12-18
 
 On the owner's "Install the merged build on the everyday owner", the everyday project owner
