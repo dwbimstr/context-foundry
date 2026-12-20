@@ -266,7 +266,12 @@ the existing shared HTTP owner's launch arguments alongside
 admission. Routine switches use the existing connection and require no restart.
 
 `desktop_store` with `{"op":"describe"}` identifies this session, the selection
-for new chats, the two location IDs and the saved decision to check. On an
+for new chats, the two location IDs and the decision admitted as proof
+(`admitted_decision`). That entry is fixed when the copy is admitted; it is not the
+copy's current notebook. `restored_unchanged_since_admission` turns false after any
+edit to that notebook in the copy, even when the decision itself stands, and selecting
+recovery then needs a new manifest. It is null when the copy was not read, with
+`restored_check_error` saying why (`busy` can be retried). On an
 explicit request, send `select` with `expected_location_id` set to the returned `selected_location_id`
 and `target_location_id` set to the requested destination.
 A concurrent change to the selection requires a new description. Selecting

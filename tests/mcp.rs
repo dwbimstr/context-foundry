@@ -7764,11 +7764,19 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
     let home = &info["original_location_id"];
     assert_ne!(home, &target);
     assert_eq!(info["selected_location_id"], *home);
+    // The proof is named as admitted, and the copy is read for whether it still holds it.
+    let admitted = json!({"task_id":"release","revision":saved["revision"],"entry_id":"handoff",
+        "author":"Owner","sha256":context_foundry::digest(decision.as_bytes())});
+    assert_eq!(info["admitted_decision"], admitted);
+    assert!(info.get("restored_decision").is_none());
+    assert_eq!(info["restored_unchanged_since_admission"], true);
+    assert!(info["restored_check_error"].is_null());
     let select = |from: &Value, to: &Value| json!({"op":"select","expected_location_id":from,"target_location_id":to});
     let target = json!(target);
     let moved = read(&first, "desktop_store", select(home, &target)).await;
     assert_eq!(moved["session_location_id"], *home);
     assert_eq!(moved["selected_location_id"], target);
+    assert_eq!(moved["restored_unchanged_since_admission"], true);
     assert_eq!(
         read(&first, "status", json!({})).await["store_location_id"],
         *home
@@ -7797,7 +7805,13 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
     // home remains available. The next attempt to select recovery must refuse.
     read(&second,"task_context",task(json!({"op":"apply","expected_revision":saved["revision"],
         "edits":[{"op":"add","entry":{"id":"note","kind":"observation","text":"later edit","author":"editor","provenance":"fixture","source_links":[]}}]}))).await;
-    read(&second, "desktop_store", select(&target, home)).await;
+    // Once the copy moved past its admission, describe says so while still
+    // naming the admitted revision, and the way home stays open.
+    let home_again = read(&second, "desktop_store", select(&target, home)).await;
+    assert_eq!(home_again["selected_location_id"], *home);
+    assert_eq!(home_again["admitted_decision"], admitted);
+    assert_eq!(home_again["restored_unchanged_since_admission"], false);
+    assert!(home_again["restored_check_error"].is_null());
     let third = server.sdk_client().await;
     assert_eq!(
         read(&third, "status", json!({})).await["store_location_id"],
@@ -7813,10 +7827,9 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
             .is_error,
         Some(true)
     );
-    assert_eq!(
-        read(&third, "desktop_store", json!({"op":"describe"})).await["selected_location_id"],
-        *home
-    );
+    let refused = read(&third, "desktop_store", json!({"op":"describe"})).await;
+    assert_eq!(refused["selected_location_id"], *home);
+    assert_eq!(refused["restored_unchanged_since_admission"], false);
     assert_eq!(
         call_with(
             &third,
@@ -7844,6 +7857,7 @@ async fn desktop_switch_pins_sessions_and_checks_the_restored_decision_before_se
     let client = other.sdk_client().await;
     let info = read(&client, "desktop_store", json!({"op":"describe"})).await;
     assert!(info["restore_open_error"].is_string());
+    assert!(info["restored_unchanged_since_admission"].is_null());
     assert_eq!(
         read(&client, "status", json!({})).await["store_location_id"],
         info["original_location_id"]

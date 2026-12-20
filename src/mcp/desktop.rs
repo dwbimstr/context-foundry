@@ -217,10 +217,53 @@ impl Stores {
             &self.original_id
         }
     }
-    fn describe(&self, restored_session: bool, selected: bool) -> serde_json::Value {
+    /// `admitted_decision` is the manifest's proof, fixed when the copy was
+    /// admitted, never the copy's current notebook. Whether that notebook is
+    /// still at the admitted revision with that decision is read from the copy
+    /// now; any edit there makes it false, as it makes a later select refuse.
+    fn describe(
+        &self,
+        restored_session: bool,
+        selected: bool,
+        copy: Option<Result<(), OpError>>,
+    ) -> serde_json::Value {
+        let (unchanged, check_error) = match copy {
+            None => (serde_json::Value::Null, None),
+            Some(Ok(())) => (json!(true), None),
+            Some(Err(OpError::Core(FoundryError::Conflict(_) | FoundryError::NotFound))) => {
+                (json!(false), None)
+            }
+            Some(Err(OpError::Busy)) => (serde_json::Value::Null, Some("busy")),
+            Some(Err(OpError::Core(e))) => (serde_json::Value::Null, Some(e.code())),
+        };
         json!({"session_location_id":self.location(restored_session),"selected_location_id":self.location(selected),
             "original_location_id":self.original_id,"restored_location_id":self.proof.store_location_id,"workspace_id":self.proof.workspace_id,
-            "restore_open_error":self.restored.as_ref().err().map(|e|e.code()),"restored_decision":{"task_id":self.proof.task_id,"revision":self.proof.task_revision,"entry_id":self.proof.entry_id,"author":self.proof.author,"sha256":self.proof.sha256}})
+            "restore_open_error":self.restored.as_ref().err().map(|e|e.code()),"admitted_decision":{"task_id":self.proof.task_id,"revision":self.proof.task_revision,"entry_id":self.proof.entry_id,"author":self.proof.author,"sha256":self.proof.sha256},
+            "restored_unchanged_since_admission":unchanged,"restored_check_error":check_error})
+    }
+    /// Re-read the admitted decision in the copy; `None` when it never opened.
+    /// The copy's slot is tried without waiting, so a busy copy reports `busy`.
+    async fn recheck(
+        self: &Arc<Self>,
+        ctx: &RequestContext<RoleServer>,
+        guard: Option<Arc<AdmissionGuard>>,
+    ) -> Option<Result<(), OpError>> {
+        let owner = self.restored.as_ref().ok()?;
+        let stores = self.clone();
+        Some(
+            run_engine_op(
+                owner,
+                Instant::now() + READ_DEADLINE,
+                Some(ctx.ct.clone()),
+                guard,
+                move |engines, _control| {
+                    stores
+                        .proof
+                        .verify(engines[0].as_ref().expect("primary engine"))
+                },
+            )
+            .await,
+        )
     }
     pub(super) async fn handle(
         self: Arc<Self>,
@@ -234,9 +277,12 @@ impl Stores {
             target_location_id,
         } = request
         else {
-            return text_result(response::compact_json(
-                &self.describe(session, self.restored_selected()),
-            ));
+            let copy = self.recheck(ctx, guard).await;
+            return text_result(response::compact_json(&self.describe(
+                session,
+                self.restored_selected(),
+                copy,
+            )));
         };
         let restored = target_location_id == self.proof.store_location_id;
         if !restored && target_location_id != self.original_id {
@@ -254,7 +300,7 @@ impl Stores {
             store
                 .selected
                 .compare_exchange(expected, restored, Ordering::SeqCst, Ordering::SeqCst)
-                .map(|_| store.describe(session, restored))
+                .map(|_| ())
                 .map_err(|_| {
                     FoundryError::Conflict("desktop selection changed; describe and retry".into())
                 })
@@ -289,10 +335,24 @@ impl Stores {
             )
             .await
         } else {
-            select(&self).map_err(OpError::from)
+            match select(&self) {
+                // Going home is never blocked by the copy; its state is still reported.
+                Ok(()) => {
+                    let copy = self.recheck(ctx, guard).await;
+                    return text_result(response::compact_json(
+                        &self.describe(session, false, copy),
+                    ));
+                }
+                Err(e) => Err(OpError::from(e)),
+            }
         };
         match result {
-            Ok(v) => text_result(response::compact_json(&v)),
+            // The proof was just re-verified in the copy under the same slot.
+            Ok(()) => text_result(response::compact_json(&self.describe(
+                session,
+                true,
+                Some(Ok(())),
+            ))),
             Err(e) => foundry_error_result(&e),
         }
     }

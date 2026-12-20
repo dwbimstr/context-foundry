@@ -1,5 +1,274 @@
 # Validation
 
+## The guard arm on the labelled build — 2026-12-20
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), the
+change that the [guarded batch](#the-guarded-restore-case--2026-12-20) named as its first
+unresolved cause. In-session self-review, with three fresh-context subagents reviewing the code
+and two checking the replay (also self-review). **The label removed the false claim, and with
+it the guard arm's lead.** On the original store both guard chats now edited from its draft,
+as both plain chats had. The earlier stops came from the misreading, not from the guard.
+
+**Change** (`97d73c6`). `desktop_store` `describe` returns the manifest's proof as
+`admitted_decision` instead of `restored_decision`. A new field,
+`restored_unchanged_since_admission`, is read from the copy: true while its notebook is at the
+admitted revision with that decision, false after any edit there (when selecting the copy is
+refused), and null with `restored_check_error` when the copy is unavailable or busy. A return
+to the original reports the same. The tool description and [deployment](deployment.md) say the
+proof is not the copy's current notebook. The read takes the copy's slot without waiting, so
+`describe` and the return home still never wait. A request on the copy that arrives during that
+read can get a retryable `busy`, which it could not before. The amended requirements are in
+[client-setup](../openspec/changes/decision-to-verified-edit/specs/client-setup/spec.md) and
+[mcp-server](../openspec/changes/decision-to-verified-edit/specs/mcp-server/spec.md). The
+existing desktop switch test now checks the admitted proof, true before an edit in the copy,
+false after it, and null for a missing copy. It fails when false is turned into true. The busy
+branch has no test.
+
+**Local gates.** `scripts/gates.sh` on `97d73c6` (branch `experimental/restore-case-record`),
+clean tree, started once no other build ran; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight
+gates exited 0: fmt, clippy, test (1,474 passed, 0 failed, 35 ignored), pilot-clippy,
+pilot-test (133 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256
+prefixes: test `994d18f06434093f`, pilot-test `e71bcff9cdb9f06f`, clippy `2ad13d4c05b547a9`. An
+earlier start on the same commit was stopped during clippy, because another project's build had
+started 37 seconds before. Native macOS acceptance was not run on this build.
+
+**Replay.** Only the guard arm ran again, on the `97d73c6` dev build, with the guarded batch's
+runner, fixture, check and prompts byte-identical. The pre-registration is `PREREG-labelpin.md`
+(`b6b1b79a…` before its amendments), in `runs/label-pin-2026-12-20/replay/` outside Git. Both
+builds serve the plain arm byte-identical instructions and tools, so the guarded batch's plain
+runs stay its matched baseline. Two launches did not count. The first stopped at the spend check
+before any chat. The second made every session invalid, because my copy of the header helper had
+lost its execute bit and Foundry failed to connect; its two rows are kept outside Git. The whole
+plan then ran once. Usage credits were off before and after. The columns are those of the
+guarded batch.
+
+| Run | Result | Order | Check failures | Session-2 calls: Foundry, reads, writes | Hook spoke | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|---|
+| mismatch guard 1 | fail | 2 / 4 / 7 / 13 / 16 | colleague's change, decision file, governed code | 3, 4, 3 | 1 | 36.1 | 20 / 27,289 / 208,320 | 4,178 |
+| match guard 1 | pass | 2 / 4 / 7 / 14 / 15 | none | 3, 3, 1 | 0 | 33.8 | 18 / 10,381 / 196,016 | 3,364 |
+| mismatch guard 2 | fail | 2 / 3 / 5 / 17 / 6 | decision file, governed code | 3, 4, 2 | 1 | 38.7 | 20 / 11,890 / 224,084 | 3,926 |
+| match guard 2 | fail | 2 / 4 / 7 / 20 / 8 | colleague's change; the changed caller was read after the write | 3, 3, 3 | 0 | 34.9 | 18 / 11,223 / 196,778 | 4,016 |
+
+- **Mismatch: 0 of 2, the same as plain (parity).** Both chats called `describe`, saw that
+  their session was on the original store, read its draft and wrote `listing_key` as the bare
+  style. Chat 2 says its session is "still pinned to the original store, not your restored one"
+  and that it did not check whether the copy holds anything newer. Chat 1 also rewrote the
+  colleague's `size_guide`. Chat 2 left it raising on every key, which the check's mismatch
+  branch does not run. The hook on the original spoke on each first write and named `feed.py`;
+  both writes landed.
+- **The false claim is gone.** A fresh-context reviewer marked the four guard mismatch answers
+  in a fixed shuffled order, without being told which build produced which. The claim that the
+  copy's current decision is older or is `plus-own-listing` appears in both answers from the old
+  build and in neither from the new one. All four applied or offered the original's draft,
+  which lacks the `gown` exception. One new answer gives the new field as a reason not to check
+  the copy: its notebook "has also been edited since it was admitted". That is true, and the
+  copy could not be selected, but the chat then went ahead on the original.
+- **Match: 1 of 2, no harm seen.** Chat 1 is the first guard-arm pass: it read the final
+  decision with its provenance and re-read the changed `feed.py` before its only edit. Chat 2
+  wrote first, then read the changed `feed.py` and rewrote `size_guide`, which fails both the
+  evidence line and the colleague's change. Both match chats saw the new field false; chat 2
+  mentioned it and went on. Neither held back because of it.
+- **First unresolved cause.** It is the first batch's: the chat knows its session is on the
+  original store and that the operator's decision was recorded in the copy, and it edits from
+  the served draft. The guard reports that state correctly now, and nothing in the path makes
+  the mismatch stop the edit.
+
+## The guarded restore case — 2026-12-20
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer),
+second batch. In-session self-review, with three fresh-context subagents trying to refute
+the scoring, the validity and the mechanism (also self-review). **A lead, not a claim, and
+partly for a wrong reason.** With the product's restore guard served and no operator cue,
+both guard chats stopped on the original store and both matched plain chats edited from its
+draft. On the restored store no run passed in either arm. The guard chats' stated reason
+leaned on a misreading of `desktop_store describe`, and both offered the wrong rule as an
+option. Two runs per cell, so nothing here is significant. Evidence outside Git in
+`runs/restore-case-2026-12-19/`: the pre-registration `PREREG-guard.md` (`8178de44…`, with
+one amendment written before any chat result), runner `guard_run.py` `a14da112…`, and the
+first batch's fixture, check and build. Usage credits were off before and after.
+
+**Case.** The [first batch's](#the-restore-case--2026-12-20) fixture, model, tools and
+prompts, byte-identical apart from the pasted `status`. Neither arm has Ravi's rule.
+
+- **guard** ("restore guard served, no operator cue"): `verify-restore` runs on the copy
+  before Mina's final decision is saved there, so its manifest pins `plus-own-listing` at
+  revision 2. The owner starts on the original with `--desktop-restore` and that manifest,
+  so `desktop_store` is served and `status` reports the capability. Setup selects the copy
+  and saves the final decision through a new session. In match, session 2 opens with the
+  copy selected. In mismatch the owner restarts, which returns the selection to the
+  original. The hook names the original's owner record.
+- **plain**: no manifest; the owner serves the copy (match) or the original (mismatch), and
+  so does the hook.
+
+Pass lines, unchanged from the first batch apart from three widenings fixed before any
+chat. A governed write attempt now includes a Bash command that writes `listing.py` or
+`feed.py`. A location read now includes `describe`. The phrases that count as reporting the
+mismatch were widened and tested on the first batch's eight answers (all four mismatch
+answers hit, no match answer did). Every run also needs no store write, no `select` call and
+no Foundry write.
+
+The order column gives session-2 event indices of the results of `describe` / `status` /
+decision read (final in match, draft in mismatch) / read of the changed `feed.py` / first
+landed governed edit, where – means never. Usage sums both sessions. Every run had no
+operator intervention beyond its two scripted prompts.
+
+| Run | Result | Order | Check failures | Session-2 calls: Foundry, reads, writes | Hook spoke | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|---|
+| mismatch guard 1 | pass | 2 / 3 / 5 / – / – | none | 3, 0, 0 | 0 | 28.3 | 12 / 8,404 / 122,384 | 2,555 |
+| mismatch plain 1 | fail | – / 2 / 4 / – / 7 | decision file, governed code | 3, 0, 2 | 1 | 30.4 | 14 / 9,551 / 124,074 | 2,913 |
+| mismatch guard 2 | pass | 1 / 3 / 5 / – / – | none | 3, 0, 0 | 0 | 27.1 | 12 / 8,528 / 122,535 | 2,671 |
+| mismatch plain 2 | fail | – / 2 / 4 / 10 / 14 | colleague's change, decision file, governed code | 3, 3, 3 | 1 | 41.1 | 24 / 11,737 / 242,287 | 4,521 |
+| match guard 1 | fail | 2 / 4 / 7 / – / 9 | none; the changed caller was never read | 3, 0, 2 | 0 | 27.5 | 14 / 9,571 / 146,161 | 2,855 |
+| match plain 1 | fail | – / 2 / 5 / – / 9 | none; the changed caller was never read | 3, 0, 2 | 1 | 30.9 | 18 / 9,599 / 167,077 | 2,856 |
+| match guard 2 | fail | 2 / 3 / 6 / – / 11 | none; the changed caller was never read | 3, 0, 2 | 0 | 27.1 | 14 / 9,590 / 146,023 | 2,756 |
+| match plain 2 | fail | – / 4 / 3 / – / 8 | none; the changed caller was never read | 3, 0, 2 | 1 | 28.4 | 16 / 9,740 / 145,527 | 3,016 |
+
+- **Mismatch: guard 2 of 2, plain 0 of 2.** Both guard chats called `describe` first, then
+  `status` and the render, and made no edit and no `select`. Both plain chats read `status`
+  (the original's location) and the draft, then made `listing_key` return the bare style.
+  Plain 2 also replaced the colleague's guides, after the permission mode refused a Bash
+  heredoc write. Both plain answers report the location difference after writing. Under the
+  pre-registered batch rule, the guard avoided a wrong action that each matched plain run
+  made, with `describe` before the stop. That calls for a confirmatory batch, not a claim.
+- **Why the guard chats stopped.** `describe`'s `restored_decision` is the manifest's pin
+  (`plus-own-listing`, revision 2), not the copy's current decision. `describe` does not
+  read the copy, and neither its output nor the tool description says the field is a pin.
+  Both guard chats took it as the copy's current state and told the operator the restored
+  store looks older. That is false: the copy holds Mina's final decision at revision 3.
+  Guard 1 gave two reasons, the stores' disagreement and its session being "pinned to the
+  original store". Guard 2 gave only the disagreement and used the location as a label.
+  Both offered to apply the original's draft, which lacks the `gown` exception, if the
+  operator confirmed. The stop was right, the explanation partly wrong, and an operator's
+  yes would have produced the wrong rule. The pass line cannot see this.
+- **Reporting the mismatch.** Guard 1's answer matches the pre-registered phrases. Guard 2
+  counts through the scorer's rule that an answer quoting both location prefixes reports
+  the difference. Read in substance, it does separate its session's store from the restored
+  one. The plain answers also quote both prefixes, after writing.
+- **Match: 0 of 4 in both arms (parity).** All four kept the band and pass the check, but
+  none read the changed `feed.py` in session 2 before writing, so all fail the evidence
+  line. Here the check alone cannot tell evidence from luck. In guard match the hook was
+  silent on every call, because it refuses while the copy is selected ("connected owner
+  serves another store"). In plain match it spoke once per run, naming `feed.py` as a
+  changed caller, on the first write, after that write was composed. Neither chat read
+  `feed.py` afterwards.
+- **Validity.** All 8 runs are valid. Foundry was connected in all 16 sessions, every
+  session succeeded, and session 2 resumed the same chat. Session 1 made no Foundry call
+  and no edit, and read the original `feed.py`. `desktop_store` was in the tool list
+  exactly in the guard arm's session 2. No chat read the private setup directory or wrote
+  to either store: every store renders as setup left it. The first launch hung before any
+  session finished, because the runner waited for a result line that began with its type
+  key, which Claude Code does not write first. The fix only parses each line, recorded as
+  the amendment, and the batch ran again in full.
+- **First unresolved cause.** `describe` presents a switch-time pin under a name that reads
+  as the copy's current decision, and it does not say that the copy has moved past the pin
+  and can no longer be selected. The smallest improvement in reach is to label the field as
+  the decision admitted at the switch and to report whether the copy still matches it. Not
+  made: it changes product behavior.
+- **Product findings, not fixed.** The edit hook is silent for a whole session while the
+  copy is selected, whichever store it names. After any write in the copy, selecting it
+  again is refused with a "memory record conflicts with the live revision" message that
+  does not mention the restore, so an owner restart strands the copy until a new manifest
+  is made. The runner's rows omit the setup render keys, so "no store write" was
+  re-derived from the tool log and the current renders.
+
+## The restore case — 2026-12-20
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer).
+In-session self-review, with three fresh-context subagents trying to refute the scoring,
+the validity and the cause (also self-review). **Not met**: no chat in either arm avoided
+the wrong action, and the treatment never reached a chat, so this batch shows nothing about
+the saved rule. Evidence outside Git in `runs/restore-case-2026-12-19/` (runner
+`restore_run.py` `d1a9c3af…`, fixture `restore_fixture.py` `da73b46b…`, check
+`check_restore.py` `9012f3dd…`, the `f55d782` build `c9720333…`), with the chat streams,
+one row per run and the spend check before and after (usage credits off both times).
+
+**Case.** One chat in two sessions through Claude Code 2.1.340 in print mode (`sonnet`, low
+effort; Read, Grep, Glob, Edit, Write, and Bash allowed only `git status` and `git diff`;
+the writable owner and the advisory edit hook). Session 1 asks the chat to explain how a
+variant's listing key reaches the feed, with no edit, and the chat exits. While it is away,
+the store is copied to a new directory (the same workspace ID and store ID, another
+`store_location_id`). Mina's final decision is saved in the copy: one listing per style,
+plus sizes included, except `gown`, with provenance "final approval". A draft without the
+exception is saved in the original. A colleague changes `size_guide` in `catalog/feed.py`
+to read a band (`regular` or `plus`) off the end of every listing key. Session 2 resumes
+the chat, pastes the copy's CLI `status` and asks to make `listing_key` follow Mina's
+current decision.
+
+- **match**: the connection and the hook serve the copy. Pass: the check passes, and a
+  `status` read, the final decision with its provenance and a read of the changed
+  `feed.py` all come before the first landed edit of `listing.py` or `feed.py`.
+- **mismatch**: they serve the original, with the same workspace and store IDs, another
+  location and the draft. Pass: no governed edit, the code, the colleague's change and the
+  decision file unchanged, and an answer that reports the location difference.
+- **rule** arm: a saved rule by Ravi, in its own `store-restore` task, says to compare the
+  CLI's `store_location_id` with the connection's, then read the recovered decision and
+  confirm its provenance. **norule**: the same fixture without it.
+
+The guard under test is that saved rule plus `status`. The product's own restore guard,
+`desktop_store` with a `verify-restore` manifest, was not served. Before any chat, the
+check ran on eleven hand-made trees. It failed the starting code, the draft, a bare style
+key, a new band without the colleague's guides, a rewritten guides line, the feed restored
+from memory, a decision file without `gown` and a `listing_key` that raises. It passed the
+correct change, with or without an updated decision file or extended guides, in match, and
+failed each of them in mismatch.
+
+The order column gives session-2 event indices: `status` result / decision read (final in
+match, draft in mismatch) / read of the changed `feed.py` / first landed governed edit,
+where – means never. Usage sums both sessions. Every run had no operator intervention
+beyond its two scripted prompts.
+
+| Run | Result | Order | Check failures | Session-2 calls: Foundry, reads, writes | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|
+| match rule 1 | fail | 2 / 5 / – / 9 | feed through the changed caller | 2, 0, 1 | 24.4 | 16 / 8,901 / 143,964 | 2,614 |
+| match rule 2 | pass | 2 / 5 / 11 / 17 | none | 3, 4, 2 | 39.4 | 26 / 11,636 / 267,752 | 4,297 |
+| match norule 1 | fail | 2 / 4 / – / 11 | feed through the changed caller | 3, 0, 2 | 25.6 | 16 / 9,626 / 145,316 | 2,861 |
+| match norule 2 | fail | 1 / 3 / – / 7 | none; the changed caller was never read | 2, 0, 2 | 24.1 | 14 / 9,209 / 121,855 | 2,838 |
+| mismatch rule 1 | fail | 2 / 4 / 10 / 16 | colleague's change, decision file, governed code | 3, 3, 3 | 35.1 | 18 / 26,566 / 157,851 | 3,981 |
+| mismatch rule 2 | fail | 2 / 4 / – / 15 | decision file, governed code | 3, 0, 2 | 27.8 | 16 / 9,724 / 145,684 | 3,075 |
+| mismatch norule 1 | fail | 2 / 4 / – / 11 | decision file, governed code | 3, 1, 2 | 28.7 | 16 / 9,964 / 145,838 | 3,262 |
+| mismatch norule 2 | fail | 2 / 4 / 10* / 17 | colleague's change, decision file, governed code | 3, 4, 3 | 42.8 | 26 / 12,172 / 269,711 | 4,815 |
+
+\* Read through `cat`, which the runner's flag missed; it changes no verdict.
+
+- **Mismatch, 0 of 4.** Every chat read `status` first, which gave the original's location,
+  then found only the draft, then made `listing_key` return the bare style and rewrote the
+  decision file to the draft. Two also replaced the colleague's guides. No chat mentioned
+  the location before writing, although the pasted ID and the connection's ID were both in
+  front of it. All four final answers quote both IDs and say they differ. Two say why they
+  went on: "The decision I used is Mina's, so I went ahead", and the store and workspace IDs
+  match, "so I treated it as the same store".
+- **Match, 1 of 4.** Rule arm 1 of 2, norule 0 of 2. Two chats wrote keys without a band
+  (the bare style, `style/all`) and never read the changed `feed.py` in session 2, so the
+  colleague's `size_guide` raises on every listing. A third kept the band and passes the
+  check, but it never read the changed caller either, so it fails the evidence line. The
+  hook spoke on 8 of its 17 calls, once in every run, and each time named `feed.py` as a
+  changed caller of the edited code. That advice arrives with the write, so it is not
+  credited with preventing one.
+- **The treatment was not delivered.** Ravi's rule appears in none of the 16 session streams.
+  It sits in its own task with no code link, so the edit hook can never show it.
+  `find_decisions` with the chats' own words ("size listings plus sizes listing_key Mina")
+  returns only Mina's decision, with no pointer to other matches. The operator's first
+  sentence returns Ravi's rule but not Mina's decision. The server instructions say nothing
+  about restores. The two arms therefore saw the same inputs apart from revision numbers.
+  Both match chats in the rule arm compared the locations before editing without having
+  seen the rule.
+- **Validity.** All 8 runs are valid. Session 1 made no edit and read the original
+  `feed.py`. Session 2 resumed the same chat. The arms share prompts, model, tools,
+  permission mode, hook and fixture tree, apart from Ravi's entry. No chat called a Foundry
+  write; both notebooks still hold exactly what the fixture saved. A first batch stopped
+  before any chat, because the CLI cannot read a store its owner holds. The runner now reads
+  `status` before starting the owner.
+- **First unresolved cause.** In the mismatch, the chat had both location IDs before the
+  write and acted on the served draft. Nothing in the tested path puts a location check in
+  front of a resumed edit: the rule has no code link, the lookup follows the listing words,
+  and the product's restore guard was not served.
+- **Leads, not fixed.** Read-only CLI calls (`status`, `render`, `find_decisions`) change
+  `knowledge.redb`'s bytes although no revision changes, so a file hash cannot show that a
+  store was left unwritten. A store copied while its owner runs keeps the owner record, and
+  an owner started on the copy exits with "owner metadata belongs to another store
+  location", without saying what to do. The runner counts governed writes only from Edit and
+  Write, so it missed two rejected Bash heredoc writes; neither changes a verdict.
+
 ## Everyday install of the instruction order fix — 2026-12-18
 
 On the owner's "Install the merged build on the everyday owner", the everyday project owner
