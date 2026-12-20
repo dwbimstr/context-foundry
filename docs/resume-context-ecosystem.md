@@ -5,10 +5,10 @@
 
 ## Current status
 
-**Finish line, December 18.** The everyday owner runs `33774c2`
-([pull request 102](https://github.com/dwbimstr/context-foundry/pull/102)). `main` also has
-CP1's code from [pull request 107](https://github.com/dwbimstr/context-foundry/pull/107),
-which is not installed. The owner adopted the finish-line assessment ("follow this
+**Finish line, December 18.** The everyday owner runs merge `f55d782`
+([pull request 111](https://github.com/dwbimstr/context-foundry/pull/111),
+[install](validation.md#everyday-install-of-the-instruction-order-fix--2026-12-18)), which
+includes CP1's code from [pull request 107](https://github.com/dwbimstr/context-foundry/pull/107). The owner adopted the finish-line assessment ("follow this
 through"): finish the laptop decision-to-verified-edit milestone in
 [checkpoints CP0 to CP3](../openspec/changes/decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18),
 with the edit hook kept advisory. CP0 is on `main`
@@ -31,7 +31,8 @@ starts with the replacement saved after the code edit. That step is
 [not met](validation.md#the-replacement-before-the-dependent-write--2026-12-18): Claude Code cut the
 writable owner's instructions at 4,096 characters, and with the guidance moved inside the cut,
 4 of 9 chats saved and read back before the edit. The instruction fix passed all eight
-local gates on `ff7e3cf`. It is not installed on the everyday owner.
+local gates on `ff7e3cf`. It is installed on the everyday owner, where a real Claude Code
+chat now receives the whole decision guidance.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
