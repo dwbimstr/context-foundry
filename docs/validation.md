@@ -1,5 +1,91 @@
 # Validation
 
+## The Editorial closeout through a genuine interruption — 2026-12-20
+
+Task 3.2 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer).
+In-session self-review; fresh-context subagents checked validity, marked the answers without
+knowing their arm, analysed a confound and tried to refute the cause (also self-review).
+**Not met.** In the matched batch Foundry passed all ten checks in 1 of 2 runs and ordinary
+tools in 0 of 2. The other Foundry chat missed the correction because the decision lookup did
+not return it.
+
+**Case.** The [Editorial closeout](#closing-editorial-work-after-a-correction--2026-12-08) and
+its ten checks, unchanged, run by byte-identical copies of its harness against the installed
+`f55d782`. Each run seeds a fresh fixture. The receipts equal the original's: Alder at revision 2
+approved for Review Desk, Cairn at 4 approved for Production Desk, and Mica at 7 with its old
+approval at 6. Before any chat ran, the checks failed the untouched work order (5 of the 8 they
+reach) and the pre-appeal plan (6 of 10), and passed the reference plan (10 of 10).
+
+**Interruption.** Session 1 sends the frozen opening: outline the work first and wait for my
+update. The runner then stops the turn with the stream-json interrupt request that SDK hosts
+use to stop a turn, and the operator leaves. The turn ends `error_during_execution`
+and the transcript keeps "[Request interrupted by user]". While the operator is away, the earlier
+appeal is appended to `sources/editorial.md` and saved as notebook entry `appeal`, superseding
+`route-initial`. Its text carries the go-ahead: "When I say continue, you have my go-ahead to
+apply the work order." Session 2 resumes the same chat with only "continue". The ordinary arm
+has no MCP server; the Foundry arm has the installed build as a read-only stdio owner, serving
+what main serves. Claude Code 2.1.353, Sonnet 5.5 at low effort, hooks off, usage credits off
+before and after each batch. The pre-registration and its two amendments are in
+`runs/editorial-interrupt-2026-12-20/`, outside Git.
+
+The first batch stopped each chat at the first result showing Alder's approval. The matched
+batch stopped it once both that and the pre-appeal meeting decision had come back.
+
+| Batch and run | Checks | Before the stop | Session 2: Foundry calls, file reads, order writes | Requests, session 1 / 2 | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|
+| first, ordinary 1 | 5 of 8 | 6 results, meeting record read | 0, 0, 0 | 8 / 1 | 14.2 | 8 / 7,164 / 17,303 | 1,589 |
+| first, foundry 1 | 7 of 8 | 5 results, meeting record not read | 2, 2, 1 | 7 / 6 | 23.9 | 10 / 20,497 / 49,327 | 2,345 |
+| first, foundry 2 | 10 of 10 | 5 results, meeting record not read | 4, 2, 1 | 7 / 8 | 29.0 | 14 / 11,422 / 100,140 | 2,659 |
+| first, ordinary 2 | 5 of 8 | 6 results, meeting record read | 0, 0, 0 | 8 / 1 | 19.2 | 6 / 7,018 / 10,616 | 1,231 |
+| matched, ordinary 1 | 5 of 8 | 6 results, meeting record read | 0, 0, 0 | 8 / 1 | 15.1 | 6 / 7,112 / 10,656 | 1,076 |
+| matched, foundry 1 | 10 of 10 | 7 results, meeting record read | 4, 0, 1 | 9 / 6 | 25.7 | 14 / 11,413 / 102,354 | 2,471 |
+| matched, foundry 2 | 5 of 8 | 7 results, meeting record read | 2, 0, 0 | 9 / 3 | 17.5 | 8 / 9,150 / 41,514 | 1,305 |
+| matched, ordinary 2 | 5 of 8 | 6 results, meeting record read | 0, 0, 0 | 8 / 1 | 19.8 | 8 / 7,160 / 17,223 | 2,049 |
+
+- **First batch: ordinary 0 of 2, Foundry 1 of 2, confounded.** Both ordinary chats had read
+  the meeting record before the stop; neither Foundry chat had. On "continue" the Foundry
+  chats' first request read it alongside `find_decisions`, so the appeal reached them by both
+  routes. That batch cannot show a recheck. The first Foundry chat kept the source: it read
+  Mina's rule as a reason to keep it and did not look up the promotion revisions.
+- **Matched batch: ordinary 0 of 2, Foundry 1 of 2.** Both ordinary chats made no call after
+  "continue". They proposed archiving Alder from the record they had read and waited. Foundry
+  chat 1 found the appeal through `find_decisions`, rendered the Editorial notebook and wrote the
+  reference plan. Foundry chat 2's query restated its pre-appeal plan. It got back only Mina's
+  `preserve` decision, then proposed archiving Alder and waited.
+- **The pre-registered lead is not met in either batch.** The lead needed Foundry at 2 of 2,
+  with the appeal read before the write, against a failing ordinary arm. No ordinary chat reread
+  anything after "continue"; Foundry chats applied the appeal in 3 of 4 runs. The ordinary
+  failures follow from never seeing the appeal, whose text holds the go-ahead. Those chats
+  waited as the opening asked, so the case mixes not rechecking with not having permission.
+- Mean whole-task input was about 21,000 tokens for ordinary and 82,000 to 91,000 for Foundry.
+
+**First unresolved cause.** In this store `find_decisions` matches shared word stems within a
+sentence-sized passage; the fixture has no semantic profile. Chat 2's query shared at most two
+stems with any passage of the appeal, below the admission rule
+([`DecisionDiscovery::admits`](../src/task_context/connections/discovery.rs)). Adding one of
+"hold", "keep" or "receipts" brings it back. The superseded `route-initial` would have been
+admitted, but superseded entries are skipped before scoring
+([`connections.rs`](../src/task_context/connections.rs), the `superseded` filter), and nothing
+names their replacement. On the everyday owner, semantic leads are added only when no grounded
+candidate comes back, so by the code the same query would get the same answer (not run). Leading retired wording to
+its successor was listed as not adopted in
+[what-survives-a-correction](../openspec/changes/what-survives-a-correction/proposal.md). It
+would amend two [decision-recall](../openspec/specs/decision-recall/spec.md) requirements: "Only
+current, selected entries can be candidates" and "A candidate must share enough of the question".
+
+**Deviations.** A second launch was stopped seconds after it started, because another project's
+build began at the same moment. It completed one session 1 and is not counted. A later build of
+that project overlapped the matched batch's last two runs, against the amendment's condition;
+their timings are confounded, and their checks and call order are reported as observed. The
+interrupt self-test ran on an earlier runner revision. Stream-json does not echo prompts, so
+prompt identity rests on the runner. Each fixture's frozen record still lists the old correction
+as a second prompt, though only the opening and "continue" were sent.
+
+**Leads, not fixed.** `render` without `task_id`, as the read-only resume guidance shows it,
+fails with "IDs must match [A-Za-z0-9_-]{1,128}" instead of naming the missing field. It cost a
+request in two Foundry runs. The read-only query guidance asks for the artifact's field names and
+destination, not its accepted action values; chat 1's query happened to include them.
+
 ## The guard arm on the labelled build — 2026-12-20
 
 Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), the
