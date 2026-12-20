@@ -49,4 +49,4 @@ CP2's acceptance above is unchanged. The edit hook stays advisory. No new model 
 
 ## Impact
 
-Receipts in `docs/validation.md`; fixtures and run records outside Git under `runs/`. Code, if any, is named by the phase that needs it: P1 adds the decision-author check in `src/task_context.rs` (`Task::edit`) and its test in `tests/task_context.rs`; P2 to P4 needed none.
+Receipts in `docs/validation.md`; fixtures and run records outside Git under `runs/`. Code, if any, is named by the phase that needs it: P1 adds the decision-author check in `src/task_context.rs` (`Task::edit`) and its test in `tests/task_context.rs`; P2 to P4 needed none. CP3's restore case labels `desktop_store` `describe`'s proof as `admitted_decision` and reads whether the copy is unchanged since admission (`src/mcp/desktop.rs` `Stores::describe`, `Stores::recheck`; the description in `src/mcp/tools.rs`), with its assertions in `tests/mcp.rs`.

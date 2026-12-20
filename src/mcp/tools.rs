@@ -333,7 +333,7 @@ impl FoundryMcp {
 
     #[tool(
         name = "desktop_store",
-        description = "Describe this session and the store new chats will open. Only on explicit operator request, select restored or original for new chats using the expected and target location IDs from describe. Existing sessions stay pinned. Selecting restored verifies the admitted saved decision. Open a fresh chat and check status after selecting.",
+        description = "Describe this session and the store new chats will open. Only on explicit operator request, select restored or original for new chats using the expected and target location IDs from describe. Existing sessions stay pinned. admitted_decision is the proof fixed when the copy was admitted, not the copy's current notebook. restored_unchanged_since_admission turns false after any edit to that notebook in the copy, even if the decision stands; selecting restored then needs a new manifest. null means unread (restored_check_error; busy can be retried). Open a fresh chat and check status after selecting.",
         input_schema = schema(r#"{"type":"object","required":["op"],"additionalProperties":false,"properties":{"op":{"enum":["describe","select"]},"expected_location_id":{"type":"string","pattern":"^[0-9a-f]{64}$"},"target_location_id":{"type":"string","pattern":"^[0-9a-f]{64}$"}},"if":{"properties":{"op":{"const":"select"}}},"then":{"required":["expected_location_id","target_location_id"]},"else":{"maxProperties":1}}"#),
         annotations(read_only_hint = false, open_world_hint = false)
     )]
