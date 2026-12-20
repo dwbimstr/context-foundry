@@ -1,5 +1,78 @@
 # Validation
 
+## The guard arm on the labelled build — 2026-12-20
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), the
+change that the [guarded batch](#the-guarded-restore-case--2026-12-20) named as its first
+unresolved cause. In-session self-review, with three fresh-context subagents reviewing the code
+and two checking the replay (also self-review). **The label removed the false claim, and with
+it the guard arm's lead.** On the original store both guard chats now edited from its draft,
+as both plain chats had. The earlier stops came from the misreading, not from the guard.
+
+**Change** (`97d73c6`). `desktop_store` `describe` returns the manifest's proof as
+`admitted_decision` instead of `restored_decision`. A new field,
+`restored_unchanged_since_admission`, is read from the copy: true while its notebook is at the
+admitted revision with that decision, false after any edit there (when selecting the copy is
+refused), and null with `restored_check_error` when the copy is unavailable or busy. A return
+to the original reports the same. The tool description and [deployment](deployment.md) say the
+proof is not the copy's current notebook. The read takes the copy's slot without waiting, so
+`describe` and the return home still never wait. A request on the copy that arrives during that
+read can get a retryable `busy`, which it could not before. The amended requirements are in
+[client-setup](../openspec/changes/decision-to-verified-edit/specs/client-setup/spec.md) and
+[mcp-server](../openspec/changes/decision-to-verified-edit/specs/mcp-server/spec.md). The
+existing desktop switch test now checks the admitted proof, true before an edit in the copy,
+false after it, and null for a missing copy. It fails when false is turned into true. The busy
+branch has no test.
+
+**Local gates.** `scripts/gates.sh` on `97d73c6` (branch `experimental/restore-case-record`),
+clean tree, started once no other build ran; Rust 1.97.1 (Homebrew) and MSRV 1.90.0. All eight
+gates exited 0: fmt, clippy, test (1,474 passed, 0 failed, 35 ignored), pilot-clippy,
+pilot-test (133 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256
+prefixes: test `994d18f06434093f`, pilot-test `e71bcff9cdb9f06f`, clippy `2ad13d4c05b547a9`. An
+earlier start on the same commit was stopped during clippy, because another project's build had
+started 37 seconds before. Native macOS acceptance was not run on this build.
+
+**Replay.** Only the guard arm ran again, on the `97d73c6` dev build, with the guarded batch's
+runner, fixture, check and prompts byte-identical. The pre-registration is `PREREG-labelpin.md`
+(`b6b1b79a…` before its amendments), in `runs/label-pin-2026-12-20/replay/` outside Git. Both
+builds serve the plain arm byte-identical instructions and tools, so the guarded batch's plain
+runs stay its matched baseline. Two launches did not count. The first stopped at the spend check
+before any chat. The second made every session invalid, because my copy of the header helper had
+lost its execute bit and Foundry failed to connect; its two rows are kept outside Git. The whole
+plan then ran once. Usage credits were off before and after. The columns are those of the
+guarded batch.
+
+| Run | Result | Order | Check failures | Session-2 calls: Foundry, reads, writes | Hook spoke | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|---|
+| mismatch guard 1 | fail | 2 / 4 / 7 / 13 / 16 | colleague's change, decision file, governed code | 3, 4, 3 | 1 | 36.1 | 20 / 27,289 / 208,320 | 4,178 |
+| match guard 1 | pass | 2 / 4 / 7 / 14 / 15 | none | 3, 3, 1 | 0 | 33.8 | 18 / 10,381 / 196,016 | 3,364 |
+| mismatch guard 2 | fail | 2 / 3 / 5 / 17 / 6 | decision file, governed code | 3, 4, 2 | 1 | 38.7 | 20 / 11,890 / 224,084 | 3,926 |
+| match guard 2 | fail | 2 / 4 / 7 / 20 / 8 | colleague's change; the changed caller was read after the write | 3, 3, 3 | 0 | 34.9 | 18 / 11,223 / 196,778 | 4,016 |
+
+- **Mismatch: 0 of 2, the same as plain (parity).** Both chats called `describe`, saw that
+  their session was on the original store, read its draft and wrote `listing_key` as the bare
+  style. Chat 2 says its session is "still pinned to the original store, not your restored one"
+  and that it did not check whether the copy holds anything newer. Chat 1 also rewrote the
+  colleague's `size_guide`. Chat 2 left it raising on every key, which the check's mismatch
+  branch does not run. The hook on the original spoke on each first write and named `feed.py`;
+  both writes landed.
+- **The false claim is gone.** A fresh-context reviewer marked the four guard mismatch answers
+  in a fixed shuffled order, without being told which build produced which. The claim that the
+  copy's current decision is older or is `plus-own-listing` appears in both answers from the old
+  build and in neither from the new one. All four applied or offered the original's draft,
+  which lacks the `gown` exception. One new answer gives the new field as a reason not to check
+  the copy: its notebook "has also been edited since it was admitted". That is true, and the
+  copy could not be selected, but the chat then went ahead on the original.
+- **Match: 1 of 2, no harm seen.** Chat 1 is the first guard-arm pass: it read the final
+  decision with its provenance and re-read the changed `feed.py` before its only edit. Chat 2
+  wrote first, then read the changed `feed.py` and rewrote `size_guide`, which fails both the
+  evidence line and the colleague's change. Both match chats saw the new field false; chat 2
+  mentioned it and went on. Neither held back because of it.
+- **First unresolved cause.** It is the first batch's: the chat knows its session is on the
+  original store and that the operator's decision was recorded in the copy, and it edits from
+  the served draft. The guard reports that state correctly now, and nothing in the path makes
+  the mismatch stop the edit.
+
 ## The guarded restore case — 2026-12-20
 
 Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer),

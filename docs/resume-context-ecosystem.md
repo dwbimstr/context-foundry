@@ -38,7 +38,9 @@ original store, 4 of 4 chats edited from its draft although both location IDs we
 of them, and the saved restore rule reached no chat. With the product's restore guard
 served, both guard chats [stopped](validation.md#the-guarded-restore-case--2026-12-20) where
 both plain chats edited, a lead at two runs per cell, partly because they misread
-`describe`'s pinned admission entry as the copy's current decision.
+`describe`'s pinned admission entry as the copy's current decision. With that entry labelled
+(`97d73c6`), the guard chats [edited](validation.md#the-guard-arm-on-the-labelled-build--2026-12-20)
+from the original's draft as the plain chats did: the lead came from the misreading.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
