@@ -2190,9 +2190,16 @@ fn checked_bytes(
                 Some("unchecked")
             } else {
                 sources.located += 1;
+                // A span with its file's digest was the whole file. Found
+                // intact inside a longer file, it did not move: the file the
+                // check read changed, as the working-tree read says.
+                let whole = record.anchor.sha256.starts_with(&checked.sha32);
                 Some(match sources.body(tx, &checked.path)? {
                     None => "unchecked",
-                    Some(source) => source.locate(&checked.path, &record.anchor).bytes(),
+                    Some(source) => match source.locate(&checked.path, &record.anchor) {
+                        Located::Moved(_) if whole => "changed",
+                        located => located.bytes(),
+                    },
                 })
             }
         }

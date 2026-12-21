@@ -11844,6 +11844,40 @@ async fn one_run_recorded_against_each_file_it_read_needs_review_when_any_change
             "author":"sandbox worker","revision":r,"basis":"caller_report"})
     );
 }
+/// A check that read a whole file names the whole file. Once that file grows
+/// around its old bytes, the reindexed outcome says the checked bytes changed,
+/// as the working-tree read does, not that they moved. A span inside a file
+/// still reports where it went.
+#[test]
+fn a_whole_checked_file_that_grows_reads_changed_after_reindex() {
+    let e = env();
+    let guard = format!("fn first() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let reader = format!("{READER}\n");
+    index_files(&e, &[("guard.rs", &guard), ("reader.rs", &reader)]);
+    let cited = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let whole = indexed_handle(&e, "reader.rs", &reader);
+    let r = export_rule(&e, &cited);
+    let digest = context_foundry::digest(b"3 passed");
+    cli(&e, outcome(r, &whole, "passed", Some(&digest)));
+    let shown =
+        |e: &Env| find(e, "Refuse an unsealed export.")["candidates"][0]["check_outcome"].clone();
+    assert_eq!(shown(&e)["state"], "passed");
+
+    // A comment follows the old bytes, which stay where they were. The
+    // working-tree read says the checked file changed...
+    let grown = format!("{reader}// next: a header\n");
+    std::fs::write(e.root.join("reader.rs"), &grown).unwrap();
+    let report = impact(&e, &["reader.rs"]);
+    assert_eq!(
+        report["linked_entries_to_review"][0]["check_outcome"]["bytes"], "changed_in_working_tree",
+        "{report}"
+    );
+    // ...and once indexed, so does every read, not that its bytes moved.
+    index_files(&e, &[("reader.rs", &grown)]);
+    let now = shown(&e);
+    assert_eq!(now["state"], "needs_review", "{now}");
+    assert_eq!(now["bytes"], "changed", "{now}");
+}
 /// `diff_impact` reads the working tree, so it judges an outcome by the
 /// working bytes of the files it compares, before any reindex.
 #[test]
