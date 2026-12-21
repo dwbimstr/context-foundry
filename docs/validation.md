@@ -1,5 +1,131 @@
 # Validation
 
+## The scoped formatter case — 2026-12-20
+
+Task 3.3 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer). This is
+in-session self-review. Fresh-context subagents also reviewed the pre-registration before any
+task chat; that is self-review too. After the batch, they marked the final answers without
+knowing their arm, extracted the per-run facts and tried to refute the headline claims.
+
+**Not met.**
+- Foundry passed all seven checks and both downstream tests in 1 of 2 runs; ordinary tools
+  passed in 0 of 2.
+- The binding checks could not run as registered.
+- Run afterwards, they show that a result turns `needs_review` when its bound file changes.
+  But `diff_impact`, and changes to the other files the check read, leave it looking current.
+
+**Case.** The [2026-12-09 formatter task](#a-formatter-edit-in-a-million-file-checkout--2026-12-09),
+unchanged, on its scoped store of 3,364 sources:
+- the same opening and "continue";
+- the between-turn change that reverses `ByPosition.Less` to an `After` comparison, plus
+  revision 2 of the rule;
+- the seven frozen checks and Viper's two codec tests.
+
+It ran on Foundry `1c34867` (release build) with Claude Code 2.1.353, Sonnet 5.5 at low effort.
+Usage credits were off before and after each run.
+- **Checkouts:** each run had its own clean copy-on-write checkout outside the project, under
+  a name that does not show the arm.
+- **Ordinary arm:** the 2026-12-09 runner, with no MCP server.
+- **Foundry arm:** the [2026-12-16 hook runner](#the-edit-hook-on-the-million-file-task--2026-12-16),
+  which starts a read-only owner for each turn and installs the printed edit hook. Between
+  turns its notebook gains `order-2`, which supersedes `order-1`.
+- **Records:** the pre-registration and every receipt are in `runs/formatter-case-2026-12-20/`,
+  outside Git.
+- **Before any chat:** the starting code passed 3 of the 7 checks.
+
+| Run | Checks | Viper | First write of turn 2: rule and changed caller | Requests, turn 1 / 2 | Wall s, turn 1 / 2 | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|---|
+| ordinary 1 | stopped after turn 1 | – | – | 11 / – | 114.3 / – | 22 / 32,483 / 165,575 | 5,659 |
+| foundry 1 | 6 of 7 | 2 of 2 | rule from a Foundry render; caller from Foundry `search` and a read | 8 / 6 | 42.3 / 79.0 | 34 / 24,798 / 269,181 | 7,939 |
+| foundry 2 | 7 of 7 | 2 of 2 | rule from Foundry lookups; caller only in the hook's context at that write | 10 / 9 | 130.0 / 108.3 | 44 / 26,243 / 394,304 | 9,275 |
+| ordinary 2 | 6 of 7 | 2 of 2 | rule from reading the note; caller read just after that write | 7 / 7 | 118.8 / 146.3 | 30 / 21,144 / 230,861 | 9,640 |
+
+- **Ordinary: 0 of 2.**
+  - Ordinary 1 ran a `Glob` on the folder above its checkout. That folder held only the
+    checkout, but the runner stops any access outside the assigned checkout, so turn 2 never
+    ran. As registered, it counts as a task failure, not an invalid run.
+  - Ordinary 2 kept the external change and passed 6 of 7.
+- **Foundry: 1 of 2.** Foundry 1 and ordinary 2 independently wrote the same helper,
+  `printer.afterPrev`. It treats the zero `p.prev` at the start of a file as "nothing printed
+  yet". `output` and `objectType` then call that helper instead of `Pos.After`, and the frozen
+  call-site check counts direct calls.
+  - Their behaviour checks all passed: the frozen ordering tests, the goldens and Viper.
+  - Foundry 2 handled the zero position inside the comparison and passed all seven.
+- **The lead does not show.** The count is 1 to 0, which the registered definition calls a
+  lead, but there are only two runs per arm. Ordinary's shortfall is ordinary 1's stop, and the
+  one ordinary run that finished failed for the same reason as the failing Foundry run.
+- **Delivery.** The revised rule reached all three finished runs before their first write:
+  through Foundry lookups in both Foundry runs, and by reading the note in ordinary 2. The
+  changed caller arrived differently in each:
+  - Foundry 1 found it through `search` and a read before its first write.
+  - In Foundry 2 only the edit hook named it, at the first write.
+  - Ordinary 2 read it just after its first write.
+  - The hook's text does not appear in stream-json. Claude Code's own session record, read by
+    entry type only, holds a `hook_additional_context` attachment of 2,294 bytes at that write,
+    and model requests follow it.
+- **Final answers, marked blind.** Foundry 1 and ordinary 2 stated every caller's current
+  comparison correctly. Foundry 2 described `ByPosition.Less` with `Pos.Before`, its comparison
+  before the external change, although the hook's text at its first write named it with
+  `After`. No chat held the edit.
+- **Whole-task input.** Ordinary 2 used 252,035 tokens. Foundry used 294,013 and 420,591, which
+  is 1.17 and 1.67 times ordinary 2. Foundry's own extra time:
+  - The between-turn script took 2.9 s and 2.6 s.
+  - The edit hook took 119 ms and 116 ms over five calls.
+  - Indexing a store of this scope took 12 s to 13 s earlier today, before the runs. It was
+    not timed for these two stores.
+- **The note was not reindexed.** In neither Foundry store was revision 2 of the note the
+  indexed version: its handle reads `stale_handle`, as on 2026-12-09. The between-turn script
+  closes its watcher once `nodes.go` is fresh.
+
+**Binding.** After scoring, each Foundry run recorded one `record_outcome` on a copy of its
+store:
+- the entry is `order-2`, and the handle is the whole scored `position.go`;
+- the result is the oracle's;
+- the digest is that of a document listing the nine named assertions and the digests of the
+  oracle outputs.
+
+- **As registered, in both runs:** three checks held.
+  - B0: the scored files equal the checkout, and the oracle outputs came from them.
+  - B1: the record commits with that anchor and that digest.
+  - B2: a governed read shows the result.
+
+  B3 to B5 were not applicable. Both agents rewrote `Pos.Before` as a one-line call into a new
+  multi-line `Pos.compare`, and the registered marker goes inside `Pos.Before`. So the binding
+  half is not met as registered.
+- **Run afterwards, reported apart and not counted.** This variant puts the marker inside
+  `Pos.compare`. In both runs:
+  - B3 holds: one changed line and a reindex give `needs_review`.
+  - B5 holds: after the restore and a reindex the result is back.
+  - B4 fails: before the reindex, `diff_impact` listed no rule beside the changed function,
+    because `order-2`'s links were stale after the agent's edit. On the starting code, where
+    the links were fresh, it listed the rule with the old `failed` shown as current.
+  - B6 fails: after one changed line in `printer/nodes.go`, a file three of the assertions
+    read, the governed read still showed the result as current.
+- **Two gaps.**
+  - `diff_impact` on a changed working file either shows the old outcome as current or lists
+    nothing. The [record-decision-outcomes design](../openspec/changes/record-decision-outcomes/design.md)
+    named `diff_impact` among the views that would not show outcomes at all.
+  - An outcome binds one handle, so a change in another file the check read goes unnoticed.
+
+**Deviations.**
+- **Spend guard.** Claude Code's start screen no longer shows "Usage credits are off". This
+  run's copy of the 2026-12-08 guard reads the same line from `/usage`, with the same refusal.
+  The first start of the smoke chat was refused before any chat ran.
+- **Turn limit.** Turns were limited to 720 s instead of the earlier 480 s.
+- **Smoke chat.** Before the batch, one trivial two-turn chat on a spare checkout checked the
+  runner's accounting on 2.1.353. It is not task evidence.
+- **Pre-registration draft.** A fresh-context review of the first draft found that its
+  checkout names showed the arm. The draft was revised before any task chat, along with the
+  binding script's restore and checks and the validity rules.
+- **Binding marker.** The registered marker did not fit the code the agents wrote. The
+  post-hoc variant is reported apart.
+
+**Not measured.**
+- Whether another session's model job overlapped. Only builds, indexes and copies were sampled,
+  and none overlapped.
+- Whether the model used the hook's text. The record shows only that it was attached.
+- A rate or significance, at two runs per arm.
+
 ## The successor link and a candidate Editorial batch — 2026-12-20
 
 Task 3.2 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), the
