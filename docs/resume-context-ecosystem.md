@@ -5,6 +5,16 @@
 
 ## Current status
 
+**Finish line, December 21.** CP3 3.4 ran as a transfer trace and met nine of its ten locked lines
+([receipt](validation.md#the-transfer-case--2026-12-21)):
+- Claude Code compacted on its own, and its hooks re-delivered the current rule.
+- Oughtline proved, pinned and gated the result, and rejected empty, missing, drifted and tampered checks.
+- `needs_review` followed a changed checked file.
+- ChatGPT read the same state from a disposable project, and the original binding was restored and verified.
+
+On line 8, the post-reindex bytes label reads `moved` instead of `changed`; whether 3.4 is accepted, and whether
+that label changes, is the owner's decision.
+
 **Finish line, December 20.** The everyday owner runs merge `a5b54cc`
 ([pull request 116](https://github.com/dwbimstr/context-foundry/pull/116),
 [install](validation.md#everyday-install-of-outcome-binding--2026-12-20)), with outcome binding, the successor

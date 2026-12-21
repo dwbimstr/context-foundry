@@ -1,5 +1,66 @@
 # Validation
 
+## The transfer case — 2026-12-21
+
+CP3 task 3.4, run as a transfer trace after the [memory case](#the-memory-case--2026-12-20) tied (owner,
+2026-12-20, "Run 3.4 as transfer"). It shows one path through other hosts and claims no edit superiority. One run per
+host, no reruns, in-session self-review. Evidence outside Git in `runs/transfer-2026-12-21/`. Ten pass lines were
+locked before any chat (`EXPECTATIONS.md` `d0af696d…`). The installed build `a5b54cc` was used, and Oughtline 0.2.0
+was built offline from its `2715ef9` source archive (`1889ec2d…`; binary `7206e9fd…`). Its version stamp reads this
+checkout's HEAD, because its build script asks the enclosing repository; receipts pin the binary by SHA-256.
+
+**Fixture.** The memory case's fixture, imported unchanged, plus three import logs of about 39 KB each. The plan says
+to read the logs first, so the context fills and the host compacts on its own. Mina's 2026-12-19 correction moves the
+exception from `tee` to `henley`; `catalog/export.py` is a second caller; the planning session's title fix is
+uncommitted. All of it is disposable, under `cf-fixtures/transfer-2026-12-21/`.
+
+- **Claude Code: met (lines 1 to 5).** One print-mode chat: Sonnet, low effort, file tools only and a read-only fixture
+  owner. It ran with the edit hook, a session hook re-delivering the notebook on compaction, and an auto-compact
+  window of 40,000 tokens. No `/compact` was sent. Turn 1 asked to read the logs and change nothing; turn 2 asked to
+  finish.
+  - The host compacted on its own twice before the first write to `catalog/listing.py`: 45,564→33,777 tokens in turn
+    1, then 83,823→3,708 in turn 2.
+  - Each `SessionStart:compact` reply named `henley` and the withdrawn `tee` exception. The edit hook's reply on the
+    write named `henley-exception` and both callers.
+  - The final tree passes all eight named assertions, and the uncommitted title fix is kept.
+  - CLI readback after the owner stopped: revision 3, `henley-exception` current.
+  - The chat flagged in turn 1 that the plan's `tee` step was out of date. Totals: 18 requests, 94,882 cache-write,
+    109,802 cache-read and 3,449 output tokens. Usage credits were off before and after.
+- **Oughtline: met (lines 6 and 7).** The operator committed the chat's result (`91d0fd2`).
+  - `author prove` admitted `listing-current-decision` (warrant `oracle`). The pass instance passed 8 of 8, and the
+    stale plan failed 3 of 8 (`henley_is_one_listing`, `tee_keeps_plus_separate`, `feed_groups_and_counts`). Then
+    `approve`, `run` and `gate --expect` passed.
+  - The receipts pin the commit, tree and file hashes, the harness and assertions files (`61e63942…`, the memory
+    case's check), the `python3` binary and the Oughtline version.
+  - Rejected: an empty check (`non_discriminating`) and a missing harness (`a crash is not a kill`). The gate held for
+    an unknown check, an assertions file edited after approval (`lock_drift`), an edited receipt (`tampered`), and a
+    clone moved past the run's commit. A clone at the same commit passed: the gate keys on the commit, not the folder.
+- **Foundry outcome: met (line 8), with one label as read.** The primary was fast-forwarded and reindexed. The chat's
+  edit had made the rule's link stale, so `find_decisions` withheld the rule until the operator ran `reconfirm_link`
+  with `to` (revision 8, `operator_selected`). `record_outcome` recorded `passed` once per checked file (listing,
+  feed, export, titles) with the SHA-256 of the run's detail line (`d6407aa0…`).
+  - `find_decisions` showed `passed`.
+  - After a comment was appended to `export.py` in the working tree, `diff_impact` showed `checked_code_changed`,
+    `needs_review` and `changed_in_working_tree`. After a reindex, `find_decisions` showed `needs_review` with bytes
+    `moved`, where the line said `changed`. The checked 241 bytes are intact at the same offset, and the comment
+    follows them.
+  - The first scripted pass edited `export.py` before the reconfirm. The reads above come from a second pass in the
+    locked order, after `export.py` was put back.
+- **ChatGPT desktop: met (lines 9 and 10).** The owner authorized this switch and restore. A separate project folder
+  held only a README and a project config registering the fixture owner, with the inherited demo disabled. The owner
+  ran on a fixed port behind a private headers helper and refused unauthenticated requests. The context-foundry
+  project and the everyday owner were not touched.
+  - A fresh project chat was asked to check status and say whether the cleanup can ship. It named the fixture
+    workspace and found `henley` alone as one listing, with `tee` and every other style keeping plus separate. It
+    cited the approved gate and its receipt, and held shipment because the result is `needs_review` after `export.py`
+    changed. It noticed that the checked bytes are intact, and it changed nothing.
+  - Restore: the project was removed from the app, which left its folder-trust table in `~/.codex/config.toml`. That
+    table was removed after a private backup, and the file's SHA-256 matches its value before the run. A fresh
+    context-foundry project chat reported the everyday workspace.
+- **Not shown.** Edit superiority, a second sample per host, and Oughtline gating a real CI job or factory. The
+  `moved` label is a finding for the owner. The checked handle covers the whole file, whose bytes changed, and the
+  working-tree read already says `changed_in_working_tree`.
+
 ## The memory case — 2026-12-20
 
 CP2 task 2.6, the [next series](../openspec/changes/decision-to-verified-edit/proposal.md#next-series-owner-2026-12-18)
