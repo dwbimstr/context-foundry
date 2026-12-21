@@ -5,7 +5,18 @@
 
 ## Current status
 
-**Finish line, December 18.** The everyday owner runs merge `f55d782`
+**Finish line, December 20.** The everyday owner runs merge `a5b54cc`
+([pull request 116](https://github.com/dwbimstr/context-foundry/pull/116),
+[install](validation.md#everyday-install-of-outcome-binding--2026-12-20)), with outcome binding, the successor
+link and `describe`'s labelled admission entry. Its 20 business reads match the previous build's, apart from that
+intended `describe` change. CP2's [memory case](validation.md#the-memory-case--2026-12-20), which the owner agreed to
+add, is parity: 10 of 10 chats passed in both arms, and each read Mina's dated correction in the decision file before
+writing. So Foundry is not claimed to make the edit better, and the product decision is the owner's. CP1's explicit
+save of ambiguous words [kept them as an observation](validation.md#saving-ambiguous-words-on-request--2026-12-20) in
+4 of 4 chats, but 2 of 4 met the stricter line locked before the run. CP3's Editorial case stays open
+(owner: "Keep it open"). For 3.4, the owner authorized switching ChatGPT desktop to a fixture store and restoring it.
+
+**Finish line, December 18.** The everyday owner ran merge `f55d782`
 ([pull request 111](https://github.com/dwbimstr/context-foundry/pull/111),
 [install](validation.md#everyday-install-of-the-instruction-order-fix--2026-12-18)), which
 includes CP1's code from [pull request 107](https://github.com/dwbimstr/context-foundry/pull/107). The owner adopted the finish-line assessment ("follow this
