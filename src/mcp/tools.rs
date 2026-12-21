@@ -1958,7 +1958,7 @@ fn governed_read(
                 result.tokens = response::count_tokens(&result.text);
             }
         }
-        let matches = engine.governing_entries(&result.source_spans, control)?;
+        let matches = engine.governing_entries(&result.source_spans, None, control)?;
         if matches.rows.is_empty() && !matches.partial() {
             return Ok(result);
         }

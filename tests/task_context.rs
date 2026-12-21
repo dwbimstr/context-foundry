@@ -11752,6 +11752,175 @@ fn only_an_identical_report_is_answered_as_existing() {
     assert_eq!(found["candidates"][0]["check_outcome"]["state"], "passed");
     assert_eq!(found["candidates"][0]["check_outcome"]["revision"], at);
 }
+/// `foundry diff-impact` for `paths`: the report.
+fn impact(e: &Env, paths: &[&str]) -> Value {
+    let mut cmd = Command::new(BIN);
+    cmd.arg("--store").arg(&e.store).arg("diff-impact");
+    for path in paths {
+        cmd.arg("--path").arg(path);
+    }
+    let output = cmd.args(["--tokens", "32768"]).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+/// The export rule, linked to its guard, in a fresh notebook: the revision.
+fn export_rule(e: &Env, cited: &str) -> u64 {
+    let mut rule = add("export-rule", "decision", "Refuse an unsealed export.");
+    rule["entry"]["source_links"] = json!([cited]);
+    let r = cli(e, json!({"op":"create","title":"Repair a retry policy"}))["revision"]
+        .as_u64()
+        .unwrap();
+    cli(
+        e,
+        json!({"op":"apply","expected_revision":r,"edits":[rule]}),
+    )["revision"]
+        .as_u64()
+        .unwrap()
+}
+/// A check is one run: its result is about every file it read, and a change
+/// in any of them, even one no link names, makes the result need review.
+#[tokio::test]
+async fn one_run_recorded_against_each_file_it_read_needs_review_when_any_changes() {
+    let e = env();
+    let guard = format!("fn first() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let reader = format!("{READER}\n");
+    index_files(&e, &[("guard.rs", &guard), ("reader.rs", &reader)]);
+    let cited = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let checked = indexed_handle(&e, "reader.rs", READER);
+    let r = export_rule(&e, &cited);
+    let shown =
+        |e: &Env| find(e, "Refuse an unsealed export.")["candidates"][0]["check_outcome"].clone();
+    // One run read the reader and the guard; the caller records it once per file.
+    let digest = context_foundry::digest(b"3 passed");
+    let r = cli(&e, outcome(r, &checked, "passed", Some(&digest)))["revision"]
+        .as_u64()
+        .unwrap();
+    let r = cli(&e, outcome(r, &cited, "passed", Some(&digest)))["revision"]
+        .as_u64()
+        .unwrap();
+    let run = json!({"state":"passed","result":"passed","check":CHECK,"handle":cited,
+        "author":"sandbox worker","revision":r,"basis":"caller_report","output_sha256":digest,
+        "handles":[checked, cited]});
+    assert_eq!(shown(&e), run);
+    // A lost acknowledgement for the first file is answered from the run.
+    let again = cli(&e, outcome(r, &checked, "passed", Some(&digest)));
+    assert_eq!(again["outcome"], "existing", "{again}");
+    assert_eq!(again["revision"], r);
+    assert_eq!(again["record"]["handle"], checked);
+
+    // The file no link names changes: the run is no longer about this code.
+    index_files(&e, &[("reader.rs", &reader.replace("{ 1 }", "{ 2 }"))]);
+    let mut needs = run.clone();
+    needs["state"] = json!("needs_review");
+    needs["bytes"] = json!("changed");
+    needs["changed_handle"] = json!(checked);
+    assert_eq!(shown(&e), needs);
+    let text = governed_retrieve(&e, &cited, 16_000).await.unwrap();
+    assert_eq!(gov_rows(&text)[0]["check_outcome"], needs, "{text}");
+
+    // A new run, with another output, starts again from the file it names.
+    let digest2 = context_foundry::digest(b"1 passed");
+    let r = cli(&e, outcome(r, &cited, "passed", Some(&digest2)))["revision"]
+        .as_u64()
+        .unwrap();
+    let alone = json!({"state":"passed","result":"passed","check":CHECK,"handle":cited,
+        "author":"sandbox worker","revision":r,"basis":"caller_report","output_sha256":digest2});
+    assert_eq!(shown(&e), alone);
+    // Checks that did not run have no output to join them.
+    let checked2 = indexed_handle(&e, "reader.rs", &READER.replace("{ 1 }", "{ 2 }"));
+    let r = cli(&e, outcome(r, &checked2, "not_run", None))["revision"]
+        .as_u64()
+        .unwrap();
+    let r = cli(&e, outcome(r, &cited, "not_run", None))["revision"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        shown(&e),
+        json!({"state":"inconclusive","result":"not_run","check":CHECK,"handle":cited,
+            "author":"sandbox worker","revision":r,"basis":"caller_report"})
+    );
+}
+/// `diff_impact` reads the working tree, so it judges an outcome by the
+/// working bytes of the files it compares, before any reindex.
+#[test]
+fn diff_impact_judges_a_recorded_outcome_by_the_working_bytes() {
+    let e = env();
+    let guard = format!("fn first() {{}}\n{CARD_RULE}\nfn tail() {{}}\n");
+    let reader = format!("{READER}\n");
+    index_files(&e, &[("guard.rs", &guard), ("reader.rs", &reader)]);
+    let cited = indexed_handle(&e, "guard.rs", CARD_RULE);
+    let checked = indexed_handle(&e, "reader.rs", READER);
+    let r = export_rule(&e, &cited);
+    let digest = context_foundry::digest(b"3 passed");
+    let r = cli(&e, outcome(r, &cited, "passed", Some(&digest)))["revision"]
+        .as_u64()
+        .unwrap();
+    cli(&e, outcome(r, &checked, "passed", Some(&digest)));
+    let linked = |report: &Value| {
+        report["linked_entries_to_review"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let report = impact(&e, &["guard.rs", "reader.rs"]);
+    assert!(linked(&report).is_empty(), "{report}");
+
+    // Only the reader changes, in the working tree: no link names it, but the check read it.
+    std::fs::write(e.root.join("reader.rs"), reader.replace("{ 1 }", "{ 2 }")).unwrap();
+    let report = impact(&e, &["reader.rs"]);
+    let rows = linked(&report);
+    assert_eq!(rows.len(), 1, "{report}");
+    assert_eq!(rows[0]["entry_id"], "export-rule");
+    assert_eq!(rows[0]["status"], "checked_code_changed");
+    assert_eq!(rows[0]["checked_handle"], checked);
+    assert_eq!(rows[0]["quote"], "Refuse an unsealed export.");
+    assert!(rows[0].get("source_link").is_none(), "{report}");
+    let shown = &rows[0]["check_outcome"];
+    assert_eq!(shown["state"], "needs_review", "{report}");
+    assert_eq!(shown["result"], "passed");
+    assert_eq!(shown["bytes"], "changed_in_working_tree");
+    assert_eq!(shown["changed_handle"], checked);
+    assert_eq!(shown["handles"], json!([cited, checked]));
+    // The index has not seen the edit, so the indexed reads still report the result.
+    assert_eq!(
+        find(&e, "Refuse an unsealed export.")["candidates"][0]["check_outcome"]["state"],
+        "passed"
+    );
+    // Put back, nothing is listed.
+    std::fs::write(e.root.join("reader.rs"), &reader).unwrap();
+    assert!(linked(&impact(&e, &["reader.rs"])).is_empty());
+
+    // The rule's own code changes: its link is the row, and the result needs review.
+    std::fs::write(
+        e.root.join("guard.rs"),
+        guard.replace("    sealed\n}", "    !sealed\n}"),
+    )
+    .unwrap();
+    let report = impact(&e, &["guard.rs"]);
+    let rows = linked(&report);
+    assert_eq!(rows.len(), 1, "{report}");
+    assert_eq!(rows[0]["status"], "current");
+    assert_eq!(rows[0]["source_link"], cited);
+    assert_eq!(
+        rows[0]["check_outcome"]["state"], "needs_review",
+        "{report}"
+    );
+    assert_eq!(rows[0]["check_outcome"]["bytes"], "changed_in_working_tree");
+    assert_eq!(rows[0]["check_outcome"]["changed_handle"], cited);
+    std::fs::write(e.root.join("guard.rs"), &guard).unwrap();
+
+    // A deleted file the check read.
+    std::fs::remove_file(e.root.join("reader.rs")).unwrap();
+    let report = impact(&e, &["reader.rs"]);
+    let rows = linked(&report);
+    assert_eq!(rows.len(), 1, "{report}");
+    assert_eq!(rows[0]["status"], "checked_code_changed");
+    assert_eq!(rows[0]["check_outcome"]["bytes"], "deleted_in_working_tree");
+}
 #[test]
 fn outcome_records_refuse_what_they_cannot_attribute() {
     let e = env();

@@ -20,7 +20,8 @@ See proposal.md for the motivation. The pieces this change builds on already exi
 
 - Running a check, verifying a digest, or fetching an executor's output.
 - Recording delivery to a host (the gateway stays deferred) or inferring that a host applied anything.
-- Showing outcomes in `render`, `review`, `advise`, `review_brief`, `handoff`, `diff_impact` or the live host view. Those stay byte-identical; each can be added later on its own evidence.
+- Showing outcomes in `render`, `review`, `advise`, `review_brief`, `handoff` or the live host view. Those stay byte-identical; each can be added later on its own evidence.
+  `diff_impact` was listed here, but its rows shared the `gov:` scan and showed outcomes from the start, judged against the index. After the [scoped formatter case](../../../docs/validation.md#the-scoped-formatter-case--2026-12-20) the owner chose on 2026-12-20 to judge them by the working bytes ([requirement](../decision-to-verified-edit/specs/rule-code-links/spec.md)).
 - Ranking, scoring or withholding rules by outcome, or a "best result" winner.
 - The two-contrast-example edit handoff and its model comparison (a later slice with a model run).
 

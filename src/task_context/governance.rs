@@ -71,9 +71,14 @@ pub(super) fn bounded_quote(text: &str) -> (&str, bool) {
 }
 
 impl Engine {
+    /// The current rules whose links cover `spans`. With `working`, the
+    /// files `diff_impact` found changed in the working tree, an outcome is
+    /// judged by their working bytes, and a rule whose latest check read a
+    /// changed file is listed even when no link of it covers a span.
     pub(crate) fn governing_entries(
         &self,
         spans: &[SourceHandle],
+        working: Option<&WorkingFiles>,
         control: &Control,
     ) -> FResult<Governance> {
         let mut result = Governance::default();
@@ -82,7 +87,7 @@ impl Engine {
             .iter()
             .filter(|s| s.workspace_id == workspace && s.start < s.end)
             .collect();
-        if local.is_empty() {
+        if local.is_empty() && working.is_none_or(|w| w.is_empty()) {
             return Ok(result);
         }
         let tx = self.db.begin_read()?;
@@ -155,12 +160,42 @@ impl Engine {
                     }
                 }
                 // An annotation: the row's status depends only on the rule's links.
-                if let Some(outcome) = check_outcome(&tx, stored, &mut sources)? {
+                if let Some(outcome) = check_outcome(&tx, stored, &mut sources, working)? {
                     row["check_outcome"] = outcome;
                 }
                 result.rows.push(row);
-                break;
+                return Ok(ControlFlow::Continue(()));
             }
+            // No link covers a span, but the latest check read a file that changed.
+            let Some(working) = working.filter(|w| !w.is_empty()) else {
+                return Ok(ControlFlow::Continue(()));
+            };
+            let Some(outcome) = check_outcome(&tx, stored, &mut sources, Some(working))? else {
+                return Ok(ControlFlow::Continue(()));
+            };
+            if !matches!(
+                outcome["bytes"].as_str(),
+                Some("changed_in_working_tree" | "deleted_in_working_tree")
+            ) {
+                return Ok(ControlFlow::Continue(()));
+            }
+            if result.rows.len() == 16 {
+                result.row_limit = true;
+                return Ok(ControlFlow::Break(()));
+            }
+            let checked = outcome
+                .get("changed_handle")
+                .unwrap_or(&outcome["handle"])
+                .clone();
+            let (quote, more) = bounded_quote(&entry.text);
+            let mut row = json!({"task_id":task.task_id,"revision":task.revision,"entry_id":entry.id,
+                "kind":entry.kind,"author":entry.author,"provenance":entry.provenance,
+                "status":"checked_code_changed","checked_handle":checked,"quote":quote});
+            if more {
+                row["more"] = json!(true);
+            }
+            row["check_outcome"] = outcome;
+            result.rows.push(row);
             Ok(ControlFlow::Continue(()))
         })?;
         result.scan_limit = !complete;

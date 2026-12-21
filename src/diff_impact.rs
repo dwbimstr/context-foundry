@@ -98,6 +98,7 @@ impl Engine {
         let mut names = BTreeSet::new();
         let mut callers = Vec::new();
         let mut reasons = Reasons::new();
+        let mut changed = crate::task_context::WorkingFiles::new();
         for path in paths.iter().collect::<BTreeSet<_>>() {
             control.check()?;
             let Some(meta) = self.source(path)? else {
@@ -117,6 +118,10 @@ impl Engine {
                 files.push(json!({"path":path,"state":"unchanged"}));
                 continue;
             }
+            changed.insert(
+                path.clone(),
+                working.as_ref().map(|s| crate::digest(s.as_bytes())),
+            );
             if new.len() > SOURCE_LIMIT {
                 files.push(json!({"path":path,"state":"file_budget"}));
                 note(&mut reasons, "file_budget");
@@ -261,7 +266,7 @@ impl Engine {
             }
         }
         let governing = if memory {
-            self.governing_entries(&anchors, control)?
+            self.governing_entries(&anchors, Some(&changed), control)?
         } else {
             Default::default()
         };
