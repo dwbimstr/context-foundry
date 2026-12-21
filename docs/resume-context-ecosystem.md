@@ -50,6 +50,12 @@ The [successor link](validation.md#the-successor-link-and-a-candidate-editorial-
 (`c88dbab`) now leads a match on replaced wording to the decision that stands now. In one
 candidate batch Foundry passed all ten checks in 2 of 2 and ordinary tools in 0 of 2, but neither
 Foundry lookup needed the link.
+CP3's scoped formatter case is [not met](validation.md#the-scoped-formatter-case--2026-12-20):
+Foundry passed all seven checks and both downstream tests in 1 of 2 runs, ordinary tools in 0
+of 2. Two runs per arm show no lead. One Foundry chat had the changed caller only from the
+edit hook and still described it wrongly. An outcome bound to the scored file turns
+`needs_review` when that file changes, but `diff_impact`, and changes to the check's other
+files, still show it as current.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
