@@ -340,7 +340,7 @@ fn mark_check_outcome(
         .entries
         .iter()
         .find(|e| lead["entry_id"] == e.entry.id.as_str())
-        && let Some(outcome) = check_outcome(tx, item, sources)?
+        && let Some(outcome) = check_outcome(tx, item, sources, None)?
     {
         lead["check_outcome"] = outcome;
     }

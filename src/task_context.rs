@@ -1098,12 +1098,13 @@ impl Task {
             author: author.clone(),
             revision,
         };
-        // A lost acknowledgement is retried with the same report.
-        if let Some(last) = item.outcomes.last()
-            && (&last.handle, &last.check, &last.result) == (handle, check, result)
-            && (&last.output_sha256, &last.author) == (output_sha256, author)
-        {
-            return Ok((json!(last), false));
+        // A lost acknowledgement is retried with the same report, for any
+        // file of the latest run.
+        if let Some(same) = latest_run(item).iter().find(|r| {
+            (&r.handle, &r.check, &r.result) == (handle, check, result)
+                && (&r.output_sha256, &r.author) == (output_sha256, author)
+        }) {
+            return Ok((json!(same), false));
         }
         // The rule and its citation do not depend on the dropped history.
         if item.outcomes.len() == MAX_OUTCOMES {
@@ -2132,23 +2133,52 @@ fn located_links(
     }
     Ok(links)
 }
-/// What a reader is told about a rule's latest outcome record, or `None`
-/// for a rule without one. The state is derived at each read: the reported
-/// result while the checked file is the one the handle names, `needs_review`
-/// with what became of the checked bytes once it is not. A span that moved
-/// intact still needs review, because the code around it changed. `basis`
-/// says the result is the caller's report, never Foundry's verification.
-fn check_outcome(
-    tx: &redb::ReadTransaction,
-    item: &StoredEntry,
-    sources: &mut LinkSources,
-) -> FResult<Option<Value>> {
-    let Some(latest) = item.outcomes.last() else {
-        return Ok(None);
+/// The working-tree digest of each compared file whose bytes differ from the
+/// index, `None` for one deleted there. Only `diff_impact` reads the working
+/// tree; every other read judges an outcome by the index.
+pub(crate) type WorkingFiles = BTreeMap<String, Option<String>>;
+/// The latest run's records, oldest first: the last record and the records
+/// just before it that report the same check, result, output digest and
+/// author. A caller records one run once for each file it read. A check that
+/// did not run has no output to show two records are one run, so it stands
+/// alone.
+fn latest_run(item: &StoredEntry) -> &[OutcomeRecord] {
+    let Some(last) = item.outcomes.last() else {
+        return &[];
     };
-    let checked = store::HandleRef::parse(&latest.handle)?;
+    let n = item.outcomes.len();
+    if last.output_sha256.is_none() {
+        return &item.outcomes[n - 1..];
+    }
+    let same = |r: &OutcomeRecord| {
+        (&r.check, &r.result, &r.output_sha256, &r.author)
+            == (&last.check, &last.result, &last.output_sha256, &last.author)
+    };
+    let start = item
+        .outcomes
+        .iter()
+        .rposition(|r| !same(r))
+        .map_or(0, |i| i + 1);
+    &item.outcomes[start..]
+}
+/// What became of one record's checked bytes, `None` while they are the
+/// bytes the handle names.
+fn checked_bytes(
+    tx: &redb::ReadTransaction,
+    record: &OutcomeRecord,
+    sources: &mut LinkSources,
+    working: Option<&WorkingFiles>,
+) -> FResult<Option<&'static str>> {
+    let checked = store::HandleRef::parse(&record.handle)?;
+    if let Some(now) = working.and_then(|w| w.get(&checked.path)) {
+        return Ok(match now {
+            Some(digest) if digest.starts_with(&checked.sha32) => None,
+            Some(_) => Some("changed_in_working_tree"),
+            None => Some("deleted_in_working_tree"),
+        });
+    }
     let indexed = tx.open_table(SOURCES)?;
-    let bytes = match indexed.get(checked.path.as_str())? {
+    Ok(match indexed.get(checked.path.as_str())? {
         None => Some("missing"),
         Some(raw) => {
             let source: store::SourceMeta = serde_json::from_str(raw.value()).map_err(|_| {
@@ -2162,12 +2192,38 @@ fn check_outcome(
                 sources.located += 1;
                 Some(match sources.body(tx, &checked.path)? {
                     None => "unchecked",
-                    Some(source) => source.locate(&checked.path, &latest.anchor).bytes(),
+                    Some(source) => source.locate(&checked.path, &record.anchor).bytes(),
                 })
             }
         }
+    })
+}
+/// What a reader is told about a rule's latest outcome, or `None` for a rule
+/// without one. The state is derived at each read: the reported result while
+/// every file the latest run checked is the one its handle names,
+/// `needs_review` with what became of the checked bytes once one is not. A
+/// span that moved intact still needs review, because the code around it
+/// changed. A run over several files lists their `handles` and, once one
+/// changed, names it. `basis` says the result is the caller's report, never
+/// Foundry's verification.
+fn check_outcome(
+    tx: &redb::ReadTransaction,
+    item: &StoredEntry,
+    sources: &mut LinkSources,
+    working: Option<&WorkingFiles>,
+) -> FResult<Option<Value>> {
+    let run = latest_run(item);
+    let Some(latest) = run.last() else {
+        return Ok(None);
     };
-    let state = match (bytes, latest.result.as_str()) {
+    let mut changed = None;
+    for record in run.iter().rev() {
+        if let Some(bytes) = checked_bytes(tx, record, sources, working)? {
+            changed = Some((record, bytes));
+            break;
+        }
+    }
+    let state = match (changed, latest.result.as_str()) {
         (Some(_), _) => "needs_review",
         (None, "not_run") => "inconclusive",
         (None, result) => result,
@@ -2178,8 +2234,14 @@ fn check_outcome(
     if let Some(digest) = &latest.output_sha256 {
         outcome["output_sha256"] = json!(digest);
     }
-    if let Some(bytes) = bytes {
+    if run.len() > 1 {
+        outcome["handles"] = json!(run.iter().map(|r| &r.handle).collect::<Vec<_>>());
+    }
+    if let Some((record, bytes)) = changed {
         outcome["bytes"] = json!(bytes);
+        if run.len() > 1 {
+            outcome["changed_handle"] = json!(record.handle);
+        }
     }
     Ok(Some(outcome))
 }

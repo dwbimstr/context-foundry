@@ -1,5 +1,79 @@
 # Validation
 
+## Outcomes judged by every checked file and by working bytes — 2026-12-20
+
+This repairs the two gaps the [scoped formatter case](#the-scoped-formatter-case--2026-12-20) found
+in outcome binding. The owner chose both fixes on 2026-12-20:
+- `diff_impact` judges an outcome by the working bytes ("Judge working bytes");
+- one run recorded once per checked file is read as one result ("Group one run").
+
+The work is in-session self-review, on `fc5f4ed`. The store format is unchanged.
+
+**What changed** ([requirements](../openspec/changes/decision-to-verified-edit/specs/rule-code-links/spec.md)):
+- **One run, several files.** Consecutive records with the same check, result, output digest
+  and author are read as one run. `check_outcome` lists the run's `handles` and reads
+  `needs_review` once any of those files changes, naming it in `changed_handle`. A record
+  without a digest stands alone, and a retry for any file of the latest run is answered as
+  `existing`. A single record reads exactly as before.
+- **`diff_impact` and working bytes.** For each compared file that differs from the index,
+  `diff_impact` now judges the outcome by its working bytes, reporting
+  `changed_in_working_tree` or `deleted_in_working_tree`. A rule whose latest run read such a
+  file is listed with `status: "checked_code_changed"` and `checked_handle`, even when no link
+  covers the change. `find_decisions` and `gov:` rows still judge by the index.
+- **Records amended.** The [outcome design](../openspec/changes/record-decision-outcomes/design.md)
+  no longer lists `diff_impact` among the views that stay byte-identical. Its rows had shown
+  outcomes from the start, judged against the index. The guidance names the new row and asks for
+  one record per checked file.
+
+**Tests first.** Two new tests failed on `03ace96` and pass on `fc5f4ed`:
+- `one_run_recorded_against_each_file_it_read_needs_review_when_any_changes` showed the run
+  as one file;
+- `diff_impact_judges_a_recorded_outcome_by_the_working_bytes` found no row for the changed
+  reader.
+
+All 102 `task_context` tests pass.
+
+**Replay on the formatter stores.**
+- **Setup.**
+  - On new copies of both Foundry runs' stores, a copy of the case's post-hoc binding script
+    ran on the `fc5f4ed` release build. The case's own script and results are unchanged.
+  - The oracle's one result was recorded once for each file it checked: `printer/nodes.go`,
+    `json/token/position.go` and the scored `position.go`, with the same digest.
+- **Result.** Every check was met in both runs. Before this build, the same reads gave B4
+  `no_row` and B6 `still_current`.
+
+| Check | Foundry 1 (oracle `failed`) | Foundry 2 (oracle `passed`) |
+|---|---|---|
+| B0 to B2: provenance, record, governed read with all three handles | held | held |
+| B3: one changed line in `Pos.compare`, reindexed, reads `needs_review` | held | held |
+| B4: `diff_impact` on that working change before the reindex | `row_not_current` | `row_not_current` |
+| B5: restored and reindexed, the result is back | held | held |
+| B6: one changed line in `nodes.go`, reindexed | `detected` | `detected` |
+| B6w: `diff_impact` on that working `nodes.go` before the reindex | `row_not_current` | `row_not_current` |
+
+- **The rows.** Both `diff_impact` rows were `checked_code_changed`, with `needs_review` and
+  `changed_in_working_tree`. Each named the changed file. `order-2`'s links had been stale
+  since the agents' edits, so no link row covered either change.
+- **The `bytes` label.** After the `nodes.go` reindex the governed read gave `bytes: "moved"`.
+  The run's whole-file handle for `nodes.go` was still found intact, because the added line came
+  after it, and an intact span that moved still needs review.
+- **Checkouts.** Both checkouts were restored with their times, and they equal their scored
+  files: 208 of 208, with no marker left.
+- **Records.** The private records are in `runs/outcome-binding-2026-12-20/`, outside Git.
+
+**Local gates on `fc5f4ed`.** Rust 1.97.1 (clippy 0.1.97) and MSRV 1.90.0. All eight exited 0:
+fmt, clippy, test (1,478 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test (136 passed),
+msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes: fmt `e3b0c44298fc1c14`,
+clippy `bfb3e313ed78a86f`, test `238e88af7a473382`, pilot-clippy `2470b059016f390e`, pilot-test
+`ce2968c67d98799c`, msrv-check `eb340079e6889aa0`, msrv-clippy `e096ad85756c4849`,
+msrv-pilot-check `6d1de17967a1ec33`. The tree was clean. Native macOS acceptance was not run.
+
+**Not shown here.**
+- No chat ran on this build.
+- A run with more than eight files cannot be recorded whole, because the existing limit of
+  eight records per rule still applies.
+- The everyday owner still runs the December 18 build.
+
 ## The scoped formatter case — 2026-12-20
 
 Task 3.3 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer). This is

@@ -64,7 +64,7 @@ Evidence: `text` in src/task_context.rs called from `Task::record_outcome` · te
 - **THEN** the call fails with an invalid-argument error about a blank or oversized text field and the revision does not advance
 
 ### Requirement: record_outcome is bound to the notebook revision
-`record_outcome` MUST be refused with `conflict` when `expected_revision` is not the notebook's current revision. When the entry's latest record already holds the same handle, check, result, digest and author, the call SHALL reply `outcome: "existing"` and consume no revision.
+`record_outcome` MUST be refused with `conflict` when `expected_revision` is not the notebook's current revision. When a record of the entry's latest run already holds the same handle, check, result, digest and author, the call SHALL reply `outcome: "existing"` and consume no revision.
 
 Evidence: `Engine::task_mutate` in src/task_context.rs · tests/task_context.rs::recorded_outcomes_annotate_rules_and_go_stale_with_the_checked_code (built 2026-12-07)
 

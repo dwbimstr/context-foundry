@@ -55,7 +55,10 @@ Foundry passed all seven checks and both downstream tests in 1 of 2 runs, ordina
 of 2. Two runs per arm show no lead. One Foundry chat had the changed caller only from the
 edit hook and still described it wrongly. An outcome bound to the scored file turns
 `needs_review` when that file changes, but `diff_impact`, and changes to the check's other
-files, still show it as current.
+files, still showed it as current. On the owner's choices, `fc5f4ed`
+[fixes both](validation.md#outcomes-judged-by-every-checked-file-and-by-working-bytes--2026-12-20):
+one run is recorded once per checked file, and `diff_impact` judges working bytes. Replayed on
+both formatter stores, every binding check is met.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
