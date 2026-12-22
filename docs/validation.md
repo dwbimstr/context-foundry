@@ -1,5 +1,35 @@
 # Validation
 
+## An owner replaces an owner record copied from another store — 2026-12-22
+
+A lead from the [restore case](#the-restore-case--2026-12-20). A store directory copied while its owner ran keeps that
+owner's `.foundry-owner-v1.json`, which names the original store's location. No owner could then start on the copy:
+`--advertise-owner` refused with `owner metadata belongs to another store location` and did not say what to do. The
+only way out was deleting the hidden file by hand. In-session self-review. Requirement: "A store copied while its owner
+ran can be served" in the [client-setup delta](../openspec/changes/decision-to-verified-edit/specs/client-setup/spec.md).
+
+**Change** (`5979588`). When an owner publishes its record, it replaces one that names another store location. The
+owner already holds the store's exclusive lock by then, and every owner writes its own location, so such a record
+cannot belong to a live owner of this store. Every other invalid record keeps its refusal: not private, over 8,192 bytes,
+a directory, unparseable, and now an unknown version, which no longer reads as a location mismatch. A shared read on
+such a copy says the record was copied with the store and that starting this store's owner with `--advertise-owner`
+replaces it. The [restore procedure](release.md#recovery-and-rollback) says the same. `doctor` still reports the record
+as `record_invalid`.
+
+**Focused tests.** `an_owner_replaces_a_record_copied_from_another_store` copies the record an owner of one store
+published into a second store. A shared read on the second store names the cause and the remedy, an owner started on it
+rewrites the record with its own location and a new instance, and a shared `status` then succeeds. With `main`'s
+`src/shared_owner.rs` the test fails at the message check. `a_shared_read_names_a_missing_owner_record` still passes.
+A disposable check outside Git, with a throwaway repository and stores: the installed `d9af477` binary exits at once on
+such a copy with the old message; the `5979588` build starts, says where it listens, and serves a shared `status`.
+
+**Local gates.** `scripts/gates.sh` on `5979588` (branch `experimental/replace-copied-owner-record`), clean tree; Rust
+1.97.1 (Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt, clippy, test (1,480 passed, 0 failed, 35 ignored),
+pilot-clippy, pilot-test (136 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes:
+fmt `e3b0c44298fc1c14`, clippy `f21bf28f9b50a0e5`, test `495915717774b303`, pilot-clippy `2af9305b9a5464b6`, pilot-test
+`55c6f3d5a474a58e`, msrv-check `921088b41d3d1dad`, msrv-clippy `062b32d127b165dd`, msrv-pilot-check `4f894db549740174`.
+Native macOS acceptance was not run on this build. The everyday owner was not changed.
+
 ## A status line that stops an edit from another store's decisions — 2026-12-22
 
 Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Try the status
