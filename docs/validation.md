@@ -1,5 +1,30 @@
 # Validation
 
+## Everyday install of the copied owner record fix — 2026-12-22
+
+On the owner's "Install it", the everyday project owner moved from `d9af477` to merge `07b622a` (pull requests
+[124](https://github.com/dwbimstr/context-foundry/pull/124) and [123](https://github.com/dwbimstr/context-foundry/pull/123),
+tree `8b8e99e`). Its code equals `5979588`, the commit
+[all eight local gates](#an-owner-replaces-an-owner-record-copied-from-another-store--2026-12-22) passed on; only
+documents differ. The binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256 prefix
+`ca37c190918efd4a`). In-session self-review. Evidence outside Git in `runs/install-07b622a-2026-12-22/`, with an
+integrity list of 95 entries.
+
+- **Preview.** On a copy of the everyday store, the installed and new builds gave byte-identical replies to the
+  eight task reads.
+- **Swap.** The recipe of the [d9af477 install](#everyday-install-of-the-status-stop-sentence--2026-12-22) without
+  its allowance: this build changes no instruction or tool text, so the initialize result, the catalog and all 20
+  business reads matched byte for byte before the stop and after the start (owner `84933` to `50363`). The store
+  backup has 144 entries. The launcher, session hook and edit hook were repointed. Source revision 750 is unchanged,
+  and there is no store or index format change. The live store's owner record names its own location, so the new
+  replacement rule did not apply to it.
+- **Hooks.** The old and new edit hooks, run on all 485 tracked files as writes that change nothing, speak on the
+  same 4 files with byte-identical replies; the median silent time is 25.9 ms on the old build and 24.9 ms on the new
+  one. From the dev worktree, the edit hook's exits, sizes and replies equal the last install's; only times differ.
+- **Consumer.** One real Claude Code chat, with only the project server's `status` allowed, reported the everyday
+  workspace and source revision 750, and copied the last sentence of the `status` description exactly as written.
+  Usage credits were off before and after.
+
 ## An owner replaces an owner record copied from another store — 2026-12-22
 
 A lead from the [restore case](#the-restore-case--2026-12-20). A store directory copied while its owner ran keeps that

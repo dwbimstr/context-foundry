@@ -68,6 +68,10 @@ With one sentence in the notebooks `status` description (`bc951ad`, merged in [p
 mismatch chats [stopped](validation.md#a-status-line-that-stops-an-edit-from-another-stores-decisions--2026-12-22),
 reported both locations and asked, where 0 of 6 had before. Neither match chat held back, and 1 of 2 still missed the
 changed caller. A lead at two runs per cell.
+An owner started on a store copied while its owner ran now
+[replaces](validation.md#an-owner-replaces-an-owner-record-copied-from-another-store--2026-12-22) the copied owner
+record instead of refusing to start (`5979588`, pull request 124,
+[installed](validation.md#everyday-install-of-the-copied-owner-record-fix--2026-12-22) as `07b622a`).
 CP3's Editorial case is [not met](validation.md#the-editorial-closeout-through-a-genuine-interruption--2026-12-20):
 after a real Stop, a correction saved while away and only "continue", Foundry passed all ten
 checks in 1 of 2 matched runs and ordinary tools in 0 of 2. The other Foundry chat's decision
