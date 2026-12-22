@@ -20,6 +20,9 @@ pub(crate) const TERMINAL_ROUTE: &str = "terminal";
 fn invalid(s: &str) -> FoundryError {
     FoundryError::InvalidArgument(s.into())
 }
+/// A record copied with the store from another location. Starting this store's
+/// owner replaces it.
+const FOREIGN: &str = "owner metadata belongs to another store location: it was copied with this store; starting this store's owner with --advertise-owner replaces it";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,11 +77,19 @@ impl Record {
         let mut bytes = Vec::new();
         file.take(8193).read_to_end(&mut bytes)?;
         let row: Self = serde_json::from_slice(&bytes)?;
-        if row.v != 1 || row.location != crate::digest(store.as_os_str().as_encoded_bytes()) {
-            return Err(invalid("owner metadata belongs to another store location"));
+        if row.v != 1 {
+            return Err(invalid("invalid owner metadata"));
+        }
+        if !row.names(&store) {
+            return Err(invalid(FOREIGN));
         }
         row.endpoint.validate()?;
         Ok(row)
+    }
+
+    /// The record was published for the store at canonical path `store`.
+    fn names(&self, store: &Path) -> bool {
+        self.location == crate::digest(store.as_os_str().as_encoded_bytes())
     }
 }
 impl Advertisement {
@@ -94,10 +105,15 @@ impl Advertisement {
         let path = store.join(FILE);
         // An old advertisement may survive an unclean shutdown. Only replace a valid
         // record in this store after the new server has acquired exclusive ownership.
+        // A record that names another store location came with a copy of the store
+        // (a restore while its owner ran): no owner of this store wrote it, so this
+        // one replaces it. Every other refusal stands.
         match fs::symlink_metadata(&path) {
-            Ok(_) => {
-                Record::load(&store)?;
-            }
+            Ok(_) => match Record::load(&store) {
+                Ok(_) => {}
+                Err(FoundryError::InvalidArgument(message)) if message == FOREIGN => {}
+                Err(e) => return Err(e),
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
