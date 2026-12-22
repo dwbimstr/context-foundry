@@ -41,6 +41,15 @@ Evidence: `check_outcome` in src/task_context.rs · tests/task_context.rs::recor
 - **WHEN** a caller records `passed` against a fresh handle for the edited function
 - **THEN** `check_outcome` reads `state: "passed"` at the new handle and `inspect` still lists the earlier `failed` record
 
+### Requirement: A whole checked file that grew reads changed
+When the checked handle spans its whole file and that file's bytes are found intact inside a longer file, `check_outcome.bytes` SHALL be `changed`, not `moved`: the file the check read changed, as `changed_in_working_tree` says before a reindex.
+
+Evidence: `checked_bytes` in src/task_context.rs · tests/task_context.rs::a_whole_checked_file_that_grows_reads_changed_after_reindex
+
+#### Scenario: A whole checked file grows
+- **WHEN** a `passed` outcome was recorded against a whole file, a line is then appended after its old bytes and the file is reindexed
+- **THEN** `check_outcome` has `state: "needs_review"` and `bytes: "changed"`
+
 ### Requirement: Recording an outcome never re-confirms a link or changes a row's status
 Recording an outcome MUST NOT re-confirm a source link, turn a `stale_link` or `moved_link` row `current`, or add or remove a `gov:` row. The row's `status` SHALL depend only on the rule's links.
 
