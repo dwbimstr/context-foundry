@@ -258,7 +258,9 @@ profiles, model files, datasets, checkpoints and host configuration files.
   On macOS, `tar -xpzf ARCHIVE -C NEW_DIRECTORY` preserves the archived
   permissions. Compare file paths, modes and hashes before opening the copy.
   Start the compatible binary with `--store NEW_DIRECTORY` and the original
-  workspace root. Before starting its MCP owner, record `store_location_id` and
+  workspace root. A copy taken while an owner ran also carries that owner's
+  record, which names the original location: a shared read on the copy says
+  so, and starting the copy's own owner with `--advertise-owner` replaces it. Before starting its MCP owner, record `store_location_id` and
   `workspace_id` from `foundry --store NEW_DIRECTORY status`. A fresh desktop
   chat should report the same pair from MCP status. Restoring to another
   directory changes the location ID even when both copies share a workspace.

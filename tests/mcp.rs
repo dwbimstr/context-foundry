@@ -8781,6 +8781,116 @@ async fn a_shared_read_names_a_missing_owner_record() {
     assert!(!said.contains("os error"), "{said}");
 }
 
+/// client-setup "A store copied while its owner ran can be served": the copy
+/// holds the original's owner record, which names the original's location. A
+/// shared read on the copy says so and how to clear it; an owner started on the
+/// copy replaces the record instead of refusing to start.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_owner_replaces_a_record_copied_from_another_store() {
+    use std::os::unix::fs::PermissionsExt;
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    let original = tmp.path().join("store");
+    let copy = tmp.path().join("store-restored");
+    write_fixture(&root, 1);
+    bootstrap_apply(&original, &root);
+    bootstrap_apply(&copy, &root);
+    let owner = |store: &Path| {
+        let mut server = Command::new(BIN)
+            .arg("--store")
+            .arg(store)
+            .arg("mcp")
+            .arg("--root")
+            .arg(&root)
+            .args([
+                "--experimental-task-context",
+                "--transport",
+                "streamable-http",
+                "--bind",
+                "127.0.0.1:0",
+                "--auth-token-env",
+                TOKEN_ENV,
+                "--advertise-owner",
+            ])
+            .env(TOKEN_ENV, TOKEN)
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let stdout = server.stdout.take().unwrap();
+        (server, stdout)
+    };
+    let shared_status = |store: &Path| {
+        let output = std::process::Command::new(BIN)
+            .arg("--store")
+            .arg(store)
+            .args(["--shared-owner", "status"])
+            .env(TOKEN_ENV, TOKEN)
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let record = |store: &Path| store.join(".foundry-owner-v1.json");
+
+    // The original's owner publishes its record; the copy receives those bytes,
+    // as a copy of the directory taken while it ran would.
+    let (mut first, stdout) = owner(&original);
+    BufReader::new(stdout)
+        .lines()
+        .next_line()
+        .await
+        .unwrap()
+        .expect("the original's owner says where it listens");
+    let copied = std::fs::read(record(&original)).unwrap();
+    std::fs::write(record(&copy), &copied).unwrap();
+    std::fs::set_permissions(record(&copy), std::fs::Permissions::from_mode(0o600)).unwrap();
+    unsafe {
+        libc::kill(first.id().unwrap() as i32, libc::SIGTERM);
+    }
+    first.wait().await.unwrap();
+
+    // A shared read on the copy names the cause and the remedy.
+    let (code, out, said) = shared_status(&copy);
+    assert_eq!((code, out.as_str()), (Some(2), ""), "{said}");
+    assert!(
+        said.contains("another store location")
+            && said.contains("copied with this store")
+            && said.contains("--advertise-owner"),
+        "{said}"
+    );
+
+    // An owner on the copy starts, replaces the record and serves shared reads.
+    let (mut second, stdout) = owner(&copy);
+    let listening = tokio::time::timeout(
+        Duration::from_secs(30),
+        BufReader::new(stdout).lines().next_line(),
+    )
+    .await
+    .expect("the copy's owner starts")
+    .unwrap()
+    .expect("the copy's owner says where it listens");
+    assert!(listening.contains("listening"), "{listening}");
+    let replaced: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(record(&copy)).unwrap()).unwrap();
+    let old: serde_json::Value = serde_json::from_slice(&copied).unwrap();
+    assert_ne!(replaced["location"], old["location"]);
+    assert_ne!(replaced["instance"], old["instance"]);
+    let (code, out, said) = shared_status(&copy);
+    assert_eq!(code, Some(0), "{said}");
+    let status: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(status["store_location_id"].is_string(), "{out}");
+    unsafe {
+        libc::kill(second.id().unwrap() as i32, libc::SIGTERM);
+    }
+    second.wait().await.unwrap();
+}
+
 /// callers-arrive-at-the-edit: a hook process cannot open a store its host's
 /// server holds, and only that server has the search index, so the edit hook
 /// reads through it. A governed edit names the rule and both callers within
