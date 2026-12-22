@@ -14,7 +14,7 @@
 
 On line 8, the post-reindex bytes label read `moved` instead of `changed`. The owner chose to fix it; the fix is
 gated on `933010d` and reads `changed` on the same fixture ([receipt](validation.md#a-whole-checked-file-that-grew-reads-changed--2026-12-22)).
-It awaits merge and is not installed.
+3.4 is accepted with the fix, merged in [pull request 119](https://github.com/dwbimstr/context-foundry/pull/119); it is not installed.
 
 **Finish line, December 20.** The everyday owner runs merge `a5b54cc`
 ([pull request 116](https://github.com/dwbimstr/context-foundry/pull/116),
