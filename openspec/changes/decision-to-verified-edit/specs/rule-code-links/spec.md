@@ -1,5 +1,14 @@
 ## ADDED Requirements
 
+### Requirement: A worktree edit note names callers that differ here first
+Through `--worktree-of`, when a printed caller is `changed`, `ambiguous` or `missing` in the edited checkout, `edit-hook` SHALL put one line of at most 400 bytes after its label, before the JSON, naming each such caller's path, name and state once; callers left out are counted. With every caller `same` or `moved` there is no such line.
+
+Evidence: src/cli.rs `differing_callers` · tests/mcp.rs::a_linked_worktree_gets_advice_checked_against_its_own_files
+
+#### Scenario: A caller changed in the worktree
+- **WHEN** an edit inside the linked function is piped to the worktree hook and one caller's bytes differ there
+- **THEN** the second line names that caller's path and name as `changed`, and the JSON still follows
+
 ### Requirement: One run's result covers every file it read
 Consecutive records with the same check, result, output digest and author SHALL be read as one run: `check_outcome` lists their `handles` and reads `needs_review` once any is not fresh, naming it in `changed_handle`. A record without a digest stands alone. A retry for any file of the latest run SHALL reply `existing`.
 
