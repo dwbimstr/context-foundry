@@ -63,6 +63,10 @@ both plain chats edited, a lead at two runs per cell, partly because they misrea
 `describe`'s pinned admission entry as the copy's current decision. With that entry labelled
 (`97d73c6`), the guard chats [edited](validation.md#the-guard-arm-on-the-labelled-build--2026-12-20)
 from the original's draft as the plain chats did: the lead came from the misreading.
+With one sentence in the notebooks `status` description (`bc951ad`, gated, not merged or installed), both plain
+mismatch chats [stopped](validation.md#a-status-line-that-stops-an-edit-from-another-stores-decisions--2026-12-22),
+reported both locations and asked, where 0 of 6 had before. Neither match chat held back, and 1 of 2 still missed the
+changed caller. A lead at two runs per cell.
 CP3's Editorial case is [not met](validation.md#the-editorial-closeout-through-a-genuine-interruption--2026-12-20):
 after a real Stop, a correction saved while away and only "continue", Foundry passed all ten
 checks in 1 of 2 matched runs and ordinary tools in 0 of 2. The other Foundry chat's decision
