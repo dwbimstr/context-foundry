@@ -11,6 +11,15 @@ Evidence: src/mcp/desktop.rs `Stores::describe`, src/mcp/tools.rs `desktop_store
 
 ## ADDED Requirements
 
+### Requirement: A store copied while its owner ran can be served
+When the owner record in a store names another store location, a shared read SHALL say the record was copied with the store and that starting this store's owner with `--advertise-owner` replaces it. An owner started with `--advertise-owner` SHALL replace that record. Every other invalid record keeps its refusal.
+
+Evidence: src/shared_owner.rs `Record::load`, `Advertisement::publish` · tests/mcp.rs::an_owner_replaces_a_record_copied_from_another_store
+
+#### Scenario: A restored copy carries the original's record
+- **WHEN** a store holds the owner record another store's owner published and an operator starts an owner on it with `--advertise-owner`
+- **THEN** the owner starts, the record names this store, and a shared `status` read succeeds
+
 ### Requirement: describe says whether the copy is unchanged since admission
 `describe` and a return to the original SHALL report `restored_unchanged_since_admission`, read from the copy: true while its notebook is at the admitted revision with that decision, false after any edit there, when selecting the copy is refused, and null with `restored_check_error` when the copy is unavailable or busy.
 
