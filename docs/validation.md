@@ -1,5 +1,29 @@
 # Validation
 
+## Everyday install of the whole-file outcome label — 2026-12-22
+
+On the owner's "Install it", the everyday project owner moved from `a5b54cc` to merge `8cdc66b`
+([pull request 119](https://github.com/dwbimstr/context-foundry/pull/119), tree `87d248b`). Its code equals `933010d`,
+the commit [all eight local gates](#a-whole-checked-file-that-grew-reads-changed--2026-12-22) passed on; only records
+differ. The binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256 prefix
+`6000e0b160dc7899`). In-session self-review. Evidence outside Git in `runs/install-8cdc66b-2026-12-22/`, with an
+integrity list.
+
+- **Preview.** On a copy of the everyday store, the installed and new builds gave byte-identical replies to the
+  eight task reads (both decision lookups, the task list, the review brief, three renders and `diff_impact`),
+  including a lookup that carries a `check_outcome`.
+- **Swap.** The recipe of the [December 20 install](#everyday-install-of-outcome-binding--2026-12-20) with no
+  allowance, since nothing in this build changes instructions, tool text or describe. The initialize result, the
+  catalog and all 20 business reads matched byte for byte before the stop and after the start (owner `89564` to
+  `74833`). The store backup has 144 entries. The launcher, session hook and edit hook were repointed. Source revision
+  750 is unchanged, and there is no store or index format change.
+- **Hooks.** The old and new edit hooks, run on all 485 tracked files as writes that change nothing, speak on the
+  same 4 files with byte-identical replies. The median silent time is 39.6 ms on the old build and 31.7 ms on the
+  new one. From the dev worktree, the edit hook's replies equal the last install's, and its 1,419-byte reply names
+  the governing rule and its callers.
+- **Consumer.** One real Claude Code chat, with only the project server's `status` allowed, reported the everyday
+  workspace and source revision 750. Usage credits were off before and after.
+
 ## A whole checked file that grew reads changed — 2026-12-22
 
 The repair for the label that the [transfer case](#the-transfer-case--2026-12-21) found on its line 8 (owner,
