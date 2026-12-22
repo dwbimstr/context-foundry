@@ -12,8 +12,9 @@
 - `needs_review` followed a changed checked file.
 - ChatGPT read the same state from a disposable project, and the original binding was restored and verified.
 
-On line 8, the post-reindex bytes label reads `moved` instead of `changed`; whether 3.4 is accepted, and whether
-that label changes, is the owner's decision.
+On line 8, the post-reindex bytes label read `moved` instead of `changed`. The owner chose to fix it; the fix is
+gated on `933010d` and reads `changed` on the same fixture ([receipt](validation.md#a-whole-checked-file-that-grew-reads-changed--2026-12-22)).
+It awaits merge and is not installed.
 
 **Finish line, December 20.** The everyday owner runs merge `a5b54cc`
 ([pull request 116](https://github.com/dwbimstr/context-foundry/pull/116),

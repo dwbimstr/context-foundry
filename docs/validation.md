@@ -1,5 +1,27 @@
 # Validation
 
+## A whole checked file that grew reads changed — 2026-12-22
+
+The repair for the label that the [transfer case](#the-transfer-case--2026-12-21) found on its line 8 (owner,
+2026-12-22, "Fix the label here"). A check that read a whole file records the whole file. When that file grew around
+its old bytes, the reindexed outcome said `bytes: "moved"`, though nothing moved and the working-tree read already
+said `changed_in_working_tree`. A span whose digest is its file's digest is the whole file, so `checked_bytes` now
+reads such a span found intact inside a longer file as `changed`. Spans inside a file still say where they went. The
+contract gains one requirement in [record-decision-outcomes](../openspec/changes/record-decision-outcomes/specs/rule-code-links/spec.md).
+In-session self-review.
+
+- **Focused test.** `a_whole_checked_file_that_grows_reads_changed_after_reindex` failed on the old code with
+  `moved` and passes on the fix; the four earlier outcome tests, including a span that really moved, still pass.
+- **Real consumer.** On a copy of the transfer fixture's store, `find_decisions` reads `needs_review` with bytes
+  `moved` on the installed `a5b54cc` and `changed` on the candidate (`fbb2f834…`), with the same rule, state and
+  changed handle.
+- **Gates.** `scripts/gates.sh` on `933010d`, a clean tree. Toolchains were rustc and cargo 1.97.1 (Homebrew) and the
+  MSRV 1.90.0. All eight `GATE` lines `exit=0`: `fmt`, `clippy`, `test`, `pilot-clippy`, `pilot-test`, `msrv-check`,
+  `msrv-clippy`, `msrv-pilot-check`. Tests: 1,613 passed, 0 failed, 36 ignored. Log SHA-256 prefixes: `fmt`
+  `e3b0c442…`, `clippy` `fe51ae30…`, `test` `b3316032…`, `pilot-clippy` `54ac1c76…`, `pilot-test` `eabee6cb…`,
+  `msrv-check` `b1c44f45…`, `msrv-clippy` `87c8963d…`, `msrv-pilot-check` `24ce86b0…`.
+- **Not done.** The everyday owner still runs `a5b54cc`; installing the fix is a separate decision.
+
 ## The transfer case — 2026-12-21
 
 CP3 task 3.4, run as a transfer trace after the [memory case](#the-memory-case--2026-12-20) tied (owner,
