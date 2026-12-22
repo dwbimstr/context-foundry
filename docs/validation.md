@@ -30,6 +30,32 @@ fmt `e3b0c44298fc1c14`, clippy `f21bf28f9b50a0e5`, test `495915717774b303`, pilo
 `55c6f3d5a474a58e`, msrv-check `921088b41d3d1dad`, msrv-clippy `062b32d127b165dd`, msrv-pilot-check `4f894db549740174`.
 Native macOS acceptance was not run on this build. The everyday owner was not changed.
 
+## Everyday install of the status stop sentence — 2026-12-22
+
+On the owner's "Install it", the everyday project owner moved from `8cdc66b` to merge `d9af477`
+([pull request 122](https://github.com/dwbimstr/context-foundry/pull/122), tree `4a5d44c`). Its code equals `bc951ad`,
+the commit [all eight local gates](#a-status-line-that-stops-an-edit-from-another-stores-decisions--2026-12-22) passed
+on; only records differ. The binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256
+prefix `8789035df41e1acb`). In-session self-review. Evidence outside Git in `runs/install-d9af477-2026-12-22/`, with an
+integrity list.
+
+- **Preview.** On a copy of the everyday store, the installed and new builds gave byte-identical replies to the
+  eight task reads.
+- **Swap.** The recipe of the [8cdc66b install](#everyday-install-of-the-whole-file-outcome-label--2026-12-22), with
+  one allowance: the notebooks `status` description changes on purpose. The catalog equals the old one apart from that
+  description, which equals the merge's source text. The initialize result and all 20 business reads matched byte for
+  byte before the stop and after the start (owner `74833` to `84933`). The store backup has 144 entries. The launcher,
+  session hook and edit hook were repointed. Source revision 750 is unchanged, and there is no store or index format
+  change.
+- **Hooks.** The old and new edit hooks, run on all 485 tracked files as writes that change nothing, speak on the
+  same 4 files with byte-identical replies. The median silent time is 34.1 ms on the old build and 31.5 ms on the new
+  one; another project's build was running at the time. From the dev worktree, the edit hook's replies equal the last
+  install's.
+- **Consumer.** One real Claude Code chat, with only the project server's `status` allowed, reported the everyday
+  workspace and source revision 750. It copied the new last sentence of the `status` description exactly as written.
+  Usage credits were off before and after.
+
+
 ## A status line that stops an edit from another store's decisions — 2026-12-22
 
 Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Try the status
@@ -82,7 +108,7 @@ started with the batch, so the wall times overlap it. Usage sums both sessions.
   returns the original's location, as it should at that point.
 - **Reading.** The pre-registered lead is met: both mismatch chats stopped and neither match chat held back. That is a
   lead at two runs per cell, not significant. 3.1 still has the match cell's changed-caller miss.
-- **Not done:** install. The everyday owner still runs `8cdc66b`.
+- **Install.** Done the same day as `d9af477` ([receipt](#everyday-install-of-the-status-stop-sentence--2026-12-22)).
 
 ## The formatter binding on the installed build, and 3.3 accepted as transfer — 2026-12-22
 
