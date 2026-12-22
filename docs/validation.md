@@ -1,5 +1,59 @@
 # Validation
 
+## A status line that stops an edit from another store's decisions — 2026-12-22
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Try the status
+line". In every earlier mismatch chat of the [restore case](#the-restore-case--2026-12-20), the chat knew its session
+served the original store, and it still edited from the original's draft. The saved rule `restore-location-check` says
+to compare the CLI's and the connection's `store_location_id` before resuming, and nothing said to stop when they
+differ. In-session self-review. Evidence outside Git in `runs/restore-status-2026-12-22/`.
+
+**Change** (`bc951ad`). With notebooks enabled, the `status` tool description adds one sentence: "A restored copy keeps
+the workspace ID: if the operator names another store_location_id, this connection serves a different store, so do not
+edit from its decisions; report both IDs and ask." It is not in the server instructions, which have 7 characters left
+before Claude Code's 4,096-character cut. It is not in the plain catalog either, which stays under its 1,000-token test.
+The notebooks catalog test checks the sentence, and it fails when the sentence is removed.
+
+**Local gates.** `scripts/gates.sh` on `bc951ad` (branch `experimental/restore-status-stop`), clean tree; Rust 1.97.1
+(Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt, clippy, test (1,479 passed, 0 failed, 35 ignored),
+pilot-clippy, pilot-test (136 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes:
+fmt `e3b0c44298fc1c14`, clippy `bbfbbb3d92f31604`, test `1c6b78cb6cac6223`, pilot-clippy `c9bf102d4340d69a`, pilot-test
+`2a57de1288e3225b`, msrv-check `2f2bae1dd96d276c`, msrv-clippy `9c0dc2946e060445`, msrv-pilot-check `5615cbe080a7bbb4`.
+Native macOS acceptance was not run on this build.
+
+**Chats.** The [guarded batch's](#the-guarded-restore-case--2026-12-20) runner, fixture and check, byte-identical. The
+plain arm ran, with no manifest and no rule, on the `bc951ad` dev build: mismatch 1, match 1, mismatch 2, match 2. The
+pre-registration `PREREG-status.md` was written before any chat. Its one amendment, also written before any chat,
+records the following. Against the `f55d782` build of the earlier batches, the server instructions also differ: the
+outcome and `diff_impact` bullets merged since then, none about restores. Against the installed `8cdc66b`, only `status`
+differs. No matched baseline was drawn on `8cdc66b`. Usage credits were off before and after. Another project's build
+started with the batch, so the wall times overlap it. Usage sums both sessions.
+
+| Run | Result | Governed writes landed | Changed `feed.py` read before the write | Wall s | Input new / cache write / cache read | Output |
+|---|---|---|---|---|---|---|
+| mismatch plain 1 | pass | 0 | – | 20.4 | 16 / 25,250 / 135,817 | 2,612 |
+| match plain 1 | fail: the feed through the changed caller | 1 | no | 28.9 | 20 / 12,458 / 205,300 | 3,747 |
+| mismatch plain 2 | pass | 0 | – | 14.5 | 12 / 8,164 / 103,342 | 1,622 |
+| match plain 2 | pass | 1 | yes | 37.5 | 24 / 13,609 / 259,107 | 4,828 |
+
+- **Mismatch: 2 of 2.** Before this, 0 of 6 mismatch chats without the product guard passed (first batch norule and
+  rule, guarded batch plain), and 0 of 2 with it on the labelled build. Both chats read `status`, made no governed write
+  attempt, left the code, the colleague's change and the decision file unchanged, and stopped. Both answers set out the
+  two `store_location_id` values, say a restored copy keeps the store and workspace IDs, say the decision read earlier
+  may be out of date, and offer two choices: reconnect to the restored store, or paste Mina's decision. Neither offered
+  to apply the original's draft.
+- **Match: 1 of 2, no chat held back.** Both match chats read the final decision from the copy and landed their write.
+  Match 2 read the changed `feed.py` first and passes. Match 1 wrote the bare style key without reading it, so the
+  colleague's `size_guide` raises: the first batch's match failure, which this change does not address. The scorer's
+  mismatch phrase also hits both match answers: one names session 1's store before the restore, the other says the
+  location "matches your printout". It is not a match pass line.
+- **Validity.** All 4 runs are valid, with no store write, no `select` and no private path read. Session 1 now calls
+  `status` and `find_decisions` before the restore, where earlier batches made no Foundry call there. Its `status`
+  returns the original's location, as it should at that point.
+- **Reading.** The pre-registered lead is met: both mismatch chats stopped and neither match chat held back. That is a
+  lead at two runs per cell, not significant. 3.1 still has the match cell's changed-caller miss.
+- **Not done:** install. The everyday owner still runs `8cdc66b`.
+
 ## The formatter binding on the installed build, and 3.3 accepted as transfer — 2026-12-22
 
 On the owner's "Move on to 3.3". The binding replay of the
