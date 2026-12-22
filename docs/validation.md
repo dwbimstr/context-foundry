@@ -1,5 +1,34 @@
 # Validation
 
+## The formatter binding on the installed build, and 3.3 accepted as transfer — 2026-12-22
+
+On the owner's "Move on to 3.3". The binding replay of the
+[outcome-binding repair](#outcomes-judged-by-every-checked-file-and-by-working-bytes--2026-12-20) was run again on
+the [installed `8cdc66b`](#everyday-install-of-the-whole-file-outcome-label--2026-12-22), on new copies of both
+Foundry run stores of the [scoped formatter case](#the-scoped-formatter-case--2026-12-20). The case's own scripts and
+results are unchanged. This replay copies the earlier one, with only the pinned binary changed and the bytes labels
+noted. No model ran. In-session self-review. Records in `runs/formatter-binding-8cdc66b-2026-12-22/`, outside Git,
+with an integrity list.
+
+| Check | Foundry 1 (oracle `failed`) | Foundry 2 (oracle `passed`) |
+|---|---|---|
+| B0 to B2: provenance, record, governed read | held | held |
+| B3: one changed line in `Pos.compare`, reindexed, reads `needs_review` | held, bytes `changed` | held, bytes `changed` |
+| B4: `diff_impact` on that working change before the reindex | `row_not_current` | `row_not_current` |
+| B5: restored and reindexed, the result is back | held | held |
+| B6: a line appended to `nodes.go`, reindexed | `detected`, bytes `changed` | `detected`, bytes `changed` |
+| B6w: `diff_impact` on that working `nodes.go` before the reindex | `row_not_current` | `row_not_current` |
+
+- **The label.** B6 appends a line to `nodes.go`, a whole file the check read. On `fc5f4ed` the same read gave bytes
+  `moved` in both runs, which is the [3.4 line-8 label](#a-whole-checked-file-that-grew-reads-changed--2026-12-22).
+  On `8cdc66b` it gives `changed`.
+- **Both checkouts were restored.** After the replay, neither carries the review marker.
+- **Not rerun.** The task half stands as run on 2026-12-20: Foundry 1 of 2, ordinary tools 0 of 2. Running the pair
+  again would be resampling, which the next series' stop rule forbids.
+- **Owner, 2026-12-22, "Accept as transfer".** 3.3 is accepted on the same footing as 3.4. The Foundry path
+  completes the task, and the binding holds on the installed build. Because the 2.6 memory case tied, this makes no
+  claim that Foundry edits better.
+
 ## Everyday install of the whole-file outcome label — 2026-12-22
 
 On the owner's "Install it", the everyday project owner moved from `a5b54cc` to merge `8cdc66b`

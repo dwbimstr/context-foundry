@@ -80,7 +80,9 @@ edit hook and still described it wrongly. An outcome bound to the scored file tu
 files, still showed it as current. On the owner's choices, `fc5f4ed`
 [fixes both](validation.md#outcomes-judged-by-every-checked-file-and-by-working-bytes--2026-12-20):
 one run is recorded once per checked file, and `diff_impact` judges working bytes. Replayed on
-both formatter stores, every binding check is met.
+both formatter stores, every binding check is met, and on the installed `8cdc66b` a grown checked file
+reads `changed`. The owner accepted 3.3 as transfer on 2026-12-22 ([receipt](validation.md#the-formatter-binding-on-the-installed-build-and-33-accepted-as-transfer--2026-12-22)),
+with no edit-superiority claim.
 
 **From decision to verified edit, December 17.** The owner made the plan above the next
 goal ("Make the full milestone the next goal and work through it, starting with P0").
