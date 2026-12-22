@@ -204,6 +204,13 @@ impl FoundryMcp {
                      "description":"archive_status only. Supply instead of id for full receipts in request order."}
                 ));
         }
+        if state.experimental_task_context {
+            // Notebooks only: a restored copy keeps the workspace ID, so a resumed chat
+            // can be served another store's decisions. Kept out of the plain catalog,
+            // which is held to 1,000 tokens.
+            let route = tool_router.map.get_mut("status").expect("status route");
+            route.attr.description = Some("Progress and coverage for admitted roots; optional semantic audit. A restored copy keeps the workspace ID: if the operator names another store_location_id, this connection serves a different store, so do not edit from its decisions; report both IDs and ask.".into());
+        }
         if state.experimental_task_context && !state.no_memory {
             let route = tool_router.map.get_mut("memory").expect("memory route");
             route.attr.description = Some("Explicit project memory records. Use archive_status with workspace_id and either id or ids (up to 8 distinct copies) to read current approval status and full receipts in one snapshot. Only after explicit reviewer consent, approve_archive records id, workspace_id, expected_revision, author (reviewer) and provenance (source of their consent). A request to check eligibility grants no approval. To archive an approved copy use task_context archive_copy on the destination notebook.".into());

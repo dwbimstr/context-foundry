@@ -1786,6 +1786,16 @@ async fn experimental_mcp_tool_is_opt_in_and_matches_cli_state() {
             catalog.tools.iter().any(|t| t.name == "task_context"),
             enabled
         );
+        // With notebooks, status tells a resumed chat not to edit from another
+        // store's decisions when the operator names a different store_location_id.
+        let status = catalog.tools.iter().find(|t| t.name == "status").unwrap();
+        let status = status.description.as_deref().unwrap();
+        assert_eq!(
+            status.contains("another store_location_id")
+                && status.contains("do not edit from its decisions")
+                && status.contains("report both IDs and ask"),
+            enabled
+        );
         if enabled {
             let tool = catalog
                 .tools
