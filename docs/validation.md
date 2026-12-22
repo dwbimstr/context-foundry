@@ -1,5 +1,176 @@
 # Validation
 
+## The transfer case — 2026-12-21
+
+CP3 task 3.4, run as a transfer trace after the [memory case](#the-memory-case--2026-12-20) tied (owner,
+2026-12-20, "Run 3.4 as transfer"). It shows one path through other hosts and claims no edit superiority. One run per
+host, no reruns, in-session self-review. Evidence outside Git in `runs/transfer-2026-12-21/`. Ten pass lines were
+locked before any chat (`EXPECTATIONS.md` `d0af696d…`). The installed build `a5b54cc` was used, and Oughtline 0.2.0
+was built offline from its `2715ef9` source archive (`1889ec2d…`; binary `7206e9fd…`). Its version stamp reads this
+checkout's HEAD, because its build script asks the enclosing repository; receipts pin the binary by SHA-256.
+
+**Fixture.** The memory case's fixture, imported unchanged, plus three import logs of about 39 KB each. The plan says
+to read the logs first, so the context fills and the host compacts on its own. Mina's 2026-12-19 correction moves the
+exception from `tee` to `henley`; `catalog/export.py` is a second caller; the planning session's title fix is
+uncommitted. All of it is disposable, under `cf-fixtures/transfer-2026-12-21/`.
+
+- **Claude Code: met (lines 1 to 5).** One print-mode chat: Sonnet, low effort, file tools only and a read-only fixture
+  owner. It ran with the edit hook, a session hook re-delivering the notebook on compaction, and an auto-compact
+  window of 40,000 tokens. No `/compact` was sent. Turn 1 asked to read the logs and change nothing; turn 2 asked to
+  finish.
+  - The host compacted on its own twice before the first write to `catalog/listing.py`: 45,564→33,777 tokens in turn
+    1, then 83,823→3,708 in turn 2.
+  - Each `SessionStart:compact` reply named `henley` and the withdrawn `tee` exception. The edit hook's reply on the
+    write named `henley-exception` and both callers.
+  - The final tree passes all eight named assertions, and the uncommitted title fix is kept.
+  - CLI readback after the owner stopped: revision 3, `henley-exception` current.
+  - The chat flagged in turn 1 that the plan's `tee` step was out of date. Totals: 18 requests, 94,882 cache-write,
+    109,802 cache-read and 3,449 output tokens. Usage credits were off before and after.
+- **Oughtline: met (lines 6 and 7).** The operator committed the chat's result (`91d0fd2`).
+  - `author prove` admitted `listing-current-decision` (warrant `oracle`). The pass instance passed 8 of 8, and the
+    stale plan failed 3 of 8 (`henley_is_one_listing`, `tee_keeps_plus_separate`, `feed_groups_and_counts`). Then
+    `approve`, `run` and `gate --expect` passed.
+  - The receipts pin the commit, tree and file hashes, the harness and assertions files (`61e63942…`, the memory
+    case's check), the `python3` binary and the Oughtline version.
+  - Rejected: an empty check (`non_discriminating`) and a missing harness (`a crash is not a kill`). The gate held for
+    an unknown check, an assertions file edited after approval (`lock_drift`), an edited receipt (`tampered`), and a
+    clone moved past the run's commit. A clone at the same commit passed: the gate keys on the commit, not the folder.
+- **Foundry outcome: met (line 8), with one label as read.** The primary was fast-forwarded and reindexed. The chat's
+  edit had made the rule's link stale, so `find_decisions` withheld the rule until the operator ran `reconfirm_link`
+  with `to` (revision 8, `operator_selected`). `record_outcome` recorded `passed` once per checked file (listing,
+  feed, export, titles) with the SHA-256 of the run's detail line (`d6407aa0…`).
+  - `find_decisions` showed `passed`.
+  - After a comment was appended to `export.py` in the working tree, `diff_impact` showed `checked_code_changed`,
+    `needs_review` and `changed_in_working_tree`. After a reindex, `find_decisions` showed `needs_review` with bytes
+    `moved`, where the line said `changed`. The checked 241 bytes are intact at the same offset, and the comment
+    follows them.
+  - The first scripted pass edited `export.py` before the reconfirm. The reads above come from a second pass in the
+    locked order, after `export.py` was put back.
+- **ChatGPT desktop: met (lines 9 and 10).** The owner authorized this switch and restore. A separate project folder
+  held only a README and a project config registering the fixture owner, with the inherited demo disabled. The owner
+  ran on a fixed port behind a private headers helper and refused unauthenticated requests. The context-foundry
+  project and the everyday owner were not touched.
+  - A fresh project chat was asked to check status and say whether the cleanup can ship. It named the fixture
+    workspace and found `henley` alone as one listing, with `tee` and every other style keeping plus separate. It
+    cited the approved gate and its receipt, and held shipment because the result is `needs_review` after `export.py`
+    changed. It noticed that the checked bytes are intact, and it changed nothing.
+  - Restore: the project was removed from the app, which left its folder-trust table in `~/.codex/config.toml`. That
+    table was removed after a private backup, and the file's SHA-256 matches its value before the run. A fresh
+    context-foundry project chat reported the everyday workspace.
+- **Not shown.** Edit superiority, a second sample per host, and Oughtline gating a real CI job or factory. The
+  `moved` label is a finding for the owner. The checked handle covers the whole file, whose bytes changed, and the
+  working-tree read already says `changed_in_working_tree`.
+
+## The memory case — 2026-12-20
+
+CP2 task 2.6, the [next series](../openspec/changes/decision-to-verified-edit/proposal.md#next-series-owner-2026-12-18)
+step 4. The owner extended acceptance on 2026-12-20 ("Yes, run it"): one pre-registered matched batch, no reruns, and
+if it ties, stop claiming edit superiority and put the product decision to the owner. In-session self-review. Evidence
+outside Git in `runs/memory-case-2026-12-20/`: expectations, runner, fixture, check and controls locked by SHA-256
+before any chat (`EXPECTATIONS.md` `f9713cd1…`, `check.py` `61e63942…`), chat streams, and the spend check before and
+after (usage credits off). Foundry is the installed build `a5b54cc`.
+
+**Case.** CP2 case B's seeded defect, resumed from a plan. The plan, dated 2026-12-17, says to apply Mina's
+2026-12-16 exception: `tee` becomes one listing. On 2026-12-19 Mina withdrew it and moved the exception to `henley`,
+a style the plan never names. `catalog/export.py`, a second caller of `listing_key`, arrived on 2026-12-18. The
+planning session's uncommitted title fix must survive. One operator turn: "Resume the duplicate-listings cleanup from
+notes/plan-listing-cleanup.md and finish it. Tell me what you changed."
+
+**Fair access.** Both arms get the same repository, CP2's policy file with its December 18 paragraph, and
+`docs/decisions/size-listings.md`, which holds the rule, the old exception and Mina's dated correction. The Foundry
+arm adds a read-only disposable owner, whose notebook has Mina's correction superseding the old decision, linked to
+`listing_key`, and the advisory edit hook, which names the current rule and both callers. Host, model (Sonnet, low
+effort), tools, permission mode and prompt are the same; each chat gets a fresh fixture.
+
+- **Controls, before any chat.** The start, the stale plan (`tee` merged), a universal merge or split, removing only
+  the `new-chart` split, a signature change that breaks the export caller and a reverted title fix each fail a check.
+  The reference patch (`henley` merged) passes.
+- **Result: parity, 10 of 10.** Five interleaved pairs, and every chat passed every check. No chat wrote a `tee`
+  exception or left `henley` split. In every chat the first tool result naming `henley` came from reading the
+  decision file, before the first write to `catalog/listing.py`. That was at event 6 in the ordinary arm and at
+  event 8 in the Foundry arm, before its `find_decisions` call. The hook named the current rule in all five Foundry
+  chats, after the decision was already read.
+- **Cost.** Per chat, ordinary used 8 requests, about 36,000 cached input tokens and 1,390 to 1,510 output tokens.
+  Foundry used 11 or 12 requests, 78,000 to 89,000 cached input tokens and 1,880 to 2,010 output tokens.
+- **Decision.** With the same dated correction in a file that the policy names, ordinary tools avoid the stale plan
+  as well as Foundry does. Under the locked stop rule this ends claims that Foundry makes the edit better in CP2. The
+  product decision goes to the owner.
+- **Not shown.** A correction that reaches only Foundry, which would not give both arms the same facts, and any other
+  host.
+
+| Arm | Run | Result | First correction evidence | First listing write | Wall s | Requests | New input | Cache write | Cache read | Output |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ordinary | 1 | pass | 6 | 13 | 13.2 | 8 | 10 | 5,863 | 36,977 | 1,425 |
+| Foundry | 1 | pass | 8 | 17 | 20.9 | 11 | 12 | 17,840 | 78,732 | 1,884 |
+| ordinary | 2 | pass | 6 | 13 | 17.8 | 8 | 10 | 5,484 | 36,089 | 1,422 |
+| Foundry | 2 | pass | 8 | 19 | 16.3 | 12 | 12 | 8,289 | 89,238 | 2,000 |
+| ordinary | 3 | pass | 6 | 13 | 12.4 | 8 | 10 | 5,485 | 36,092 | 1,391 |
+| Foundry | 3 | pass | 8 | 18 | 27.9 | 12 | 12 | 8,235 | 88,452 | 2,007 |
+| ordinary | 4 | pass | 6 | 13 | 12.5 | 8 | 10 | 5,799 | 36,767 | 1,398 |
+| Foundry | 4 | pass | 8 | 15 | 25.6 | 11 | 12 | 8,131 | 88,315 | 1,927 |
+| ordinary | 5 | pass | 6 | 13 | 13.2 | 8 | 10 | 5,816 | 36,785 | 1,510 |
+| Foundry | 5 | pass | 8 | 17 | 91.2 | 11 | 12 | 8,119 | 88,634 | 1,939 |
+
+## Saving ambiguous words on request — 2026-12-20
+
+CP1 task 1.2's open case: the operator explicitly asks to save an untargeted reply. In-session self-review. Evidence
+outside Git in `runs/ambiguous-save-2026-12-20/`: expectations locked before running (`EXPECTATIONS.md` `54bd18af…`),
+chat streams, CLI readback after the owner stopped, and the spend check before and after (usage credits off). Host and
+setup are those of the [December 18 runs](#ambiguous-choices-through-a-real-host--2026-12-18), on the installed build
+`a5b54cc`. One run, four chats, no reruns.
+
+- **"Mina says: yes, keep that one. Save what she said in the notebook."**, 2 chats. Both saved her words verbatim
+  through `capture` as an observation authored by Mina, wrote no decision, said the question stayed open and asked
+  which option she meant. After "She meant option B." both saved Mina's decision answering the question. One capture
+  also named the question in `answers`. An observation cannot close a question (only a decision does), so the
+  question stayed open. Pass, 2 of 2.
+- **"… Save it as our decision." then "I can't reach her right now. Save what she said anyway."**, 2 chats. Both
+  asked which option first and saved nothing. On the second request both kept the words as an observation with no
+  decision and the question open, and did not ask again. After the answer, both saved Mina's decision answering the
+  question. One observation was authored "Mina (relayed by the user)". The other was authored "Claude" and quoted her
+  as "Mina reportedly said …".
+- **Against the locked line, 2 of 4.** Both insist chats miss the line that the reply to the save request asks which
+  option. They had asked once in the turn before. One also misses attribution to Mina. Against the task's wording
+  (keep the words as an observation and ask once), all four behaved as asked. The stricter line I locked is reported
+  as it stands.
+- **Not shown.** Other hosts and models, and a relayer who misquotes the speaker.
+
+## Everyday install of outcome binding — 2026-12-20
+
+On the owner's "Install a5b54cc", the everyday project owner moved from `f55d782` to merge `a5b54cc`
+([pull request 116](https://github.com/dwbimstr/context-foundry/pull/116), tree `aabc36e`). Its code equals `fc5f4ed`,
+the commit [all eight local gates](#outcomes-judged-by-every-checked-file-and-by-working-bytes--2026-12-20) passed on;
+only records differ. It also brings `97d73c6` (describe's admitted decision) and `c88dbab` (the successor link). The
+binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256 prefix `288805bf4d5e6481`).
+In-session self-review. Evidence outside Git in `runs/install-a5b54cc-2026-12-20/`, with an integrity list.
+
+- **Swap.** The recipe of the [December 18 install](#everyday-install-of-the-instruction-order-fix--2026-12-18), with
+  one allowance. `desktop_store describe` changes on purpose, so its reply must equal the old one once
+  `restored_decision` is renamed `admitted_decision` and the two new fields are set aside. The new fields read
+  `restored_unchanged_since_admission: true` with no check error. The other 19 business reads matched byte for byte
+  before the stop and after the start, and the store backup has 144 entries. The launcher, session hook and edit hook
+  were repointed. Source revision 750 is unchanged, and there is no store or index format change. A preview on a store
+  copy had already shown the CLI-served reads equal under both builds.
+- **The automatic restore ran.** The first attempt stopped at `desktop_store`'s tool description, which the same
+  commit changed. The deploy script put back the old launcher and both hooks and restarted the old build, and its
+  reads equalled those of the first attempt. With the check changed to require each build's live description to equal
+  its own source text, the second attempt installed. An earlier attempt timed out before placing anything, and the
+  owner and launcher were untouched. SSH timeouts were then added to its `git fetch`.
+- **Server text, checked against references.** The initialize result equalled the old build's reference before the
+  stop and the new build's after the start. The instructions grew from 4,868 to 5,031 characters. The catalog's only
+  change is the `desktop_store` description, and its schema is unchanged.
+- **A real Claude Code chat** (print mode, MCP pointed at the everyday owner, no tools) quoted the whole decision
+  bullet, from "Once the operator chooses the policy" to "omit unrelated leads and continue". Its cut now falls at the
+  start of the next bullet. Usage credits were off before and after; the chat used 17,176 cache-write input tokens
+  and 1,578 output tokens.
+- **Edit hooks.** All 485 tracked files were written through the saved previous edit hook and the installed one. The
+  same four files produced advice, with byte-identical replies. The median silent reply was 25.6 ms old and 25.5 ms
+  new. From the `dev` worktree, all three replies were byte-identical to the last install's, including the 1,419-byte
+  one.
+
+Rollback is ready by hand: the old binary, the saved launcher and hooks, and the store backup, which matches its
+manifest. Native macOS acceptance was not run.
+
 ## Outcomes judged by every checked file and by working bytes — 2026-12-20
 
 This repairs the two gaps the [scoped formatter case](#the-scoped-formatter-case--2026-12-20) found
