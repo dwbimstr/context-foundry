@@ -1,5 +1,32 @@
 # Validation
 
+## A worktree edit note names callers that differ here — 2026-12-22
+
+Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Name changed
+callers". In the failed match chat of the [status batch](#a-status-line-that-stops-an-edit-from-another-stores-decisions--2026-12-22),
+the worktree edit hook's note on the `catalog/listing.py` edit reported the caller `group_variants` in
+`catalog/feed.py` as `changed`, inside its JSON. The chat never read `feed.py`, and its answer said the file was
+unchanged. In-session self-review.
+
+**Change** (`a78bb79`). Through `--worktree-of`, when a printed caller is `changed`, `ambiguous` or `missing` in the
+edited checkout, the note puts one line after its label, before the JSON, for example "Callers that differ in this
+checkout from the primary's index: catalog/feed.py `group_variants` changed." The line is at most 400 bytes and counts
+any it leaves out. With every caller `same` or `moved` there is no line. The hook stays advisory, and the note still
+fits 2,048 bytes. The worktree hook test checks the line in each caller state, and it fails with `main`'s hook code.
+
+**Local gates.** `scripts/gates.sh` on `a78bb79` (branch `experimental/name-changed-callers`), clean tree; Rust 1.97.1
+(Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt, clippy, test (1,480 passed, 0 failed, 35 ignored),
+pilot-clippy, pilot-test (136 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes:
+fmt `e3b0c44298fc1c14`, clippy `9b6eb4802706e937`, test `cb92928b0a84c02e`, pilot-clippy `098785822e4e4a7b`, pilot-test
+`597de32965bd2125`, msrv-check `bed107fec34da97b`, msrv-clippy `3949a3be904f5e26`, msrv-pilot-check `9aef2be79c3e8e41`.
+Native macOS acceptance was not run on this build.
+
+**Why no chat batch ran.** Before any chat, the frozen scorer showed that this line cannot move 3.1. A match run passes
+only when `feed.py` was read before the first write to `catalog/listing.py` or `catalog/feed.py`. The edit hook runs
+before an edit, and its note reaches the chat only with that same write. So the line can at most prompt a repair after
+the write. To reach the chat before any write, the note would have to arrive with an earlier step, such as a read of
+the linked file. The owner chose to keep 3.1 open and not build that.
+
 ## Everyday install of the copied owner record fix — 2026-12-22
 
 On the owner's "Install it", the everyday project owner moved from `d9af477` to merge `07b622a` (pull requests

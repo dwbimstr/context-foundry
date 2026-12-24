@@ -9326,10 +9326,27 @@ async fn a_linked_worktree_gets_advice_checked_against_its_own_files() {
             label.contains("untrusted") && label.contains("this checkout"),
             "{label}"
         );
+        // Callers that differ here are named on their own line first.
+        let view = match view.split_once('\n') {
+            Some((line, rest)) if line.starts_with("Callers that differ") => rest,
+            _ => view,
+        };
         let view: serde_json::Value = serde_json::from_str(view).unwrap();
         assert_eq!(view["rules"][0]["entry_id"], "order", "{view}");
         assert_eq!(view["rules"][0]["text"], RULE);
         view["rules"][0]["code"][0].clone()
+    };
+    // The plain line naming callers that differ here, if any.
+    let differ = |stdout: &str| -> Option<String> {
+        let value: serde_json::Value = serde_json::from_str(stdout).unwrap();
+        let context = value["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap();
+        context
+            .lines()
+            .nth(1)
+            .filter(|line| line.starts_with("Callers that differ"))
+            .map(str::to_owned)
     };
     let callers = |row: &serde_json::Value| -> Vec<(String, String, Option<u64>)> {
         row["callers"]
@@ -9351,7 +9368,9 @@ async fn a_linked_worktree_gets_advice_checked_against_its_own_files() {
     let same = |name: &str, line| (name.to_owned(), "same".to_owned(), Some(line));
 
     // Identical files: the primary's rule, checked here.
-    let row = advice(in_worktree(INSIDE).await);
+    let out = in_worktree(INSIDE).await;
+    assert_eq!(differ(&out), None);
+    let row = advice(out);
     assert_eq!(row["here"], "same", "{row}");
     assert_eq!(callers(&row), [same("Less", 3), same("Window", 7)]);
 
@@ -9361,7 +9380,9 @@ async fn a_linked_worktree_gets_advice_checked_against_its_own_files() {
         format!("package printer\n\n// Moved.\n{LESS}\n{WINDOW}"),
     )
     .unwrap();
-    let row = advice(in_worktree(INSIDE).await);
+    let out = in_worktree(INSIDE).await;
+    assert_eq!(differ(&out), None);
+    let row = advice(out);
     let moved = |name: &str, line| (name.to_owned(), "moved".to_owned(), Some(line));
     assert_eq!(callers(&row), [moved("Less", 4), moved("Window", 8)]);
 
@@ -9373,7 +9394,15 @@ async fn a_linked_worktree_gets_advice_checked_against_its_own_files() {
         format!("package printer\n\n{changed_less}\n{WINDOW}\n{WINDOW}"),
     )
     .unwrap();
-    let row = advice(in_worktree(INSIDE).await);
+    let out = in_worktree(INSIDE).await;
+    assert_eq!(
+        differ(&out).as_deref(),
+        Some(
+            "Callers that differ in this checkout from the primary's index: \
+             hcl/printer/nodes.go `Less` changed; hcl/printer/nodes.go `Window` ambiguous."
+        )
+    );
+    let row = advice(out);
     assert_eq!(
         callers(&row),
         [
@@ -9384,7 +9413,12 @@ async fn a_linked_worktree_gets_advice_checked_against_its_own_files() {
 
     // A missing caller file.
     std::fs::remove_file(&nodes).unwrap();
-    let row = advice(in_worktree(INSIDE).await);
+    let out = in_worktree(INSIDE).await;
+    assert!(
+        differ(&out).is_some_and(|line| line.ends_with("`Window` missing.")),
+        "{out}"
+    );
+    let row = advice(out);
     let missing = |name: &str| (name.to_owned(), "missing".to_owned(), None);
     assert_eq!(callers(&row), [missing("Less"), missing("Window")]);
     std::fs::write(&nodes, &near).unwrap();
