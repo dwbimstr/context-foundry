@@ -1,5 +1,29 @@
 # Validation
 
+## Everyday install of the changed-callers line — 2026-12-24
+
+On the owner's "Install it", the everyday project owner moved from `07b622a` to merge `3cbb9d1`
+([pull request 126](https://github.com/dwbimstr/context-foundry/pull/126), tree `2b691dd`). Its code equals `a78bb79`,
+the commit [all eight local gates](#a-worktree-edit-note-names-callers-that-differ-here--2026-12-22) passed on; only
+records differ. The binary was built offline from a clean `git archive` of the merge (dev profile, SHA-256 prefix
+`26802c4539096700`). In-session self-review. Evidence outside Git in `runs/install-3cbb9d1-2026-12-24/`, with an
+integrity list of 95 entries.
+
+- **Preview.** On a copy of the everyday store, the installed and new builds gave byte-identical replies to the
+  eight task reads.
+- **Swap.** The recipe of the [07b622a install](#everyday-install-of-the-copied-owner-record-fix--2026-12-22): this
+  build changes no instruction or tool text, so the initialize result, the catalog and all 20 business reads matched
+  byte for byte before the stop and after the start (owner `50363` to `39691`). The store backup has 144 entries. The
+  launcher, session hook and edit hook were repointed. Source revision 750 is unchanged, and there is no store or
+  index format change.
+- **Hooks.** The old and new edit hooks, run on all 485 tracked files as writes that change nothing, speak on the
+  same 4 files with byte-identical replies; the median silent time is 31.2 ms on the old build and 33.3 ms on the new
+  one. From the dev worktree, the edit hook's exits, sizes and replies equal the last install's; only times differ.
+  No caller differs there, so the new line does not appear; it is covered by the worktree hook test.
+- **Consumer.** One real Claude Code chat, with only the project server's `status` allowed, reported the everyday
+  workspace and source revision 750, and copied the last sentence of the `status` description exactly as written.
+  Usage credits were off before and after.
+
 ## A worktree edit note names callers that differ here — 2026-12-22
 
 Task 3.1 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Name changed
