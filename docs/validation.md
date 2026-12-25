@@ -1,5 +1,40 @@
 # Validation
 
+## The Editorial lookups on the installed build, and 3.2 accepted as transfer — 2026-12-24
+
+Task 3.2 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Move on to 3.2".
+In-session self-review; no model ran and Foundry's code did not change. A third batch would have been another resample,
+so this replays recorded calls instead.
+
+**Method.** The pass line was written first. For each of the six Foundry chats in the
+[first and matched batches](#the-editorial-closeout-through-a-genuine-interruption--2026-12-20) and the
+[candidate batch](#the-successor-link-and-a-candidate-editorial-batch--2026-12-20), every Foundry call it made after
+"continue" was sent, with its exact arguments, to a fresh copy of that chat's own store. Both the build that served the
+first two batches (`f55d782`, SHA-256 prefix `c97203337fdc8470`) and the installed build (`3cbb9d1`, `26802c4539096700`)
+answered.
+
+| Build | `find_decisions` returns the appeal | Notebook `render` holds the appeal |
+|---|---|---|
+| `f55d782` | 5 of 6; matched chat 2 gets only `preserve`, as recorded | 6 of 6 |
+| `3cbb9d1` | **6 of 6**; matched chat 2 gets the appeal, shown as replacing `route-initial` | 6 of 6 |
+
+The pass line is met: all six lookups return the appeal on the installed build and none offers the replaced
+`route-initial` as a candidate. The replay is faithful: `f55d782` gave the recorded lookup reply, value for value, for
+all four chats it had served. Evidence is outside Git in `runs/editorial-installed-replay-2026-12-24/` (`result.json`
+SHA-256 prefix `53bf8120b90fa352`).
+
+**Limits.**
+
+- It shows what the lookup returns, not what a chat does with it. The only 2 of 2 task result is still the candidate
+  batch, which counts as a resample. The matched batch's 1 of 2 stands.
+- A plain question still finds nothing. "What did we decide about archiving the Alder edited copy?", one of three
+  phrasings a reviewer wrote on 2026-12-20, returns no decision on `3cbb9d1`; the other two return the appeal. It was
+  reported outside the pass line and is an open lead.
+- No edit superiority is claimed, since the [memory case](#the-memory-case--2026-12-20) tied.
+
+The owner accepted 3.2 as transfer on this receipt ("Accept as transfer"), as with
+[3.3](#the-formatter-binding-on-the-installed-build-and-33-accepted-as-transfer--2026-12-22). Of CP3, only 3.1 stays open.
+
 ## SwarmGT drops code that changed after indexing — 2026-12-24
 
 On the owner's "Fix it", SwarmGT closed the gap that [its replay](#swarmgts-real-cli-and-its-labelled-fallback--2026-12-24)
