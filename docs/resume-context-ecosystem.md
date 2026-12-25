@@ -15,6 +15,10 @@ pack. SwarmGT's real CLI and its labelled fallback were then [replayed](validati
 The owner then accepted CP3's 3.2 as transfer after its recorded lookups were
 [replayed on the installed build](validation.md#the-editorial-lookups-on-the-installed-build-and-32-accepted-as-transfer--2026-12-24):
 all six return the correction. Of CP3, only 3.1 stays open.
+After a review of the six unchecked tasks the same day, the owner closed four ("Close those four"): 1.2 as met on its
+wording, 2.3 and 2.6 as executed with no win, and 2.5 as not needed. So CP0 and CP1 are complete, and CP2 ends as parity
+with its pass line unmet. 2.4 stays not met and 3.1 stays open, so the laptop goal is not met
+([tasks](../openspec/changes/decision-to-verified-edit/tasks.md)).
 
 **Finish line, December 21.** CP3 3.4 ran as a transfer trace and met nine of its ten locked lines
 ([receipt](validation.md#the-transfer-case--2026-12-21)):
