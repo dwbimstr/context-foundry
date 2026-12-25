@@ -1,5 +1,31 @@
 # Validation
 
+## SwarmGT drops code that changed after indexing — 2026-12-24
+
+On the owner's "Fix it", SwarmGT closed the gap that [its replay](#swarmgts-real-cli-and-its-labelled-fallback--2026-12-24)
+had pinned. Pinned commits: SwarmGT `08c8e76`, merged into `rust-rewrite` as `5bc1389` with the same tree
+([swarmgt pull request 41](https://github.com/dwbimstr/swarmgt/pull/41)), and the installed Foundry `3cbb9d1`. Foundry's
+code did not change: `foundry context` still answers from what it indexed. In-session self-review; no model ran.
+
+**Change.** SwarmGT compares the digest in each cited span with the file in the worker's checkout. Spans of a changed,
+missing or unreadable file are dropped, and the prompt names the file and the reason, for example
+`foundry:src/grouping.py (changed after foundry indexed it)`.
+
+**Result.** With the real daemon, code changed after indexing was dropped and named; after a new index the new code
+arrived. The busy-store and missing-binary cases still pass. Two broken variants, one that never drops and one that
+ignores code fences, fail both the daemon test and the adapter test. Clippy, rustfmt on the changed Rust files and
+SwarmGT's `doc_symbols` and `repo_hygiene` tests passed. Evidence is outside Git in
+`runs/swarmgt-stale-spans-2026-12-24/` (`daemon-docs.log` SHA-256 prefix `67301596cc11bef4`).
+
+**Limits.**
+
+- Any edit to a file drops all of its spans until Foundry indexes it again. SwarmGT does not index, so workers get less
+  from Foundry as merges land.
+- A graph `edge` line has no digest, so it is dropped only when it names a file dropped in the same answer.
+- In the adapter's crate, `foundry_failures_map_to_typed_refusals` is flaky on this Mac with or without the change: alone
+  and in alternating order it failed 18 of 40 runs on the base and 20 of 40 with it. Every other test there passed.
+- The rest of SwarmGT's workspace suite and Linux were not run.
+
 ## SwarmGT's real CLI and its labelled fallback — 2026-12-24
 
 The SwarmGT half of task 4.1 of [CP4](../openspec/changes/decision-to-verified-edit/tasks.md#cp4-a-factory-consumer-after-cp3).
@@ -27,8 +53,8 @@ test target passed. Evidence is outside Git in `runs/swarmgt-replay-2026-12-24/`
 **Limits and open leads.**
 
 - SwarmGT has no code for decision cards, so it does not hold work when a rule changes. Only Drive's pack has shown that.
-- `foundry context` answers from what it indexed, and SwarmGT does not compare a cited span with the worktree. SwarmGT's
-  test pins this as a known gap.
+- `foundry context` answers from what it indexed, and SwarmGT did not compare a cited span with the worktree. This was
+  [fixed in SwarmGT](#swarmgt-drops-code-that-changed-after-indexing--2026-12-24) the same day.
 - SwarmGT does not pass `--shared-owner`, so a store that a server holds always means the fallback.
 - SwarmGT's documents say a context pack's digest is recorded. No code that records it was found.
 - The rest of SwarmGT's workspace suite and Linux were not run. This measures no efficiency or model behavior.

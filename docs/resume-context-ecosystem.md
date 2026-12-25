@@ -10,8 +10,8 @@
 test: a rule replaced during an offline run held only its own proposal, an unrelated one applied once, a duplicate
 delivery wrote nothing and a refreshed run applied once (Drive `c56a975`, Foundry `3cbb9d1`). No Drive server ran the
 pack. SwarmGT's real CLI and its labelled fallback were then [replayed](validation.md#swarmgts-real-cli-and-its-labelled-fallback--2026-12-24) (SwarmGT
-`6f83398`), and the owner closed 4.1. SwarmGT does not hold work on a changed rule, and it passes on code that changed
-after indexing without a label. CP5 stays on hold.
+`6f83398`), and the owner closed 4.1. SwarmGT does not hold work on a changed rule. It now
+[drops and names code that changed after indexing](validation.md#swarmgt-drops-code-that-changed-after-indexing--2026-12-24) (`5bc1389`). CP5 stays on hold.
 
 **Finish line, December 21.** CP3 3.4 ran as a transfer trace and met nine of its ten locked lines
 ([receipt](validation.md#the-transfer-case--2026-12-21)):
