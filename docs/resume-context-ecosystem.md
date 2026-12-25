@@ -5,6 +5,13 @@
 
 ## Current status
 
+**Building stopped, December 26.** The [joint test on Odoo](validation.md#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26)
+missed both pass lines the owner had locked beforehand: 4 of the 5 wins needed, from 2 of the 3 jobs needed, at 1.241
+times the plain agent's cost against a limit of 1.0. Foundry was right in 16 of 16 runs and the plain agent in 12 of 16.
+The agreed verdict is "Stop building and drop both claims." So Foundry is claimed neither to make edits right more often
+nor to cost less, and nothing below is a next step unless the owner says so. The installed build stays `3cbb9d1`. CP5
+stays on hold.
+
 **Finish line, December 24.** The owner moved on to CP4 with CP3's 3.1 and 3.2 still open. Its Drive half
 [met its line](validation.md#a-factory-consumer-holds-only-the-proposal-whose-rule-changed--2026-12-24) in the pack's own
 test: a rule replaced during an offline run held only its own proposal, an unrelated one applied once, a duplicate

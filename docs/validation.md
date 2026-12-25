@@ -1,5 +1,61 @@
 # Validation
 
+## The joint test on Odoo misses both pass lines — 2026-12-26
+
+One question: does the same agent make the right edit more often with Foundry, without costing more? The owner approved
+the pass lines on 2026-12-25 ("Lock at 1.0x"), before any run, and started the runs on 2026-12-26 ("Start the runs").
+The locked script's verdict: **"Neither holds. Stop building and drop both claims."**
+
+| Line | Needed | Result |
+|---|---|---|
+| Pairs won on jobs with a saved decision | at least 5 of 12 | **4, missed** |
+| Different jobs won | at least 3 | **2, missed** (shop distance, masked address) |
+| Decision pairs lost | 0 | 0 |
+| Ordinary jobs lost | 0 | 0 |
+| Foundry's cost over the plain agent's, at list prices | at most 1.0 | **1.241, missed** |
+
+**Method.** Eight edits to real functions in Odoo (52,507 files, commit `0ffd5e19`), each run twice with and twice
+without Foundry: 32 runs of Claude Code 2.1.355 with `claude-sonnet-5-5` at low effort. Six jobs depend on a made-up
+decision, kept in dated meeting notes in the codebase that both sides can read. The request never mentions it. In two of
+the six, somebody adds code that relies on the function between the agent's two messages; in two others, a new decision
+replaces the old one. Both sides got the same requests and the same page of project rules. Foundry's side added its
+server, instructions and edit hook as `foundry connect` prints them (build `3cbb9d1`, `26802c4539096700`). A script
+judged each edit by running it.
+
+| Kind of job | Plain right | Foundry right | Cost ratio |
+|---|---|---|---|
+| A decision to find | 4 of 4 | 4 of 4 | 1.134 |
+| Code added while away | 2 of 4 | 4 of 4 | 1.283 |
+| A decision replaced midway | 2 of 4 | 4 of 4 | 1.336 |
+| Ordinary | 4 of 4 | 4 of 4 | 1.000 |
+| **All** | **12 of 16** | **16 of 16** | **1.241** |
+
+**Better edits.** Foundry was right in all 16 runs and lost no pair, one win short of the line. The lines were fixed
+first, so a near miss is a miss. Without Foundry, the agent was still right in 8 of the 12 decision runs.
+
+**Cost.** $2.20 against $1.77. Foundry cost more in 14 of 16 pairs; the empty-pager pairs were the exceptions. Of the
+extra $0.43, 58% was cache writes, 32% cache reads and 10% output. The agent also called `find_decisions` as a tool 9
+times. It is an operation inside `task_context`, so all 9 calls failed. Their share of the cost was not measured.
+
+**Validity.** All 32 runs completed with no repeats, and no run looked outside the test copy. Foundry was connected in
+every one of its turns. The edit hook delivered a message in every decision run and stayed silent on the ordinary jobs.
+The locked files still match their approved fingerprints. Usage credits were off before and after; the batch used $4.09
+at list prices, unscored warm-ups included. Other builds slowed the Mac, which affects time but not token cost.
+
+**The runner was fixed once, before the lock.** The first setup check failed because `run.py` took an open port as
+ready. Foundry opens its port before its store: here about 17 to 25 seconds passed before it could answer, and the edit
+hook is silent until then. The owner approved a wait for Foundry's own `listening` line ("Use it"). The setup check then
+found and named all 12 decisions, and named the four that replace one. The jobs, checks, scoring and pass lines did not
+change.
+
+**Decision.** By the rule agreed before the runs, building stops, and Foundry is claimed neither to make edits right
+more often nor to cost less. The two leads above, the tool name and the early port, are recorded and not being fixed.
+
+**Limits.** One codebase, one model, eight jobs and two runs per side, so it says little about other projects, models or
+long chats. The six jobs set aside were never run with a model. In-session self-review. Evidence is outside Git on the
+owner's Mac in `~/context-foundry-joint-test` (`work/results.json` SHA-256 prefix `ef66f2f91840efde`, `work/lock.json`
+`6ea17609716730e7`).
+
 ## Why a plain question can miss a saved decision — 2026-12-24
 
 The open lead of the [Editorial replay](#the-editorial-lookups-on-the-installed-build-and-32-accepted-as-transfer--2026-12-24):

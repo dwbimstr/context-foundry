@@ -279,6 +279,8 @@ checks are in [decision-to-verified-edit](decision-to-verified-edit/proposal.md)
 
 **Finish line, 2026-12-18.** Owner: "here is the finishline assesment - follow this through". The milestone is finished in [checkpoints CP0 to CP3](decision-to-verified-edit/proposal.md#finish-line-owner-2026-12-18) on the laptop, then CP4 for a factory consumer. Each is pushed when its check passes; merge and installation wait for the owner's word.
 
+**Stopped, 2026-12-26.** The [joint test](../../docs/validation.md#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26) missed both pass lines, so by the rule the owner agreed before the runs, building stops and both claims (better edits, no extra cost) are dropped. No change on this page is a next step unless the owner says so.
+
 | # | Choice | Answer | Why |
 |---|---|---|---|
 | 14 | May the edit hook ask before a governed edit lands? | **Answered 2026-12-18: no, it stays advisory** (the adopted assessment) | Its requirement says it advises and never blocks. A conflict is resolved before the write in the client's ordinary conversation; guaranteed prevention is a host's or factory's write boundary |
