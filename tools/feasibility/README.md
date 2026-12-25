@@ -21,11 +21,14 @@ Updating only Python breaks the documented `LIBTORCH_USE_PYTORCH=1` Rust probe b
   mlx 0.32.3, mlx-metal 0.32.3, mlx-lm 0.31.3, safetensors 0.8.0.
   These third-party dependencies served the publisher loader and numerical reference;
   no first-party Python model code was written. The complete installed package capture
-  originally populated [runtime-requirements.txt](runtime-requirements.txt), later
-  updated to the coordinated reproduction inputs. The
+  originally populated `runtime-requirements.txt`, later updated to the coordinated
+  reproduction inputs. That file was removed on 2026-12-24 because its pins had known
+  vulnerabilities and nothing here installs them; its
+  [last version](https://github.com/dwbimstr/context-foundry/blob/16b1e39ddf2752cee717f8e0ea1288acca1ade75/tools/feasibility/runtime-requirements.txt)
+  stays in history. Upgrade `transformers` and `filelock` before you reuse it. The
   [exact pre-security-refresh reproduction manifest](https://github.com/dwbimstr/context-foundry/blob/90e6c30be4007966a06125379b03138c73c8b2e0/tools/feasibility/runtime-requirements.txt)
   preserves those inputs; it already names torch 2.13.0 and is not the original
-  measured 2.11.0 environment. The owner-authorized security refresh changes the active
+  measured 2.11.0 environment. The owner-authorized security refresh changed the
   filelock, setuptools and certifi pins prospectively. Bounded dependency/import and
   security smoke checks do not transfer historical model or sandbox acceptance.
   See the [refresh receipt](../../docs/validation.md#dependency-and-branch-cleanup--2026-10-26).

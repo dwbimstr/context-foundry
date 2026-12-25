@@ -247,6 +247,18 @@ unused"): done, the four alerts were dismissed as not used. Default and release 
 never link `tch`, Foundry calls no npz loader, and the vulnerable npz and build-time
 paths (`tch`'s npz reader, `torch-sys`'s build script) never run here. Unfreezing 013
 or adding npz loading must trigger a recheck.
+
+On 2026-12-24 `main` had 32 open Dependabot alerts, and none affects Foundry. Owner
+decision ("Yes, do both"):
+
+- 31 (one high, for `transformers serve`; 30 for `filelock`) named the probe's Python pin
+  file, which no code, gate or cloud script reads. The file was removed. The fixed
+  `transformers` 5.25.0 also needs a newer `huggingface-hub` and another `tokenizers`, so
+  an upgraded file would not describe the probe's environment.
+- One (#17, `cookie` 0.18.2) was dismissed as not used. `cookie` is in `Cargo.lock` only
+  through an optional `ureq` feature that Foundry leaves off, so it is never compiled.
+  Turning on ureq's `cookies` feature must trigger a recheck.
+
 The probe also pins PyO3 0.29.2, USearch 2.26.2 and rmcp 3.5.0 (the product has
 since moved to rmcp 3.10.0 and USearch 2.26.5); its lock is not the product lock. Contract 013 v4's accepted
 baseline was tch 0.24.0/LibTorch 2.11.0; that acceptance does not transfer to this
