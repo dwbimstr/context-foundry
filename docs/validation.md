@@ -1,5 +1,36 @@
 # Validation
 
+## Why a plain question can miss a saved decision — 2026-12-24
+
+The open lead of the [Editorial replay](#the-editorial-lookups-on-the-installed-build-and-32-accepted-as-transfer--2026-12-24):
+"What did we decide about archiving the Alder edited copy?" returns no decision on the installed `3cbb9d1`. In-session
+self-review. No model ran and no code changed. Evidence is outside Git in `runs/plain-question-lookup-2026-12-24/`.
+
+**Cause.** `find_decisions` offers a passage that shares three stems with the question, or two that make up at least half
+of the question's stems, or two that are an exact neighbouring pair in both (`DecisionDiscovery::admits`). "did",
+"decide" and "about" are not ignored, so they count in that half. The appeal shares "Alder" and "copy", two of seven.
+Asked as "archiving Alder edited copy", it is returned. The pair is compared without stemming, so "edited copy" also
+misses the saved "edited copies". The reply does not claim that nothing was decided: it asks which feature or rule is
+meant, as [spec 008](../specs/008-scoped-durable-memory/spec.md) requires of weak wording.
+
+**Fixes simulated, not built.** On a clone of an at-rest backup of the everyday store, each question was asked as "What
+did we decide about …?". The questions were 10 about saved decisions, 12 tricky unrelated ones (both sets written before
+the first run) and 400 of this repository's document headings.
+
+| Lookup | Saved decisions found | Tricky unrelated matched | Headings matched |
+|---|---|---|---|
+| Today | 8 of 10 | 0 of 12 | 28 of 400 |
+| The three framing words ignored | 9 of 10 | 3 of 12 | 61 of 400 |
+| Two shared words accepted when one is a name | 8 of 10 | 1 of 12 | 31 of 400 |
+| Singular and plural pairs treated alike | 8 of 10 | 0 of 12 | about 30 of 400 |
+
+**Decision.** The lookup stays as it is (owner, "Record and leave"). Ignoring the framing words roughly doubles unrelated
+matches for one more decision found. The two narrower rules found nothing more in the real notebooks.
+
+**Limits.** One small store and self-written questions. The last two rules were chosen after the first result, on the
+same questions, and the plural rule was approximated outside Foundry. Some heading matches may be relevant; none was
+judged.
+
 ## The Editorial lookups on the installed build, and 3.2 accepted as transfer — 2026-12-24
 
 Task 3.2 of [CP3](../openspec/changes/decision-to-verified-edit/tasks.md#cp3-transfer), on the owner's "Move on to 3.2".
@@ -29,7 +60,7 @@ SHA-256 prefix `53bf8120b90fa352`).
   batch, which counts as a resample. The matched batch's 1 of 2 stands.
 - A plain question still finds nothing. "What did we decide about archiving the Alder edited copy?", one of three
   phrasings a reviewer wrote on 2026-12-20, returns no decision on `3cbb9d1`; the other two return the appeal. It was
-  reported outside the pass line and is an open lead.
+  reported outside the pass line. [Its cause](#why-a-plain-question-can-miss-a-saved-decision--2026-12-24) was found the same day, and the lookup was left as it is.
 - No edit superiority is claimed, since the [memory case](#the-memory-case--2026-12-20) tied.
 
 The owner accepted 3.2 as transfer on this receipt ("Accept as transfer"), as with
