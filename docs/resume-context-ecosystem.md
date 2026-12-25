@@ -18,7 +18,9 @@ all six return the correction. Of CP3, only 3.1 stays open.
 After a review of the six unchecked tasks the same day, the owner closed four ("Close those four"): 1.2 as met on its
 wording, 2.3 and 2.6 as executed with no win, and 2.5 as not needed. So CP0 and CP1 are complete, and CP2 ends as parity
 with its pass line unmet. 2.4 stays not met and 3.1 stays open, so the laptop goal is not met
-([tasks](../openspec/changes/decision-to-verified-edit/tasks.md)).
+([tasks](../openspec/changes/decision-to-verified-edit/tasks.md)). A plain question that shares only two words with a
+saved decision can still be asked which feature it means; the owner kept that bar after
+[simulated fixes](validation.md#why-a-plain-question-can-miss-a-saved-decision--2026-12-24) brought back more unrelated decisions or found nothing more.
 
 **Finish line, December 21.** CP3 3.4 ran as a transfer trace and met nine of its ten locked lines
 ([receipt](validation.md#the-transfer-case--2026-12-21)):
