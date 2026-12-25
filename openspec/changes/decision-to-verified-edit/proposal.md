@@ -32,7 +32,7 @@ The owner's "here is the finishline assesment - follow this through" adopts the 
 | CP1, ambiguous choices | Through a real host, not a CLI replay: a clear reply is saved once, an ambiguous one stays an observation and gets one question, an unknown speaker gets no authority, a correction shows its affected features, and "what changed, what can go ahead and what needs me?" is answered without IDs, all read back after a restart |
 | CP2, the decision before the write | Case A, P2's prompt unchanged: the agent asks before changing listing behavior, with no affected write before the answer. Case B, a seeded duplicate-listing defect under two different saved decisions: the correct patches differ, and the Foundry arm avoids at least one wrong action its matched baseline makes, with the evidence in the trace before the choice. Parity is reported as parity |
 | CP3, transfer | The CP2 approach carries to the restore, editorial (ten checks) and scoped formatter (seven checks) cases, with attributed outcomes bound to the checked bytes |
-| CP4, a factory consumer | A separate claim after CP3: a real consumer (the Drive adapter, then SwarmGT) holds only the affected proposal, lets an unrelated one proceed and applies once |
+| CP4, a factory consumer | A separate claim after CP3: a real consumer (the Drive adapter, then SwarmGT) holds only the affected proposal, lets an unrelated one proceed and applies once. Met by Drive's pack only (2026-12-24). SwarmGT's part was [a replay of its CLI and fallback](../../../docs/validation.md#swarmgts-real-cli-and-its-labelled-fallback--2026-12-24); it has no code for decision cards |
 
 Each checkpoint is pushed when its own check passes and merged on the owner's word; installation is separate. Stable release stays on hold.
 

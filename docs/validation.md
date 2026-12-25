@@ -1,5 +1,40 @@
 # Validation
 
+## SwarmGT's real CLI and its labelled fallback — 2026-12-24
+
+The SwarmGT half of task 4.1 of [CP4](../openspec/changes/decision-to-verified-edit/tasks.md#cp4-a-factory-consumer-after-cp3).
+The owner chose "Replay only": a test in SwarmGT's repository with no product code changes. Pinned commits: SwarmGT
+`cbcb890`, merged into its `rust-rewrite` branch as `6f83398` with the same tree
+([swarmgt pull request 40](https://github.com/dwbimstr/swarmgt/pull/40)), and the installed Foundry `3cbb9d1` (binary
+SHA-256 prefix `26802c4539096700`). Foundry's code did not change. In-session self-review; no model ran.
+
+**Method.** `factory_g10_foundry.rs` starts the real `swarmgt` daemon on a temporary repository and a new Foundry store.
+Its worker is a shell script that saves the prompt it was given. SwarmGT's earlier adapter tests used a fake `foundry`.
+
+| Case | What the worker's prompt held | Unit |
+|---|---|---|
+| Foundry answers | the cited span | landed |
+| A Foundry MCP server holds the store | `store_busy`, `fell back to file_budget` and the declared read file | landed |
+| The server stops, same daemon | the cited span again | landed |
+| The binary is missing | the same labelled fallback; `doctor` warns | landed |
+| Code changed after indexing | **the old code, with no label**, while the worktree had the new code | landed |
+
+All three tests passed. An adapter that does not fall back on a busy store fails one of them, and one that falls back
+without a label fails two. SwarmGT's `doc_symbols` and `repo_hygiene` tests, rustfmt on the new file and clippy on the new
+test target passed. Evidence is outside Git in `runs/swarmgt-replay-2026-12-24/` (`final.log` SHA-256 prefix
+`5b12ef17e68529a3`).
+
+**Limits and open leads.**
+
+- SwarmGT has no code for decision cards, so it does not hold work when a rule changes. Only Drive's pack has shown that.
+- `foundry context` answers from what it indexed, and SwarmGT does not compare a cited span with the worktree. SwarmGT's
+  test pins this as a known gap.
+- SwarmGT does not pass `--shared-owner`, so a store that a server holds always means the fallback.
+- SwarmGT's documents say a context pack's digest is recorded. No code that records it was found.
+- The rest of SwarmGT's workspace suite and Linux were not run. This measures no efficiency or model behavior.
+
+On this receipt and the Drive receipt below, the owner closed 4.1 ("Close it").
+
 ## A factory consumer holds only the proposal whose rule changed — 2026-12-24
 
 The Drive half of task 4.1 of [CP4](../openspec/changes/decision-to-verified-edit/tasks.md#cp4-a-factory-consumer-after-cp3),
@@ -44,7 +79,7 @@ longer on the host, so a replay rebuilds it first.
   `--no-verify`.
 - This shows a consumer can hold on a changed rule. It measures no efficiency or model behavior.
 
-SwarmGT's CLI and its fallback have not been started, so 4.1 stays open.
+SwarmGT's CLI and its fallback had not been started at this point; [their replay](#swarmgts-real-cli-and-its-labelled-fallback--2026-12-24) followed the same day.
 
 ## Everyday install of the changed-callers line — 2026-12-24
 
