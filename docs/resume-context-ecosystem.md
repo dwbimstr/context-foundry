@@ -5,6 +5,12 @@
 
 ## Current status
 
+**Finish line, December 24.** The owner moved on to CP4 with CP3's 3.1 and 3.2 still open. Its Drive half
+[met its line](validation.md#a-factory-consumer-holds-only-the-proposal-whose-rule-changed--2026-12-24) in the pack's own
+test: a rule replaced during an offline run held only its own proposal, an unrelated one applied once, a duplicate
+delivery wrote nothing and a refreshed run applied once (Drive `c56a975`, Foundry `3cbb9d1`). No Drive server ran the
+pack. SwarmGT's CLI is next and not started.
+
 **Finish line, December 21.** CP3 3.4 ran as a transfer trace and met nine of its ten locked lines
 ([receipt](validation.md#the-transfer-case--2026-12-21)):
 - Claude Code compacted on its own, and its hooks re-delivered the current rule.

@@ -40,4 +40,4 @@ Executed is not accepted: each line says which.
 
 ## CP4, a factory consumer (after CP3)
 
-- [ ] 4.1 The Drive adapter with a versioned catalog pack: a rule changes during offline work; only the affected proposal is held; a duplicate receipt writes nothing; a refresh applies once. Then SwarmGT's CLI separately.
+- [ ] 4.1 The Drive adapter with a versioned catalog pack: a rule changes during offline work; only the affected proposal is held; a duplicate receipt writes nothing; a refresh applies once. Then SwarmGT's CLI separately. The Drive half [met this](../../../docs/validation.md#a-factory-consumer-holds-only-the-proposal-whose-rule-changed--2026-12-24) on 2026-12-24 in the pack's own test (Drive `c56a975`, Foundry `3cbb9d1`), without a Drive server. SwarmGT's CLI is not started, so this stays open.
