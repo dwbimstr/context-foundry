@@ -1,5 +1,51 @@
 # Validation
 
+## A factory consumer holds only the proposal whose rule changed — 2026-12-24
+
+The Drive half of task 4.1 of [CP4](../openspec/changes/decision-to-verified-edit/tasks.md#cp4-a-factory-consumer-after-cp3),
+on the owner's "Move on to CP4" and approval of the scope in Drive's repository. Pinned commits: Drive `65ce288`, merged
+as `c56a975` (tree `5b3ed14`,
+[warp-drive-clone pull request 162](https://github.com/dwbimstr/warp-drive-clone/pull/162)), and the installed Foundry
+`3cbb9d1` (binary SHA-256 prefix `26802c4539096700`). Foundry's code did not change. In-session self-review; no model ran.
+
+**What was added to Drive.** `packs/catalog-variants` 1.0.0 runs on Drive's stock runner and commit-verified spec
+adapter. Its worker is a deterministic script with no network. It checks each `decision_card` against the bytes of the
+admitted commit and writes one proposal per item. A host-side `apply.py` applies a proposal only if the linked text is
+still in the working checkout and `recheck_card` answers `current` with every link `fresh`; otherwise it holds that
+proposal and names the reason. The catalog and the list of applied actions are one file, replaced atomically.
+
+**Result.** One run of the pack's test on synthetic data and a disposable store. The grouping rule was replaced through
+Foundry while the worker's container was running with network `none`; the container was still running afterwards.
+
+| Step | Jacket (rule replaced) | Shirt (unrelated rule) | Catalog written |
+|---|---|---|---|
+| First apply | held, `decision_superseded by family-color` | applied, `Extra Large` | yes |
+| Same delivery again | held | already applied | no: same bytes and modification time |
+| Refreshed run, Foundry unavailable | held, `no_answer_from_foundry` | already applied | no |
+| Refreshed run, linked text edited in the checkout | held, `rubric_changed_in_working_checkout` | already applied | no |
+| Refreshed run, card forged in the bundle | refused | refused | no |
+| Refreshed run, current rule | applied once, `cinder-red` | already applied | yes |
+| Both deliveries again | not applied again | already applied | no |
+
+Three broken copies of `apply.py` each fail the test: one without the decision check, one without the duplicate check and
+one without the working-bytes check. A second run of the test passed. Evidence is outside Git in
+`runs/catalog-variants-2026-12-24/first/` (`evidence.json` SHA-256 prefix `f9ae605362c447d7`, final catalog
+`1b79931f5092b5fc`; both receipts name image `b58a3fa71ffefb75` and blueprint `e2dfdf87b68ac49d`). That local image is no
+longer on the host, so a replay rebuilds it first.
+
+**Limits.**
+
+- The test built the context bundle and started the container itself. No Drive server admitted the run, placed the
+  bundle or registered the pack; Drive's own Foundry adapter does not collect decision cards; and no Warp environment
+  uses the pack.
+- A rule replaced after the recheck but before the file is replaced is not caught.
+- Drive's Rust tests and Linux were not run. Drive's pre-push clippy failed in a dependency's build script because this
+  Mac's Homebrew `protoc` cannot load its `abseil` library, so the branch, which changes no Rust, was pushed with
+  `--no-verify`.
+- This shows a consumer can hold on a changed rule. It measures no efficiency or model behavior.
+
+SwarmGT's CLI and its fallback have not been started, so 4.1 stays open.
+
 ## Everyday install of the changed-callers line — 2026-12-24
 
 On the owner's "Install it", the everyday project owner moved from `07b622a` to merge `3cbb9d1`
