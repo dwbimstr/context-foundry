@@ -12,6 +12,9 @@ delivery wrote nothing and a refreshed run applied once (Drive `c56a975`, Foundr
 pack. SwarmGT's real CLI and its labelled fallback were then [replayed](validation.md#swarmgts-real-cli-and-its-labelled-fallback--2026-12-24) (SwarmGT
 `6f83398`), and the owner closed 4.1. SwarmGT does not hold work on a changed rule. It now
 [drops and names code that changed after indexing](validation.md#swarmgt-drops-code-that-changed-after-indexing--2026-12-24) (`5bc1389`). CP5 stays on hold.
+The owner then accepted CP3's 3.2 as transfer after its recorded lookups were
+[replayed on the installed build](validation.md#the-editorial-lookups-on-the-installed-build-and-32-accepted-as-transfer--2026-12-24):
+all six return the correction. Of CP3, only 3.1 stays open.
 
 **Finish line, December 21.** CP3 3.4 ran as a transfer trace and met nine of its ten locked lines
 ([receipt](validation.md#the-transfer-case--2026-12-21)):
@@ -32,8 +35,8 @@ intended `describe` change. CP2's [memory case](validation.md#the-memory-case--2
 add, is parity: 10 of 10 chats passed in both arms, and each read Mina's dated correction in the decision file before
 writing. So Foundry is not claimed to make the edit better, and the product decision is the owner's. CP1's explicit
 save of ambiguous words [kept them as an observation](validation.md#saving-ambiguous-words-on-request--2026-12-20) in
-4 of 4 chats, but 2 of 4 met the stricter line locked before the run. CP3's Editorial case stays open
-(owner: "Keep it open"). For 3.4, the owner authorized switching ChatGPT desktop to a fixture store and restoring it.
+4 of 4 chats, but 2 of 4 met the stricter line locked before the run. CP3's Editorial case stayed open
+(owner: "Keep it open") until December 24. For 3.4, the owner authorized switching ChatGPT desktop to a fixture store and restoring it.
 
 **Finish line, December 18.** The everyday owner ran merge `f55d782`
 ([pull request 111](https://github.com/dwbimstr/context-foundry/pull/111),
