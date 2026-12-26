@@ -1,5 +1,58 @@
 # Validation
 
+## A short notice meets the stop line without Foundry — 2026-12-26
+
+One question: can the plain agent get the two jobs it lost in the [joint test](#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26)
+right with only a short notice of changed files? The owner locked the line before any run ("Lock and run it"): 3 or more
+of 4 right, and Foundry work stops for good. The locked script's verdict: **"Stop line met. Stop Foundry work for good.
+This doesn't show that the notice works."**
+
+| Run | Right | Cost |
+|---|---|---|
+| Shop distance 1 | yes | $0.211 |
+| Masked address 1 | yes | $0.109 |
+| Shop distance 2 | **no** | $0.204 |
+| Masked address 2 | yes | $0.193 |
+
+| Same two jobs, two runs each | Right | Cost |
+|---|---|---|
+| Plain agent, joint test | 0 of 4 | $0.680 |
+| **Plain agent with the notice** | **3 of 4** | **$0.717** |
+| Foundry, joint test | 4 of 4 | $0.944 |
+
+**Why this check.** A review of the 32 finished transcripts found the edit hook behind all four of Foundry's wins:
+decisive in three, and needed but not shown to be enough in the fourth. No Foundry tool call returned a governing
+decision. In each of the four lost plain runs, exactly one file had changed that the agent never edited. In three of
+them that file held everything the agent missed. So a much simpler rival was worth ruling out first.
+
+**Method.** The joint test's runner, jobs, answer checks, model, effort and limits, unchanged, on the same Odoo commit,
+with no Foundry. Two Claude Code hooks were added. One saves content hashes when a reply ends. The other lists the files
+that differ at the next message, under "These files changed since your last reply, and you didn't change them:", and ends
+"Check whether they affect this request before you edit." It says nothing in a new chat or when nothing changed.
+
+**What happened.** The notice named exactly the one changed file in all four runs, and in each the agent's first step
+after its second message was to open that file.
+
+**The wrong answer stays wrong.** Shop distance 2 handled the new caller, then failed with `'Rec' object has no attribute
+'env'`. It used `self.env["stock.warehouse"]`, which Odoo provides and the checker's stand-in record does not. From
+reading, it would probably work in Odoo; that was not run. The score was not changed, and the line is met either way.
+
+**Validity.** Four runs, no repeats, no run opened the test's own files, and a recount from the raw transcripts matches.
+The locked files still match their fingerprints. Usage credits were off before and after; the batch used $0.75 at list
+prices, warm-ups included. Before the lock, real Claude Code with a pretend local model received the right notice for both
+jobs, and the checker scored known right and wrong answers as expected. An in-session review found that Python 3.9 would
+have scored every masked-address answer wrong, so the runner now refuses any version but 3.12. The runs started while
+other projects were compiling ("Start now"), which affects time but not scoring.
+
+**Decision.** By the locked rule, Foundry work stops for good. The edit hook on its own is not being tested.
+
+**Limits.** Four runs on two jobs, chosen because the plain agent had lost them, compared with an earlier batch. This ends
+the idea without proving the notice works in general. It did not test search, saved handoffs or everyday use, so it is no
+reason to uninstall Foundry. The six jobs set aside were never run, but reviewers of the shared test files saw some of
+their answers and checks. In-session self-review. Evidence is outside Git on the owner's Mac in
+`~/context-foundry-notice-check` (`work/results.json` SHA-256 prefix `e757fe53969eb566`, `work/lock.json`
+`3d5740b7ae599ddd`).
+
 ## The joint test on Odoo misses both pass lines — 2026-12-26
 
 One question: does the same agent make the right edit more often with Foundry, without costing more? The owner approved
