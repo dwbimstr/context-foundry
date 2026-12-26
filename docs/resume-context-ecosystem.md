@@ -5,6 +5,10 @@
 
 ## Current status
 
+**Foundry work stopped for good, December 26.** With only a [short notice of changed files](validation.md#a-short-notice-meets-the-stop-line-without-foundry--2026-12-26)
+and no Foundry, the plain agent got 3 of 4 right on the two jobs it had lost. That met the stop line the owner had locked
+beforehand. It doesn't prove the notice works in general, and it is no reason to uninstall Foundry.
+
 **Building stopped, December 26.** The [joint test on Odoo](validation.md#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26)
 missed both pass lines the owner had locked beforehand: 4 of the 5 wins needed, from 2 of the 3 jobs needed, at 1.241
 times the plain agent's cost against a limit of 1.0. Foundry was right in 16 of 16 runs and the plain agent in 12 of 16.
