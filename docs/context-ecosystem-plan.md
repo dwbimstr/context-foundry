@@ -108,14 +108,14 @@ colleague used a different client. Encrypted recovery is one way a user
 comes back to a project. The outcome is being able to act on the right
 decision with its source and see where an older decision still governs work.
 
-The October DeepSeek editions raised three practical questions. Can the user
+The October roundups raised three practical questions. Can the user
 take memory to another client? Does a conclusion lose authority when its
 support changes? Can the agent show enough evidence without replaying the
 whole conversation? The November reports added vocabulary mismatch and
 conflicting accounts arriving through different sources. The prior study
 pinned 47 repositories and ran two upstream functions locally. The
 comparisons below use individual mechanisms from those reviews. Scores
-reported for other products do not measure Foundry. [Shared roundup](https://chat.deepseek.com/share/slfambvxsmdvzub4b7) · [Foundry source and dependency contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#design-references-and-compatibility).
+reported for other products do not measure Foundry. [Foundry source and dependency contract](../specs/003-agent-retrieval-context/contracts/shared-source-review.md#design-references-and-compatibility).
 
 **Build the change brief first.** On the recovered two-feature fixture the
 desktop gave the right answer in 13 tool calls, with 10,993 UTF-8 bytes of
