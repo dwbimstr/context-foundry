@@ -1,15 +1,21 @@
 # Proposed changes, ranked
 
-Ten OpenSpec change proposals are waiting here. This page ranks them for the owner's
-goal: the best code-context and memory tool for a person in ChatGPT, Claude Code or a
-command line, which also works for cloud agent factories. Ranking weighs value shown on
-a real chain, spend (all ten need none), size, risk to existing guards and owner
-decisions. When values are close, the change the others depend on comes first.
+**Foundry work stopped for good on December 26, 2026.** Nothing on this page is a next
+step unless the owner reopens the work. The [current status](../../docs/resume-context-ecosystem.md#current-status)
+says why, and [Stopped, 2026-12-26](#milestone-2026-12-17-from-decision-to-verified-edit) records it
+beside the last milestone.
 
-In-session self-review at `4128b78`; nothing was built or run then. Sizes are the proposals' estimates.
-Since then rows 1 to 4 and 6 have merged to `main`, and rows 5 and 7 are built on the
-batch branch. The [milestone section](#milestone-2026-12-06-a-rule-stays-connected-to-its-code)
-below is the current plan for everything that is left.
+The page is kept as a dated record. All ten changes in the ranked table are built and
+were on `main` by 2026-12-07. Some later proposals were closed, left unfinished or never
+built; their sections say which. Words such as "waiting", "not installed" and "left to
+do" below were true on the date of their section.
+
+The ranking was made on 2026-12-04 for the owner's goal at the time: the best
+code-context and memory tool for a person in ChatGPT, Claude Code or a command line,
+which also works for cloud agent factories. It weighed value shown on a real chain, spend
+(all ten needed none), size, risk to existing guards and owner decisions. When values were
+close, the change the others depended on came first. It was an in-session self-review at
+`4128b78`, before anything was built. Sizes are the proposals' estimates.
 
 ## Ranked table
 
