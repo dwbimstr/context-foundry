@@ -136,6 +136,7 @@ impl RuleLink {
 pub(crate) struct Rule {
     /// `task/entry`.
     pub id: String,
+    kind: Kind,
     pub author: String,
     pub revision: u64,
     pub text: String,
@@ -201,8 +202,8 @@ pub(crate) fn identifiers(text: &str) -> impl Iterator<Item = (&str, bool)> {
 }
 
 /// Find `link`'s code in `body`: at its cited place, then by its bytes, then
-/// by its saved name, then by the name in its first line. A link found nowhere
-/// governs its file.
+/// by its saved name, or by the name in its first line when none was saved. A
+/// link found nowhere governs its file.
 fn place<'u>(link: &RuleLink, hash: &str, body: &str, units: &'u [Unit]) -> Placed<'u> {
     let path = &link.cited.path;
     let whole = |label| Placed {
@@ -225,11 +226,18 @@ fn place<'u>(link: &RuleLink, hash: &str, body: &str, units: &'u [Unit]) -> Plac
     if let Some(anchor) = &link.anchor
         && let Some((_, span)) = locate_in(path, body, &mut None, anchor).place(anchor)
     {
-        return Placed {
-            label: (span.start != cited.start).then_some(MOVED),
-            definitions: spanned(units, &span),
-            span,
-        };
+        let definitions = spanned(units, &span);
+        // The same bytes can be another definition's, when this one was edited.
+        let known = |u: &Unit| link.names.iter().any(|n| n == unit_name(u));
+        if definitions.iter().any(|u| known(u))
+            || !units.iter().any(|u| u.name.is_some() && known(u))
+        {
+            return Placed {
+                label: (span.start != cited.start).then_some(MOVED),
+                definitions,
+                span,
+            };
+        }
     }
     let at = |definitions: Vec<&'u Unit>| Placed {
         span: definitions.iter().map(|u| u.head).min().unwrap_or(0)
@@ -244,22 +252,32 @@ fn place<'u>(link: &RuleLink, hash: &str, body: &str, units: &'u [Unit]) -> Plac
     if !named.is_empty() {
         return at(named);
     }
-    if let Some(anchor) = &link.anchor {
+    // Only for a link whose definition was never resolved: a known name that is
+    // gone was renamed or removed, and a namesake is other code.
+    if let Some(anchor) = link.anchor.as_ref().filter(|_| link.names.is_empty()) {
         let first = anchor.head.lines().next().unwrap_or_default();
-        let of = |calls_only: bool| -> Vec<&'u Unit> {
-            units
-                .iter()
-                .filter(|u| {
-                    u.name.as_deref().is_some_and(|name| {
-                        identifiers(first).any(|(word, call)| word == name && (call || !calls_only))
-                    })
-                })
-                .collect()
-        };
-        for found in [of(true), of(false)] {
-            if found.len() == 1 {
-                return at(found);
-            }
+        let words: Vec<(&str, bool)> = identifiers(first).collect();
+        // `struct Name` has no call mark; its first known word is the name.
+        let declares = words.iter().any(|(_, call)| *call);
+        let receiver = first.trim_start().starts_with("func (");
+        let named = words
+            .iter()
+            .filter(|(_, call)| *call || !declares)
+            .map(|(word, _)| *word)
+            .find(|word| units.iter().any(|u| u.name.as_deref() == Some(*word)));
+        let found: Vec<&Unit> = units
+            .iter()
+            .filter(|u| named.is_some() && u.name.as_deref() == named)
+            .filter(|u| {
+                // A Go method line names its type, so another type's is not it.
+                !receiver
+                    || segments(unit_name(u))
+                        .iter()
+                        .all(|part| words.iter().any(|(word, _)| word == part))
+            })
+            .collect();
+        if found.len() == 1 {
+            return at(found);
         }
     }
     whole(Some(CHANGED))
@@ -406,7 +424,14 @@ impl Governed {
                     })
                 })
                 .collect();
-            for name in called.iter().take(CALLS_READ) {
+            let near: BTreeSet<&str> = edited
+                .iter()
+                .filter_map(|range| body.get(range.clone()))
+                .flat_map(identifiers)
+                .map(|(word, _)| word)
+                .collect();
+            let near = called.iter().filter(|name| near.contains(name.as_str()));
+            for name in near.take(CALLS_READ) {
                 // A site is the function around a call, so each name is asked
                 // for alone.
                 let one = BTreeSet::from([name.clone()]);
@@ -681,6 +706,7 @@ impl Engine {
                 .collect::<FResult<Vec<_>>>()?;
             all.rules.push(Rule {
                 id: format!("{}/{}", task.task_id, entry.id),
+                kind: entry.kind,
                 author: entry.author.clone(),
                 revision: stored.decision_revision.unwrap_or(task.revision),
                 text: entry.text.clone(),
@@ -1221,21 +1247,21 @@ impl Engine {
             return Err(invalid("at most eight links per decision"));
         }
         let words = words.trim();
-        if let Some(rule) = governed
-            .rules
-            .iter()
-            .find(|r| r.text == words && r.author == author && supersedes.is_none())
-        {
-            return Ok(json!({"outcome":"existing","id":rule.id,"rev":rule.revision}));
-        }
         let replaced = supersedes
             .map(|wanted| self.replaced_rule(governed, wanted))
             .transpose()?;
         let mut handles = Vec::new();
         let mut names = Vec::new();
         for link in links {
-            if HandleRef::parse(link).is_ok() {
-                handles.push(link.clone());
+            if let Ok(cited) = HandleRef::parse(link) {
+                if !self.is_current(&cited)? {
+                    return Err(invalid(&format!(
+                        "nothing saved: the code at {link} has changed; link it as path::symbol"
+                    )));
+                }
+                if !handles.contains(link) {
+                    handles.push(link.clone());
+                }
                 continue;
             }
             let path = symbol_link(link).map_or(link.as_str(), |(path, _)| path);
@@ -1248,30 +1274,75 @@ impl Engine {
                 names.push(resolved.name);
             }
         }
+        if let Some(rule) = governed
+            .rules
+            .iter()
+            .find(|r| r.text == words && r.author == author && supersedes.is_none())
+        {
+            let held = |handle: &String| {
+                rule.links.iter().any(|link| {
+                    link.cited.to_string() == *handle
+                        || HandleRef::parse(handle).is_ok_and(|new| {
+                            new.path == link.cited.path
+                                && ((link.whole_file() && new.start == 0)
+                                    || link
+                                        .names
+                                        .iter()
+                                        .any(|n| names.contains(&format!("{}::{n}", new.path))))
+                        })
+                })
+            };
+            if !handles.iter().all(held) {
+                return Err(invalid(&format!(
+                    "nothing saved: {} already says this; to change its links, pass supersedes: {}",
+                    rule.id, rule.id
+                )));
+            }
+            return Ok(json!({"outcome":"existing","id":rule.id,"rev":rule.revision}));
+        }
         // A replacement without links governs what the replaced rule did.
         let mut carried = false;
-        if let Some(rule) = replaced.filter(|_| links.is_empty()) {
-            for link in &rule.links {
-                self.refresh_file(governed, &link.cited.path, control)?;
-                let mut wanted: Vec<String> = link
-                    .names
-                    .iter()
-                    .map(|name| format!("{}::{name}", link.cited.path))
-                    .collect();
-                if link.whole_file() {
-                    wanted = vec![link.cited.path.clone()];
+        let mut dropped = Vec::new();
+        for link in replaced
+            .filter(|_| links.is_empty())
+            .into_iter()
+            .flat_map(|rule| &rule.links)
+        {
+            let path = &link.cited.path;
+            self.refresh_file(governed, path, control)?;
+            let mut found: Vec<Resolved> = link
+                .names
+                .iter()
+                .filter_map(|name| self.resolve_link(&format!("{path}::{name}")).ok())
+                .collect();
+            if found.is_empty() || found.len() < link.names.len() {
+                // Code without a name keeps its handle while that holds, and
+                // otherwise leaves the rule on its file.
+                let kept = if self.is_current(&link.cited)? {
+                    Some(link.cited.to_string())
+                } else {
+                    self.resolve_link(path).ok().map(|file| file.handle)
+                };
+                found.extend(kept.map(|handle| Resolved {
+                    handle,
+                    name: String::new(),
+                }));
+            }
+            if found.is_empty() {
+                dropped.push(path.clone());
+            }
+            for resolved in found {
+                if handles.contains(&resolved.handle) {
+                    continue;
                 }
-                for link in wanted {
-                    if let Ok(resolved) = self.resolve_link(&link)
-                        && handles.len() < 8
-                        && !handles.contains(&resolved.handle)
-                    {
-                        carried = true;
-                        handles.push(resolved.handle);
-                        if !resolved.name.is_empty() {
-                            names.push(resolved.name);
-                        }
-                    }
+                if handles.len() == 8 {
+                    dropped.push(path.clone());
+                    break;
+                }
+                carried = true;
+                handles.push(resolved.handle);
+                if !resolved.name.is_empty() {
+                    names.push(resolved.name);
                 }
             }
         }
@@ -1330,7 +1401,7 @@ impl Engine {
         };
         let entry = Entry {
             id: entry_id.clone(),
-            kind: Kind::Decision,
+            kind: replaced.map_or(Kind::Decision, |rule| rule.kind),
             text: words.to_owned(),
             author: author.to_owned(),
             provenance,
@@ -1355,6 +1426,7 @@ impl Engine {
         }
         let mut scan = crate::content_guard::Scan::default();
         scan.field("text", words);
+        scan.field("author", author);
         scan.finish()?;
         let expected_revision = match revision {
             Some(revision) => revision,
@@ -1384,10 +1456,24 @@ impl Engine {
         if carried {
             reply["links_from"] = json!("the replaced decision");
         }
+        if !dropped.is_empty() {
+            reply["links_lost"] = json!(dropped);
+        }
         if let Some(flags) = saved.get("content_flags") {
             reply["content_flags"] = flags.clone();
         }
         Ok(reply)
+    }
+
+    /// Whether a handle still names bytes of the indexed file.
+    fn is_current(&self, cited: &HandleRef) -> FResult<bool> {
+        let tx = self.db.begin_read()?;
+        Ok(
+            crate::boundary::source_in(&tx, &cited.path)?.is_some_and(|(meta, body)| {
+                meta.hash.starts_with(&cited.sha32)
+                    && body.get(cited.start as usize..cited.end as usize).is_some()
+            }),
+        )
     }
 
     /// The current rule `wanted` names, by `task/entry` or a unique entry ID.
@@ -1606,6 +1692,7 @@ mod tests {
         Governed {
             rules: vec![Rule {
                 id: "formatting/order".into(),
+                kind: Kind::Decision,
                 author: "Project owner".into(),
                 revision: 3,
                 text: text.into(),

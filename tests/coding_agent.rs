@@ -943,3 +943,203 @@ fn context_leads_with_signatures_callers_and_handles() {
     let said = agent.refused("context", json!({"query":"x","lines":"1-2"}));
     assert!(said.contains("lines"), "{said}");
 }
+
+#[test]
+fn a_rule_stays_off_code_it_was_not_made_for() {
+    const TWINS: &str = "class A:\n    def save(self):\n        return write(self)\n\nclass B:\n    def save(self):\n        return write(self)\n";
+    let mut project = Project::new(&[(TOKEN_FILE, POSITION), ("app/twins.py", TWINS)]);
+    project.serve(&["--experimental-task-context"]);
+    let mut agent = project.agent();
+    let id = order_rule(&mut agent);
+    let saved = agent.ok(
+        "record_decision",
+        json!({"text":"A saves at once.","author":"Owner","links":["app/twins.py::A.save"]}),
+    );
+    let twin = saved["id"].as_str().unwrap().to_owned();
+
+    // Renamed: the rule is about the file again, not about Span.Before.
+    let file = project.root.join(TOKEN_FILE);
+    std::fs::write(
+        &file,
+        POSITION.replacen("(p Pos) Before", "(p Pos) Precedes", 1),
+    )
+    .unwrap();
+    let said = project.read("r", TOKEN_FILE, 1, 20);
+    assert!(
+        said.contains(&id) && said.contains("governs hcl/token/position.go:1, code changed"),
+        "{said}"
+    );
+
+    // One of two equal definitions edited: the rule stays with it.
+    let twins = project.root.join("app/twins.py");
+    std::fs::write(&twins, TWINS.replacen("write(self)", "queue(self)", 1)).unwrap();
+    let said = project.read("r", "app/twins.py", 1, 3);
+    assert!(
+        said.contains(&twin) && said.contains("A.save") && said.contains("recheck"),
+        "{said}"
+    );
+    assert_eq!(project.read("q", "app/twins.py", 5, 3), "", "B.save");
+}
+
+#[test]
+fn rules_that_share_code_each_get_their_turn_once() {
+    let mut project = Project::go();
+    project.serve(&["--experimental-task-context"]);
+    let mut agent = project.agent();
+    let mut save = |text: &str, links: &[&str]| {
+        let saved = agent.ok(
+            "record_decision",
+            json!({"text":text,"author":"Owner","links":links}),
+        );
+        saved["id"].as_str().unwrap().to_owned()
+    };
+    // One rule on two functions with different callers.
+    let both = save(
+        "Ordering is total.",
+        &[BEFORE, "hcl/printer/nodes.go::Less"],
+    );
+    assert!(project.read("s", TOKEN_FILE, 1, 6).contains(&both));
+    for _ in 0..2 {
+        assert_eq!(project.read("s", NODES_FILE, 1, 5), "");
+        assert_eq!(project.read("s", TOKEN_FILE, 1, 6), "");
+    }
+    // Two rules on one function: a read shows one, the edit the other.
+    let one = save("Strings are short.", &["hcl/token/position.go::Pos.String"]);
+    let two = save("Strings are ASCII.", &["hcl/token/position.go::Pos.String"]);
+    let read = project.read("t", TOKEN_FILE, 12, 3);
+    let edit = project.edit("t", TOKEN_FILE, "\treturn \"pos\"\n", "\treturn \"p\"\n");
+    let quoted = |said: &str, id: &str| said.contains(&format!("{id} rev"));
+    assert!(
+        (quoted(&read, &one) && quoted(&edit, &two))
+            || (quoted(&read, &two) && quoted(&edit, &one)),
+        "{read}\n{edit}"
+    );
+
+    // The same file by another path, and with Windows line ends.
+    let link = project.root.parent().unwrap().join("linked");
+    std::os::unix::fs::symlink(&project.root, &link).unwrap();
+    let event = |path: &Path| {
+        project.event(
+            "u",
+            "PostToolUse",
+            "Read",
+            json!({"file_path":path}),
+            Value::Null,
+        )
+    };
+    assert_ne!(project.hook(&event(&link.join(TOKEN_FILE))), "");
+    let crlf = POSITION.replace('\n', "\r\n");
+    std::fs::write(project.root.join(TOKEN_FILE), crlf).unwrap();
+    assert_ne!(
+        project.edit(
+            "v",
+            TOKEN_FILE,
+            "\treturn u.Line > p.Line\n}",
+            "\treturn false\n}"
+        ),
+        ""
+    );
+}
+
+#[test]
+fn a_replacement_keeps_what_the_old_decision_governed() {
+    let notes = "# Plan\n\nShip on Friday.\n\n# Later\n\nNothing yet.\n";
+    let mut project = Project::new(&[
+        (TOKEN_FILE, POSITION),
+        (NODES_FILE, NODES),
+        ("docs/plan.md", notes),
+    ]);
+    project.serve(&["--experimental-task-context"]);
+    let mut desktop = project.desktop();
+    let wid = desktop.ok("status", json!({}))["workspace_id"].clone();
+    let mut agent = project.agent();
+    let digest = &context_foundry::digest(notes.as_bytes())[..32];
+    let line = notes.find("Ship").unwrap();
+    let handle = format!(
+        "docs/plan.md#{line}-{}@{digest}.{}",
+        line + 15,
+        &wid.as_str().unwrap()[..16]
+    );
+
+    // A handle that no longer holds is refused before a notebook is made.
+    let stale = handle.replace(digest, &"0".repeat(32));
+    let said = agent.refused(
+        "record_decision",
+        json!({"text":"x","author":"Owner","links":[stale]}),
+    );
+    assert!(said.contains("has changed"), "{said}");
+    let listed = desktop.ok(
+        "task_context",
+        json!({"workspace_id":wid,"command":{"op":"list"}}),
+    );
+    assert_eq!(listed["tasks"], json!([]), "{listed}");
+
+    // A link to text without a name is carried by its handle.
+    let old = agent.ok(
+        "record_decision",
+        json!({"text":"Ship on Friday.","author":"Owner","links":[handle]}),
+    );
+    let new = agent.ok(
+        "record_decision",
+        json!({"text":"Ship on Monday.","author":"Owner","links":[],"supersedes":old["id"]}),
+    );
+    assert_eq!(new["links_from"], "the replaced decision", "{new}");
+    assert!(new.get("links_lost").is_none(), "{new}");
+    assert!(
+        project
+            .read("s", "docs/plan.md", 3, 1)
+            .contains("Ship on Monday."),
+    );
+
+    // A renamed definition leaves the rule on its file, and says so.
+    let id = order_rule(&mut agent);
+    std::fs::write(
+        project.root.join(TOKEN_FILE),
+        POSITION.replacen("(p Pos) Before", "(p Pos) Precedes", 1),
+    )
+    .unwrap();
+    let new = agent.ok(
+        "record_decision",
+        json!({"text":"Compare by offset.","author":"Owner","links":[],"supersedes":id}),
+    );
+    assert!(
+        project
+            .read("s", TOKEN_FILE, 1, 6)
+            .contains("Compare by offset."),
+        "{new}"
+    );
+
+    // The same words with a new link are not dropped as a repeat.
+    let bare = agent.ok(
+        "record_decision",
+        json!({"text":"Width is eighty.","author":"Owner","links":[]}),
+    );
+    let linked = json!({"text":"Width is eighty.","author":"Owner",
+        "links":["hcl/printer/nodes.go::Width"]});
+    let said = agent.refused("record_decision", linked.clone());
+    assert!(
+        said.contains("supersedes") && said.contains(bare["id"].as_str().unwrap()),
+        "{said}"
+    );
+    let mut replace = linked;
+    replace["supersedes"] = bare["id"].clone();
+    agent.ok("record_decision", replace);
+
+    // A saved constraint is replaced by a constraint.
+    let made = desktop.ok(
+        "task_context",
+        json!({"workspace_id":wid,"task_id":"limits","command":{"op":"create","title":"Limits"}}),
+    );
+    desktop.ok(
+        "task_context",
+        json!({"workspace_id":wid,"task_id":"limits","command":{"op":"apply",
+            "expected_revision":made["revision"],"edits":[{"op":"add","entry":{"id":"height",
+            "kind":"constraint","text":"Height is twenty-four.","author":"Owner",
+            "provenance":"Review","source_links":["hcl/printer/nodes.go::Width"]}}]}}),
+    );
+    let new = agent.ok(
+        "record_decision",
+        json!({"text":"Height is thirty.","author":"Owner","links":[],"supersedes":"limits/height"}),
+    );
+    assert_eq!(new["supersedes"], "limits/height", "{new}");
+}

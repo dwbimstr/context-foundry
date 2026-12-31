@@ -213,12 +213,13 @@ fn is_busy(reply: &Result<rmcp::model::CallToolResponse, ErrorData>) -> bool {
 
 #[tool_router(router = coding_agent_router)]
 impl FoundryMcp {
-    /// One coding-agent session over `state`.
+    /// One coding-agent session. It stays on the owner's own store: its hook
+    /// names that store, and it has no tool for choosing another.
     pub(super) fn for_coding_agent(
         original: Arc<Shared>,
-        desktop: Option<Arc<desktop::Stores>>,
+        _desktop: Option<Arc<desktop::Stores>>,
     ) -> Self {
-        let mut server = Self::for_session(original, desktop);
+        let mut server = Self::for_session(original, None);
         let mut router: ToolRouter<Self> = Self::coding_agent_router();
         if server.state.memory_read_only {
             router.remove_route("record_decision");

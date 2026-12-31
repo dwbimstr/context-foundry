@@ -123,8 +123,16 @@ fn reduce(event: &Value) -> Option<Request> {
     (!request.files.is_empty()).then_some(request)
 }
 
+/// `path` resolved, as the workspace root is stored. A file that is not there
+/// yet is placed in its resolved directory.
 fn absolute(cwd: &str, path: &str) -> String {
-    Path::new(cwd).join(path).to_string_lossy().into_owned()
+    let path = Path::new(cwd).join(path);
+    path.canonicalize()
+        .ok()
+        .or_else(|| Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?)))
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn read_lines(cwd: &str, input: &Value, response: &Value) -> Option<File> {
@@ -231,7 +239,8 @@ fn edited_lines(cwd: &str, input: &Value) -> Option<(File, Vec<String>)> {
         let size = std::fs::metadata(&path).ok()?.len();
         let body = (size <= FILE_BYTES)
             .then(|| std::fs::read_to_string(&path).ok())
-            .flatten()?;
+            .flatten()?
+            .replace("\r\n", "\n");
         let one = std::slice::from_ref(input);
         let edits = input["edits"].as_array().map_or(one, Vec::as_slice);
         for edit in edits {
@@ -239,6 +248,8 @@ fn edited_lines(cwd: &str, input: &Value) -> Option<(File, Vec<String>)> {
             let Some(old) = edit["old_string"].as_str().filter(|old| !old.is_empty()) else {
                 continue;
             };
+            let old = old.replace("\r\n", "\n");
+            let old = old.as_str();
             let every = edit["replace_all"] == true;
             for (at, _) in body.match_indices(old).take(if every { RANGES } else { 1 }) {
                 let line = 1 + body[..at].matches('\n').count();

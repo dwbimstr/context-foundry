@@ -10,6 +10,7 @@ const MESSAGE_BYTES: usize = 300;
 /// How long an event waits behind another request for the rules, and then for
 /// their callers. Without callers the rule is still named.
 const RULES_WAIT: Duration = Duration::from_millis(600);
+const RULES_READ: Duration = Duration::from_secs(10);
 const CALLERS_WAIT: Duration = Duration::from_millis(200);
 /// Rules whose callers are looked up for one event.
 const CALLERS_FOR: usize = 4;
@@ -68,8 +69,8 @@ impl HookState {
 /// One rule as one chat last saw it.
 struct Seen {
     text: String,
-    /// `None` while the callers could not be read.
-    callers: Option<String>,
+    /// The callers of each link shown or met, once they could be read.
+    callers: HashMap<usize, String>,
     at_edit: bool,
 }
 
@@ -115,29 +116,32 @@ impl Chat {
     /// Whether a rule is new to this chat at this event: never shown, shown
     /// with other text or other callers, or shown only on a read before this
     /// first edit.
-    fn due(&mut self, event: Event, id: &str, text: &str, callers: Option<&str>) -> bool {
+    fn due(&mut self, event: Event, id: &str, text: &str, callers: Option<(usize, &str)>) -> bool {
         let Some(seen) = self.rules.get_mut(id) else {
             return true;
         };
-        let changed = matches!((&seen.callers, callers), (Some(a), Some(b)) if a != b);
-        if seen.callers.is_none() {
-            seen.callers = callers.map(str::to_owned);
+        let mut changed = false;
+        if let Some((link, now)) = callers {
+            // The first set met for a link is what later ones are held against.
+            changed = seen.callers.entry(link).or_insert_with(|| now.to_owned()) != now;
         }
         seen.text != text || changed || (event == Event::Edit && !seen.at_edit)
     }
 
-    fn mark(&mut self, event: Event, id: &str, text: &str, callers: Option<String>) {
+    fn mark(&mut self, event: Event, id: &str, text: &str, callers: Option<(usize, &str)>) {
         if self.rules.len() == RULES && !self.rules.contains_key(id) {
             self.rules.clear();
         }
-        self.rules.insert(
-            id.to_owned(),
-            Seen {
-                text: text.to_owned(),
-                callers,
-                at_edit: event == Event::Edit,
-            },
-        );
+        let seen = self.rules.entry(id.to_owned()).or_insert_with(|| Seen {
+            text: String::new(),
+            callers: HashMap::new(),
+            at_edit: false,
+        });
+        text.clone_into(&mut seen.text);
+        seen.at_edit = event == Event::Edit;
+        if let Some((link, now)) = callers {
+            seen.callers.insert(link, now.to_owned());
+        }
     }
 }
 
@@ -171,12 +175,21 @@ async fn rules(state: &Arc<Shared>) -> Option<SharedRules> {
     if let Some(rules) = state.hook.current() {
         return Some(rules);
     }
+    // Read on past this event's wait, so that a slow first read is not
+    // started over by the next event.
     let owner = Arc::clone(state);
-    run_waiting(state, RULES_WAIT, move |engine, control| {
-        owner.hook.load(engine, control)
-    })
-    .await
-    .ok()
+    let read = tokio::spawn(async move {
+        let held = Arc::clone(&owner);
+        run_waiting(&owner, RULES_READ, move |engine, control| {
+            held.hook.load(engine, control)
+        })
+        .await
+    });
+    tokio::time::timeout(RULES_WAIT, read)
+        .await
+        .ok()?
+        .ok()?
+        .ok()
 }
 
 /// The text to add to the agent's context, or nothing.
@@ -225,11 +238,13 @@ async fn advise(state: &Arc<Shared>, request: Request) -> Option<String> {
     let enough = Instant::now() + CALLERS_WAIT * 3 / 4;
     let (callers, settled) = run_waiting(state, CALLERS_WAIT, move |engine, _| {
         let control = &Control::with_deadline(enough);
-        let mut budget = 16;
         let callers: Vec<Option<Callers>> = at
             .iter()
             .take(CALLERS_FOR)
             .map(|hit| {
+                // Each its own, so that a link's callers do not depend on the
+                // links asked about before it.
+                let mut budget = 16;
                 engine
                     .governed_callers(&asked, (hit.rule, hit.link), &mut budget, control)
                     .ok()
@@ -245,16 +260,20 @@ async fn advise(state: &Arc<Shared>, request: Request) -> Option<String> {
     let digest = |at: usize| known(at).filter(|_| settled).map(Callers::digest);
     let mut shown = locked(&state.hook.shown);
     let chat = shown.chat(&request.session, &request.agent);
-    let due: Vec<usize> = (0..hits.len())
+    let digests: Vec<Option<String>> = (0..hits.len()).map(digest).collect();
+    let met = |at: usize| Some((hits[at].link, digests[at].as_deref()?));
+    let mut due: Vec<usize> = (0..hits.len())
         .filter(|at| {
             let rule = &governed.rules[hits[*at].rule];
-            chat.due(event, &rule.id, &rule.sha256, digest(*at).as_deref())
+            chat.due(event, &rule.id, &rule.sha256, met(*at))
         })
         .collect();
+    // A rule this chat has never seen goes before one it has.
+    due.sort_by_key(|at| chat.rules.contains_key(&governed.rules[hits[*at].rule].id));
     // One rule in full; the next one is due again at the next event.
     let (first, rest) = due.split_first()?;
     let rule = &governed.rules[hits[*first].rule];
-    chat.mark(event, &rule.id, &rule.sha256, digest(*first));
+    chat.mark(event, &rule.id, &rule.sha256, met(*first));
     let also: Vec<&str> = rest
         .iter()
         .map(|at| governed.rules[hits[*at].rule].id.as_str())
@@ -294,10 +313,11 @@ mod tests {
     fn a_rule_is_due_again_only_when_it_has_something_new() {
         let mut shown = Shown::default();
         let say = |shown: &mut Shown, agent, event, text, callers: Option<&str>| {
+            let callers = callers.map(|c| (0, c));
             let chat = shown.chat("s", agent);
             let due = chat.due(event, "d/r", text, callers);
             if due {
-                chat.mark(event, "d/r", text, callers.map(str::to_owned));
+                chat.mark(event, "d/r", text, callers);
             }
             due
         };

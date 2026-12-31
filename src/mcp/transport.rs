@@ -500,7 +500,7 @@ pub async fn serve_desktop_http(
     };
     let mut routes = axum::Router::new().nest_service("/mcp", service(FoundryMcp::for_session));
     if state.experimental_task_context {
-        let (hook_state, hook_desktop) = (Arc::clone(&state), desktop.clone());
+        let hook_state = Arc::clone(&state);
         routes = routes
             .nest_service(
                 &format!("/mcp/{CODING_AGENT}"),
@@ -508,10 +508,7 @@ pub async fn serve_desktop_http(
             )
             .route(
                 "/hook",
-                axum::routing::post(move |body| {
-                    let state = desktop::selected(&hook_state, hook_desktop.as_ref());
-                    hook::answer(state, body)
-                }),
+                axum::routing::post(move |body| hook::answer(Arc::clone(&hook_state), body)),
             );
     }
     let router = gated(
