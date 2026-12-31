@@ -6436,6 +6436,65 @@ async fn both_owners_say_to_save_an_approved_replacement_before_the_edit_it_gove
     );
 }
 
+/// Claude Code gets the server's instructions and the text `connect` prints for pasting, so a
+/// bullet in both is paid for twice. Every bullet reaches it, each from one place.
+#[tokio::test]
+async fn claude_code_gets_each_guidance_bullet_from_one_place() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("workspace");
+    let store = fixture.path().join("store");
+    write_fixture(&root, 1);
+    bootstrap_apply(&store, &root);
+    let extra = ["--experimental-task-context".to_owned()];
+    let server = RawStdio::start_with(&store, &root, &extra).await;
+    let initialize: serde_json::Value = serde_json::from_str(&server.initialize).unwrap();
+    let served = initialize["instructions"].as_str().unwrap();
+    // What Claude Code shows of it; the rest is cut.
+    let shown: String = served.chars().take(4096).collect();
+
+    let printed = |host: &str, tasks: bool| {
+        let mut info = connect_info(host, &root, store.clone());
+        info.experimental_task_context = tasks;
+        context_foundry::bootstrap::connect(&info)
+            .unwrap()
+            .instructions
+    };
+    let base = context_foundry::bootstrap::native_discovery_block();
+    let claude = printed("claude-code", true);
+    let codex = printed("codex", true);
+    assert_eq!(printed("claude-code", false), base);
+
+    let mut from_the_server = 0;
+    for bullet in codex.split("\n- ").skip(1) {
+        let pasted = claude.split("\n- ").any(|kept| kept == bullet);
+        let delivered = shown.contains(&format!("\n- {bullet}\n- "));
+        assert!(
+            pasted != delivered,
+            "pasted {pasted}, shown {delivered}: {bullet}"
+        );
+        from_the_server += usize::from(delivered);
+    }
+    assert!(from_the_server >= 8, "{from_the_server}");
+    assert!(claude.starts_with(&base), "{claude}");
+    assert!(claude.contains("what can proceed and what still needs approval"));
+
+    // Every other host still prints the whole text, with the guidance the server sends.
+    for host in [
+        "chatgpt-desktop",
+        "codex",
+        "omp",
+        "claude-desktop",
+        "opencode",
+        "cursor",
+        "antigravity",
+    ] {
+        let whole = printed(host, true);
+        let tasks = whole.strip_prefix(&base).unwrap();
+        assert!(served.ends_with(tasks), "{host}: {tasks}");
+        assert!(tasks.contains("after chat compaction"), "{host}");
+    }
+}
+
 #[tokio::test]
 async fn the_catalog_and_instructions_are_exact_and_tools_list_stays_within_1000_tokens() {
     let fixture = tempfile::tempdir().unwrap();

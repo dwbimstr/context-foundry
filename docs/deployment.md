@@ -424,7 +424,9 @@ returned evidence to its selected reader under that client's plan.
 In projects that use saved work items, copy the `instructions` from
 `connect --experimental-task-context --print-config` into the project's
 `AGENTS.md`. The same resume guidance is also sent when the task-enabled MCP
-server initializes. For an already-open chat with the old project instructions,
+server initializes. Claude Code shows that text up to 4,096 characters, so for
+`--host claude-code` the printed `instructions` hold only the search preference
+and the one bullet it cuts. For an already-open chat with the old project instructions,
 reload the project guidance before resuming work. The reminder contains no task
 contents. The chat reads the selected work item from its configured store.
 

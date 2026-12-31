@@ -731,6 +731,11 @@ pub fn native_discovery_block() -> String {
     .join("\n")
 }
 
+/// The last guidance bullet. Claude Code shows only the first 4,096 characters of a server's
+/// instructions, which end before it. `connect` prints it for that host, and the task_context
+/// description repeats its steps.
+const HANDOFF_GUIDANCE: &str = r#"- When asked what changed, what can proceed and what still needs approval, find the notebook with find_decisions in the operator's words (more_matches names it) and send its change_brief with reader_view:true, adding memory_id for a copy the operator names (find it with memory search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support. Actions are derived labels; a copy's guard status, approval revision and reviewer are facts, never permission, because archive_copy is a separate write the guard checks; the full approval receipt (provenance) is in the read-only memory archive_status. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists; otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review)."#;
+
 pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -> String {
     if enabled {
         instructions.push_str(
@@ -757,12 +762,9 @@ pub(crate) fn task_aware_instructions(mut instructions: String, enabled: bool) -
             "If Foundry is unavailable or the save fails or is unknown, inspect before any retry and hold only those edits, saying why. ",
             "For unrelated work, omit unrelated leads and continue.",
         ));
-        // Last: Claude Code shows only the first 4,096 characters of a server's instructions,
-        // and the task_context description repeats this bullet's steps.
+        // Last, because Claude Code cuts it from a server's instructions; see HANDOFF_GUIDANCE.
         instructions.push('\n');
-        instructions.push_str(
-            r#"- When asked what changed, what can proceed and what still needs approval, find the notebook with find_decisions in the operator's words (more_matches names it) and send its change_brief with reader_view:true, adding memory_id for a copy the operator names (find it with memory search); copy_follows means its facts are on a later page. Report each feature's action, reasons, attributed quote, revision and surviving_support. Actions are derived labels; a copy's guard status, approval revision and reviewer are facts, never permission, because archive_copy is a separate write the guard checks; the full approval receipt (provenance) is in the read-only memory archive_status. Answer from a complete brief. On complete:false with next_after_id, send the same request once with after_id=next_after_id and name what omitted still lists; otherwise follow next (render a claims_only or oversized feature; on the scan budget, use source_review)."#,
-        );
+        instructions.push_str(HANDOFF_GUIDANCE);
     }
     instructions
 }
@@ -912,8 +914,12 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     let session_hook = session_hook(info, &store)?;
     let edit_hook = edit_hook(info, &store)?;
     let args = launch_args(info, &store, &root)?;
-    let instructions =
-        task_aware_instructions(native_discovery_block(), info.experimental_task_context);
+    // Claude Code also gets the server's own instructions, so it is given only what it cuts there.
+    let instructions = if info.host == "claude-code" && info.experimental_task_context {
+        format!("{}\n{HANDOFF_GUIDANCE}", native_discovery_block())
+    } else {
+        task_aware_instructions(native_discovery_block(), info.experimental_task_context)
+    };
     let timeout_note = format!(
         "tool timeout {} ms exceeds the {} ms maximum index timeout",
         HOST_TOOL_TIMEOUT_MS,
