@@ -13,14 +13,15 @@ from where Foundry's extra $0.426 went in the [joint test](../../docs/validation
 | # | Iteration | Could save, at most | State |
 |---|---|---|---|
 | 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
-| 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | About 9% of a plain run in the best case | Proposed 2026-12-31. No product code. Its first step, a 16-run test, is prepared and waits for the owner's word to lock and run |
+| 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | Nothing, where decisions sit in one tidy file | [Closed 2026-12-31](../../docs/validation.md#a-hint-at-the-first-read-saves-no-searching--2026-12-31). Its first step, a 16-run test without product code, met two of its four stop lines |
 
 The owner set aside the first list's other three ideas on December 31, because together they could only
 trim Foundry's extra text. The edit hook repeating itself and going missing are now part of row 2. A smaller
 `context` reply (at most $0.103, all from one job) isn't planned.
 
 **Neither row shows that Foundry costs less.** Even with everything it adds made free, the estimate was
-1.01 times plain, assuming the agent behaves the same. Row 2 first tests whether it behaves differently.
+1.01 times plain, assuming the agent behaves the same. Row 2 tested whether it behaves differently, and it
+didn't. No next iteration is chosen.
 A new claim needs a new locked test on fresh jobs, with pass lines the owner agrees first.
 
 ## The earlier record

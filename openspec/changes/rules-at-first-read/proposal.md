@@ -1,5 +1,7 @@
 # Proposal: rules-at-first-read
 
+**Closed 2026-12-31 without product code.** Step 1 [met two of its four stop lines](../../../docs/validation.md#a-hint-at-the-first-read-saves-no-searching--2026-12-31): with one tidy decisions file, the ordinary agent made none of the searches the hint was meant to save. The rest of this page is kept as it was proposed; its requirements were never adopted.
+
 Proposed 2026-12-31 on the owner's "Write it". Nothing is built. It replaces iterations 2 and 3 of the [earlier list](../README.md#iterations-from-2026-12-31) and takes in iteration 4.
 
 **In one line:** show a saved rule and the callers of its code when the agent first reads that code, remove nearly everything else Foundry puts in a coding chat, and first test, without product code, whether the agent then searches less.
