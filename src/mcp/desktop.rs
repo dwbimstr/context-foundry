@@ -114,6 +114,14 @@ pub(super) struct Stores {
     original_id: String,
     selected: AtomicBool,
 }
+/// The store new sessions are served: the restored one once it is selected.
+pub(super) fn selected(original: &Arc<Shared>, stores: Option<&Arc<Stores>>) -> Arc<Shared> {
+    stores
+        .filter(|stores| stores.restored_selected())
+        .and_then(|stores| stores.restored.as_ref().ok())
+        .map_or_else(|| Arc::clone(original), Arc::clone)
+}
+
 impl Stores {
     pub(super) fn open(
         original: ServerOptions,

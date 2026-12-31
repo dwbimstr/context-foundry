@@ -18,7 +18,12 @@ use super::*;
 // before the transport sink.
 
 pub async fn serve_stdio(options: ServerOptions) -> AResult<()> {
-    serve_streams(options, tokio::io::stdin(), tokio::io::stdout()).await
+    serve_stdio_profile(options, Profile::Desktop).await
+}
+
+/// [`serve_stdio`] with the catalog `profile` names.
+pub async fn serve_stdio_profile(options: ServerOptions, profile: Profile) -> AResult<()> {
+    serve_profile(options, profile, tokio::io::stdin(), tokio::io::stdout()).await
 }
 
 /// The stdio transport over one inbound and one outbound byte stream: the
@@ -29,12 +34,28 @@ where
     R: tokio::io::AsyncRead + Send + Unpin + 'static,
     W: tokio::io::AsyncWrite + Send + Unpin + 'static,
 {
+    serve_profile(options, Profile::Desktop, input, output).await
+}
+
+async fn serve_profile<R, W>(
+    options: ServerOptions,
+    profile: Profile,
+    input: R,
+    output: W,
+) -> AResult<()>
+where
+    R: tokio::io::AsyncRead + Send + Unpin + 'static,
+    W: tokio::io::AsyncWrite + Send + Unpin + 'static,
+{
     // The delivery-only capability is validated before any store is opened.
     options.budget.require_delivery()?;
     // 007 launch-time admission (refused before serving) and the one-time
     // open of every root.
     let state = open_owner(options, CancellationToken::new(), "stdio")?;
-    let server = FoundryMcp::new(Arc::clone(&state));
+    let server = match profile {
+        Profile::Desktop => FoundryMcp::new(Arc::clone(&state)),
+        Profile::CodingAgent => FoundryMcp::for_coding_agent(Arc::clone(&state), None),
+    };
 
     let permits = Arc::new(tokio::sync::Semaphore::new(MAX_HANDLER_ADMISSION));
     let eof_state = Arc::clone(&state);
@@ -467,20 +488,34 @@ pub async fn serve_desktop_http(
         // bodies get 413 for that request only. Output uses 256 KiB.
         .with_max_request_body_bytes(MAX_INBOUND_BYTES)
         .with_cancellation_token(http.shutdown.clone());
-    let factory_state = Arc::clone(&state);
-    let factory_desktop = desktop.clone();
-    let service = StreamableHttpService::new(
-        move || {
-            Ok(FoundryMcp::for_session(
-                Arc::clone(&factory_state),
-                factory_desktop.clone(),
-            ))
-        },
-        session_manager,
-        config,
-    );
+    // Each address serves its own fixed catalog over the one owner and the one
+    // session cap.
+    let service = |serve: fn(Arc<Shared>, Option<Arc<desktop::Stores>>) -> FoundryMcp| {
+        let (state, desktop) = (Arc::clone(&state), desktop.clone());
+        StreamableHttpService::new(
+            move || Ok(serve(Arc::clone(&state), desktop.clone())),
+            Arc::clone(&session_manager),
+            config.clone(),
+        )
+    };
+    let mut routes = axum::Router::new().nest_service("/mcp", service(FoundryMcp::for_session));
+    if state.experimental_task_context {
+        let (hook_state, hook_desktop) = (Arc::clone(&state), desktop.clone());
+        routes = routes
+            .nest_service(
+                &format!("/mcp/{CODING_AGENT}"),
+                service(FoundryMcp::for_coding_agent),
+            )
+            .route(
+                "/hook",
+                axum::routing::post(move |body| {
+                    let state = desktop::selected(&hook_state, hook_desktop.as_ref());
+                    hook::answer(state, body)
+                }),
+            );
+    }
     let router = gated(
-        axum::Router::new().nest_service("/mcp", service),
+        routes,
         GateState {
             secret: Arc::new(secret),
             permits: Arc::new(tokio::sync::Semaphore::new(MAX_HANDLER_ADMISSION)),

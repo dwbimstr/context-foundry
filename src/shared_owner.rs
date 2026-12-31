@@ -202,7 +202,14 @@ impl rmcp::ServerHandler for Bridge {
         }
     }
 }
-pub(crate) fn serve_stdio(store: &Path, port: u16, env: &str) -> FResult<()> {
+async fn verify_store(owner: &RunningService<RoleClient, ()>, record: &Record) -> FResult<()> {
+    let status: Value = serde_json::from_str(&call(owner, "status", json!({})).await?)?;
+    if status["store_location_id"] != record.location {
+        return Err(invalid("owner serves another store"));
+    }
+    Ok(())
+}
+pub(crate) fn serve_stdio(store: &Path, port: u16, env: &str, coding_agent: bool) -> FResult<()> {
     use rmcp::ServiceExt;
     let record = Record::load(store)?;
     if record.endpoint.url != format!("http://127.0.0.1:{port}/mcp")
@@ -231,18 +238,41 @@ pub(crate) fn serve_stdio(store: &Path, port: u16, env: &str) -> FResult<()> {
                 #[cfg(not(unix))]
                 let _ = tokio::signal::ctrl_c().await;
             };
-            let owner = tokio::time::timeout(
-                Duration::from_secs(8),
-                record.endpoint.connect(&token, &http),
-            )
-            .await
-            .map_err(|_| invalid("owner connection timed out"))?
-            .map_err(|_| invalid("advertised owner is unavailable"))?;
+            let open = |endpoint: Config| {
+                let (token, http) = (&token, &http);
+                async move {
+                    tokio::time::timeout(Duration::from_secs(8), endpoint.connect(token, http))
+                        .await
+                        .map_err(|_| invalid("owner connection timed out"))?
+                        .map_err(|_| invalid("advertised owner is unavailable"))
+                }
+            };
+            let mut owner = open(record.endpoint.clone()).await?;
+            if coding_agent {
+                // The profile has no `status`, so the store is checked first.
+                let checked = verify_store(&owner, &record).await;
+                let _ = owner.cancel().await;
+                checked?;
+                owner = open(Config {
+                    url: format!("{}/{}", record.endpoint.url, crate::mcp::CODING_AGENT),
+                    ..record.endpoint.clone()
+                })
+                .await?;
+            }
             let serve = async {
-                let status: Value =
-                    serde_json::from_str(&call(&owner, "status", json!({})).await?)?;
-                if status["store_location_id"] != record.location {
-                    return Err(invalid("owner serves another store"));
+                if coding_agent {
+                    // An older owner answers this address with its full catalog.
+                    let tools = owner
+                        .list_tools(None)
+                        .await
+                        .map_err(|_| invalid("owner catalog unavailable"))?;
+                    if !tools.tools.iter().any(|t| t.name == "find_decisions") {
+                        return Err(invalid(
+                            "the running owner does not serve the coding-agent profile; start it from this version with --experimental-task-context",
+                        ));
+                    }
+                } else {
+                    verify_store(&owner, &record).await?;
                 }
                 let peer = owner
                     .peer_info()
@@ -348,6 +378,46 @@ pub(crate) fn linked_checkout(store: &Path, file: &Path) -> FResult<(PathBuf, St
         .filter(|relative| !relative.is_empty())
         .ok_or_else(|| invalid("edited file is outside the owner's project in this worktree"))?;
     Ok((base, relative.to_owned()))
+}
+
+/// Ask the store's running owner about one host event. `None` for an owner
+/// that is stopped, older, busy past `wait`, or has nothing to say.
+pub(crate) fn ask_hook(
+    store: &Path,
+    mut request: crate::agent_hook::Request,
+    max: usize,
+    wait: Duration,
+) -> Option<String> {
+    let record = Record::load(store).ok()?;
+    let (token, http) = record.endpoint.credentials().ok()?;
+    request.location.clone_from(&record.location);
+    let body = serde_json::to_vec(&request)
+        .ok()
+        .filter(|body| body.len() <= max)?;
+    let url = format!("{}/hook", record.endpoint.url.strip_suffix("/mcp")?);
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()?
+        .block_on(async {
+            tokio::time::timeout(wait, async {
+                let reply = http
+                    .post(url)
+                    .bearer_auth(token)
+                    .header("content-type", "application/json")
+                    .body(body)
+                    .send()
+                    .await
+                    .ok()?;
+                if reply.status() != reqwest::StatusCode::OK {
+                    return None;
+                }
+                reply.text().await.ok().filter(|text| !text.is_empty())
+            })
+            .await
+            .ok()
+            .flatten()
+        })
 }
 
 async fn call(

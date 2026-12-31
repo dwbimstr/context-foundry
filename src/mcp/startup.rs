@@ -143,6 +143,7 @@ pub(super) fn open_owner(
         memory_read_only: options.memory_read_only,
         transport,
         experimental_task_context: options.experimental_task_context,
+        hook: hook::HookState::default(),
         #[cfg(feature = "semantic")]
         decision_semantic,
         watch: watch.clone(),

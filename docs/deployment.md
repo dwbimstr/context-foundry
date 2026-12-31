@@ -221,6 +221,40 @@ line there), or `changed`, `ambiguous` or `missing`, which need review. A rule w
 linked code changed in the worktree is not printed, and no primary handle is
 ([receipt](validation.md#edit-advice-in-a-linked-worktree--2026-12-17)).
 
+### Coding-agent profile for Claude Code
+
+`--profile coding-agent` serves three short tools instead of the default catalog:
+`find_decisions`, `context` and `record_decision` (left out with `--memory-read-only`).
+It turns notebooks on and is for Claude Code only. A server started with
+`--experimental-task-context` offers it at `/mcp/coding-agent`, beside the unchanged
+default catalog at `/mcp`:
+
+```sh
+foundry connect --host claude-code --root ROOT --print-config \
+  --profile coding-agent --http-port PORT --token-env NAME
+```
+
+The output prints no project instructions, because the server sends its own. Its
+`agent_hook` field takes the place of `edit_hook`; don't install both. It runs
+`foundry --store DIR --shared-owner agent-hook || true` after `Read` and `Grep`, before
+`Edit`, `Write` and `MultiEdit`, and at every session start:
+
+- **Code without a saved rule:** it prints nothing.
+- **Code with one:** at most 300 bytes with the rule's ID, its text and its nearest
+  callers. Each chat sees a rule once on a read and once more at its first edit. It sees
+  it again after the rule or its callers change, and after a compaction, clear or resume.
+- **Moved or changed code:** the rule is still named, marked `moved` or `code changed,
+  recheck`.
+
+It never refuses an edit; keep the `|| true`, as for the edit hook. Three limits: files
+read through a shell command get no message until the edit, calls to names shorter than
+four letters aren't matched, and linked worktrees need `edit-hook` with
+`--worktree-of`.
+
+A link can be written as `path::symbol`, as in `src/store.rs::Engine::open`, here and
+in `task_context`. If the file defines the name more than once, nothing is saved and
+the reply lists the candidates.
+
 ### Identify the running desktop owner
 
 In the project chat, ask the Foundry `status` tool for its `workspace_id` and

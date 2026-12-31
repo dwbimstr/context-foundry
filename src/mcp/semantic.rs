@@ -114,7 +114,14 @@ pub fn context_primary_with_options(
     }
     let policy = requested.policy.filter(|policy| policy.routes());
     #[cfg(feature = "semantic")]
-    let plan = plan_semantic(slot, engine, query, None, control, requested.anchors);
+    let plan = plan_semantic(
+        slot,
+        engine,
+        query,
+        requested.path,
+        control,
+        requested.anchors,
+    );
     #[cfg(feature = "semantic")]
     if let Some(trace) = control.trace() {
         let state = match &plan {
@@ -138,6 +145,7 @@ pub fn context_primary_with_options(
         memory: requested.memory,
         briefs: requested.briefs,
         experimental_behavior: requested.experimental_behavior,
+        path: requested.path,
         #[cfg(feature = "semantic")]
         dense: match &plan {
             SemanticPlan::Dense(window) => Some(window),

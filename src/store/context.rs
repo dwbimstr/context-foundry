@@ -199,19 +199,28 @@ impl Engine {
         let search = match options.dense {
             Some(dense) => self.search_candidates_semantic(
                 query,
-                None,
+                options.path,
                 CONTEXT_UNITS,
                 control,
                 dense,
                 anchors,
             )?,
-            None => {
-                self.search_candidates_selected(query, None, CONTEXT_UNITS, control, selection)?
-            }
+            None => self.search_candidates_selected(
+                query,
+                options.path,
+                CONTEXT_UNITS,
+                control,
+                selection,
+            )?,
         };
         #[cfg(not(feature = "semantic"))]
-        let search =
-            self.search_candidates_selected(query, None, CONTEXT_UNITS, control, selection)?;
+        let search = self.search_candidates_selected(
+            query,
+            options.path,
+            CONTEXT_UNITS,
+            control,
+            selection,
+        )?;
         control.check()?;
         // 013 T003: routing happens HERE, after the 009 merge and before
         // doors are built. Only `auto` with a configured policy consults it;

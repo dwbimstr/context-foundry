@@ -100,7 +100,9 @@ use crate::{
     store::{HandleRef, LineSelection},
 };
 
+mod coding_agent;
 mod desktop;
+mod hook;
 pub(crate) use desktop::verified_manifest;
 mod owners;
 mod read_only;
@@ -108,6 +110,7 @@ mod semantic;
 mod startup;
 mod tools;
 mod transport;
+pub use coding_agent::{CODING_AGENT, Profile};
 pub(crate) use semantic::cli_semantic_slot;
 #[cfg(not(feature = "semantic"))]
 use semantic::refuse_unsupported_semantic;
@@ -116,7 +119,9 @@ pub use semantic::{SemanticServing, context_primary_with_options, search_primary
 use startup::open_owner;
 pub use tools::FoundryMcp;
 pub use transport::serve_desktop_http;
-pub use transport::{HttpOptions, HttpServe, serve_http, serve_stdio, serve_streams};
+pub use transport::{
+    HttpOptions, HttpServe, serve_http, serve_stdio, serve_stdio_profile, serve_streams,
+};
 
 /// Inbound frame/body bound, enforced before decode/allocation. Not an
 /// output bound; responses use `OUTPUT_BYTE_CAP`.
@@ -205,6 +210,8 @@ pub(crate) struct Shared {
     /// with `no_memory`.
     memory_read_only: bool,
     experimental_task_context: bool,
+    /// Rules by the code they govern, and what each chat was shown of them.
+    hook: hook::HookState,
     /// The transport this owner serves, fixed at launch: `stdio` or
     /// `streamable_http`. Reported in `status` `capabilities`.
     transport: &'static str,
@@ -474,6 +481,7 @@ impl Shared {
             no_memory: false,
             memory_read_only: false,
             experimental_task_context: false,
+            hook: hook::HookState::default(),
             transport: "stdio",
             #[cfg(feature = "semantic")]
             decision_semantic: None,

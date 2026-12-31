@@ -86,6 +86,9 @@ enum Command {
         port: u16,
         #[arg(long)]
         token_env: String,
+        /// Serve the owner's coding-agent catalog instead of the default one.
+        #[arg(long, value_name = "PROFILE", value_parser = [crate::mcp::CODING_AGENT])]
+        profile: Option<String>,
     },
     /// Reconnect an offline store to a moved checkout after verifying indexed content.
     Rebind {
@@ -302,6 +305,12 @@ enum Command {
     /// event on stdin; prints nothing for any other edit or event, never
     /// blocks an edit, and exits 0.
     EditHook,
+    /// For the coding-agent profile: after a read or search, and before an
+    /// edit, name the saved rule that governs that code, once per chat. Reads
+    /// the host's hook event on stdin and asks the running owner, so it needs
+    /// `--shared-owner`; prints nothing for any other code or event, never
+    /// blocks a tool call, and exits 0.
+    AgentHook,
     /// Experimental source brief: one bounded JSON request on stdin.
     Brief,
     /// 008 explicit project memory: put, update, get, forget, search, export.
@@ -847,6 +856,10 @@ fn shared_read(cli: &Cli, matches: &clap::ArgMatches, store_explicit: bool) -> A
     } = &cli.command
     {
         return session_hook(&cli.store, true, task_id, *max_bytes, format);
+    }
+    if matches!(cli.command, Command::AgentHook) {
+        crate::agent_hook::run(store);
+        return Ok(());
     }
     if matches!(cli.command, Command::EditHook) {
         edit_hook(store, true, cli.worktree_of.is_some());
@@ -1521,9 +1534,11 @@ fn run() -> AResult<()> {
         return shared_read(&cli, &matches, store_explicit);
     }
     match cli.command {
-        Command::OwnerStdio { port, token_env } => {
-            crate::shared_owner::serve_stdio(&cli.store, port, &token_env)?
-        }
+        Command::OwnerStdio {
+            port,
+            token_env,
+            profile,
+        } => crate::shared_owner::serve_stdio(&cli.store, port, &token_env, profile.is_some())?,
         Command::Doctor { host, host_config } => {
             let named = host.as_deref().zip(host_config.as_deref());
             println!(
@@ -1667,6 +1682,13 @@ fn run() -> AResult<()> {
             format,
         } => session_hook(&cli.store, false, &task_id, max_bytes, &format)?,
         Command::EditHook => edit_hook(&cli.store, false, false),
+        Command::AgentHook => {
+            return Err(FoundryError::InvalidArgument(
+                "agent-hook needs --shared-owner: the running owner knows what each chat was shown"
+                    .into(),
+            )
+            .into());
+        }
         Command::Index { root } => {
             let control = live_control();
             let mut engine = open_or_initialize(&cli.store, &root)?;
