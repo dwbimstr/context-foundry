@@ -13,7 +13,7 @@ it was right in 16 of 16 runs, so those jobs can only show a lower cost, not bet
 
 | # | Iteration | Could save, at most | State |
 |---|---|---|---|
-| 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | Proposed, waiting for the owner's yes |
+| 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
 | 2 | The edit hook says the same thing once in a chat. 18 of its 34 messages were exact repeats | $0.033 | Idea. Must come back after a compaction, without a new table |
 | 3 | A smaller `context` reply when the agent asks for a large one | $0.103, all from one job | Idea. Needs the frozen 388-question set (G2) |
 | 4 | The edit hook is never silently missing: tests with an older binary, and while the server is still opening its store | Nothing; it protects the part behind all four wins | Idea |

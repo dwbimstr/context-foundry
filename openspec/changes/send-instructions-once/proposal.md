@@ -1,6 +1,6 @@
 # Proposal: send-instructions-once
 
-Proposed 2026-12-31. Nothing is built. The first iteration after the owner reopened the work.
+Proposed and built 2026-12-31 on the owner's "Build it"; all three lines below passed ([receipt](../../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31)). The first iteration after the owner reopened the work.
 
 ## Why
 
