@@ -14,7 +14,7 @@ from where Foundry's extra $0.426 went in the [joint test](../../docs/validation
 |---|---|---|---|
 | 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
 | 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | Nothing, where decisions sit in one tidy file | [Closed 2026-12-31](../../docs/validation.md#a-hint-at-the-first-read-saves-no-searching--2026-12-31). Its first step, a 16-run test without product code, met two of its four stop lines |
-| 3 | [coding-agent-profile](coding-agent-profile/proposal.md): a small tool set for Claude Code, one hook that names a rule once, decision lookup by code, a smaller `context` | Not estimated; a benchmark follows | In progress, on the owner's go of 2026-12-31 |
+| 3 | [coding-agent-profile](coding-agent-profile/proposal.md): a small tool set for Claude Code, one hook that names a rule once, decision lookup by code, a smaller `context` | Not estimated; a benchmark follows | [Built, offline checks passed](../../docs/validation.md#the-coding-agent-profile-built-and-measured-offline--2027-01-01). Not installed; no model has run |
 
 The owner set aside the first list's other three ideas on December 31, because together they could only
 trim Foundry's extra text. The edit hook repeating itself and going missing are now part of row 2. A smaller

@@ -1,5 +1,64 @@
 # Validation
 
+## The coding-agent profile, built and measured offline — 2027-01-01
+
+All four parts of [coding-agent-profile](../openspec/changes/coding-agent-profile/proposal.md), on the owner's "Go" of
+2026-12-31: three flat tools for Claude Code, one rule hook, decision lookup by code and a handles-first `context`. **This is an
+offline check. No model ran, and it doesn't show that the agent works better or costs less.** Nothing is installed.
+
+**What a session carries** (o200k tokens, which only approximate Claude's own count):
+
+| | Default with notebooks | Profile |
+|---|---|---|
+| Instructions | 1,043 | 72 |
+| Tool definitions | 5,770 (9 tools) | 224 (3 tools) |
+| Together | 6,813 | **296** |
+| Added to the first request of a real Claude Code 2.1.358 session, against no Foundry | 1,452 | **403** |
+
+The last row is the fair one. Claude Code already leaves most of the default catalog out until it is searched for, so the
+profile saves about 1,050 tokens there, not 6,500. Tool list and instructions kept the same bytes through all ten requests of
+that session. The default catalog and its instructions are byte-identical to the installed `3cbb9d1`.
+
+**Hook time**, whole process, optimised build, 200 rules on a copy of this repository (654 files), 60 events each, on a busy Mac:
+
+| Event | Median | 95th percentile |
+|---|---|---|
+| Starting the process and nothing else | 6 ms | 7 ms |
+| Code without a rule: 0 bytes | 7 ms | **8 ms** |
+| The same, eight at once | 10 ms | 13 ms |
+| Read of governed code | 40 ms | 165 ms |
+| Edit of governed code | 22 ms | 109 ms |
+| Read of governed code, eight at once | 135 ms | 217 ms |
+
+The caller search stops after 150 ms, so 6 messages of 60 named no callers, and 29 of 64 with eight at once.
+The first event after a server start took about 140 ms. No message passed 300 bytes.
+
+**A real Claude Code session** against a local stand-in for the model (no spend): the rule came with the first read, stayed quiet
+on a search and a second read, came once more at the edit, and came again after `/compact`.
+
+**Decision lookup.** On ten saved decisions and the [December 24 questions](#why-a-plain-question-can-miss-a-saved-decision--2026-12-24),
+strict matches equal the existing lookup on all 400 headings (4 matched), find 9 of 10 decisions and match 0 of 12 tricky ones.
+The new `possible` list adds the tenth decision, and also offers something unrelated on 3 of the 12 and weak matches on 67 of the
+400. This store is smaller than December's, so the counts differ from that table. Default ranking didn't change, so G2 was not run.
+
+**`context` is not smaller.** Over ten questions the median reply is 1,687 tokens against 1,857 for the default tool, now with
+callers and rules included; the longest was 9,803 bytes.
+
+**Found on the way.** At 200 rules the first version never named callers in time and dropped them for a less useful pointer; both
+were fixed. A fresh-context review by a subagent then found twelve faults, all fixed. The worst: a renamed function passed its
+rule to a namesake, and replacing a decision could lose its links. Three fixes have no test of their own: a chat open while the
+desktop's restored store is selected, a file that calls more than 16 governed names, and a slow first load of the rules.
+
+**Known gaps.** Files read through a shell command get no message until the edit. Calls to names shorter than four letters
+aren't matched. Linked worktrees still need `edit-hook`. After a rename the rule is named for its file, not for the function.
+
+**Local gates.** `scripts/gates.sh` on `2574982` (branch `codex/coding-agent-v2`), clean tree; Rust 1.97.1 (Homebrew) and MSRV
+1.90.0. All eight gates exited 0: fmt, clippy, test (1,499 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test, msrv-check,
+msrv-clippy, msrv-pilot-check. An earlier run on a superseded commit failed to compile a unit test. Log SHA-256 prefixes: clippy
+`bcb74884a7809950`, test `4ba0c64eb71a86ab`, pilot-clippy `86ff8e396f74dd54`, pilot-test `c3879c558e61a82b`, msrv-check
+`7b692c2ebc8124de`, msrv-clippy `ed1ce362ec2786af`, msrv-pilot-check `5fe157b0501098ae`. In-session self-review. Scripts and
+outputs are outside Git on the owner's Mac.
+
 ## A hint at the first read saves no searching — 2026-12-31
 
 Step 1 of [rules-at-first-read](../openspec/changes/rules-at-first-read/proposal.md): if a saved decision and its code's
