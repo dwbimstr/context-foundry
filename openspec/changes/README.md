@@ -7,20 +7,21 @@ says why. Those test results stand, and both claims (better edits, no extra cost
 
 ## Iterations from 2026-12-31
 
-One at a time. Each has its fail line written first and needs the owner's yes before code. The order
-follows where Foundry's extra $0.426 went in the [joint test](../../docs/validation.md#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26):
-it was right in 16 of 16 runs, so those jobs can only show a lower cost, not better edits.
+One at a time. Each has its fail line written first and needs the owner's yes before code. Both start
+from where Foundry's extra $0.426 went in the [joint test](../../docs/validation.md#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26).
 
 | # | Iteration | Could save, at most | State |
 |---|---|---|---|
 | 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
-| 2 | The edit hook says the same thing once in a chat. 18 of its 34 messages were exact repeats | $0.033 | Idea. Must come back after a compaction, without a new table |
-| 3 | A smaller `context` reply when the agent asks for a large one | $0.103, all from one job | Idea. Needs the frozen 388-question set (G2) |
-| 4 | The edit hook is never silently missing: tests with an older binary, and while the server is still opening its store | Nothing; it protects the part behind all four wins | Idea |
+| 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | About 5% of a plain run in the best case | Proposed 2026-12-31. Nothing built. Starts with a 16-run test without product code, on the owner's yes |
 
-**Together they don't reach 1.0.** Even with everything Foundry adds made free, the estimate was 1.01
-times plain. These are upper limits that assume the agent behaves the same. A new claim needs a new
-locked test on fresh jobs, with pass lines the owner agrees first.
+The owner set aside the first list's other three ideas on December 31, because together they could only
+trim Foundry's extra text. The edit hook repeating itself and going missing are now part of row 2. A smaller
+`context` reply (at most $0.103, all from one job) isn't planned.
+
+**Neither row shows that Foundry costs less.** Even with everything it adds made free, the estimate was
+1.01 times plain, assuming the agent behaves the same. Row 2 first tests whether it behaves differently.
+A new claim needs a new locked test on fresh jobs, with pass lines the owner agrees first.
 
 ## The earlier record
 

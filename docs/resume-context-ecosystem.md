@@ -7,7 +7,8 @@
 
 **Work reopened, December 31.** The owner asked to "work through iterations from here on to improve context-foundry".
 The [list of iterations](../openspec/changes/README.md#iterations-from-2026-12-31) has the order and state. The first,
-[Claude Code gets the guidance once](validation.md#claude-code-gets-the-guidance-once--2026-12-31), is built and passed its lines; it isn't installed. The two test results below stand and both claims stay dropped. The installed build stays `3cbb9d1`.
+[Claude Code gets the guidance once](validation.md#claude-code-gets-the-guidance-once--2026-12-31), is built and passed its lines; it isn't installed. The second,
+[rules at first read](../openspec/changes/rules-at-first-read/proposal.md), is only a proposal. The two test results below stand and both claims stay dropped. The installed build stays `3cbb9d1`.
 
 **Foundry work stopped for good, December 26.** With only a [short notice of changed files](validation.md#a-short-notice-meets-the-stop-line-without-foundry--2026-12-26)
 and no Foundry, the plain agent got 3 of 4 right on the two jobs it had lost. That met the stop line the owner had locked
