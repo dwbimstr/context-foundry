@@ -25,4 +25,4 @@ A Claude Code session on Foundry carries text written for the desktop: 1,043 tok
 
 The default catalog, its instructions, other hosts, the store format, default retrieval ranking and `edit-hook`. `agent-hook` answers for the owner's own checkout, not for linked worktrees; `edit-hook` still does. Files read through a shell command get no message until the edit.
 
-This change claims no saving. A cheaper first request isn't a cheaper job, because Claude Code already loads tool definitions late. Cost and correctness need the benchmark the owner approves next.
+This change claims no saving. A cheaper first request isn't a cheaper job, because Claude Code already loads tool definitions late. Cost and correctness needed a benchmark. It ran on 2027-01-01: [cheaper in that setting, not shown to be right more often](../../../docs/validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01).

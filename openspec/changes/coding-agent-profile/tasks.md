@@ -34,4 +34,5 @@ Go given 2026-12-31. Building all parts comes before any benchmark.
 ## 6. Land it
 
 - [ ] 6.1 Push, pull request, merge and install, each on the owner's go.
-- [ ] 6.2 A benchmark plan for the owner. No model runs before a yes.
+- [x] 6.2 A benchmark plan for the owner. No model runs before a yes. Approved 2027-01-01.
+- [x] 6.3 The benchmark, locked before the first run: costs less (0.761 times), not shown to be right more often.
