@@ -10,9 +10,11 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 mod capture;
 mod card;
+mod coding;
 mod connections;
 mod governance;
-mod linked_code;
+pub(crate) mod linked_code;
+pub(crate) use coding::{Callers, Governed, Hit, SharedRules, hook_message, identifiers};
 pub use connections::CitationChoice;
 pub use connections::{ConnectionChoice, DecisionRef, ProposalAnswer};
 use connections::{ConnectionReview, ProposalState, SourceCitation};
@@ -2005,19 +2007,28 @@ struct LinkedSource {
     tokens: Option<Option<CodeTokens>>,
 }
 impl LinkedSource {
-    /// [`locate_anchor`]; bytes that are gone are then looked for as
-    /// unchanged code. The byte search keeps its meaning and runs first.
+    /// [`locate_in`] this file.
     fn locate(&mut self, path: &str, anchor: &Anchor) -> Located {
-        let located = locate_anchor(&self.body, anchor);
-        let (Located::Changed, Some(code)) = (&located, &anchor.code) else {
-            return located;
-        };
-        self.tokens
-            .get_or_insert_with(|| rust_code_tokens(path, &self.body))
-            .as_ref()
-            .and_then(|tokens| locate_code(&self.body, tokens, code))
-            .map_or(Located::Changed, Located::CommentOnly)
+        locate_in(path, &self.body, &mut self.tokens, anchor)
     }
+}
+/// [`locate_anchor`]; bytes that are gone are then looked for as
+/// unchanged code. The byte search keeps its meaning and runs first.
+fn locate_in(
+    path: &str,
+    body: &str,
+    tokens: &mut Option<Option<CodeTokens>>,
+    anchor: &Anchor,
+) -> Located {
+    let located = locate_anchor(body, anchor);
+    let (Located::Changed, Some(code)) = (&located, &anchor.code) else {
+        return located;
+    };
+    tokens
+        .get_or_insert_with(|| rust_code_tokens(path, body))
+        .as_ref()
+        .and_then(|tokens| locate_code(body, tokens, code))
+        .map_or(Located::Changed, Located::CommentOnly)
 }
 impl LinkSources {
     /// Bodies read per request. A link into a file past this stays unchecked.
@@ -2428,6 +2439,7 @@ impl Engine {
         if !request.command.writes() {
             return self.task_route(request, control);
         }
+        let request = &*self.with_symbol_links(request)?;
         // The content guard, before any routing: every string a writing
         // request carries is checked under its path, so a field added to a
         // command later is covered without touching this. A credential

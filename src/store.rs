@@ -959,6 +959,8 @@ pub struct Engine {
         std::sync::Arc<std::sync::Mutex<crate::neural::index::verification::Cache>>,
     #[cfg(feature = "semantic")]
     pub(crate) semantic_mapping: std::sync::Mutex<crate::neural::index::mapping::Journal>,
+    /// Calls found by the caller search, by source content hash.
+    pub(crate) call_sites: crate::task_context::linked_code::HeldCallSites,
     /// Source-commit notification; redb owns durable work.
     pub(crate) semantic_wake: std::sync::Arc<crate::neural::work::Wake>,
     /// The store directory, held as a descriptor opened (`O_DIRECTORY |
@@ -1662,6 +1664,8 @@ pub struct ContextOptions<'a> {
     pub dense: Option<&'a crate::neural::query::DenseWindow>,
     pub policy: Option<&'a crate::policy::Policy>,
     pub anchors: Option<&'a [AnchorCandidate]>,
+    /// Evidence from this file or directory only, as `search` filters.
+    pub path: Option<&'a str>,
 }
 
 // One default shared by the library and both command-line entry points.
@@ -1681,6 +1685,7 @@ impl Default for ContextOptions<'_> {
             dense: None,
             policy: None,
             anchors: None,
+            path: None,
         }
     }
 }
