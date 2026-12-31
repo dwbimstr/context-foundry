@@ -1,5 +1,34 @@
 # Validation
 
+## Claude Code gets the guidance once — 2026-12-31
+
+The first [iteration](../openspec/changes/README.md#iterations-from-2026-12-31) after the owner reopened the work
+([proposal](../openspec/changes/send-instructions-once/proposal.md); owner: "Build it"). For
+`--host claude-code --experimental-task-context`, `connect` used to print guidance the server also sends. It now prints
+the search preference and the one bullet Claude Code cuts from the server's text. The three lines were fixed before any code:
+
+| Line | Result |
+|---|---|
+| No bullet is lost | Pass. Each is in the printed text or in the server's first 4,096 characters, and none is in both. The new test failed on the old code and passes on the new |
+| Claude Code's first request is at least 1,000 tokens shorter | Pass, by estimate: 3,612 characters, about 1,130 tokens |
+| Nothing else moves | Pass. The other seven hosts' printed output, Claude Code's without the flag, and the server's text match the installed `3cbb9d1` |
+
+**How the request was measured.** Claude Code 2.1.358 ran once per arm in a one-file project with a clean home folder and
+a local stand-in for the model, so nothing was spent and no account was used. What Foundry adds to the request's text fell
+from 9,698 to 6,086 characters, 37% less. Outside the pasted text the two requests are identical. Tokens are characters
+times the joint test's rate for this text (1,606 for 5,133); no tokenizer or bill checked them.
+
+**What it doesn't show.** No model ran, so this says nothing about how an agent behaves with one copy. By arithmetic
+alone the joint test's 1.241 would become about 1.22, still above 1.0. Both claims stay dropped.
+
+**Local gates.** `scripts/gates.sh` on `7cf68a4` (branch `codex/send-instructions-once`), clean tree; Rust 1.97.1
+(Homebrew) and MSRV 1.90.0. All eight gates exited 0: fmt, clippy, test (1,481 passed, 0 failed, 35 ignored),
+pilot-clippy, pilot-test (133 passed, 1 ignored), msrv-check, msrv-clippy and msrv-pilot-check. Log SHA-256 prefixes: fmt
+`e3b0c44298fc1c14`, clippy `0e726198d28a0732`, test `cff3ffc0ed535990`, pilot-clippy `2a6155b895f54b09`, pilot-test
+`ef1769b9c2e42edb`, msrv-check `281aaa0ffbbbb9f6`, msrv-clippy `d1229f3ffb0deabe`, msrv-pilot-check `047bf6c78e9e0dbe`.
+Native macOS acceptance was not run. In-session self-review. Evidence is outside Git on the owner's Mac in
+`runs/send-instructions-once-2026-12-31`. Not installed.
+
 ## A short notice meets the stop line without Foundry — 2026-12-26
 
 One question: can the plain agent get the two jobs it lost in the [joint test](#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26)

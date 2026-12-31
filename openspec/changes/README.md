@@ -1,11 +1,30 @@
 # Proposed changes, ranked
 
-**Foundry work stopped for good on December 26, 2026.** Nothing on this page is a next
-step unless the owner reopens the work. The [current status](../../docs/resume-context-ecosystem.md#current-status)
-says why, and [Stopped, 2026-12-26](#milestone-2026-12-17-from-decision-to-verified-edit) records it
-beside the last milestone.
+**The owner reopened Foundry work on December 31, 2026**, to be done as small iterations.
+[Iterations from 2026-12-31](#iterations-from-2026-12-31) is the only list of next steps. Work had
+stopped on December 26; the [current status](../../docs/resume-context-ecosystem.md#current-status)
+says why. Those test results stand, and both claims (better edits, no extra cost) stay dropped.
 
-The page is kept as a dated record. All ten changes in the ranked table are built and
+## Iterations from 2026-12-31
+
+One at a time. Each has its fail line written first and needs the owner's yes before code. The order
+follows where Foundry's extra $0.426 went in the [joint test](../../docs/validation.md#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26):
+it was right in 16 of 16 runs, so those jobs can only show a lower cost, not better edits.
+
+| # | Iteration | Could save, at most | State |
+|---|---|---|---|
+| 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
+| 2 | The edit hook says the same thing once in a chat. 18 of its 34 messages were exact repeats | $0.033 | Idea. Must come back after a compaction, without a new table |
+| 3 | A smaller `context` reply when the agent asks for a large one | $0.103, all from one job | Idea. Needs the frozen 388-question set (G2) |
+| 4 | The edit hook is never silently missing: tests with an older binary, and while the server is still opening its store | Nothing; it protects the part behind all four wins | Idea |
+
+**Together they don't reach 1.0.** Even with everything Foundry adds made free, the estimate was 1.01
+times plain. These are upper limits that assume the agent behaves the same. A new claim needs a new
+locked test on fresh jobs, with pass lines the owner agrees first.
+
+## The earlier record
+
+The rest of this page is kept as a dated record. All ten changes in the ranked table are built and
 were on `main` by 2026-12-07. Some later proposals were closed, left unfinished or never
 built; their sections say which. Words such as "waiting", "not installed" and "left to
 do" below were true on the date of their section.
