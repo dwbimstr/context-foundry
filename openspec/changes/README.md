@@ -13,7 +13,7 @@ from where Foundry's extra $0.426 went in the [joint test](../../docs/validation
 | # | Iteration | Could save, at most | State |
 |---|---|---|---|
 | 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
-| 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | About 5% of a plain run in the best case | Proposed 2026-12-31. Nothing built. Starts with a 16-run test without product code, on the owner's yes |
+| 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | About 9% of a plain run in the best case | Proposed 2026-12-31. No product code. Its first step, a 16-run test, is prepared and waits for the owner's word to lock and run |
 
 The owner set aside the first list's other three ideas on December 31, because together they could only
 trim Foundry's extra text. The edit hook repeating itself and going missing are now part of row 2. A smaller

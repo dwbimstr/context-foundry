@@ -14,11 +14,11 @@ The rule and the callers arrive too late for that. The edit hook's text comes wi
 
 | What those requests looked for | Requests | Share of cost | Could a rule and its callers replace it? |
 |---|---:|---:|---|
-| Only decisions or callers, in jobs with a saved rule | 20 | 7.8% | Yes |
+| Only decisions or callers, in jobs with a saved rule | 29 | 12.4% | Yes |
 | Only decisions or callers, in ordinary jobs | 8 | 3.0% | No. There is no rule, so the hint is silent |
-| Tests, other code or the function itself, often in the same request | 29 | 13.1% | No |
+| Tests, other code or the function itself, often in the same request | 31 | 14.0% | No |
 
-So the ceiling is **7.8%**. The 24% given to the owner earlier the same day counted all three rows and was too generous. The sorting is by pattern, checked by eye, so read it as approximate.
+So the ceiling is **12.4%**. Two earlier figures given to the owner the same day were wrong. 24% counted all three rows. 7.8% came from a first script that missed some searches of the notes and those made after coming back to a chat; the counting script fixed for step 1 finds them. It sorts by pattern and was checked by eye on the old runs, so read it as approximate.
 
 ## What it could save
 
@@ -26,16 +26,16 @@ Shares of the plain agent's cost. Columns marked * are estimates.
 
 | | Joint test | This design, half the searching gone* | This design, all of it gone* |
 |---|---:|---:|---:|
-| Searching removed | 0 | −3.9% | −7.8% |
+| Searching removed | 0 | −6.2% | −12.4% |
 | Hint text | 0 | +1.1% | +1.1% |
 | Standing text | +5.9% | +1.0% | +1.0% |
 | Edit hook text | +3.6% | +1.0% | +1.0% |
 | Foundry tool calls and loading their schemas | +12.5% | 0 | 0 |
 | The rest | +2.1% | 0 | 0 |
-| **Total** | **1.241** | **0.99** | **0.95** |
+| **Total** | **1.241** | **0.97** | **0.91** |
 
-- The best case is about 5% cheaper on jobs this size. The likely case is about the same cost with better edits.
-- The parts only work together. Today's standing text, after `send-instructions-once`, still costs about 3.7%*. That alone nearly cancels half the searching.
+- The best case is about 9% cheaper on jobs this size, and only where decisions are as hard to find as they were in that test. Expect about the same cost.
+- The parts only work together. Today's standing text, after `send-instructions-once`, still costs about 3.7%*. That alone is more than half of what removing half the searching saves.
 - The last two rows assume that the agent rarely needs a Foundry tool, because the hint already said it. The test in step 3 has to show that.
 
 ## What Changes
@@ -85,7 +85,7 @@ A small script stands in for Foundry and prints the correct hint for each job, s
 | Ordinary | A notice listing files changed since the chat's last turn |
 | Hint | The stand-in hint, and one sentence saying that saved rules appear beside the code they cover |
 
-A counting script is fixed and tried on the old transcripts first. It counts requests that look only for decisions or callers, between the first touch of the governed code and the first edit or answer.
+A counting script is fixed and tried on the old transcripts first. It counts requests that look only for decisions or callers, between the first touch of the governed code and the first edit or answer. Code seen earlier in the same chat counts as touched.
 
 **Any one of these stops the whole direction**, and no product code is written:
 
@@ -111,9 +111,9 @@ Fresh jobs, Foundry as built against the same ordinary arm. The owner agrees the
 
 1. **Better edits:** Foundry is right more often, with wins in at least three different jobs and no job where it is right less often.
 2. **No extra cost:** its total cost is at most 1.0 times the ordinary arm's.
-3. **Less work:** it makes fewer model requests in total. Removing all the searching above would be 20 of 158, so no larger number is promised.
+3. **Less work:** it makes fewer model requests in total. No larger number is promised.
 
-"Cheaper" needs more than line 2. The joint test's 1.01 estimate had a range of 0.90 to 1.16, far wider than the 5% this could save. "Cheaper" may be said only if the whole range is below 1.0.
+"Cheaper" needs more than line 2. The joint test's 1.01 estimate had a range of 0.90 to 1.16, wider than the 9% this could save at best. "Cheaper" may be said only if the whole range is below 1.0.
 
 The jobs should include what a notice of changed files can't show: a caller that didn't change, a decision older than the chat, and a decision made in another chat. Both arms still get every decision. If decisions were only in Foundry, it would win by construction.
 
