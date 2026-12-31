@@ -1,5 +1,38 @@
 # Validation
 
+## A hint at the first read saves no searching — 2026-12-31
+
+Step 1 of [rules-at-first-read](../openspec/changes/rules-at-first-read/proposal.md): if a saved decision and its code's
+callers appear when the agent first reads that code, does it search less? The owner locked four jobs and four stop lines
+before any run ("Lock and run it"). The locked script's verdict: **"Stop the direction. No product code."**
+
+| Stop line | Result | Met |
+|---|---|---|
+| 1. The ordinary side makes fewer than 8 separate searches for decisions or callers | 0 | **Yes** |
+| 2. The hint side keeps more than half of them | 0 of 0 | No |
+| 3. The hint side is right less often | 8 of 8 on both sides | No |
+| 4. The hint side's total requests aren't lower | 58 against 56 | **Yes** |
+
+**The test.** Four new jobs on the joint test's Odoo copy, two sides, two runs each: 16 runs of `claude-sonnet-5-5` at
+low effort. Foundry was in none of them. Both sides had one tidy decisions file, named in the project's instructions. The
+ordinary side also got a notice of files changed since its last reply. The hint side got a prepared text in place of
+Foundry's, plus one sentence saying it is current. No run was repeated or left out, and usage credits were off before and after.
+
+**Why nothing was left to save.** Every run opened or searched the decisions file in its first request, usually together with
+its first search for the function. The zero was checked by reading every request. Counting borderline ones too (a look at a
+colleague's change, a search for the decision's wording, catching up in a new chat) gives the ordinary side 5, still under 8.
+All 8 hint runs received the hint, and all of them opened or searched the decisions file anyway.
+
+**Cost.** By Claude Code's own estimate the hint side cost $0.677 and the ordinary side $0.726. That wasn't a pass line, and with
+8 runs a side it isn't evidence of a saving; the hint side made more requests.
+
+**What it doesn't show.** Both sides were right every time, so these jobs say nothing about better edits. The decisions file
+held 14 short rows. Where decisions are scattered over meeting notes, as in the joint test, the plain agent did search for them;
+this test didn't try a hint there. Both claims stay dropped.
+
+In-session self-review. No product code changed, so the gates were not run. The jobs, scripts, lock and transcripts are
+outside Git on the owner's Mac; lock SHA-256 prefix `ff05c1c0d0a8c975`.
+
 ## Claude Code gets the guidance once — 2026-12-31
 
 The first [iteration](../openspec/changes/README.md#iterations-from-2026-12-31) after the owner reopened the work
