@@ -7,10 +7,10 @@
 
 **Work reopened, December 31.** The owner asked to "work through iterations from here on to improve context-foundry".
 The [list of iterations](../openspec/changes/README.md#iterations-from-2026-12-31) has the order and state. The first,
-[Claude Code gets the guidance once](validation.md#claude-code-gets-the-guidance-once--2026-12-31), is built and passed its lines; it isn't installed. The second,
+[Claude Code gets the guidance once](validation.md#claude-code-gets-the-guidance-once--2026-12-31), is built and passed its lines, and was [installed 2027-01-01](validation.md#everyday-install-of-the-coding-agent-profile--2027-01-01). The second,
 [rules at first read](../openspec/changes/rules-at-first-read/proposal.md), was [closed by its own first step](validation.md#a-hint-at-the-first-read-saves-no-searching--2026-12-31), a 16-run test without product code: with one tidy decisions file
 the plain agent already found the rule at once. The third, the
-[coding-agent profile](validation.md#the-coding-agent-profile-built-and-measured-offline--2027-01-01), is built on a branch. Its [benchmark](validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01) allows one claim: in a large codebase with many written decisions it cost 0.761 times as much as plain Claude Code. It isn't shown to be right more often. The two test results below stand, for the setups they tested. The installed build stays `3cbb9d1`.
+[coding-agent profile](validation.md#the-coding-agent-profile-built-and-measured-offline--2027-01-01), is merged and on the everyday server. The owner kept this project on the full tool set; no project uses the profile yet. Its [benchmark](validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01) allows one claim: in a large codebase with many written decisions it cost 0.761 times as much as plain Claude Code. It isn't shown to be right more often. The two test results below stand, for the setups they tested. The installed build is `e245d41`.
 
 **Foundry work stopped for good, December 26.** With only a [short notice of changed files](validation.md#a-short-notice-meets-the-stop-line-without-foundry--2026-12-26)
 and no Foundry, the plain agent got 3 of 4 right on the two jobs it had lost. That met the stop line the owner had locked
@@ -20,7 +20,7 @@ beforehand. It doesn't prove the notice works in general, and it is no reason to
 missed both pass lines the owner had locked beforehand: 4 of the 5 wins needed, from 2 of the 3 jobs needed, at 1.241
 times the plain agent's cost against a limit of 1.0. Foundry was right in 16 of 16 runs and the plain agent in 12 of 16.
 The agreed verdict is "Stop building and drop both claims." So Foundry is claimed neither to make edits right more often
-nor to cost less, and nothing below is a next step unless the owner says so. The installed build stays `3cbb9d1`. CP5
+nor to cost less, and nothing below is a next step unless the owner says so. The installed build was `3cbb9d1` then. CP5
 stays on hold.
 
 **Finish line, December 24.** The owner moved on to CP4 with CP3's 3.1 and 3.2 still open. Its Drive half

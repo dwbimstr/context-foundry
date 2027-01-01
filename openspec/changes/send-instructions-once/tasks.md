@@ -20,4 +20,4 @@ Built only on the owner's go. Go given 2026-12-31 ("Build it").
 
 ## 4. Land it
 
-- [ ] 4.1 Push, pull request, merge and install, each on the owner's go.
+- [x] 4.1 Push, pull request, merge and install, each on the owner's go. Merged as `7debd7d`, installed with `e245d41` on 2027-01-01.
