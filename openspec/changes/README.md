@@ -3,7 +3,8 @@
 **The owner reopened Foundry work on December 31, 2026**, to be done as small iterations.
 [Iterations from 2026-12-31](#iterations-from-2026-12-31) is the only list of next steps. Work had
 stopped on December 26; the [current status](../../docs/resume-context-ecosystem.md#current-status)
-says why. Those test results stand, and both claims (better edits, no extra cost) stay dropped.
+says why. Those test results stand for the setups they tested. Better edits is still not a claim;
+lower cost is one only for row 3, in the setting its benchmark tested.
 
 ## Iterations from 2026-12-31
 
@@ -20,9 +21,10 @@ The owner set aside the first list's other three ideas on December 31, because t
 trim Foundry's extra text. The edit hook repeating itself and going missing are now part of row 2. A smaller
 `context` reply (at most $0.103, all from one job) isn't planned.
 
-**No row shows that Foundry costs less.** Even with everything it adds made free, the estimate was
-1.01 times plain, assuming the agent behaves the same. Row 2 tested whether it behaves differently, and it
-didn't. Row 3 is the owner's choice to build first and then measure on realistic jobs.
+**Only row 3 shows that Foundry costs less**, and [only in one setting](../../docs/validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01): a large codebase with many
+written decisions. For the joint test's jobs, the estimate was 1.01 times plain even with everything Foundry adds made
+free, assuming the agent behaves the same. Row 2 found no change in behavior with one tidy decisions file. In row 3's
+benchmark the agent did search far less.
 A new claim needs a new locked test on fresh jobs, with pass lines the owner agrees first.
 
 ## The earlier record
