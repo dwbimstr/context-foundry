@@ -1,5 +1,30 @@
 # Validation
 
+## Everyday install of the coding-agent profile — 2027-01-01
+
+On the owner's "Install it", the everyday project owner moved from `3cbb9d1` to merge `e245d41`
+([pull request 142](https://github.com/dwbimstr/context-foundry/pull/142), tree `caeb9d8`). It also brings in
+[pull request 140](https://github.com/dwbimstr/context-foundry/pull/140). Its code equals `2574982`, the commit
+[all eight local gates](#the-coding-agent-profile-built-and-measured-offline--2027-01-01) passed on. The binary was built
+offline from a clean `git archive` of the merge, for the first time here with the optimised profile (SHA-256 prefix
+`14c676402c3a87c7`). In-session self-review. Evidence outside Git in `runs/install-e245d41-2027-01-01/`, with an integrity
+list of 449 entries. **The server offers the profile, but Claude Code in this project isn't switched to it.**
+
+- **Preview.** On a copy of the everyday store, the installed and new builds gave byte-identical replies to eight reads.
+- **First attempt rolled back.** One of 20 reads, a `find_decisions` question, differed after the start, so the script put
+  `3cbb9d1` back. The short reply was the old owner's: its semantic search had timed out on a busy Mac. The new build's
+  reply had the same SHA-256 as both of December's install reads, and the old owner gave it too once warm.
+- **Second attempt.** Same checks, on a quieter Mac, after warming the old owner with the two questions. The initialize
+  result, the catalog and all 20 reads matched byte for byte (owner `38003` to `20376`). The store backup has 151 entries.
+  Source revision 754 is unchanged, and there is no store or index format change.
+- **Existing edit hook.** Old and new, run on 485 tracked files as writes that change nothing, speak on the same 4 files
+  with byte-identical replies; the median silent time is 25.4 ms on the old build and 19.8 ms on the new one.
+- **Profile, live.** `/mcp/coding-agent` serves its three tools. `agent-hook`, run on whole-file reads of 382 files, speaks
+  on the same 4, in at most 300 bytes, and stays quiet on a second read in the same chat. Median time: 7 ms when silent,
+  25 ms when it speaks.
+- **Consumer.** One real Claude Code chat with only the profile's `find_decisions` allowed named the right decision for
+  `Engine::store_location_id` in one call. Usage credits were off before and after.
+
 ## In a large codebase the coding-agent profile costs less, but isn't shown to be right more often — 2027-01-01
 
 The owner approved this benchmark of the [coding-agent profile](../openspec/changes/coding-agent-profile/proposal.md) on
