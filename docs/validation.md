@@ -24,6 +24,9 @@ list of 449 entries. **The server offers the profile, but Claude Code in this pr
   25 ms when it speaks.
 - **Consumer.** One real Claude Code chat with only the profile's `find_decisions` allowed named the right decision for
   `Engine::store_location_id` in one call. Usage credits were off before and after.
+- **Not switched, by the owner's choice** ("Keep it as is"). Saved decisions are linked to only 4 of the 382 files checked
+  here, so there is little to save, and this project's instructions rely on `search`, `retrieve`, `diff_impact` and the
+  notebooks, which the profile leaves out.
 
 ## In a large codebase the coding-agent profile costs less, but isn't shown to be right more often — 2027-01-01
 
