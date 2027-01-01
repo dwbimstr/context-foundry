@@ -112,9 +112,10 @@ where
 // ---------------------------------------------------------------------------
 
 pub struct FoundryMcp {
-    tool_router: ToolRouter<Self>,
-    state: Arc<Shared>,
+    pub(super) tool_router: ToolRouter<Self>,
+    pub(super) state: Arc<Shared>,
     desktop: Option<Arc<desktop::Stores>>,
+    pub(super) profile: Profile,
 }
 
 impl Clone for FoundryMcp {
@@ -123,12 +124,13 @@ impl Clone for FoundryMcp {
             tool_router: self.tool_router.clone(),
             state: Arc::clone(&self.state),
             desktop: self.desktop.clone(),
+            profile: self.profile,
         }
     }
 }
 
 /// Refusal for any memory or notebook write on a `--memory-read-only` owner.
-const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-read-only)";
+pub(super) const READ_ONLY_REFUSAL: &str = "memory is read-only on this owner (--memory-read-only)";
 
 /// `memory` on a read-only owner: the three reading operations and no write.
 const READ_ONLY_MEMORY: &str = "Project memory is read-only. Use get for a known id, search with query to locate one, and archive_status for current guard facts and full receipts, including earlier revisions. Check all relevant ids together (up to eight distinct copies) before acting. Eligibility or an earlier receipt grants no new approval.";
@@ -180,12 +182,7 @@ impl FoundryMcp {
         original: Arc<Shared>,
         desktop: Option<Arc<desktop::Stores>>,
     ) -> Self {
-        let state = desktop
-            .as_ref()
-            .filter(|d| d.restored_selected())
-            .and_then(|d| d.restored.as_ref().ok())
-            .cloned()
-            .unwrap_or(original);
+        let state = desktop::selected(&original, desktop.as_ref());
         let mut tool_router = Self::tool_router();
         if desktop.is_none() {
             tool_router.remove_route("desktop_store");
@@ -313,6 +310,7 @@ impl FoundryMcp {
             tool_router,
             state,
             desktop,
+            profile: Profile::Desktop,
         }
     }
 
@@ -1823,7 +1821,7 @@ impl FoundryMcp {
     /// slot. A write opts out of the post-call deadline check (`check_after`
     /// false): a committed mutation is never turned into an error. The result
     /// is the content-free JSON report or the exact record of `get`.
-    async fn memory_op<F>(
+    pub(super) async fn memory_op<F>(
         &self,
         ctx: &RequestContext<RoleServer>,
         read: bool,
@@ -1832,6 +1830,7 @@ impl FoundryMcp {
     where
         F: FnOnce(&mut Engine, &Control) -> FResult<serde_json::Value> + Send + 'static,
     {
+        let state = Arc::clone(&self.state);
         let outcome = run_op(
             &self.state,
             Instant::now() + READ_DEADLINE,
@@ -1839,10 +1838,16 @@ impl FoundryMcp {
             Self::admission_guard(ctx),
             read,
             move |engines, control| {
-                f(
+                let done = f(
                     engines[0].as_mut().expect("the primary engine is open"),
                     control,
-                )
+                );
+                // Still inside the slot, so no reader sees rules from before
+                // a write it could observe.
+                if !read {
+                    state.hook.changed();
+                }
+                done
             },
         )
         .await;
@@ -2058,7 +2063,7 @@ impl FoundryMcp {
     /// budget, packing through the MCP byte measure (tokens counted on the
     /// emitted text block, the 256 KiB cap on the serialized result), a final
     /// deadline and cancellation check, and settlement by the counted tokens.
-    async fn deliver<T, F, P, R>(
+    pub(super) async fn deliver<T, F, P, R>(
         &self,
         ctx: &RequestContext<RoleServer>,
         tokens: u64,
@@ -2237,7 +2242,7 @@ impl FoundryMcp {
     /// refusal: unknown `ws16` is `wrong_workspace`; a known root without an
     /// open engine (busy, missing, corrupt, wrong workspace) cannot serve
     /// reads and is `root_unavailable`.
-    fn root_of_handle(&self, ws16: &str) -> Result<usize, CallToolResult> {
+    pub(super) fn root_of_handle(&self, ws16: &str) -> Result<usize, CallToolResult> {
         match self
             .state
             .meta
@@ -2493,6 +2498,7 @@ impl FoundryMcp {
                         // store composes.
                         let routed = policy.routes().then_some(&*policy);
                         let options = crate::store::ContextOptions {
+                            path: None,
                             task: task_scope,
                             compose_evidence,
                             compact_evidence,
@@ -2705,11 +2711,18 @@ impl ServerHandler for FoundryMcp {
         {
             knowledge.foreground();
         }
+        if self.profile == Profile::CodingAgent {
+            return self.call_coding_agent(request, context).await;
+        }
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
         self.tool_router.call(tcc).await
     }
 
     fn get_info(&self) -> ServerConfig {
+        if self.profile == Profile::CodingAgent {
+            return ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+                .with_instructions(coding_agent::INSTRUCTIONS);
+        }
         let instructions = crate::bootstrap::task_aware_instructions(
             INIT_INSTRUCTIONS.to_owned(),
             self.state.experimental_task_context && !self.state.memory_read_only,

@@ -3,7 +3,8 @@
 **The owner reopened Foundry work on December 31, 2026**, to be done as small iterations.
 [Iterations from 2026-12-31](#iterations-from-2026-12-31) is the only list of next steps. Work had
 stopped on December 26; the [current status](../../docs/resume-context-ecosystem.md#current-status)
-says why. Those test results stand, and both claims (better edits, no extra cost) stay dropped.
+says why. Those test results stand for the setups they tested. Better edits is still not a claim;
+lower cost is one only for row 3, in the setting its benchmark tested.
 
 ## Iterations from 2026-12-31
 
@@ -14,14 +15,16 @@ from where Foundry's extra $0.426 went in the [joint test](../../docs/validation
 |---|---|---|---|
 | 1 | [send-instructions-once](send-instructions-once/proposal.md): Claude Code gets the guidance from one place | About $0.04 | [Built, all three lines passed](../../docs/validation.md#claude-code-gets-the-guidance-once--2026-12-31). Not installed |
 | 2 | [rules-at-first-read](rules-at-first-read/proposal.md): a saved rule and its callers appear when the agent first reads the code; nearly all other text goes; a small decision lookup | Nothing, where decisions sit in one tidy file | [Closed 2026-12-31](../../docs/validation.md#a-hint-at-the-first-read-saves-no-searching--2026-12-31). Its first step, a 16-run test without product code, met two of its four stop lines |
+| 3 | [coding-agent-profile](coding-agent-profile/proposal.md): a small tool set for Claude Code, one hook that names a rule once, decision lookup by code, a smaller `context` | Measured: 0.761 times the cost of plain Claude Code in a large codebase with many written decisions | Built. [Benchmark](../../docs/validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01): the cost line passed, the correctness line didn't. Not installed |
 
 The owner set aside the first list's other three ideas on December 31, because together they could only
 trim Foundry's extra text. The edit hook repeating itself and going missing are now part of row 2. A smaller
 `context` reply (at most $0.103, all from one job) isn't planned.
 
-**Neither row shows that Foundry costs less.** Even with everything it adds made free, the estimate was
-1.01 times plain, assuming the agent behaves the same. Row 2 tested whether it behaves differently, and it
-didn't. No next iteration is chosen.
+**Only row 3 shows that Foundry costs less**, and [only in one setting](../../docs/validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01): a large codebase with many
+written decisions. For the joint test's jobs, the estimate was 1.01 times plain even with everything Foundry adds made
+free, assuming the agent behaves the same. Row 2 found no change in behavior with one tidy decisions file. In row 3's
+benchmark the agent did search far less.
 A new claim needs a new locked test on fresh jobs, with pass lines the owner agrees first.
 
 ## The earlier record

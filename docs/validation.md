@@ -1,5 +1,129 @@
 # Validation
 
+## In a large codebase the coding-agent profile costs less, but isn't shown to be right more often — 2027-01-01
+
+The owner approved this benchmark of the [coding-agent profile](../openspec/changes/coding-agent-profile/proposal.md) on
+2027-01-01. Jobs, checks, decisions, pass lines, build and Claude Code version were locked before the first run. The locked
+script's verdict: **"It costs less. Claim cost only."**
+
+| Question | Pass line | Result | Passed |
+|---|---|---|---|
+| Right more often than plain Claude Code? | At most a 1 in 20 chance of luck, wins on at least 4 jobs, no ordinary job lost | 4 wins, 0 losses, 3 jobs; luck 1 in 16 | **No** |
+| Costs less? | Below 1.0 times | **0.761 times** | **Yes** |
+| May "cheaper" be claimed? | 90% range below 1.0 | 0.649 to 0.829 | Yes |
+
+**The test.** Odoo (52,692 files) with 210 invented decisions on real functions: 124 in dated notes and decision records, 43 in
+module pages, 43 only in commit messages. 25 replace an earlier one, 28 function names are governed in more than one place, and
+no file lists them all. Both sides got the same repository and the same short project page, which says that decisions are
+written in the repository or its history and names no file. Foundry's side also had the same texts saved with `record_decision`,
+linked to code only where the written text names it, the three tools and the hook. 14 jobs, two sides, two runs each: 56 runs of
+`claude-sonnet-5-5` at low effort. A script ran the edited code and compared what came out. No model judged anything.
+
+| Jobs | Right, plain | Right, Foundry | Requests | Cost, plain | Cost, Foundry | Ratio |
+|---|---|---|---|---|---|---|
+| Same name in several modules (3) | 6 of 6 | 6 of 6 | 39 / 20 | $0.34 | $0.22 | 0.65 |
+| Rule sits on the function being called (2) | 4 of 4 | 4 of 4 | 37 / 18 | $0.31 | $0.16 | 0.51 |
+| Rule replaced midway (2) | **1 of 4** | 4 of 4 | 43 / 32 | $0.39 | $0.30 | 0.77 |
+| New caller while away, fresh chat (2) | **3 of 4** | 4 of 4 | 50 / 37 | $0.60 | $0.45 | 0.75 |
+| Ordinary, no rule (3) | 6 of 6 | 6 of 6 | 45 / 23 | $0.36 | $0.19 | 0.53 |
+| 16-turn sessions with `/compact` and a fresh chat (2) | 16 of 16 | 16 of 16 | 231 / 183 | $2.96 | $2.46 | 0.83 |
+| All | 36 of 40 | 40 of 40 | 445 / 313 | $4.97 | $3.78 | **0.761** |
+
+| Tokens | Fresh input | Cache write | Cache read | Output |
+|---|---|---|---|---|
+| Plain | 10,166 | 536,116 | 11,041,496 | 169,919 |
+| Foundry | 7,654 | 433,971 | 7,811,933 | 124,967 |
+
+Foundry was cheaper in 27 of the 28 pairs of runs. Counting each run's warm-up message, the ratio is 0.767.
+
+**Where the saving comes from** (looked at after the runs, so an explanation and not a tested claim). Plain Claude Code searched
+the files and the history for decisions about 175 times. With Foundry it did so about 9 times and asked `find_decisions` instead,
+67 times. That also explains the ordinary jobs: the plain side has to search before it can say that no rule applies.
+
+**Where plain went wrong.** Three of its four mistakes came after a colleague had replaced a rule midway: it kept the rule it had
+read earlier. In the fourth it searched the history for the function's name and missed a rule written only in a commit message.
+Four wins on three jobs can still be luck, so this is a lead and no claim.
+
+**What it can't show.** One codebase, one model at low effort, invented decisions. The saving needs a project that has many
+written decisions and tells the agent to follow them; nothing here says what happens without them. The long sessions' edits
+aren't independent of each other. The same assistant wrote the profile and the jobs. Claude Code's own memory folder was off on
+both sides. It says nothing about the default catalog or the installed build, and the
+[joint test](#the-joint-test-on-odoo-misses-both-pass-lines--2026-12-26) of the older setup keeps its result: 1.241 times.
+
+**What happened on the way**
+
+- Before the lock, one planned job was replaced: its code called a different function from the one its rule covered.
+- The checks accepted every known right fix and rejected every wrong one, on 86 versions of the code, before the lock.
+- The batch stopped itself after 28 runs. A plain run had mistyped a path and searched the folder above its repository, which
+  also holds the test's files. It had already made its fix, and saw only an Odoo test file it had anyway. The run was kept and
+  the batch resumed with nothing locked changed.
+- No run was repeated, and no wrong answer was run again. Usage credits were off before and after each part.
+- Some shell commands were refused, more often on the plain side (20 against 6). Leaving out every request that held one gives
+  0.772.
+
+The runs cost $8.99 at list prices, on the subscription. Build: optimised, product code as in
+`2574982`, the commit the gates below passed on. SHA-256 prefixes: binary `d0a60c03af31df35`, lock `2109704e2e24c554`, results `43b791b11bc259b8`, proof `ca3ba612bb4c55d9`, preflight `2e1de725faa7bf39`. In-session
+self-review. Jobs, transcripts and results stay outside Git on the owner's Mac.
+
+## The coding-agent profile, built and measured offline — 2027-01-01
+
+All four parts of [coding-agent-profile](../openspec/changes/coding-agent-profile/proposal.md), on the owner's "Go" of
+2026-12-31: three flat tools for Claude Code, one rule hook, decision lookup by code and a handles-first `context`. **This is an
+offline check. No model ran, and it doesn't show that the agent works better or costs less.** Nothing is installed.
+
+**What a session carries** (o200k tokens, which only approximate Claude's own count):
+
+| | Default with notebooks | Profile |
+|---|---|---|
+| Instructions | 1,043 | 72 |
+| Tool definitions | 5,770 (9 tools) | 224 (3 tools) |
+| Together | 6,813 | **296** |
+| Added to the first request of a real Claude Code 2.1.358 session, against no Foundry | 1,452 | **403** |
+
+The last row is the fair one. Claude Code already leaves most of the default catalog out until it is searched for, so the
+profile saves about 1,050 tokens there, not 6,500. Tool list and instructions kept the same bytes through all ten requests of
+that session. The default catalog and its instructions are byte-identical to the installed `3cbb9d1`.
+
+**Hook time**, whole process, optimised build, 200 rules on a copy of this repository (654 files), 60 events each, on a busy Mac:
+
+| Event | Median | 95th percentile |
+|---|---|---|
+| Starting the process and nothing else | 6 ms | 7 ms |
+| Code without a rule: 0 bytes | 7 ms | **8 ms** |
+| The same, eight at once | 10 ms | 13 ms |
+| Read of governed code | 40 ms | 165 ms |
+| Edit of governed code | 22 ms | 109 ms |
+| Read of governed code, eight at once | 135 ms | 217 ms |
+
+The caller search stops after 150 ms, so 6 messages of 60 named no callers, and 29 of 64 with eight at once.
+The first event after a server start took about 140 ms. No message passed 300 bytes.
+
+**A real Claude Code session** against a local stand-in for the model (no spend): the rule came with the first read, stayed quiet
+on a search and a second read, came once more at the edit, and came again after `/compact`.
+
+**Decision lookup.** On ten saved decisions and the [December 24 questions](#why-a-plain-question-can-miss-a-saved-decision--2026-12-24),
+strict matches equal the existing lookup on all 400 headings (4 matched), find 9 of 10 decisions and match 0 of 12 tricky ones.
+The new `possible` list adds the tenth decision, and also offers something unrelated on 3 of the 12 and weak matches on 67 of the
+400. This store is smaller than December's, so the counts differ from that table. Default ranking didn't change, so G2 was not run.
+
+**`context` is not smaller.** Over ten questions the median reply is 1,687 tokens against 1,857 for the default tool, now with
+callers and rules included; the longest was 9,803 bytes.
+
+**Found on the way.** At 200 rules the first version never named callers in time and dropped them for a less useful pointer; both
+were fixed. A fresh-context review by a subagent then found twelve faults, all fixed. The worst: a renamed function passed its
+rule to a namesake, and replacing a decision could lose its links. Three fixes have no test of their own: a chat open while the
+desktop's restored store is selected, a file that calls more than 16 governed names, and a slow first load of the rules.
+
+**Known gaps.** Files read through a shell command get no message until the edit. Calls to names shorter than four letters
+aren't matched. Linked worktrees still need `edit-hook`. After a rename the rule is named for its file, not for the function.
+
+**Local gates.** `scripts/gates.sh` on `2574982` (branch `codex/coding-agent-v2`), clean tree; Rust 1.97.1 (Homebrew) and MSRV
+1.90.0. All eight gates exited 0: fmt, clippy, test (1,499 passed, 0 failed, 35 ignored), pilot-clippy, pilot-test, msrv-check,
+msrv-clippy, msrv-pilot-check. An earlier run on a superseded commit failed to compile a unit test. Log SHA-256 prefixes: clippy
+`bcb74884a7809950`, test `4ba0c64eb71a86ab`, pilot-clippy `86ff8e396f74dd54`, pilot-test `c3879c558e61a82b`, msrv-check
+`7b692c2ebc8124de`, msrv-clippy `ed1ce362ec2786af`, msrv-pilot-check `5fe157b0501098ae`. In-session self-review. Scripts and
+outputs are outside Git on the owner's Mac.
+
 ## A hint at the first read saves no searching — 2026-12-31
 
 Step 1 of [rules-at-first-read](../openspec/changes/rules-at-first-read/proposal.md): if a saved decision and its code's

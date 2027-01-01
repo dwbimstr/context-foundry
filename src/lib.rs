@@ -26,6 +26,7 @@ macro_rules! fault {
 
 pub mod adapter_cli;
 pub mod adapter_error;
+mod agent_hook;
 pub mod bootstrap;
 pub mod boundary;
 pub mod brief;

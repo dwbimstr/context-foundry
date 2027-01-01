@@ -9,7 +9,8 @@
 The [list of iterations](../openspec/changes/README.md#iterations-from-2026-12-31) has the order and state. The first,
 [Claude Code gets the guidance once](validation.md#claude-code-gets-the-guidance-once--2026-12-31), is built and passed its lines; it isn't installed. The second,
 [rules at first read](../openspec/changes/rules-at-first-read/proposal.md), was [closed by its own first step](validation.md#a-hint-at-the-first-read-saves-no-searching--2026-12-31), a 16-run test without product code: with one tidy decisions file
-the plain agent already found the rule at once. No next iteration is chosen. The two test results below stand and both claims stay dropped. The installed build stays `3cbb9d1`.
+the plain agent already found the rule at once. The third, the
+[coding-agent profile](validation.md#the-coding-agent-profile-built-and-measured-offline--2027-01-01), is built on a branch. Its [benchmark](validation.md#in-a-large-codebase-the-coding-agent-profile-costs-less-but-isnt-shown-to-be-right-more-often--2027-01-01) allows one claim: in a large codebase with many written decisions it cost 0.761 times as much as plain Claude Code. It isn't shown to be right more often. The two test results below stand, for the setups they tested. The installed build stays `3cbb9d1`.
 
 **Foundry work stopped for good, December 26.** With only a [short notice of changed files](validation.md#a-short-notice-meets-the-stop-line-without-foundry--2026-12-26)
 and no Foundry, the plain agent got 3 of 4 right on the two jobs it had lost. That met the stop line the owner had locked

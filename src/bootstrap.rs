@@ -609,6 +609,9 @@ pub struct ConnectInfo {
     /// Admit the selected semantic profile's development worker at launch.
     pub development_isolation: bool,
     pub experimental_task_context: bool,
+    /// `--profile coding-agent`: register the three-tool catalog, with its
+    /// hook and no project instructions. Turns notebooks on.
+    pub coding_agent: bool,
     pub http_port: Option<u16>,
     pub token_env: Option<String>,
     /// `--resume-task ID`: also print a Claude Code session-start hook that
@@ -639,6 +642,9 @@ pub struct PrintedConfig {
     /// A `hooks` block that runs `edit-hook` before Claude Code's file edits,
     /// printed only with the shared connection it reads through.
     pub edit_hook: Option<String>,
+    /// A `hooks` block that runs `agent-hook`, printed instead of `edit_hook`
+    /// for the coding-agent profile over a shared connection.
+    pub agent_hook: Option<String>,
 }
 
 /// One shell word: quoted unless every byte is plainly safe.
@@ -695,8 +701,16 @@ fn shared_command(info: &ConnectInfo, store: &Path, command: &str) -> String {
 
 /// A Claude Code settings block that runs one command on one hook event.
 fn hook_block(event: &str, matcher: &str, command: String) -> AResult<String> {
-    let block = serde_json::json!({"hooks":{event:[
-        {"matcher":matcher,"hooks":[{"type":"command","command":command}]}]}});
+    hooks_block(&[(event, matcher)], &command)
+}
+
+/// [`hook_block`] for one command on several events.
+fn hooks_block(events: &[(&str, &str)], command: &str) -> AResult<String> {
+    let mut block = serde_json::json!({"hooks":{}});
+    for (event, matcher) in events {
+        block["hooks"][event] = serde_json::json!([
+            {"matcher":matcher,"hooks":[{"type":"command","command":command}]}]);
+    }
     Ok(serde_json::to_string_pretty(&block).map_err(|e| FoundryError::Internal(e.into()))? + "\n")
 }
 
@@ -710,11 +724,29 @@ fn edit_hook(info: &ConnectInfo, store: &Path) -> AResult<Option<String>> {
         || !info.experimental_task_context
         || info.http_port.is_none()
         || info.token_env.is_none()
+        || info.coding_agent
     {
         return Ok(None);
     }
     let command = shared_command(info, store, "edit-hook || true");
     hook_block("PreToolUse", "Edit|Write|MultiEdit", command).map(Some)
+}
+
+/// The coding-agent profile's hook: one command for reads, edits and session
+/// starts, with the same `|| true` as [`edit_hook`]. The `SessionStart`
+/// matcher is every source, because each leaves a context without the rules
+/// shown before.
+fn agent_hook(info: &ConnectInfo, store: &Path) -> AResult<Option<String>> {
+    if !info.coding_agent || info.http_port.is_none() || info.token_env.is_none() {
+        return Ok(None);
+    }
+    let command = shared_command(info, store, "agent-hook || true");
+    let events = [
+        ("PostToolUse", "Read|Grep"),
+        ("PreToolUse", "Edit|Write|MultiEdit"),
+        ("SessionStart", "*"),
+    ];
+    hooks_block(&events, &command).map(Some)
 }
 
 /// The stable project instruction block defining the native-discovery
@@ -837,6 +869,9 @@ fn launch_args(info: &ConnectInfo, store: &Path, root: &Path) -> AResult<Vec<Str
     if info.experimental_task_context {
         args.push("--experimental-task-context".into());
     }
+    if info.coding_agent && info.http_port.is_none() {
+        args.extend(["--profile".into(), crate::mcp::CODING_AGENT.into()]);
+    }
     if let Some(port) = info.http_port {
         let token_env = info.token_env.as_deref().ok_or_else(|| {
             FoundryError::InvalidArgument("--token-env is required with --http-port".into())
@@ -907,15 +942,29 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
             ),
         ));
     }
+    if info.coding_agent && info.host != "claude-code" {
+        return Err(FoundryError::InvalidArgument(
+            "--profile coding-agent is for claude-code only".into(),
+        )
+        .into());
+    }
+    let info = &ConnectInfo {
+        experimental_task_context: info.experimental_task_context || info.coding_agent,
+        ..info.clone()
+    };
     let root = canonical_root(&info.root)?;
     let store = std::path::absolute(&info.store)
         .map_err(|e| FoundryError::InvalidArgument(format!("store: {e}")))?;
     let binary = info.binary.display().to_string();
     let session_hook = session_hook(info, &store)?;
     let edit_hook = edit_hook(info, &store)?;
+    let agent_hook = agent_hook(info, &store)?;
     let args = launch_args(info, &store, &root)?;
     // Claude Code also gets the server's own instructions, so it is given only what it cuts there.
-    let instructions = if info.host == "claude-code" && info.experimental_task_context {
+    // The coding-agent profile's own instructions are all it needs.
+    let instructions = if info.coding_agent {
+        String::new()
+    } else if info.host == "claude-code" && info.experimental_task_context {
         format!("{}\n{HANDOFF_GUIDANCE}", native_discovery_block())
     } else {
         task_aware_instructions(native_discovery_block(), info.experimental_task_context)
@@ -930,7 +979,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
     match info.host.as_str() {
         "claude-desktop" | "claude-code" | "opencode" | "cursor" | "antigravity" => {
             let args = if let (Some(port), Some(env)) = (info.http_port, info.token_env.as_ref()) {
-                vec![
+                let mut bridge: Vec<String> = vec![
                     "--store".into(),
                     store.display().to_string(),
                     "owner-stdio".into(),
@@ -938,7 +987,11 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                     port.to_string(),
                     "--token-env".into(),
                     env.clone(),
-                ]
+                ];
+                if info.coding_agent {
+                    bridge.extend(["--profile".into(), crate::mcp::CODING_AGENT.into()]);
+                }
+                bridge
             } else {
                 args
             };
@@ -958,6 +1011,9 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
             if session_hook.is_some() {
                 capability_note.push_str(SESSION_HOOK_NOTE);
             }
+            if agent_hook.is_some() {
+                capability_note.push_str(" The profile's hook is printed in agent_hook; merge it into Claude Code settings by hand, in place of an edit_hook. It names a saved rule beside the code it governs and never refuses an edit.");
+            }
             Ok(PrintedConfig {
                 host: info.host.clone(),
                 owned_block: config_text.clone(),
@@ -968,6 +1024,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 capability_note,
                 session_hook,
                 edit_hook,
+                agent_hook,
             })
         }
         "omp" => {
@@ -998,6 +1055,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 instructions,
                 session_hook,
                 edit_hook,
+                agent_hook,
                 capability_note: format!(
                     "OMP v18.4.9 native type=http/stdio MCP with recursive ${{VAR}} header expansion; per-server `timeout`: {timeout_note}. Instruction-based preference only; no tool-selection hook is claimed. Effective context ceiling {} tokens. Optional enforced first-call routing: operator team-kit hook `team-kit-foundry` (TEAM_KIT_FOUNDRY_ROUTE=1).",
                     info.budget.max_context_tokens
@@ -1036,6 +1094,7 @@ pub fn connect(info: &ConnectInfo) -> AResult<PrintedConfig> {
                 instructions,
                 session_hook,
                 edit_hook,
+                agent_hook,
                 capability_note: format!(
                     "ChatGPT desktop and Codex share the mcp_servers TOML configuration ({timeout_note}). MCP annotations and default_tools_approval_mode = \"writes\" request approval for write-capable tools. Index also requests per-call approval. The project must be trusted. In ChatGPT desktop, restart the MCP server in Settings and verify a cited result in the chat. Effective context ceiling {} tokens.",
                     info.budget.max_context_tokens

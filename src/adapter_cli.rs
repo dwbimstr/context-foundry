@@ -30,6 +30,11 @@ pub enum AdapterCommand {
         /// Enable explicit experimental task state and reversible views.
         #[arg(long)]
         experimental_task_context: bool,
+        /// Serve three short tools for a coding agent instead of the desktop
+        /// catalog; turns notebooks on. A shared HTTP owner with notebooks
+        /// serves both, this one at /mcp/coding-agent.
+        #[arg(long, value_name = "PROFILE", value_parser = [crate::mcp::CODING_AGENT])]
+        profile: Option<String>,
         /// Rank a small set of saved decisions locally after a title-blind lookup misses.
         #[arg(long, value_name = "FILE", requires = "experimental_task_context")]
         decision_semantic_profile: Option<PathBuf>,
@@ -155,7 +160,7 @@ pub enum AdapterCommand {
             conflicts_with_all = [
                 "host", "root", "print_config", "apply_config", "http_port",
                 "token_env", "budget", "reference", "experimental_task_context", "resume_task",
-                "semantic_profile", "knowledge_profile", "development_isolation",
+                "semantic_profile", "knowledge_profile", "development_isolation", "profile",
             ]
         )]
         remove_config: Option<PathBuf>,
@@ -175,6 +180,10 @@ pub enum AdapterCommand {
         /// Include the opt-in task_context tool on the launched owner.
         #[arg(long)]
         experimental_task_context: bool,
+        /// Register the coding-agent profile and print its hook (Claude Code
+        /// only); turns notebooks on.
+        #[arg(long, value_name = "PROFILE", value_parser = [crate::mcp::CODING_AGENT])]
+        profile: Option<String>,
         /// Also print a Claude Code session-start hook that re-delivers this
         /// notebook's view after a compaction or resume. Never written to
         /// host settings.
@@ -288,6 +297,7 @@ fn parse_loopback_bind(raw: &str) -> FResult<u16> {
 
 fn serve_mcp(
     options: crate::mcp::ServerOptions,
+    profile: crate::mcp::Profile,
     transport: &str,
     bind: Option<String>,
     auth_token_env: Option<String>,
@@ -318,7 +328,7 @@ fn serve_mcp(
                 )
                 .into());
             }
-            runtime.block_on(crate::mcp::serve_stdio(options))
+            runtime.block_on(crate::mcp::serve_stdio_profile(options, profile))
         }
         "streamable-http" => {
             let bind = bind.ok_or_else(|| {
@@ -408,6 +418,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             retrieval_trace_dir,
             experimental_behavior_context,
             experimental_task_context,
+            profile,
             decision_semantic_profile,
             watch,
             root,
@@ -428,6 +439,11 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             model_resources,
         } => {
             let budget = read_budget(budget.as_deref())?;
+            // The value parser admits this one name.
+            let profile = match profile {
+                Some(_) => crate::mcp::Profile::CodingAgent,
+                None => crate::mcp::Profile::Desktop,
+            };
             let mut references = Vec::with_capacity(reference.len());
             for raw in &reference {
                 references.push(crate::roots::parse_reference(raw)?);
@@ -468,11 +484,13 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                     .map(|config| crate::policy::PolicyServing::new(config, development_isolation)),
                 retrieval_trace_dir,
                 experimental_behavior_context,
-                experimental_task_context,
+                experimental_task_context: experimental_task_context
+                    || profile == crate::mcp::Profile::CodingAgent,
                 watch,
             };
             serve_mcp(
                 options,
+                profile,
                 &transport,
                 bind,
                 auth_token_env,
@@ -549,6 +567,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             budget,
             reference,
             experimental_task_context,
+            profile,
             resume_task,
             semantic_profile,
             decision_semantic_profile,
@@ -600,6 +619,7 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
                 budget: read_budget(budget.as_deref())?,
                 budget_file,
                 experimental_task_context,
+                coding_agent: profile.is_some(),
                 semantic_profile,
                 decision_semantic_profile,
                 knowledge_profile,
@@ -629,6 +649,9 @@ pub fn run(command: AdapterCommand, store: PathBuf, store_explicit: bool) -> ARe
             }
             if let Some(hook) = printed.edit_hook {
                 shown["edit_hook"] = serde_json::json!(hook);
+            }
+            if let Some(hook) = printed.agent_hook {
+                shown["agent_hook"] = serde_json::json!(hook);
             }
             println!("{}", serde_json::to_string_pretty(&shown)?);
         }

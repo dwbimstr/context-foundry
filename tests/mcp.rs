@@ -2181,6 +2181,7 @@ fn connect_info(
         knowledge_profile: None,
         development_isolation: false,
         experimental_task_context: false,
+        coding_agent: false,
         http_port: None,
         token_env: None,
         resume_task: None,

@@ -16,7 +16,7 @@ use rust_stemmers::{Algorithm, Stemmer};
 pub use source_review::CitationChoice;
 pub(super) use source_review::SourceCitation;
 
-const QUERY_BYTES: usize = 4096;
+pub(super) const QUERY_BYTES: usize = 4096;
 const PASSAGE_BYTES: usize = 512;
 const MAX_REVIEWS: usize = 128;
 
@@ -50,7 +50,7 @@ fn prefix(s: &str, bytes: usize) -> &str {
     &s[..end]
 }
 
-struct NoteWords {
+pub(super) struct NoteWords {
     query: String,
     stemmer: Stemmer,
     words: BTreeMap<String, String>,
@@ -63,7 +63,7 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
 }
 
 impl NoteWords {
-    fn new(note: &str) -> Self {
+    pub(super) fn new(note: &str) -> Self {
         let stemmer = Stemmer::create(Algorithm::English);
         let mut terms = BTreeMap::new();
         for word in words(prefix(note, QUERY_BYTES)) {
@@ -87,6 +87,14 @@ impl NoteWords {
             words: terms,
             digest: crate::digest(note.as_bytes()),
         }
+    }
+
+    /// The stems this note shares with the whole of `original`.
+    pub(super) fn shared(&self, original: &str) -> BTreeSet<String> {
+        words(original)
+            .map(|w| self.stemmer.stem(&w.to_lowercase()).into_owned())
+            .filter(|stem| self.words.contains_key(stem))
+            .collect()
     }
 
     /// Score contiguous sentences so that a nearby exception can accompany

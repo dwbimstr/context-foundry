@@ -9,7 +9,9 @@ use super::*;
 use crate::graph::{Coverage, ReferencesRequest, ReferencesSeed};
 use crate::store::SourceHandle;
 use crate::syntax;
+use std::collections::HashMap;
 use std::ops::{ControlFlow, Range};
+use std::sync::{Arc, Mutex};
 
 /// Callers shown for one link; the rest are counted.
 const CALLERS_SHOWN: usize = 4;
@@ -25,6 +27,8 @@ const SOURCE_BUDGET: usize = 16;
 const REFERENCE_WINDOW: usize = 16;
 /// Call sites read from one candidate source.
 const SITES_PER_SOURCE: usize = 8;
+/// Sources whose calls to one set of names an engine remembers.
+const CALL_SITES_HELD: usize = 2048;
 const SOURCE_LIMIT: usize = 1024 * 1024;
 /// The most leading bytes of a span a probe carries: enough to find the few
 /// places where it might start in another checkout's copy of the file.
@@ -127,6 +131,18 @@ fn add_probes(
     }
     Ok(())
 }
+
+/// One caller of a searched name.
+pub(crate) struct CallSite {
+    start: u64,
+    end: u64,
+    line: usize,
+    caller: Option<String>,
+}
+/// The callers in one source, and whether more were left out.
+pub(crate) type CallSites = (Vec<CallSite>, bool);
+/// By path, content hash and the searched names.
+pub(crate) type HeldCallSites = Mutex<HashMap<(String, String, BTreeSet<String>), Arc<CallSites>>>;
 
 impl Engine {
     /// The current rules with a fresh link to a definition this edit touches.
@@ -277,8 +293,103 @@ impl Engine {
             return Ok(None);
         }
         let definitions = &all[..all.len().min(DEFINITIONS)];
+        let mut row = self.callers_of(
+            tx,
+            (&link.path, &meta.hash),
+            definitions,
+            (CALLERS_SHOWN, CALLERS_SHOWN),
+            budget,
+            control,
+        )?;
+        let named: Vec<_> = definitions
+            .iter()
+            .map(|d| d.qname.as_ref().or(d.name.as_ref()))
+            .collect();
+        row["definitions"] = json!(named);
+        if all.len() > DEFINITIONS {
+            row["definitions_omitted"] = json!(all.len() - DEFINITIONS);
+        }
+        Ok(Some(row))
+    }
+
+    /// The calls to `names` in one source. Kept by content hash, so a repeated
+    /// search, or one that ran out of time part-way, reads each file once.
+    fn call_sites(
+        &self,
+        source: &SourceHandle,
+        text: &str,
+        names: &BTreeSet<String>,
+        control: &Control,
+    ) -> FResult<Arc<CallSites>> {
+        let key = (source.path.clone(), source.sha256.clone(), names.clone());
+        let held = || {
+            self.call_sites
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(sites) = held().get(&key) {
+            return Ok(Arc::clone(sites));
+        }
+        let mut found = CallSites::default();
+        if let Some(tree) = syntax::parse_reference_source(&source.path, text) {
+            let (sites, limited) = crate::task_evidence::reference::candidates(
+                &tree,
+                text,
+                source,
+                names,
+                SITES_PER_SOURCE,
+                control,
+            )?;
+            let owners = syntax::Lang::from_path(&source.path)
+                .filter(|_| !sites.is_empty())
+                .map(|lang| syntax::units(text, lang))
+                .unwrap_or_default();
+            found.1 = limited;
+            found.0 = sites
+                .iter()
+                .map(|site| {
+                    let (start, end) = (site.handle.start, site.handle.end);
+                    let owner = owners
+                        .iter()
+                        .filter(|u| {
+                            u.name.is_some() && u.start as u64 <= start && end <= u.end as u64
+                        })
+                        .min_by_key(|u| u.end - u.start)
+                        .and_then(|u| u.qname.as_ref().or(u.name.as_ref()));
+                    let before = &text.as_bytes()[..start as usize];
+                    CallSite {
+                        start,
+                        end,
+                        line: before.iter().filter(|&&b| b == b'\n').count() + 1,
+                        caller: owner.cloned(),
+                    }
+                })
+                .collect();
+        }
+        let found = Arc::new(found);
+        let mut held = held();
+        if held.len() == CALL_SITES_HELD {
+            held.clear();
+        }
+        held.insert(key, Arc::clone(&found));
+        Ok(found)
+    }
+
+    /// Where `definitions` of the indexed file `(path, sha256)` are called
+    /// from: the compiler graph's references when it covers them, otherwise
+    /// calls matched by name, nearest directory first until there are `enough`.
+    /// `shown` callers are returned and the rest found are counted.
+    pub(super) fn callers_of(
+        &self,
+        tx: &redb::ReadTransaction,
+        (linked_path, sha256): (&str, &str),
+        definitions: &[&syntax::Unit],
+        (enough, shown): (usize, usize),
+        budget: &mut usize,
+        control: &Control,
+    ) -> FResult<Value> {
         let inside = |path: &str, at: u64, to: u64| {
-            path == link.path
+            path == linked_path
                 && definitions
                     .iter()
                     .any(|d| d.start as u64 <= at && to <= d.end as u64)
@@ -294,8 +405,8 @@ impl Engine {
                 seed: ReferencesSeed::Handle(
                     SourceHandle {
                         workspace_id: workspace_id.clone(),
-                        path: link.path.clone(),
-                        sha256: meta.hash.clone(),
+                        path: linked_path.to_owned(),
+                        sha256: sha256.to_owned(),
                         start: definition.start as u64,
                         end: definition.end as u64,
                     }
@@ -338,7 +449,7 @@ impl Engine {
             let wanted: Vec<String> = names.iter().cloned().collect();
             // The linked file's own directory first, then each directory
             // above it: a namesake is likelier the farther away it is.
-            let mut dir = link.path.rsplit_once('/').map(|(dir, _)| dir);
+            let mut dir = linked_path.rsplit_once('/').map(|(dir, _)| dir);
             let mut nearer: Option<&str> = None;
             loop {
                 control.check()?;
@@ -366,65 +477,35 @@ impl Engine {
                         partial = true;
                         continue;
                     }
-                    let Some(tree) = syntax::parse_reference_source(&source.path, &text) else {
-                        continue;
-                    };
-                    let (sites, limited) = crate::task_evidence::reference::candidates(
-                        &tree,
-                        &text,
-                        &source,
-                        &names,
-                        SITES_PER_SOURCE,
-                        control,
-                    )?;
+                    let (sites, limited) = &*self.call_sites(&source, &text, &names, control)?;
                     partial |= limited;
-                    let owners = syntax::Lang::from_path(&source.path)
-                        .map(|lang| syntax::units(&text, lang))
-                        .unwrap_or_default();
                     for site in sites {
-                        let at = &site.handle;
+                        let at = SourceHandle {
+                            start: site.start,
+                            end: site.end,
+                            ..source.clone()
+                        };
                         if inside(&at.path, at.start, at.end)
                             || !seen.insert((at.path.clone(), at.start, at.end))
                         {
                             continue;
                         }
-                        let owner = owners
-                            .iter()
-                            .filter(|u| {
-                                u.name.is_some()
-                                    && u.start as u64 <= at.start
-                                    && at.end <= u.end as u64
-                            })
-                            .min_by_key(|u| u.end - u.start)
-                            .and_then(|u| u.qname.as_ref().or(u.name.as_ref()));
-                        let line = text.as_bytes()[..at.start as usize]
-                            .iter()
-                            .filter(|&&b| b == b'\n')
-                            .count()
-                            + 1;
-                        callers.push(json!({"name":owner,"handle":at.to_v2(),"line":line,
-                            "basis":"syntax_candidate"}));
+                        callers.push(json!({"name":site.caller,"handle":at.to_v2(),
+                            "line":site.line,"basis":"syntax_candidate"}));
                     }
                 }
                 within = Some(dir.unwrap_or(".").to_owned());
                 let Some(current) = dir else { break };
-                if callers.len() >= CALLERS_SHOWN || *budget == 0 {
+                if callers.len() >= enough || *budget == 0 {
                     break;
                 }
                 nearer = Some(current);
                 dir = current.rsplit_once('/').map(|(dir, _)| dir);
             }
         }
-        let omitted = callers.len().saturating_sub(CALLERS_SHOWN);
-        callers.truncate(CALLERS_SHOWN);
-        let named: Vec<_> = definitions
-            .iter()
-            .map(|d| d.qname.as_ref().or(d.name.as_ref()))
-            .collect();
-        let mut row = json!({"definitions":named,"callers":callers,"callers_omitted":omitted});
-        if all.len() > DEFINITIONS {
-            row["definitions_omitted"] = json!(all.len() - DEFINITIONS);
-        }
+        let omitted = callers.len().saturating_sub(shown);
+        callers.truncate(shown);
+        let mut row = json!({"callers":callers,"callers_omitted":omitted});
         if let Some(within) = within {
             row["within"] = json!(within);
         }
@@ -434,7 +515,7 @@ impl Engine {
         if partial {
             row["partial"] = json!(true);
         }
-        Ok(Some(row))
+        Ok(row)
     }
 }
 
